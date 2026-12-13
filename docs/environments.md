@@ -46,7 +46,8 @@ The commands CI runs, from the repo root:
 
 - App secrets (auth keys, Stripe, AI Gateway and so on) are set per environment with `wrangler secret put <NAME> --env <dev|staging|production>`, from `apps/web`, with a different value in each environment. Never reuse a key across environments.
 - Locally, use `apps/web/.dev.vars` (gitignored). Commit only `.dev.vars.example` with placeholders.
-- The deploy token: CI reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Today they are repository secrets, shared by all three environments. To give each environment its own token, add a secret with the same name to the GitHub Environment (`dev`, `staging`, `production`); it overrides the repository secret for that job.
+- Deploy tokens: the deploy jobs read `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Today they are repository secrets, shared by all three environments. To give each environment its own token, add a secret with the same name to the GitHub Environment (`dev`, `staging`, `production`); it overrides the repository secret for that job.
+- The PR access check never runs in a GitHub Environment, so PR code never gets an environment's deploy token. It reads `CLOUDFLARE_READONLY_API_TOKEN` (a repository secret with **D1 Read** only) and falls back to the repository `CLOUDFLARE_API_TOKEN`. Add the read-only token before you remove the shared repository token.
 
 ## Approvals for production
 
