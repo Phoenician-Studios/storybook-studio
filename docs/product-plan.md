@@ -173,7 +173,7 @@ We build on **Cloudflare's developer platform**: Workers, D1, R2, Durable Object
 | Environments | Separate Cloudflare environments (dev / staging / prod), each with its own D1, R2 and Durable Object namespaces; Wrangler + CI deploys | Test data never touches production |
 
 ### Known trade-offs and how we handle them
-- **No database-level row security:** every data access goes through the shared authorization layer; CI blocks merges if authorization tests fail; periodic access reviews.
+- **No database-level row security:** every data access goes through the shared authorization layer; CI blocks merges if authorization tests fail; periodic access reviews ([checklist](access-review.md)).
 - **D1 size and write limits** (per-database caps, single writer): fine for metadata. If needed later, split into one database per region or per school district.
 - **SQLite instead of Postgres:** no advanced Postgres features needed; use Drizzle ORM for typed queries and migrations.
 - **Next.js on Workers needs an adapter:** keep to features the adapter supports; test the build in CI from day one.

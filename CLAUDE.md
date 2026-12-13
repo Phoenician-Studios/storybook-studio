@@ -112,7 +112,8 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, type
 | Check the Worker bundle, no deploy | `npm run check:worker` (after `build:worker`; needs no Cloudflare account) |
 | Run the built Worker locally | `npm run preview` (workerd, http://localhost:8787) |
 | Unit tests | `npm test` (Vitest, in each workspace that has tests; today `packages/db` and `packages/policy`) |
-| Authorization tests only | `npm run test:authz` (policy matrix + data-access tests on a local D1) |
+| Authorization tests only | `npm run test:authz` (policy matrix, data-access tests on a local D1, route tests, then the coverage check). A required check on `main`; see [docs/access-review.md](docs/access-review.md) |
+| Authorization coverage check only | `npm run check:authz-coverage` (every route and data-access function has an authorization test) |
 | E2E tests | TODO: added with the first E2E flow (consent) |
 | Lint | `npm run lint` |
 | Typecheck | `npm run typecheck` |

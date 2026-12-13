@@ -6,10 +6,12 @@ import {
   bookA,
   bookA2,
   bookAUnderReview,
+  bookAssetByChild,
   bookIn,
   childA,
   childB,
   childPage,
+  childProfileA,
   coAuthorB,
   coAuthorPage,
   famA,
@@ -17,11 +19,15 @@ import {
   famB,
   familyA,
   familyANoConsent,
+  msgToParentA,
+  orderA,
   parentA,
   parentAWithPin,
   parentC,
+  samples,
   scope,
   siblingA,
+  staffQueue,
 } from "./fixtures";
 
 // The authorization matrix. Every action needs at least one allowed and one
@@ -40,14 +46,9 @@ function c<A extends Action>(action: A, actor: Actor, resource: ResourceFor<A>, 
   return { action, actor, resource, expected, why };
 }
 
-const childProfileA = { type: "childProfile", family: famA, childProfileId: "child-a" } as const;
 const familyB = { type: "family", family: famB } as const;
-const orderA = { type: "order", family: famA, orderId: "order-a" } as const;
-const msgToParentA = { type: "message", family: famA, recipient: { kind: "parent", familyId: "fam-a" } } as const;
 const msgToChildA = { type: "message", family: famA, recipient: { kind: "child", familyId: "fam-a" } } as const;
 const msgOutside = { type: "message", family: famA, recipient: { kind: "parent", familyId: "fam-c" } } as const;
-const staffQueue = { type: "staffQueue" } as const;
-const bookAssetByChild = assetOn(bookA, { kind: "child", childProfileId: "child-a" });
 const familyAssetByChild = assetOn(null, { kind: "child", childProfileId: "child-a" });
 
 const cases: Case[] = [
@@ -232,48 +233,6 @@ describe("authorization matrix", () => {
     );
     expect(missing).toEqual([]);
   });
-
-  // A sample family A resource for every action, so the cross-family sweep
-  // below covers new actions automatically (adding one without a sample is a type error).
-  const samples: { readonly [A in Action]: ResourceFor<A> } = {
-    "family.read": familyA,
-    "family.update": familyA,
-    "family.delete": familyA,
-    "consent.read": familyA,
-    "consent.record": familyA,
-    "address.read": familyA,
-    "address.manage": familyA,
-    "auditLog.read": familyA,
-    "childProfile.list": familyA,
-    "childProfile.create": familyA,
-    "childProfile.read": childProfileA,
-    "childProfile.update": childProfileA,
-    "childProfile.delete": childProfileA,
-    "book.list": familyA,
-    "book.create": familyA,
-    "book.read": bookA,
-    "book.update": bookA,
-    "book.delete": bookA,
-    "book.submitForReview": bookA,
-    "book.approve": bookA,
-    "book.createShareLink": bookA,
-    "book.publishToGallery": bookA,
-    "book.inviteCoAuthor": bookA,
-    "book.removeContributor": bookA,
-    "page.read": childPage,
-    "page.create": bookA,
-    "page.update": coAuthorPage,
-    "page.delete": coAuthorPage,
-    "page.reassignCredit": coAuthorPage,
-    "asset.read": bookAssetByChild,
-    "asset.upload": bookA,
-    "asset.delete": bookAssetByChild,
-    "order.list": familyA,
-    "order.create": familyA,
-    "order.read": orderA,
-    "message.send": msgToParentA,
-    "staffQueue.review": staffQueue,
-  };
 
   const familyScoped = actions.filter((a) => a !== "staffQueue.review");
 

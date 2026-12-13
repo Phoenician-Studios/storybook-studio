@@ -1,0 +1,365 @@
+import { describe, expect, it } from "vitest";
+import { actions, decide, familyOf, type Action, type DenyReason, type Resource } from "../src";
+import { samples } from "./fixtures";
+import { subjectKeys, subjects, type SubjectKey } from "./subjects";
+
+// The exhaustive authorization matrix (SS-28): the decision for every action
+// against every subject (actor × situation), on a sample resource of the
+// action's resource type. Every cell is written out, so any change to a rule
+// shows up here as a failing cell and has to be made on purpose, in review.
+//
+// Adding an action without a row, or a subject without a column, is a type
+// error. When a rule changes on purpose, update the cells it changes and say
+// why in the PR.
+
+/** Allowed. Anything else is the expected deny reason. */
+const Y = true;
+type Expected = true | DenyReason;
+type Row = { readonly [S in SubjectKey]: Expected };
+
+const expected: { readonly [A in Action]: Row } = {
+  "family.read": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "family.update": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "family.delete": {
+    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "consent.read": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "consent.record": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "address.read": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "address.manage": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "auditLog.read": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: Y, staffReview: Y,
+  },
+  "childProfile.list": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "childProfile.create": {
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "childProfile.read": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: Y, sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "childProfile.update": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "childProfile.delete": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "book.list": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: Y, sibling: Y, childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "book.create": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: Y, sibling: Y, childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "book.read": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: Y, sibling: Y, childNoVpc: "consent_required",
+    coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: Y,
+  },
+  "book.update": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "book.delete": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "book.submitForReview": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "book.approve": {
+    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "book.createShareLink": {
+    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "book.publishToGallery": {
+    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "book.inviteCoAuthor": {
+    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "book.removeContributor": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "page.read": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: Y, sibling: Y, childNoVpc: "consent_required",
+    coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: Y,
+  },
+  "page.create": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
+    coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "page.update": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
+    coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "page.delete": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
+    coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "page.reassignCredit": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "asset.read": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: Y, sibling: Y, childNoVpc: "consent_required",
+    coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: Y,
+  },
+  "asset.upload": {
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
+    child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
+    coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "asset.delete": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: Y, sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "order.list": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "order.create": {
+    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "order.read": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed",
+  },
+  "message.send": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "messaging_not_allowed", coAuthorUninvited: "messaging_not_allowed", coAuthorRevoked: "messaging_not_allowed",
+    otherParent: "messaging_not_allowed", otherChild: "messaging_not_allowed",
+    staff: "messaging_not_allowed", staffReview: "messaging_not_allowed",
+  },
+  "staffQueue.review": {
+    parent: "staff_not_allowed", parentPin: "staff_not_allowed", parentNoVpc: "staff_not_allowed",
+    child: "staff_not_allowed", sibling: "staff_not_allowed", childNoVpc: "staff_not_allowed",
+    coAuthor: "staff_not_allowed", coAuthorUninvited: "staff_not_allowed", coAuthorRevoked: "staff_not_allowed",
+    otherParent: "staff_not_allowed", otherChild: "staff_not_allowed",
+    staff: Y, staffReview: Y,
+  },
+};
+
+describe("exhaustive authorization matrix: every action × subject", () => {
+  const cells = actions.flatMap((action) => subjectKeys.map((key) => [action, key] as const));
+
+  it.each(cells)("%s as %s", (action, key) => {
+    const subject: { readonly actor: (typeof subjects)[SubjectKey]["actor"]; readonly resource?: <R extends Resource>(r: R) => R } =
+      subjects[key];
+    const resource = subject.resource ? subject.resource(samples[action] as Resource) : samples[action];
+    const want = expected[action][key];
+    const decision = decide(subject.actor, action, resource as never);
+    expect(decision).toEqual(want === true ? { allowed: true } : { allowed: false, reason: want });
+  });
+
+  it("has a row for every action and a cell for every subject", () => {
+    expect(Object.keys(expected).sort()).toEqual([...actions].sort());
+    for (const action of actions) {
+      expect(Object.keys(expected[action]).sort()).toEqual([...subjectKeys].sort());
+    }
+  });
+
+  it("covers every resource type", () => {
+    const covered = new Set(actions.map((a) => (samples[a] as Resource).type));
+    const all = {
+      family: true,
+      childProfile: true,
+      book: true,
+      page: true,
+      asset: true,
+      order: true,
+      message: true,
+      staffQueue: true,
+    } satisfies Record<Resource["type"], true>;
+    expect([...covered].sort()).toEqual(Object.keys(all).sort());
+  });
+
+  it("uses family A resources, so the other-family subjects are real cross-family attempts", () => {
+    for (const action of actions) {
+      const family = familyOf(samples[action] as Resource);
+      if (family !== null) expect(family.familyId).toBe("fam-a");
+    }
+  });
+
+  it("never lets another family's parent or child do anything", () => {
+    for (const action of actions) {
+      expect(expected[action].otherParent).not.toBe(true);
+      expect(expected[action].otherChild).not.toBe(true);
+      expect(expected[action].coAuthorUninvited).not.toBe(true);
+    }
+  });
+
+  it("never lets a child act without VPC", () => {
+    for (const action of actions) expect(expected[action].childNoVpc).not.toBe(true);
+  });
+
+  it("never lets a child buy, share, publish, invite, message or approve", () => {
+    const parentOnly: Action[] = [
+      "order.create",
+      "book.createShareLink",
+      "book.publishToGallery",
+      "book.inviteCoAuthor",
+      "message.send",
+      "book.approve",
+      "family.delete",
+    ];
+    for (const action of parentOnly) {
+      expect(expected[action].child).not.toBe(true);
+      expect(expected[action].sibling).not.toBe(true);
+    }
+  });
+
+  it("puts approving, sharing, publishing, inviting, printing and deleting the family behind the grown-up PIN", () => {
+    const gated: Action[] = [
+      "book.approve",
+      "book.createShareLink",
+      "book.publishToGallery",
+      "book.inviteCoAuthor",
+      "order.create",
+      "family.delete",
+    ];
+    for (const action of gated) {
+      expect(expected[action].parent).toBe("grown_up_pin_required");
+      expect(expected[action].parentPin).toBe(true);
+    }
+  });
+});

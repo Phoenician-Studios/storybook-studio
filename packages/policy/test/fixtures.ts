@@ -1,4 +1,5 @@
 import type {
+  Action,
   AdminActor,
   AssetResource,
   BookResource,
@@ -8,6 +9,8 @@ import type {
   FamilyScope,
   PageResource,
   ParentActor,
+  Resource,
+  ResourceFor,
 } from "../src";
 import { consentPurposes } from "../src";
 
@@ -78,4 +81,86 @@ export const coAuthorPage: PageResource = {
 
 export function assetOn(book: BookResource | null, createdBy: AssetResource["createdBy"]): AssetResource {
   return { type: "asset", family: book?.family ?? famA, assetId: "asset-1", book, createdBy };
+}
+
+export const childProfileA = { type: "childProfile", family: famA, childProfileId: "child-a" } as const;
+export const orderA = { type: "order", family: famA, orderId: "order-a" } as const;
+export const msgToParentA = { type: "message", family: famA, recipient: { kind: "parent", familyId: "fam-a" } } as const;
+export const staffQueue = { type: "staffQueue" } as const;
+export const bookAssetByChild = assetOn(bookA, { kind: "child", childProfileId: "child-a" });
+
+/**
+ * A sample family A resource for every action, so sweeps over `actions`
+ * cover new actions automatically (adding an action without a sample is a
+ * type error).
+ */
+export const samples: { readonly [A in Action]: ResourceFor<A> } = {
+  "family.read": familyA,
+  "family.update": familyA,
+  "family.delete": familyA,
+  "consent.read": familyA,
+  "consent.record": familyA,
+  "address.read": familyA,
+  "address.manage": familyA,
+  "auditLog.read": familyA,
+  "childProfile.list": familyA,
+  "childProfile.create": familyA,
+  "childProfile.read": childProfileA,
+  "childProfile.update": childProfileA,
+  "childProfile.delete": childProfileA,
+  "book.list": familyA,
+  "book.create": familyA,
+  "book.read": bookA,
+  "book.update": bookA,
+  "book.delete": bookA,
+  "book.submitForReview": bookA,
+  "book.approve": bookA,
+  "book.createShareLink": bookA,
+  "book.publishToGallery": bookA,
+  "book.inviteCoAuthor": bookA,
+  "book.removeContributor": bookA,
+  "page.read": childPage,
+  "page.create": bookA,
+  "page.update": coAuthorPage,
+  "page.delete": coAuthorPage,
+  "page.reassignCredit": coAuthorPage,
+  "asset.read": bookAssetByChild,
+  "asset.upload": bookA,
+  "asset.delete": bookAssetByChild,
+  "order.list": familyA,
+  "order.create": familyA,
+  "order.read": orderA,
+  "message.send": msgToParentA,
+  "staffQueue.review": staffQueue,
+};
+
+export interface Retarget {
+  /** Replace the owning family's scope (and its consents) everywhere in the resource. */
+  readonly family?: (family: FamilyScope) => FamilyScope;
+  /** Replace the book a resource belongs to (applied after `family`). */
+  readonly book?: (book: BookResource) => BookResource;
+}
+
+/** A copy of `resource` with its family and/or book swapped, keeping its type. */
+export function retarget<R extends Resource>(resource: R, change: Retarget): R {
+  const fam = change.family ?? ((f: FamilyScope) => f);
+  const bk = (b: BookResource): BookResource => {
+    const moved: BookResource = { ...b, family: fam(b.family) };
+    return change.book ? change.book(moved) : moved;
+  };
+  const r = resource as Resource;
+  switch (r.type) {
+    case "staffQueue":
+      return resource;
+    case "book":
+      return bk(r) as R;
+    case "page":
+      return { ...r, book: bk(r.book) } as R;
+    case "asset": {
+      const book = r.book === null ? null : bk(r.book);
+      return { ...r, book, family: book?.family ?? fam(r.family) } as R;
+    }
+    default:
+      return { ...r, family: fam(r.family) } as R;
+  }
 }
