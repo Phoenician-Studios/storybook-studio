@@ -1,0 +1,22 @@
+{
+  "name": "@storybook-studio/book-layout",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Book page geometry for Storybook Studio: trim sizes, bleed, safe area and page layouts, in inches. Pure TypeScript, no DOM.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}
