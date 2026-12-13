@@ -1,0 +1,11 @@
+{
+  "$comment": "Route modules with no authorization test, because they never touch family data. The check (npm run check:authz-coverage) fails if one of these reaches @storybook-studio/db, directly or through the app's own modules. Add <name>.authz.test.ts next to the route and remove its entry here when it starts loading data. See docs/access-review.md.",
+  "app/layout.tsx": "Root layout: static shell, no data access",
+  "app/not-found.tsx": "Static 404 page, no data access",
+  "app/(marketing)/layout.tsx": "Public marketing layout, no data access",
+  "app/(marketing)/page.tsx": "Public marketing home page, no data access",
+  "app/(parent)/layout.tsx": "Parent area layout: static shell, no data access yet",
+  "app/(parent)/family/page.tsx": "Placeholder from the SS-30 scaffold, no data access yet",
+  "app/(editor)/layout.tsx": "Editor layout: static shell, no data access yet",
+  "app/(editor)/editor/page.tsx": "Placeholder from the SS-30 scaffold, no data access yet"
+}

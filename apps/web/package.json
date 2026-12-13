@@ -10,6 +10,8 @@
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:authz": "vitest run --passWithNoTests \".authz.test.\"",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv --include-runtime=false cloudflare-env.d.ts"
   },
   "dependencies": {
@@ -28,6 +30,7 @@
     "eslint-config-next": "^16.5.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
     "wrangler": "^4.173.1"
   }
 }

@@ -27,7 +27,7 @@ The D1 (SQLite) schema, written with Drizzle ORM, its SQL migrations, and the da
 - **Return views, not rows.** Leave out secrets and anything the caller doesn't need (for example `child_profile.pin_hash`).
 - Denial audit rows hold IDs, the attempted action and the reason only.
 - D1 has no interactive transactions: use `db.batch([...])` for writes that must land together.
-- Every new function gets allowed, denied and cross-family tests in `test/access/` (`*.authz.test.ts`).
+- Every new function gets allowed, denied and cross-family tests in `test/access/` (`*.authz.test.ts`). CI fails if an async function exported from `src/access/index.ts` isn't called in one of them (`npm run check:authz-coverage`).
 
 ## Migration rules
 

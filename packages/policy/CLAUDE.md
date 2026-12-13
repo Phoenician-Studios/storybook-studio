@@ -13,17 +13,23 @@ The shared authorization layer: `can(actor, action, resource)`. D1 has no row-le
 | `src/rules.ts` | One rule per action. Deny by default |
 | `src/can.ts` | `decide` (with the deny reason) and `can` (boolean). Applies the consent checks every action gets |
 | `eslint-boundary.mjs` | ESLint settings (`@storybook-studio/policy/eslint`) that stop app code importing D1, R2 bindings or Drizzle |
-| `test/*.authz.test.ts` | The authorization matrix and rule tests |
+| `test/exhaustive.authz.test.ts` | The exhaustive matrix: the pinned decision for every action × subject (`test/subjects.ts`: each actor in each situation, cross-family attempts included) |
+| `test/matrix.authz.test.ts`, `test/rules.authz.test.ts` | Hand-picked cases with reasons, the cross-family sweeps and rule tests |
+| `test/fixtures.ts` | Synthetic actors and resources, and `samples` (one resource per action) |
+| `scripts/check-authz-coverage.mjs` | The coverage check CI runs: every route in `apps/*` and every data-access function needs an authorization test |
 
 ## Rules for this package
 
 - **Pure functions only.** No I/O, no D1, no clock, no globals. Data-access modules in `packages/db/src/access` load resource attributes from D1 and call `decide`; `authorize()` there logs denials to `audit_log`.
 - **Deny by default.** A rule allows only the relations it names. Unknown actions are denied.
 - **The actor comes from a verified session**, never from client input. Consent is read from the *resource's* family, because it is that family's child data.
-- **Every new action** goes in `ActionResourceMap`, `actionList`, `rules` and the test `samples` (the compiler enforces all four), with at least one allowed and one denied case in `test/matrix.authz.test.ts`. The cross-family sweep then covers it automatically. A test fails if an action has no allowed or no denied case.
+- **Every new action** goes in `ActionResourceMap`, `actionList`, `rules`, the test `samples` and a row of the exhaustive matrix (the compiler enforces all five), with at least one allowed and one denied case in `test/matrix.authz.test.ts`. The cross-family sweep then covers it automatically. A test fails if an action has no allowed or no denied case.
+- **A rule change shows up as failing cells** in `test/exhaustive.authz.test.ts`. Update only the cells you meant to change and say why in the PR. Never regenerate the table wholesale from the current rules: that would pin a bug.
+- **A new subject** (an actor or situation the matrix doesn't have yet, for example a school teacher) goes in `test/subjects.ts`, which adds a column to every row.
 - **Every new data-access function** in `packages/db` gets allowed, denied and cross-family tests in `packages/db/test/access/`, against the local D1.
 - Children never buy, share, publish, invite or message. The grown-up PIN (`grownUpPinVerified`) gates approving, sharing, publishing, inviting, printing and deleting the family. Keep it that way unless the plans change.
 - Deny reasons are for logs and tests. Boundaries return a generic 404/403 and never say why.
+- **CI gate.** The `Authorization tests` job in `.github/workflows/ci.yml` runs `npm run test:authz` and is a required status check on `main`. Keep the job name stable; the repository ruleset matches it. The periodic review is in `docs/access-review.md`.
 - Any workspace that serves requests (apps/web now, `workers/*` later) spreads `dataAccessBoundary` into its ESLint config.
 
 ## Commands (run from the repo root)
@@ -31,5 +37,6 @@ The shared authorization layer: `can(actor, action, resource)`. D1 has no row-le
 | Task | Command |
 |---|---|
 | All tests | `npm test` |
-| Authorization tests only (policy + data access) | `npm run test:authz` |
+| Authorization tests only (policy, data access, routes, coverage check) | `npm run test:authz` |
+| Coverage check only | `npm run check:authz-coverage` |
 | Lint / typecheck | `npm run lint` / `npm run typecheck` |
