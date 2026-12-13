@@ -123,6 +123,14 @@ There is no `package.json` yet. Fill these in with the first code PR; until then
 
 - **Never push to `main`.** All changes go through a pull request that passes review (a Codex review for agent PRs, see below).
 - Jira project key is **SS**. Reference the issue in the branch name and PR title.
+- **Jira tickets, for agents:** when you work on an SS ticket, keep it in step with the work:
+  - Assign it to Orkun Ozekin when you pick it up, if it isn't already.
+  - Move it through the board's statuses as the work moves, never skipping ahead:
+    - **To Do**: not started yet.
+    - **In Progress**: when you start work on it.
+    - **In Code Review**: when you open its PR.
+    - **Done**: when its PR is merged. A PR that is closed without merging doesn't count.
+  - If review sends the work back for more than small fixes, move the ticket back to **In Progress**, then to **In Code Review** again when the PR is ready.
 - Branches: `<type>/SS-<number>-<short-description>`, for example `feat/SS-123-consent-flow`. Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`.
 - Commits: imperative mood, short subject (under ~72 characters), for example `Add consent check to child profile API`. Explain the why in the body when it isn't obvious.
 - PR titles: `SS-123: Add consent flow`. Keep PRs small and focused; split large work.
