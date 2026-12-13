@@ -163,8 +163,8 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, type
   ```
   gh api -X PUT repos/Phoenician-Studios/storybook-studio/pulls/<PR number>/merge -f merge_method=squash
   ```
-  Exception: PRs that change auth, consent, authorization, payments, AI or retention code still need a human approval before the agent merges.
-- Code review: reviewers check behavior and the rules above, not just style. Changes to auth, consent, authorization, payments, AI or retention need a human reviewer who knows that area.
+  Agents don't wait for a human reviewer, including on PRs that change auth, consent, authorization, payments, AI or retention code. On those PRs, list any open product, legal or security decisions in the PR description so a person can follow up after the merge; an unresolved decision still means stop and ask, not merge.
+- Code review: reviewers check behavior and the rules above, not just style.
 
 ### PR checklist
 

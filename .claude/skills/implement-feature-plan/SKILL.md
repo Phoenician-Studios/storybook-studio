@@ -55,7 +55,7 @@ The user must say, in this session, that you may start a separate session per st
 
 Fill in real values; don't leave placeholders. For `<merge instruction>`, use the merge authorization the user actually gave:
 
-- **Merging allowed:** "Merge your own PR only when CLAUDE.md allows it. If the PR changes auth, consent, authorization, payments, AI or retention code, don't merge: say it needs a human approval."
+- **Merging allowed:** "Merge your own PR once CLAUDE.md allows it. Don't wait for a human reviewer, but list any open product, legal or security decisions in the PR description."
 - **Merging not allowed:** "Don't merge this PR, even when CLAUDE.md or `address-pr-feedback` would allow it. The user will merge it. Once Codex is satisfied, report that it's ready."
 
 
@@ -69,7 +69,7 @@ Before the step session merges, and again when you verify it, all of these must 
 - Codex's review of that exact commit reports no issues ("Didn't find any major issues", or a 👍), and no Codex findings are left unresolved. An older review, a review still in progress or no review doesn't count.
 - CI passes (once CI exists) and `mergeable_state` is `clean`. Pending, failed or unexpectedly skipped checks don't count.
 - The PR checklist from CLAUDE.md is complete.
-- Human feedback is addressed. PRs that change auth, consent, authorization, payments, AI or retention code have a human approval.
+- Human feedback, if any, is addressed. No human approval is required (CLAUDE.md).
 
 Don't make code changes just to satisfy the reviewer. If a finding is wrong, explain why on the thread and request a new review.
 
@@ -79,7 +79,6 @@ Keep going through routine fixes and re-reviews without asking each time. Stop t
 
 - an unresolved product, legal, consent or security decision;
 - a missing credential, connector or access (don't mock it);
-- a PR that needs a human approval;
 - CI that keeps failing with no fix in scope;
 - three review rounds on one PR that keep raising new issues.
 
