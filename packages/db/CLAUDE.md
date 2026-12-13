@@ -36,7 +36,7 @@ The D1 (SQLite) schema, written with Drizzle ORM, its SQL migrations, and the da
 - CI fails if the schema and migrations drift (`npm run db:check`) or if a migration doesn't apply to a local D1 (`npm run db:migrate:local`).
 - SQLite can't alter most constraints in place, so drizzle-kit may rebuild a table (create new, copy, drop, rename). Read the generated SQL before committing. A rebuild of a table with foreign keys pointing at it needs care: check that cascades don't fire during the copy.
 - Migrations must be backwards compatible with the code that is still deployed: add first, backfill, then remove in a later PR.
-- Remote runs (dev / staging / prod) come with SS-29. Never point `wrangler.jsonc` here at a real database or run it with `--remote`, and never invent database IDs.
+- Remote runs (dev / staging / prod) use the `DB` binding in `apps/web/wrangler.jsonc` and run in CI before each deploy (`npm run db:migrate:<env>`, see [docs/environments.md](../../docs/environments.md)). The `wrangler.jsonc` here stays local only: never point it at a real database or run it with `--remote`, and never invent database IDs.
 
 ## Schema rules
 

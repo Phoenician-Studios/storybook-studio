@@ -1,6 +1,6 @@
 # Development environment setup
 
-This guide covers the **Claude Code cloud environment** used for agent sessions on this repo. Local machine setup for the web app is in section 3. The Cloudflare app environments (dev / staging / prod) come later with Jira **SS-29**.
+This guide covers the **Claude Code cloud environment** used for agent sessions on this repo. Local machine setup for the web app is in section 3. The Cloudflare app environments (dev / staging / prod) are in [environments.md](environments.md).
 
 ## 1. Claude Code cloud environment
 
@@ -45,7 +45,7 @@ Add a host only when a real request is blocked or a build file needs it (e.g. `a
 - Synthetic data only: never real children's names, photos or voice in tests, seeds, fixtures or screenshots.
 - No third-party trackers or SDKs on child-facing screens.
 - Secrets live in environment network secrets (cloud) or `.dev.vars` / Wrangler secrets (local, gitignored), never in the repo.
-- Keep dev, staging and prod Cloudflare resources separate (SS-29).
+- Keep dev, staging and prod Cloudflare resources separate ([environments.md](environments.md)).
 
 ## 3. Local setup (web app)
 
@@ -62,11 +62,9 @@ Add a host only when a real request is blocked or a build file needs it (e.g. `a
 | Unit tests | `npm test` |
 | Apply DB migrations to a local D1 | `npm run db:migrate:local` |
 
-CI runs install, lint, typecheck, tests, the schema drift check, the local D1 migration run, the Workers build and the dry run on every PR (`.github/workflows/ci.yml`). None of it needs a Cloudflare account. Deploys come with SS-29.
+CI runs install, lint, typecheck, tests, the schema drift check, the local D1 migration run, the Workers build and the dry run on every PR (`.github/workflows/ci.yml`). None of it needs a Cloudflare account. Deploys and remote migrations run in `.github/workflows/deploy.yml`; see [environments.md](environments.md).
 
 Set `NEXT_TELEMETRY_DISABLED=1` and `WRANGLER_SEND_METRICS=false` if you don't want Next.js or Wrangler to send usage telemetry (CI sets both). In a cloud session with limited network, Wrangler's telemetry and update checks are blocked; that's expected and harmless.
 
 ## 4. Coming later
-- **Cloudflare dev / staging / prod resources** (D1, R2, Queues, Durable Objects) and deploys from CI: with SS-29.
 - **Authorization and E2E tests in CI**: with SS-28 and the first modules that need them. (Unit tests already run in CI.)
-- **Remote D1 migrations** for dev / staging / prod: with SS-29.

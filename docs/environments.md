@@ -1,0 +1,53 @@
+# Cloudflare environments (dev / staging / production)
+
+Set up with Jira **SS-29**. Each environment has its own Worker, D1 database, R2 bucket and queues, so test data never reaches production. The config is `apps/web/wrangler.jsonc`; the deploy pipeline is `.github/workflows/deploy.yml`.
+
+## Resources
+
+| | dev | staging | production |
+|---|---|---|---|
+| Wrangler environment (`--env`) | `dev` | `staging` | `production` |
+| Worker | `storybook-studio-web-dev` | `storybook-studio-web-staging` | `storybook-studio-web-production` |
+| D1 (binding `DB`) | `storybook-studio-dev` | `storybook-studio-staging` | `storybook-studio-production` |
+| R2 (binding `MEDIA`, private) | `storybook-studio-dev-media` | `storybook-studio-staging-media` | `storybook-studio-production-media` |
+| Queue (producer binding `JOBS`) | `storybook-studio-dev-jobs` | `storybook-studio-staging-jobs` | `storybook-studio-production-jobs` |
+| Dead-letter queue | `storybook-studio-dev-jobs-dlq` | `storybook-studio-staging-jobs-dlq` | `storybook-studio-production-jobs-dlq` |
+| `APP_ENV` var | `dev` | `staging` | `production` |
+| Deployed by | manual run of the Deploy workflow (any branch) | CI on every merge to `main` | manual run of the Deploy workflow from `main` |
+
+The top level of `wrangler.jsonc` is **local only** (`npm run preview`, `wrangler dev`, the dry run). Its D1 ID is an all-zero placeholder, so `wrangler deploy` without `--env` fails rather than creating a fourth Worker.
+
+- **Durable Objects:** a namespace belongs to the Worker that declares the class, and each environment has its own Worker, so each gets its own namespace when the first class ships (`workers/book-room`). Add the binding and the migration to every environment then.
+- **Queues:** the dead-letter queues are attached to the consumer when `workers/jobs` is created.
+- **Public access:** `workers_dev` and `preview_urls` are off and there are no routes yet, so no environment is reachable from the internet. Choosing a custom domain or the account's `workers.dev` subdomain is a separate decision. Production must stay closed to real families until the consent flow is reviewed and live (product plan, section 8).
+- **R2** buckets are private (no public bucket or `r2.dev` URL). Files are served through signed, short-lived URLs only.
+
+## Deploying and migrating
+
+Deploys and remote migrations run in CI only, with the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` GitHub Actions secrets. They aren't run from laptops or agent sessions.
+
+| When | What runs |
+|---|---|
+| Every same-repo pull request | Read-only access check: lists pending D1 migrations in each environment. Nothing is changed |
+| Merge to `main` | Build, apply D1 migrations, deploy **staging** |
+| Actions → Deploy → Run workflow → `production` (from `main`) | Build, apply D1 migrations, deploy **production** (the manual promotion) |
+| Actions → Deploy → Run workflow → `dev` (any branch) | Build, apply D1 migrations, deploy **dev** |
+
+Migrations are applied before the new code is deployed, so they must be backwards compatible with the code still running (see `packages/db/CLAUDE.md`).
+
+The commands CI runs, from the repo root:
+
+| Task | Command |
+|---|---|
+| Apply D1 migrations | `npm run db:migrate:dev`, `db:migrate:staging`, `db:migrate:production` |
+| Deploy (after `npm run build:worker`) | `npm run deploy:dev`, `deploy:staging`, `deploy:production` |
+
+## Secrets
+
+- App secrets (auth keys, Stripe, AI Gateway and so on) are set per environment with `wrangler secret put <NAME> --env <dev|staging|production>`, from `apps/web`, with a different value in each environment. Never reuse a key across environments.
+- Locally, use `apps/web/.dev.vars` (gitignored). Commit only `.dev.vars.example` with placeholders.
+- The deploy token: CI reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Today they are repository secrets, shared by all three environments. To give each environment its own token, add a secret with the same name to the GitHub Environment (`dev`, `staging`, `production`); it overrides the repository secret for that job.
+
+## Approvals for production
+
+The deploy job runs in the GitHub Environment of the same name (GitHub creates it on first use). To require a person to approve each production deploy, add required reviewers in **Settings → Environments → production → Deployment protection rules**, and limit it to the `main` branch under **Deployment branches and tags**.
