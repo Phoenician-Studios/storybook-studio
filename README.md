@@ -6,7 +6,7 @@
 
 ## Docs
 - [Product plan](docs/product-plan.md): vision, roles, creation journey, AI principles, collaboration, safety and privacy, architecture, roadmap.
-- [Legal workplan](docs/legal-plan.md): COPPA, state privacy laws, AI, IP, safety and commerce checklist to brief an attorney (not legal advice).
+- Legal workplan: kept in Confluence, not in this repo (page "Storybook Studio – Legal Workplan"). It covers COPPA, state privacy laws, AI, IP, safety and commerce, to brief an attorney (not legal advice).
 - [Development environment](docs/development-environment.md): Claude Code cloud environment setup for agent sessions (local and Cloudflare setup to follow).
 
 ## Stack (decided)

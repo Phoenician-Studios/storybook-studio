@@ -143,7 +143,7 @@ Print files are rendered server-side as PDF/X at 300 DPI with 0.125 in bleed. Th
 - **Data minimization:** child profiles hold first name or nickname, age band and avatar only. Shipping addresses belong to the parent account. A data-retention policy with automatic deletion of drafts that are abandoned for a long time.
 - **No ad tracking** on child surfaces. First-party, privacy-safe analytics only.
 - **Moderation:** text filters (profanity, personal information such as addresses or phone numbers in story text), image moderation on uploads, and human review for anything going to a public gallery or to print with flags.
-- **AI guardrails:** kid-safe model prompts, no free-form chat with children, parent-set AI level per child (Off / Light / Full), contracts with AI providers that rule out training on children's data and keep data retention minimal, and moderation on all AI output. See `legal-plan.md`.
+- **AI guardrails:** kid-safe model prompts, no free-form chat with children, parent-set AI level per child (Off / Light / Full), contracts with AI providers that rule out training on children's data and keep data retention minimal, and moderation on all AI output. See the Legal Workplan page in Confluence.
 - Further work later: state laws (e.g., California AADC), GDPR-K/UK Children's Code before any international launch, and a kidSAFE or similar seal.
 
 ---

@@ -8,7 +8,7 @@ Storybook Studio (working name) is a web app where children aged 5–12, their p
 
 Source of truth, read before any large change:
 - [docs/product-plan.md](docs/product-plan.md): roles, creation journey, AI principles, architecture, data model, roadmap.
-- [docs/legal-plan.md](docs/legal-plan.md): COPPA, state law, AI, IP, safety and commerce requirements.
+- The legal workplan (the "Storybook Studio – Legal Workplan" page in Confluence, not in this repo): COPPA, state law, AI, IP, safety and commerce requirements. Ask the user if you can't reach it.
 
 If code and the plans disagree, stop and raise it. Don't quietly pick one.
 
@@ -38,7 +38,7 @@ These come from the plans. A PR that breaks one of them doesn't merge.
 - Label all AI output in the UI. Log AI use per book (feature, page, model, time).
 - Enforce the per-child AI level (Off / Light / Full) on the server, for every AI endpoint.
 - Only use vendors whose terms rule out training on our data and keep retention minimal. Route all AI calls through AI Gateway. Moderate all AI output.
-- Adding a new AI vendor or feature needs a terms check first; see legal plan 2.4 and 2.8.
+- Adding a new AI vendor or feature needs a terms check first; see sections 2.4 and 2.8 of the Legal Workplan in Confluence.
 
 **Credits and approvals**
 - Book credits are generated from page credits. Parents can't edit them; to change a credit, reassign the page.
@@ -85,7 +85,7 @@ packages/policy/     Authorization: can(actor, action, resource) and its tests
 packages/db/         Drizzle schema, migrations, data-access modules
 packages/ai/         AI Gateway client, AI-level checks, AI-use logging, moderation
 packages/ui/         Shared components, including kid-sized controls
-docs/                Product and legal plans
+docs/                Product plan and dev environment guide
 ```
 
 When one of these directories is created, add a short `CLAUDE.md` inside it for area-specific rules (for example, migration rules in `packages/db`).
