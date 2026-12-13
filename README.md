@@ -6,6 +6,7 @@
 
 ## Docs
 - [Product plan](docs/product-plan.md): vision, roles, creation journey, AI principles, collaboration, safety and privacy, architecture, roadmap.
+- [Legal workplan](docs/legal-plan.md): COPPA, state privacy laws, AI, IP, safety and commerce checklist to brief an attorney (not legal advice).
 
 ## Stack (decided)
 Next.js on Cloudflare Workers · D1 · R2 · Durable Objects (live co-authoring) · Queues · Browser Rendering (print PDFs) · Better Auth · Stripe. See [section 7 of the plan](docs/product-plan.md#7-architecture-cloudflare-stack-decided).
