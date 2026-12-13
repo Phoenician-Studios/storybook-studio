@@ -1,0 +1,250 @@
+# Storybook Studio — Product Plan (v1)
+
+*Working name. Draft dated 2026-12-11.*
+
+## 1. Vision
+
+A website where **children, parents, or both together** write and illustrate their own storybook, then receive a **digital flipbook** and a **professionally printed book shipped to their door**.
+
+> **You're the authors and illustrators. We're the publisher.**
+
+### AI-powered, kid-made
+We use AI to **amplify the child's imagination, not replace it**. The child's ideas, words and drawings always come first; AI makes them shine.
+
+| Principle | What it means in the product |
+|---|---|
+| **Kid first, AI second** | Every AI feature starts from something the child made: a sketch, a sentence, a story idea. There is no "generate a book from a prompt" button |
+| **The original is always kept** | Any AI-enhanced page keeps the child's original next to it. The kid picks which goes in the book, and the book can include a "behind the scenes" spread of the originals |
+| **AI asks, the kid decides** | AI story coaching asks questions ("What is your dragon afraid of?"). It doesn't write the plot |
+| **Honest credits** | Each book shows "Story and art by Mia · polished with AI helpers" when AI was used |
+| **Parents decide** | Parents set how much AI help each child gets: Off, Light (clean-up and coaching) or Full (illustration enhancement and animation) |
+
+### Working assumptions (confirm or change)
+| Decision | Assumption |
+|---|---|
+| Ages | Kids 5–12, with two modes: **Junior** (5–8) and **Explorer** (9–12) |
+| AI role | A core feature that **enhances** the child's own work; the child's creativity stays primary; parents set the level |
+| First customer | Parents (direct to consumer). Classrooms come in phase 3 |
+| Printing | Print-on-demand partner via API; no in-house printing |
+| Market | US launch, English only |
+
+---
+
+## 2. Users and roles
+
+| Role | Who | Can do |
+|---|---|---|
+| **Parent / guardian** (account owner) | Adult with a verified account | Gives COPPA consent, creates child profiles, writes books alone or with kids, approves anything a child wants to publish or print, pays |
+| **Child creator** | Child profile under a parent account (no email or password; PIN or picture login) | Creates and edits their own books and shared books. Cannot buy, share publicly or message anyone outside the family |
+| **Co-author** (invited adult) | Second parent, grandparent, relative | Joins a specific book by invitation, with permissions set by the parent |
+| **Teacher** (phase 3) | Verified educator | Class roster, assignments, class anthology |
+| **Admin / moderator** | Internal staff | Review queue, print QA, support |
+
+### Three ways to make a book
+1. **Kid-authored:** the child leads and the parent approves at the end.
+2. **Parent-authored:** the parent writes for their child, for example a bedtime story starring them. It gets the same guided tools in an adult-friendly mode.
+3. **Co-authored (family book):** one book, several authors, each page credited ("Words by Mia, pictures by Dad").
+
+---
+
+## 3. The creation journey
+
+```
+Plan story → Write pages → Illustrate → Design cover & layout → Preview → Approve → Order print → Track shipment
+```
+
+### 3.1 Story planner
+- **Junior:** a picture-card story spine: *Who is your hero? → Where do they live? → What goes wrong? → How do they fix it? → How does it end?* Read-aloud prompts, plus tap-to-pick answers or voice input.
+- **Explorer:** a character sheet, setting, beginning/middle/end plot board, and optional story structures (adventure, mystery, friendship, "how-to", poems).
+- **Parent mode:** the same structures plus templates such as bedtime story, first-day-of-school, new sibling, family-history and memory book.
+- The planner turns into a **page outline** (12, 16 or 24 story pages).
+
+### 3.2 Page editor
+- Text box with large kid-friendly fonts, spellcheck with gentle hints (no auto-rewrite) and read-aloud via text-to-speech.
+- **Voice-to-text** for early writers. In co-author mode a parent can **scribe** while the child dictates, and the page is credited to the child.
+- Page layouts: full-bleed picture, picture on top with text below, text-only, two-page spread.
+
+### 3.3 Illustration studio
+- **Drawing canvas:** brushes, crayon/marker/watercolor textures, fill, stickers and shapes, layers (Explorer), undo, works with stylus and touch.
+- **Upload paper drawings:** photo or scan → automatic crop, background clean-up, color boost and de-skew, so kids can still draw on paper.
+- **Character library:** save a drawn hero once and reuse them across pages.
+
+### 3.3a AI Magic Studio (the child's art, enhanced)
+| Feature | What the kid does | What AI does |
+|---|---|---|
+| **Magic Polish** | Draws a sketch (on screen or on paper) | Produces 2–3 polished versions **in the style of the child's drawing**: same shapes, same colors, same character. The kid picks one or keeps the original |
+| **Style slider** | Moves a slider from "My drawing" to "Storybook" | Controls how much it changes the drawing, so the child stays in control |
+| **Character keeper** | Draws their hero once | Keeps that character consistent on every page |
+| **Background helper** | Draws the main character | Suggests a matching background scene the kid can accept, change or redraw |
+| **Bring it to life** | Finishes the book | Light animation in the digital flipbook: blinking eyes, moving clouds, page-turn sounds |
+| **Before and after page** | – | Adds an optional "Original art" spread at the back of the printed book |
+
+**Default is always the original:** Magic Polish opens with "Keep my drawing" selected, and the AI versions are offered alongside it, never chosen in advance.
+
+Guardrails: the model only works from the child's own drawing or text. Child content is never used for training (contracts must require this). All output passes image moderation. Every AI version is labeled and can be undone.
+
+### 3.3b AI Story Coach (the child's words, supported)
+- **Question coach:** asks open questions when the kid is stuck ("What does the castle smell like?"). It never writes the sentence for them.
+- **Word helper:** spelling and "a stronger word" suggestions. The kid taps to accept each one.
+- **Read-back:** reads the page aloud so the child can hear their own story.
+- **Idea dice** (Junior): a random character, place and problem to spark a story, which the kid then builds.
+- **Parent mode:** parents get stronger writing help (structure, rhyme, editing) for parent-authored books, still without one-click full books.
+
+### 3.4 Cover and book design
+- Cover designer: title, back-cover blurb, author photo or drawing, and a dedication page the family writes freely.
+- **Author credits are generated automatically from page credits** ("Story by Mia, age 7 · Pictures by Mia and Dad · polished with AI helpers") and **parents can't edit them**, so "made by your child" claims stay honest (FTC/CARU). To change a credit, reassign the page itself.
+- Themes: fonts, color palettes and page borders, all checked to be print-safe.
+- Automatic "About the Author" page and copyright/date page as a keepsake.
+
+### 3.5 Preview and approval
+- A **3D flipbook preview** that matches the print exactly, with trim and bleed guides only on the preflight screen.
+- **Preflight checks:** low-resolution images, text too close to the edge, empty pages, page count matching the print format.
+- **Parent approval gate** before anything is printed or shared. It's unlocked with a separate 4-digit **grown-up PIN**, set at sign-up and changed in Settings, rather than the account password. The PIN is quick on a shared iPad and kids are less likely to know it.
+
+---
+
+## 4. Collaboration (parent + child + family)
+
+| Feature | Detail |
+|---|---|
+| **Shared book** | One book, several contributors from the same family account plus invited adults |
+| **Page ownership and credits** | Each page records its writer and illustrator. Credits are generated for the title page |
+| **Live co-editing** | Both people in the book at once, with presence cursors ("Dad is on page 4"), for sitting side by side on two devices |
+| **Async turns** | "Your turn" mode: the parent writes page 1, the child draws it, and a notification is sent to the parent's account only |
+| **Suggestions, not overwrites** | Adults can leave sticker-style comments or suggestions on a child's page. The child accepts or ignores them, so the child's work stays the child's |
+| **Remote family** | A grandparent in another city co-authors by invitation. All communication goes through the parent-controlled book; there is no direct chat with the child |
+| **Version history** | Restore any page, so mistakes are never lost |
+
+Technically this uses a CRDT document model (Yjs) per book, so live and offline editing merge cleanly.
+
+---
+
+## 5. Outputs
+
+### Digital
+- Web flipbook with optional read-aloud (TTS, or **the child's own recorded narration** per page, which is a strong differentiator).
+- Private family share link (expiring, view-only). Public gallery only with parent opt-in and moderation.
+- PDF download.
+
+### Print (via POD partner)
+| Product | Spec (initial) |
+|---|---|
+| Softcover | 8×8 in, 24–32 pages |
+| Hardcover (flagship) | 8.5×8.5 in casewrap, 24–32 pages, premium paper |
+| Add-ons | Extra copies, gift wrap and message, multi-book bundles, later poster or bookplate |
+
+Print files are rendered server-side as PDF/X at 300 DPI with 0.125 in bleed. The vendor is chosen by quality tests across 2–3 POD partners (Lulu, Gelato, Peecho, Blurb). See the business proposal for unit economics.
+
+---
+
+## 6. Safety, privacy and compliance (built in from day 1)
+
+- **COPPA (amended rule in force since Apr 22, 2026):** parent-first sign-up; verifiable parental consent (card check, text-plus or ID methods); **separate** consent for any third-party disclosure that isn't essential (print and shipping are essential; analytics and marketing are not).
+- **Data minimization:** child profiles hold first name or nickname, age band and avatar only. Shipping addresses belong to the parent account. A data-retention policy with automatic deletion of drafts that are abandoned for a long time.
+- **No ad tracking** on child surfaces. First-party, privacy-safe analytics only.
+- **Moderation:** text filters (profanity, personal information such as addresses or phone numbers in story text), image moderation on uploads, and human review for anything going to a public gallery or to print with flags.
+- **AI guardrails:** kid-safe model prompts, no free-form chat with children, parent-set AI level per child (Off / Light / Full), contracts with AI providers that rule out training on children's data and keep data retention minimal, and moderation on all AI output. See `legal-plan.md`.
+- Further work later: state laws (e.g., California AADC), GDPR-K/UK Children's Code before any international launch, and a kidSAFE or similar seal.
+
+---
+
+## 7. Architecture: Cloudflare stack (decided)
+
+We build on **Cloudflare's developer platform**: Workers, D1, R2, Durable Objects and Queues. Workers is used rather than Pages, because Cloudflare now directs new full-stack projects to Workers with static assets.
+
+| Layer | Choice | Why |
+|---|---|---|
+| Web app | Next.js (App Router) + TypeScript + Tailwind, deployed to **Cloudflare Workers** via OpenNext (or Cloudflare's vinext) | One codebase for marketing, parent and editor screens, served at the edge |
+| Editor | Canvas: Konva or Fabric.js; text: TipTap | Mature, touch- and stylus-friendly |
+| Live co-authoring | **Durable Objects**: one per book, holding its Yjs document (y-partyserver / PartyKit pattern) with WebSocket hibernation | Purpose-built for real-time rooms; live and take-turns editing merge cleanly; no separate realtime server |
+| Database | **D1** (SQLite) for families, child profiles, books, pages metadata, orders, consent records, audit log | Small, relational records only; large files live in R2 |
+| Auth | **Better Auth** on D1 (parent accounts, sessions); child profiles sign in by picture password or PIN under the parent's session; grown-up PIN for approvals | Runs on Workers + D1; the COPPA consent flow is custom either way |
+| Authorization | **One shared policy layer** in the Worker (e.g. `can(actor, action, resource)`), required on every query, with a dedicated test suite | D1 has no row-level security, so family/child isolation is enforced in code and tested exhaustively |
+| Media storage | **R2** for drawings, uploads, narration audio and print PDFs; signed, short-lived URLs only | No egress fees for an image- and PDF-heavy app |
+| Image processing | **Cloudflare Images** (resize, thumbnails) + an image-model call for Magic Polish | Drawing clean-up and thumbnails at the edge |
+| Background jobs | **Queues** (+ Cron Triggers) for print rendering, vendor order submission, retention/auto-delete jobs | Retries and dead-letter queues built in |
+| Print rendering | **Browser Rendering** (headless Chromium in Workers) → PDF at 300 DPI with bleed, then preflight (pdf-lib) | Printed book matches the on-screen preview exactly |
+| AI | Claude for Story Coach and word help; sketch-to-image model for Magic Polish; TTS for read-aloud; called through **AI Gateway** for logging, rate limits and provider switching | Every provider contractually barred from training on or retaining children's data; per-child AI level enforced server-side |
+| Feature flags | Cloudflare Flagship (or a D1 table at first) | Per-child AI level, staged rollouts |
+| Payments | Stripe Checkout + Stripe Tax; Stripe Billing for the Author Club subscription; webhooks into a Worker | Only the parent is ever charged |
+| Fulfilment | POD vendor API (Lulu / Gelato / IngramSpark) via Queues + webhooks → order status → email to the parent (Cloudflare Email Service or Postmark) | |
+| Bot protection | **Turnstile** on sign-up, login and checkout | Privacy-friendly CAPTCHA alternative |
+| Analytics and ops | Privacy-first, first-party only: Workers Analytics Engine for product metrics; Workers Logs/observability for errors; **no third-party trackers on child screens** | Required by the COPPA plan |
+| Environments | Separate Cloudflare environments (dev / staging / prod), each with its own D1, R2 and Durable Object namespaces; Wrangler + CI deploys | Test data never touches production |
+
+### Known trade-offs and how we handle them
+- **No database-level row security:** every data access goes through the shared authorization layer; CI blocks merges if authorization tests fail; periodic access reviews.
+- **D1 size and write limits** (per-database caps, single writer): fine for metadata. If needed later, split into one database per region or per school district.
+- **SQLite instead of Postgres:** no advanced Postgres features needed; use Drizzle ORM for typed queries and migrations.
+- **Next.js on Workers needs an adapter:** keep to features the adapter supports; test the build in CI from day one.
+- **Backups:** D1 Time Travel (point-in-time restore) plus scheduled exports to R2.
+
+**Alternative kept on file:** if row-level security becomes a hard requirement (for example for a school district contract), move only the database to Supabase Postgres, connected through **Hyperdrive**, and keep everything else on Cloudflare.
+
+### Core data model
+```
+Family (account) ─┬─ ParentUser (+ consent records)
+                  ├─ ChildProfile (nickname, age_band, avatar, pin)
+                  └─ Address
+Book ─┬─ owner_family, mode (kid | parent | co), status (draft|review|approved|printed)
+      ├─ Contributor (user|child, role: writer/illustrator/editor, invited_by)
+      ├─ StoryPlan (structure, answers)
+      ├─ Page (order, layout, text, drawing_ref, narration_ref, credits)
+      ├─ Cover, Theme
+      └─ Version snapshots
+Asset (drawing, upload, audio) · Order ─ OrderItem ─ PrintJob (vendor_id, status, tracking)
+ModerationFlag · ConsentRecord · AuditLog
+```
+
+---
+
+## 8. Phased roadmap
+
+### Phase 0: Validate (4–6 weeks)
+- Clickable prototype of the planner, editor and preview; test with 10–15 families.
+- Order sample books from 3 POD vendors; compare quality, cost and shipping time.
+- Landing page and waitlist; test pricing (see business proposal).
+- COPPA legal review and choice of consent provider.
+
+### Phase 1: MVP (≈3 months)
+- Parent account, child profiles, consent flow.
+- Kid mode and parent mode: planner (Junior and Explorer), page editor, drawing canvas, photo upload with clean-up.
+- **AI in the first version:** Story Coach (questions, word helper, read-back), **Magic Polish** with the style slider and original kept, parent AI-level setting, and "made by" credits.
+- **Async family collaboration** (shared book, page credits, turn notifications to the parent).
+- Cover designer, flipbook preview, preflight, parent approval.
+- Stripe checkout, one POD vendor, hardcover and softcover, order tracking.
+- Private share link and PDF.
+
+### Phase 2: Delight and growth (≈3 months)
+- **Live co-editing** with presence; remote co-authors (grandparents).
+- Recorded narration and read-aloud flipbook.
+- AI Character Keeper, Background Helper, animated "Bring it to life" flipbook, "Original art" spread; more themes and templates.
+- Gift flow (buy a "book credit" for a child), bundles, extra copies, referral credits.
+- Moderated public gallery (opt-in).
+
+### Phase 3: Schools and scale (≈4–6 months)
+- Teacher accounts, class rosters (no child email), assignments, class anthology.
+- School pricing and fundraiser model (families buy copies).
+- Tablet apps (iPad first) for drawing; offline drafts.
+- Second print vendor and international shipping assessment.
+
+---
+
+## 9. Success metrics
+| Stage | Metric |
+|---|---|
+| Activation | % of new families who finish a story plan; % who finish a book |
+| Engagement | Pages per session; share of books with 2+ contributors (co-authoring adoption) |
+| Conversion | Finished book → print order rate; average order value; extra-copy attach rate |
+| Retention | Second book within 90 days |
+| Quality | Print reprint/complaint rate < 2%; delivery time |
+| Safety | Moderation flags per 1,000 pages; time to resolve flags |
+
+---
+
+## 10. Open questions
+1. Final age range and whether teens (13+) get their own tier.
+2. Default AI level for each age mode (suggested: Junior = Light, Explorer = Light, parent can switch to Full), and whether Full AI is a premium tier.
+3. Subscription vs. pay-per-book. This depends on the business proposal's pricing analysis.
+4. Brand name and domain.
+5. Build team: in-house vs. agency for the MVP.

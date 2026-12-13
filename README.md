@@ -1,0 +1,14 @@
+# Storybook Studio
+
+*Working name.* A web app where children, parents, or both together write and illustrate their own storybooks, then receive a digital flipbook and a professionally printed book shipped home.
+
+> **AI-powered, kid-made.** You're the authors and illustrators. We're the publisher.
+
+## Docs
+- [Product plan](docs/product-plan.md): vision, roles, creation journey, AI principles, collaboration, safety and privacy, architecture, roadmap.
+
+## Stack (decided)
+Next.js on Cloudflare Workers · D1 · R2 · Durable Objects (live co-authoring) · Queues · Browser Rendering (print PDFs) · Better Auth · Stripe. See [section 7 of the plan](docs/product-plan.md#7-architecture-cloudflare-stack-decided).
+
+## Status
+Planning. No application code yet.
