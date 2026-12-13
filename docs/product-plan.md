@@ -200,13 +200,8 @@ ModerationFlag · ConsentRecord · AuditLog
 
 ## 8. Phased roadmap
 
-### Phase 0: Prepare (2–3 weeks)
-- The UI/UX mockups are the design reference for the MVP. There's no separate clickable prototype and no family test sessions before the build.
-- Order sample books from 3 POD vendors; compare quality, cost and shipping time.
-- Landing page and waitlist; test pricing (see business proposal).
-- COPPA legal review and choice of consent provider.
-
 ### Phase 1: MVP (≈3 months)
+- Built straight from the UI/UX mockups: no separate prototype or pre-build family testing.
 - Parent account, child profiles, consent flow.
 - Kid mode and parent mode: planner (Junior and Explorer), page editor, drawing canvas, photo upload with clean-up.
 - **AI in the first version:** Story Coach (questions, word helper, read-back), **Magic Polish** with the style slider and original kept, parent AI-level setting, and "made by" credits.
@@ -215,6 +210,12 @@ ModerationFlag · ConsentRecord · AuditLog
 - Stripe checkout, one POD vendor, hardcover and softcover, order tracking.
 - First feedback from real families comes from a beta on the MVP, after the consent flow is live.
 - Private share link and PDF.
+
+### Follow-ups to the MVP build
+These come after the core build work, not before it:
+- Order sample books from 3 POD vendors; compare quality, cost and shipping time, and pick the MVP print vendor.
+- Landing page and waitlist; test pricing (see business proposal).
+- COPPA legal review and choice of consent provider. This one is a launch gate: no real child data until the consent flow is reviewed and live.
 
 ### Phase 2: Delight and growth (≈3 months)
 - **Live co-editing** with presence; remote co-authors (grandparents).

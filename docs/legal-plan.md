@@ -170,18 +170,6 @@ Large AI vendors often won't negotiate, so pick vendors whose standard terms alr
 
 ## 3. Phased checklist
 
-### Phase 0 — Preparation (no family testing)
-| What | Why | Owner | Cost *(estimate)* | Pri |
-|---|---|---|---|---|
-| Delaware C-corp, vesting, 83(b), founder IP assignment | Clean equity and IP | A + F | DE min. tax $175/$400 + $50; counsel: quote | P0 |
-| IP assignment from any agency or freelancer | Own the code and designs | A | Template | P0 |
-| Trademark clearance; intent-to-use filing in 4 classes; then domains | Avoid rebranding | A + F | USPTO $1,400 (4 × $350) + counsel | P0 |
-| No real child data before the consent flow is live; design work uses the UI mockups and synthetic content only | COPPA applies to any child data we collect | F | — | P0 |
-| Screen AI and POD vendors on terms (training, retention, minors, DPA) | Terms can kill features | F | — | P0 |
-| Data map and integral/separate-consent table | Basis for notices | F → A | — | P0 |
-| Choose a VPC method or vendor | Core sign-up screen | F + A | Vendor quote | P0 |
-| Talk to an insurance broker | Underwriting needs | F | See 2.10 | P1 |
-
 ### Phase 1 — MVP launch
 | What | Why | Owner | Cost *(estimate)* | Pri |
 |---|---|---|---|---|
@@ -201,6 +189,20 @@ Large AI vendors often won't negotiate, so pick vendors whose standard terms alr
 | WCAG 2.1 AA audit of parent flows | ADA | F | Quote | P1 |
 | Apply to a safe harbor program | Compliance and trust | F | Quote | P1 |
 | Marketing rules (parents only, influencer disclosures, reviews) | FTC, CARU | F + A | — | P1 |
+
+### Setup follow-ups (after the core MVP build)
+These come after the core build work. The P0 items still have to be done before the MVP launches.
+
+| What | Why | Owner | Cost *(estimate)* | Pri |
+|---|---|---|---|---|
+| Delaware C-corp, vesting, 83(b), founder IP assignment | Clean equity and IP | A + F | DE min. tax $175/$400 + $50; counsel: quote | P0 |
+| IP assignment from any agency or freelancer | Own the code and designs | A | Template | P0 |
+| Trademark clearance; intent-to-use filing in 4 classes; then domains | Avoid rebranding | A + F | USPTO $1,400 (4 × $350) + counsel | P0 |
+| No real child data before the consent flow is live; design work uses the UI mockups and synthetic content only | COPPA applies to any child data we collect | F | — | P0 |
+| Screen AI and POD vendors on terms (training, retention, minors, DPA) | Terms can kill features | F | — | P0 |
+| Data map and integral/separate-consent table | Basis for notices | F → A | — | P0 |
+| Choose a VPC method or vendor | Core sign-up screen | F + A | Vendor quote | P0 |
+| Talk to an insurance broker | Underwriting needs | F | See 2.10 | P1 |
 
 ### Phase 2 — Growth
 | What | Why | Owner | Pri |
