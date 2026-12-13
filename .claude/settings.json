@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(gh api repos/Phoenician-Studios/storybook-studio/issues/*/comments -f body='@codex review')"
+    ]
+  }
+}
