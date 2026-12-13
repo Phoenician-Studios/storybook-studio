@@ -1,0 +1,194 @@
+import type { Action, ResourceFor } from "./actions";
+import type { Actor } from "./actors";
+import { allow, deny, type Decision, type DenyReason } from "./decision";
+import { isContributor, personOf, samePerson, type Relation } from "./relation";
+import type { BookResource, ConsentPurpose, FamilyScope, PersonRef } from "./resources";
+
+// The rules, one per action. Deny is the default everywhere: a rule allows
+// only the relations it names. Checks every action gets before its rule
+// (consent for children and co-authors) live in ./can.ts.
+
+type Rule<A extends Action> = (actor: Actor, resource: ResourceFor<A>, relation: Relation) => Decision;
+
+export type Rules = { readonly [A in Action]: Rule<A> };
+
+const notAllowed: Record<Exclude<Relation, "familyParent">, DenyReason> = {
+  familyChild: "child_not_allowed",
+  coAuthor: "co_author_not_allowed",
+  staff: "staff_not_allowed",
+  outsider: "outside_family",
+};
+
+interface ParentOnlyOptions {
+  /** Needs the grown-up PIN (the parent approval gate). */
+  readonly pin?: boolean;
+  /** Consents the resource's family must have granted. */
+  readonly consents?: readonly ConsentPurpose[];
+}
+
+function missingConsent(family: FamilyScope, consents: readonly ConsentPurpose[] = []): boolean {
+  return consents.some((purpose) => !family.consents.has(purpose));
+}
+
+/** Only a parent of the resource's own family. */
+function parentOnly<R>(family: (resource: R) => FamilyScope, options: ParentOnlyOptions = {}) {
+  return (actor: Actor, resource: R, relation: Relation): Decision => {
+    if (relation !== "familyParent") return deny(notAllowed[relation]);
+    if (missingConsent(family(resource), options.consents)) return deny("consent_required");
+    if (options.pin && !(actor.kind === "parent" && actor.grownUpPinVerified)) {
+      return deny("grown_up_pin_required");
+    }
+    return allow;
+  };
+}
+
+const ownFamily = (resource: { readonly family: FamilyScope }) => resource.family;
+const pageFamily = (resource: { readonly book: BookResource }) => resource.book.family;
+
+/** Reading a book or anything in it. */
+function readBook(book: BookResource, relation: Relation): Decision {
+  switch (relation) {
+    case "familyParent":
+    case "familyChild": // the family bookshelf: children see their family's books
+    case "coAuthor": // invited to this book
+      return allow;
+    case "staff":
+      return book.underStaffReview ? allow : deny("staff_not_allowed");
+    case "outsider":
+      return deny("outside_family");
+  }
+}
+
+/** Working on a book's content: parents of the family, contributing children, invited co-authors. */
+function contributeToBook(actor: Actor, book: BookResource, relation: Relation): Decision {
+  switch (relation) {
+    case "familyParent":
+    case "coAuthor":
+      return allow;
+    case "familyChild": {
+      const me = personOf(actor);
+      return me !== null && isContributor(book, me) ? allow : deny("not_a_contributor");
+    }
+    case "staff":
+      return deny("staff_not_allowed");
+    case "outsider":
+      return deny("outside_family");
+  }
+}
+
+/**
+ * Changing a page. Adults other than the family's parents (co-authors) leave
+ * suggestions on a child's page instead of overwriting it (product plan §4),
+ * so a co-author can't change a page credited to a child.
+ */
+function changePage(actor: Actor, book: BookResource, credits: readonly PersonRef[], relation: Relation): Decision {
+  const base = contributeToBook(actor, book, relation);
+  if (!base.allowed) return base;
+  if (relation === "coAuthor" && credits.some((c) => c.kind === "child")) {
+    return deny("co_author_not_allowed");
+  }
+  return allow;
+}
+
+export const rules: Rules = {
+  "family.read": parentOnly(ownFamily),
+  "family.update": parentOnly(ownFamily),
+  "family.delete": parentOnly(ownFamily, { pin: true }),
+  "consent.read": parentOnly(ownFamily),
+  "consent.record": parentOnly(ownFamily),
+  "address.read": parentOnly(ownFamily),
+  "address.manage": parentOnly(ownFamily),
+  // The family's activity log (IDs only), for the family's parents and for staff support.
+  "auditLog.read": (_actor, _resource, relation) => {
+    if (relation === "familyParent" || relation === "staff") return allow;
+    return deny(notAllowed[relation]);
+  },
+
+  "childProfile.list": parentOnly(ownFamily),
+  // No child profile before verifiable parental consent (CLAUDE.md).
+  "childProfile.create": parentOnly(ownFamily, { consents: ["vpc"] }),
+  "childProfile.read": (actor, resource, relation) => {
+    if (relation === "familyParent") return allow;
+    if (relation === "familyChild") {
+      const me = personOf(actor);
+      return me !== null && samePerson(me, { kind: "child", childProfileId: resource.childProfileId })
+        ? allow
+        : deny("child_not_allowed");
+    }
+    return deny(notAllowed[relation]);
+  },
+  "childProfile.update": parentOnly(ownFamily),
+  "childProfile.delete": parentOnly(ownFamily),
+
+  "book.list": (_actor, _resource, relation) =>
+    relation === "familyParent" || relation === "familyChild" ? allow : deny(notAllowed[relation]),
+  "book.create": (_actor, _resource, relation) =>
+    relation === "familyParent" || relation === "familyChild" ? allow : deny(notAllowed[relation]),
+  "book.read": (_actor, resource, relation) => readBook(resource, relation),
+  "book.update": (actor, resource, relation) =>
+    relation === "coAuthor" ? deny("co_author_not_allowed") : contributeToBook(actor, resource, relation),
+  "book.delete": parentOnly(ownFamily),
+  "book.submitForReview": (actor, resource, relation) =>
+    relation === "coAuthor" ? deny("co_author_not_allowed") : contributeToBook(actor, resource, relation),
+  // Publishing, sharing and printing need the parent approval gate (CLAUDE.md).
+  "book.approve": parentOnly(ownFamily, { pin: true }),
+  "book.createShareLink": parentOnly(ownFamily, { pin: true, consents: ["vpc", "share_links"] }),
+  "book.publishToGallery": parentOnly(ownFamily, { pin: true, consents: ["vpc", "gallery"] }),
+  // Parent-only invites, with consent to disclose to that person (Legal Workplan §3).
+  "book.inviteCoAuthor": parentOnly(ownFamily, { pin: true, consents: ["vpc", "co_authors"] }),
+  "book.removeContributor": parentOnly(ownFamily),
+
+  "page.read": (_actor, resource, relation) => readBook(resource.book, relation),
+  "page.create": (actor, resource, relation) => contributeToBook(actor, resource, relation),
+  "page.update": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
+  "page.delete": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
+  // Credits are generated from pages; to change one, a parent reassigns the page (CLAUDE.md).
+  "page.reassignCredit": parentOnly(pageFamily),
+
+  "asset.read": (actor, resource, relation) => {
+    if (resource.book !== null) return readBook(resource.book, relation);
+    // A family-level asset (not in a book): the family's parents, or the child who made it.
+    if (relation === "familyParent") return allow;
+    if (relation === "familyChild") {
+      const me = personOf(actor);
+      return me !== null && resource.createdBy !== null && samePerson(me, resource.createdBy)
+        ? allow
+        : deny("child_not_allowed");
+    }
+    return deny(notAllowed[relation]);
+  },
+  // No upload before verifiable parental consent (CLAUDE.md).
+  "asset.upload": (actor, resource, relation) => {
+    if (!resource.family.consents.has("vpc")) return deny("consent_required");
+    return contributeToBook(actor, resource, relation);
+  },
+  "asset.delete": (actor, resource, relation) => {
+    if (relation === "familyParent") return allow;
+    if (relation === "familyChild" || relation === "coAuthor") {
+      const me = personOf(actor);
+      return me !== null && resource.createdBy !== null && samePerson(me, resource.createdBy)
+        ? allow
+        : deny(notAllowed[relation]);
+    }
+    return deny(notAllowed[relation]);
+  },
+
+  "order.list": parentOnly(ownFamily),
+  // Only the parent is ever charged; printing goes through the approval gate.
+  "order.create": parentOnly(ownFamily, { pin: true }),
+  "order.read": parentOnly(ownFamily),
+
+  // No messaging feature exists yet. Children message no one (CLAUDE.md), and
+  // no one messages a child. Parents may reach other parents of their own family.
+  "message.send": (_actor, resource, relation) => {
+    if (relation === "familyChild") return deny("child_not_allowed");
+    if (relation !== "familyParent") return deny("messaging_not_allowed");
+    const { recipient } = resource;
+    return recipient.kind === "parent" && recipient.familyId === resource.family.familyId
+      ? allow
+      : deny("messaging_not_allowed");
+  },
+
+  "staffQueue.review": (_actor, _resource, relation) =>
+    relation === "staff" ? allow : deny("staff_not_allowed"),
+};

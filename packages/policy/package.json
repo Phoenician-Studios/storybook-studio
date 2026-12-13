@@ -1,0 +1,24 @@
+{
+  "name": "@storybook-studio/policy",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Authorization for Storybook Studio: can(actor, action, resource). Pure functions, no I/O.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./eslint": "./eslint-boundary.mjs"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:authz": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,118 @@
+// What is being acted on. Data-access modules load these attributes from D1
+// (the resource's own row, its book's contributors and its family's current
+// consents) before asking the policy. The policy never queries anything.
+
+/**
+ * Consent purposes, one per non-integral use (CLAUDE.md: don't bundle them).
+ * Must match `consentPurposes` in packages/db/src/schema/enums.ts; a test in
+ * packages/db checks that.
+ */
+export const consentPurposes = [
+  "vpc",
+  "ai_features",
+  "narration",
+  "gallery",
+  "co_authors",
+  "share_links",
+  "analytics",
+] as const;
+
+export type ConsentPurpose = (typeof consentPurposes)[number];
+
+/**
+ * The family that owns a resource, with the consents that family currently
+ * has granted (family-wide: the latest consent row per purpose is `granted`).
+ * Consent belongs to the family whose child's data it is, so it is read from
+ * the resource's family, not from the actor's.
+ */
+export interface FamilyScope {
+  readonly familyId: string;
+  readonly consents: ReadonlySet<ConsentPurpose>;
+}
+
+/** A person credited on, or contributing to, a book. */
+export type PersonRef =
+  | { readonly kind: "parent"; readonly parentUserId: string }
+  | { readonly kind: "child"; readonly childProfileId: string };
+
+/** A family itself, also the target for family-wide actions (create a book, place an order...). */
+export interface FamilyResource {
+  readonly type: "family";
+  readonly family: FamilyScope;
+}
+
+export interface ChildProfileResource {
+  readonly type: "childProfile";
+  readonly family: FamilyScope;
+  readonly childProfileId: string;
+}
+
+export interface BookResource {
+  readonly type: "book";
+  readonly family: FamilyScope;
+  readonly bookId: string;
+  /** Everyone with a contributor row on the book, in any role. */
+  readonly contributors: readonly PersonRef[];
+  /**
+   * True while the book is in a staff queue (an open moderation flag or a
+   * print job). Staff may read a book only then.
+   */
+  readonly underStaffReview: boolean;
+}
+
+export interface PageResource {
+  readonly type: "page";
+  readonly book: BookResource;
+  readonly pageId: string;
+  /** The page's writer and illustrator credits. */
+  readonly credits: readonly PersonRef[];
+}
+
+export interface AssetResource {
+  readonly type: "asset";
+  readonly family: FamilyScope;
+  readonly assetId: string;
+  /** The book the asset belongs to, or null for a family-level asset. */
+  readonly book: BookResource | null;
+  readonly createdBy: PersonRef | null;
+}
+
+export interface OrderResource {
+  readonly type: "order";
+  readonly family: FamilyScope;
+  readonly orderId: string;
+}
+
+/** A message someone wants to send. There is no messaging feature yet; this keeps it closed. */
+export interface MessageResource {
+  readonly type: "message";
+  readonly family: FamilyScope;
+  readonly recipient: { readonly kind: "parent" | "child"; readonly familyId: string };
+}
+
+/** The staff moderation and print-QA queue. */
+export interface StaffQueueResource {
+  readonly type: "staffQueue";
+}
+
+export type Resource =
+  | FamilyResource
+  | ChildProfileResource
+  | BookResource
+  | PageResource
+  | AssetResource
+  | OrderResource
+  | MessageResource
+  | StaffQueueResource;
+
+/** The family a resource belongs to, or null for staff-only resources. */
+export function familyOf(resource: Resource): FamilyScope | null {
+  switch (resource.type) {
+    case "page":
+      return resource.book.family;
+    case "staffQueue":
+      return null;
+    default:
+      return resource.family;
+  }
+}

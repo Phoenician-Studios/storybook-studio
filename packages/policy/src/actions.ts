@@ -1,0 +1,113 @@
+import type {
+  AssetResource,
+  BookResource,
+  ChildProfileResource,
+  FamilyResource,
+  MessageResource,
+  OrderResource,
+  PageResource,
+  StaffQueueResource,
+} from "./resources";
+
+/**
+ * Every action the policy knows, and the resource type it applies to.
+ * Adding an action here without a rule in ./rules.ts is a type error, and
+ * without allowed and denied test cases it is a test failure.
+ */
+export interface ActionResourceMap {
+  "family.read": FamilyResource;
+  "family.update": FamilyResource;
+  "family.delete": FamilyResource;
+  "consent.read": FamilyResource;
+  "consent.record": FamilyResource;
+  "address.read": FamilyResource;
+  "address.manage": FamilyResource;
+  "auditLog.read": FamilyResource;
+
+  "childProfile.list": FamilyResource;
+  "childProfile.create": FamilyResource;
+  "childProfile.read": ChildProfileResource;
+  "childProfile.update": ChildProfileResource;
+  "childProfile.delete": ChildProfileResource;
+
+  "book.list": FamilyResource;
+  "book.create": FamilyResource;
+  "book.read": BookResource;
+  "book.update": BookResource;
+  "book.delete": BookResource;
+  "book.submitForReview": BookResource;
+  "book.approve": BookResource;
+  "book.createShareLink": BookResource;
+  "book.publishToGallery": BookResource;
+  "book.inviteCoAuthor": BookResource;
+  "book.removeContributor": BookResource;
+
+  "page.read": PageResource;
+  "page.create": BookResource;
+  "page.update": PageResource;
+  "page.delete": PageResource;
+  "page.reassignCredit": PageResource;
+
+  "asset.read": AssetResource;
+  "asset.upload": BookResource;
+  "asset.delete": AssetResource;
+
+  "order.list": FamilyResource;
+  "order.create": FamilyResource;
+  "order.read": OrderResource;
+
+  "message.send": MessageResource;
+
+  "staffQueue.review": StaffQueueResource;
+}
+
+export type Action = keyof ActionResourceMap;
+
+export type ResourceFor<A extends Action> = ActionResourceMap[A];
+
+const actionList = {
+  "family.read": true,
+  "family.update": true,
+  "family.delete": true,
+  "consent.read": true,
+  "consent.record": true,
+  "address.read": true,
+  "address.manage": true,
+  "auditLog.read": true,
+  "childProfile.list": true,
+  "childProfile.create": true,
+  "childProfile.read": true,
+  "childProfile.update": true,
+  "childProfile.delete": true,
+  "book.list": true,
+  "book.create": true,
+  "book.read": true,
+  "book.update": true,
+  "book.delete": true,
+  "book.submitForReview": true,
+  "book.approve": true,
+  "book.createShareLink": true,
+  "book.publishToGallery": true,
+  "book.inviteCoAuthor": true,
+  "book.removeContributor": true,
+  "page.read": true,
+  "page.create": true,
+  "page.update": true,
+  "page.delete": true,
+  "page.reassignCredit": true,
+  "asset.read": true,
+  "asset.upload": true,
+  "asset.delete": true,
+  "order.list": true,
+  "order.create": true,
+  "order.read": true,
+  "message.send": true,
+  "staffQueue.review": true,
+} satisfies Record<Action, true>;
+
+/** All actions, for tests and audit metadata. */
+export const actions = Object.keys(actionList) as Action[];
+
+export function isAction(value: string): value is Action {
+  return Object.hasOwn(actionList, value);
+}

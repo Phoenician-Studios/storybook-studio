@@ -1,0 +1,121 @@
+import { decide, type PersonRef } from "@storybook-studio/policy";
+import { and, desc, eq, ne } from "drizzle-orm";
+import { book, bookModes, contributor } from "../schema";
+import { authorize } from "./authorize";
+import type { AccessContext } from "./context";
+import { InvalidInputError } from "./errors";
+import { loadBookResource, loadFamilyScope } from "./loaders";
+
+export interface BookView {
+  readonly id: string;
+  readonly familyId: string;
+  readonly title: string;
+  readonly mode: (typeof bookModes)[number];
+  readonly status: "draft" | "review" | "approved" | "printed";
+  readonly lastEditedAt: Date;
+}
+
+const viewColumns = {
+  id: book.id,
+  familyId: book.familyId,
+  title: book.title,
+  mode: book.mode,
+  status: book.status,
+  lastEditedAt: book.lastEditedAt,
+};
+
+const maxTitleLength = 120;
+
+function cleanTitle(title: string): string {
+  const trimmed = title.trim();
+  if (trimmed.length > maxTitleLength) throw new InvalidInputError("title");
+  return trimmed;
+}
+
+/** The family's bookshelf: every book the family owns. */
+export async function listFamilyBooks(ctx: AccessContext, familyId: string): Promise<BookView[]> {
+  const family = await loadFamilyScope(ctx.db, familyId);
+  await authorize(ctx, "book.list", { type: "family", family }, { type: "family", id: familyId });
+  return ctx.db.select(viewColumns).from(book).where(eq(book.familyId, familyId)).orderBy(desc(book.lastEditedAt));
+}
+
+/**
+ * Books in other families that the signed-in parent was invited to as a
+ * co-author. Each one is checked with the policy, so a book drops out as soon
+ * as its family revokes co-author consent or removes the invitation.
+ */
+export async function listBooksSharedWithMe(ctx: AccessContext): Promise<BookView[]> {
+  const { actor } = ctx;
+  if (actor.kind !== "parent") return [];
+
+  const invited = await ctx.db
+    .selectDistinct({ bookId: contributor.bookId })
+    .from(contributor)
+    .innerJoin(book, eq(contributor.bookId, book.id))
+    .where(and(eq(contributor.parentUserId, actor.parentUserId), ne(book.familyId, actor.familyId)));
+
+  const books: BookView[] = [];
+  for (const { bookId } of invited) {
+    const resource = await loadBookResource(ctx.db, bookId);
+    if (resource === null || !decide(actor, "book.read", resource).allowed) continue;
+    const [row] = await ctx.db.select(viewColumns).from(book).where(eq(book.id, bookId));
+    if (row) books.push(row);
+  }
+  return books;
+}
+
+export async function getBook(ctx: AccessContext, bookId: string): Promise<BookView> {
+  const resource = await loadBookResource(ctx.db, bookId);
+  await authorize(ctx, "book.read", resource, { type: "book", id: bookId });
+  const [row] = await ctx.db.select(viewColumns).from(book).where(eq(book.id, bookId));
+  if (!row) throw new Error("Book disappeared after authorization");
+  return row;
+}
+
+export interface NewBook {
+  readonly title: string;
+  readonly mode: (typeof bookModes)[number];
+}
+
+/**
+ * Create a book in the family. The creator (parent or child) is added as the
+ * book's writer and illustrator contributor, so their page credits work and a
+ * child can keep editing the book they started.
+ */
+export async function createBook(ctx: AccessContext, familyId: string, input: NewBook): Promise<BookView> {
+  const family = await loadFamilyScope(ctx.db, familyId);
+  await authorize(ctx, "book.create", { type: "family", family }, { type: "family", id: familyId });
+
+  const title = cleanTitle(input.title);
+  if (!bookModes.includes(input.mode)) throw new InvalidInputError("mode");
+
+  const creator: PersonRef | null =
+    ctx.actor.kind === "parent"
+      ? { kind: "parent", parentUserId: ctx.actor.parentUserId }
+      : ctx.actor.kind === "child"
+        ? { kind: "child", childProfileId: ctx.actor.childProfileId }
+        : null;
+  if (creator === null) throw new Error("Policy allowed book.create for a non-family actor");
+
+  const bookId = crypto.randomUUID();
+  const person =
+    creator.kind === "parent" ? { parentUserId: creator.parentUserId } : { childProfileId: creator.childProfileId };
+
+  // D1 has no interactive transactions; a batch runs atomically.
+  await ctx.db.batch([
+    ctx.db.insert(book).values({ id: bookId, familyId, title, mode: input.mode }),
+    ctx.db.insert(contributor).values([
+      { bookId, role: "writer", ...person },
+      { bookId, role: "illustrator", ...person },
+    ]),
+  ]);
+  return getBook(ctx, bookId);
+}
+
+export async function updateBookTitle(ctx: AccessContext, bookId: string, title: string): Promise<BookView> {
+  const resource = await loadBookResource(ctx.db, bookId);
+  await authorize(ctx, "book.update", resource, { type: "book", id: bookId });
+  const clean = cleanTitle(title);
+  await ctx.db.update(book).set({ title: clean, lastEditedAt: new Date() }).where(eq(book.id, bookId));
+  return getBook(ctx, bookId);
+}

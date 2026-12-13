@@ -1,0 +1,33 @@
+/** Why a request was denied. Logged to audit_log; never shown to a child. */
+export const denyReasons = [
+  /** The actor is not in the resource's family and was not invited to it. */
+  "outside_family",
+  /** A child who is not a contributor on this book. */
+  "not_a_contributor",
+  /** Children can't do this (buy, share, publish, invite, message, manage the family...). */
+  "child_not_allowed",
+  /** Invited co-authors can't do this. */
+  "co_author_not_allowed",
+  /** Staff can't do this, or not outside a review. */
+  "staff_not_allowed",
+  /** The family hasn't granted (or has revoked) the consent this needs. */
+  "consent_required",
+  /** The parent approval gate: the grown-up PIN must be checked first. */
+  "grown_up_pin_required",
+  /** Messaging is closed (no direct chat with children; children message no one). */
+  "messaging_not_allowed",
+  /** The resource doesn't exist. Logged like a denial so IDs can't be probed. */
+  "not_found",
+  /** An action the policy doesn't know. Denied by default. */
+  "unknown_action",
+] as const;
+
+export type DenyReason = (typeof denyReasons)[number];
+
+export type Decision = { readonly allowed: true } | { readonly allowed: false; readonly reason: DenyReason };
+
+export const allow: Decision = Object.freeze({ allowed: true });
+
+export function deny(reason: DenyReason): Decision {
+  return { allowed: false, reason };
+}

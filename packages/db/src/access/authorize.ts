@@ -1,0 +1,72 @@
+import { decide, familyOf, type Action, type Actor, type DenyReason, type ResourceFor } from "@storybook-studio/policy";
+import { auditLog } from "../schema";
+import type { AccessContext } from "./context";
+import { AccessDeniedError } from "./errors";
+
+/** What a denial is about, for the audit log. IDs only. */
+export interface Target {
+  readonly type: string;
+  readonly id: string | null;
+}
+
+/**
+ * Ask the policy, and on a denial write an audit_log row and throw.
+ * Pass `null` as the resource when it wasn't found: that is logged and
+ * thrown the same way, so a caller can't tell "not yours" from "not there".
+ *
+ * Every data-access function calls this before it reads or writes anything
+ * the actor asked for.
+ */
+export async function authorize<A extends Action>(
+  ctx: AccessContext,
+  action: A,
+  resource: ResourceFor<A> | null,
+  target: Target,
+): Promise<void> {
+  const decision = resource === null ? { allowed: false as const, reason: "not_found" as const } : decide(ctx.actor, action, resource);
+  if (decision.allowed) return;
+
+  const resourceFamilyId = resource === null ? null : (familyOf(resource)?.familyId ?? null);
+  await recordDenial(ctx, action, decision.reason, target, resourceFamilyId);
+  throw new AccessDeniedError(decision.reason);
+}
+
+/**
+ * The audit row for a denial. It holds IDs, the action and the reason only:
+ * never child content, PINs, tokens or personal information (CLAUDE.md).
+ * The row is filed under the actor's family; the target family's ID goes in
+ * the metadata.
+ */
+async function recordDenial(
+  ctx: AccessContext,
+  action: Action,
+  reason: DenyReason,
+  target: Target,
+  resourceFamilyId: string | null,
+): Promise<void> {
+  const { actorType, actorId, familyId } = auditActor(ctx.actor);
+  await ctx.db.insert(auditLog).values({
+    familyId: familyId ?? resourceFamilyId,
+    actorType,
+    actorId,
+    action: "authz.denied",
+    resourceType: target.type,
+    resourceId: target.id,
+    metadata: { attemptedAction: action, reason, resourceFamilyId },
+  });
+}
+
+function auditActor(actor: Actor): {
+  actorType: "parent" | "child" | "staff";
+  actorId: string;
+  familyId: string | null;
+} {
+  switch (actor.kind) {
+    case "parent":
+      return { actorType: "parent", actorId: actor.parentUserId, familyId: actor.familyId };
+    case "child":
+      return { actorType: "child", actorId: actor.childProfileId, familyId: actor.familyId };
+    case "admin":
+      return { actorType: "staff", actorId: actor.staffId, familyId: null };
+  }
+}

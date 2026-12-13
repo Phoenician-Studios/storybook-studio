@@ -1,0 +1,303 @@
+import { describe, expect, it } from "vitest";
+import { actions, decide, type Action, type Actor, type DenyReason, type ResourceFor } from "../src";
+import {
+  admin,
+  assetOn,
+  bookA,
+  bookA2,
+  bookAUnderReview,
+  bookIn,
+  childA,
+  childB,
+  childPage,
+  coAuthorB,
+  coAuthorPage,
+  famA,
+  famANoConsent,
+  famB,
+  familyA,
+  familyANoConsent,
+  parentA,
+  parentAWithPin,
+  parentC,
+  scope,
+  siblingA,
+} from "./fixtures";
+
+// The authorization matrix. Every action needs at least one allowed and one
+// denied case (checked below), and family-scoped actions need a cross-family
+// denial. SS-28 gates merges on these tests.
+
+interface Case {
+  readonly action: Action;
+  readonly actor: Actor;
+  readonly resource: unknown;
+  readonly expected: true | DenyReason;
+  readonly why: string;
+}
+
+function c<A extends Action>(action: A, actor: Actor, resource: ResourceFor<A>, expected: true | DenyReason, why: string): Case {
+  return { action, actor, resource, expected, why };
+}
+
+const childProfileA = { type: "childProfile", family: famA, childProfileId: "child-a" } as const;
+const familyB = { type: "family", family: famB } as const;
+const orderA = { type: "order", family: famA, orderId: "order-a" } as const;
+const msgToParentA = { type: "message", family: famA, recipient: { kind: "parent", familyId: "fam-a" } } as const;
+const msgToChildA = { type: "message", family: famA, recipient: { kind: "child", familyId: "fam-a" } } as const;
+const msgOutside = { type: "message", family: famA, recipient: { kind: "parent", familyId: "fam-c" } } as const;
+const staffQueue = { type: "staffQueue" } as const;
+const bookAssetByChild = assetOn(bookA, { kind: "child", childProfileId: "child-a" });
+const familyAssetByChild = assetOn(null, { kind: "child", childProfileId: "child-a" });
+
+const cases: Case[] = [
+  // Family administration: parents of the family only.
+  c("family.read", parentA, familyA, true, "parent reads own family"),
+  c("family.read", parentC, familyA, "outside_family", "cross-family"),
+  c("family.read", childA, familyA, "child_not_allowed", "children don't manage the family"),
+  c("family.update", parentA, familyA, true, "parent"),
+  c("family.update", coAuthorB, familyA, "outside_family", "co-author has no family access"),
+  c("family.delete", parentAWithPin, familyA, true, "parent with grown-up PIN"),
+  c("family.delete", parentA, familyA, "grown_up_pin_required", "PIN not checked"),
+  c("family.delete", admin, familyA, "staff_not_allowed", "staff"),
+  c("consent.read", parentA, familyA, true, "parent"),
+  c("consent.read", childA, familyA, "child_not_allowed", "child"),
+  c("consent.record", parentA, familyANoConsent, true, "parent records consent before any exists"),
+  c("consent.record", parentC, familyA, "outside_family", "cross-family"),
+  c("address.read", parentA, familyA, true, "parent"),
+  c("address.read", childA, familyA, "child_not_allowed", "addresses belong to the parent account"),
+  c("address.manage", parentA, familyA, true, "parent"),
+  c("address.manage", parentC, familyA, "outside_family", "cross-family"),
+  c("auditLog.read", parentA, familyA, true, "parent reads the family's activity log"),
+  c("auditLog.read", admin, familyA, true, "staff support"),
+  c("auditLog.read", childA, familyA, "child_not_allowed", "child"),
+  c("auditLog.read", parentC, familyA, "outside_family", "cross-family"),
+
+  // Child profiles.
+  c("childProfile.list", parentA, familyA, true, "parent"),
+  c("childProfile.list", parentC, familyA, "outside_family", "cross-family"),
+  c("childProfile.list", childA, familyA, "child_not_allowed", "child"),
+  c("childProfile.create", parentA, familyA, true, "parent with VPC"),
+  c("childProfile.create", parentA, familyANoConsent, "consent_required", "no child profile before VPC"),
+  c("childProfile.create", parentC, familyA, "outside_family", "cross-family"),
+  c("childProfile.read", parentA, childProfileA, true, "parent"),
+  c("childProfile.read", childA, childProfileA, true, "child reads own profile"),
+  c("childProfile.read", siblingA, childProfileA, "child_not_allowed", "not a sibling's profile"),
+  c("childProfile.read", coAuthorB, childProfileA, "outside_family", "co-author never sees profiles"),
+  c("childProfile.read", childB, childProfileA, "outside_family", "cross-family child"),
+  c("childProfile.update", parentA, childProfileA, true, "parent"),
+  c("childProfile.update", childA, childProfileA, "child_not_allowed", "child can't edit own profile"),
+  c("childProfile.delete", parentA, childProfileA, true, "parent"),
+  c("childProfile.delete", parentC, childProfileA, "outside_family", "cross-family"),
+
+  // Books.
+  c("book.list", parentA, familyA, true, "parent"),
+  c("book.list", childA, familyA, true, "child sees the family bookshelf"),
+  c("book.list", childB, familyA, "outside_family", "cross-family child"),
+  c("book.list", admin, familyA, "staff_not_allowed", "staff don't browse families"),
+  c("book.create", parentA, familyA, true, "parent"),
+  c("book.create", childA, familyA, true, "child"),
+  c("book.create", childA, familyANoConsent, "consent_required", "child acts only under VPC"),
+  c("book.create", coAuthorB, familyA, "outside_family", "co-author can't start books in another family"),
+  c("book.read", parentA, bookA, true, "parent"),
+  c("book.read", childA, bookA, true, "contributing child"),
+  c("book.read", siblingA, bookA, true, "family bookshelf"),
+  c("book.read", coAuthorB, bookA, true, "invited co-author"),
+  c("book.read", coAuthorB, bookA2, "outside_family", "co-author not invited to this book"),
+  c("book.read", parentC, bookA, "outside_family", "cross-family parent"),
+  c("book.read", childB, bookA, "outside_family", "cross-family child"),
+  c("book.read", admin, bookA, "staff_not_allowed", "staff outside a review"),
+  c("book.read", admin, bookAUnderReview, true, "staff during a review"),
+  c("book.read", coAuthorB, bookIn(scope("fam-a", ["vpc"])), "consent_required", "co_authors consent revoked"),
+  c("book.update", parentA, bookA, true, "parent"),
+  c("book.update", childA, bookA, true, "contributing child"),
+  c("book.update", siblingA, bookA, "not_a_contributor", "non-contributing child"),
+  c("book.update", coAuthorB, bookA, "co_author_not_allowed", "co-authors work on pages only"),
+  c("book.update", parentC, bookA, "outside_family", "cross-family"),
+  c("book.delete", parentA, bookA, true, "parent"),
+  c("book.delete", childA, bookA, "child_not_allowed", "child"),
+  c("book.delete", coAuthorB, bookA, "co_author_not_allowed", "co-author"),
+  c("book.submitForReview", childA, bookA, true, "child sends the book to the parent"),
+  c("book.submitForReview", siblingA, bookA, "not_a_contributor", "non-contributing child"),
+  c("book.submitForReview", coAuthorB, bookA, "co_author_not_allowed", "co-author"),
+  c("book.approve", parentAWithPin, bookA, true, "parent with grown-up PIN"),
+  c("book.approve", parentA, bookA, "grown_up_pin_required", "approval gate"),
+  c("book.approve", childA, bookA, "child_not_allowed", "child"),
+  c("book.approve", coAuthorB, bookA, "co_author_not_allowed", "co-author"),
+  c("book.createShareLink", parentAWithPin, bookA, true, "parent with PIN and share-link consent"),
+  c("book.createShareLink", parentA, bookA, "grown_up_pin_required", "approval gate"),
+  c("book.createShareLink", parentAWithPin, bookIn(scope("fam-a", ["vpc"])), "consent_required", "no share-link consent"),
+  c("book.createShareLink", childA, bookA, "child_not_allowed", "children can't share"),
+  c("book.publishToGallery", parentAWithPin, bookA, true, "parent with PIN and gallery consent"),
+  c("book.publishToGallery", parentAWithPin, bookIn(scope("fam-a", ["vpc", "share_links"])), "consent_required", "no gallery consent"),
+  c("book.publishToGallery", childA, bookA, "child_not_allowed", "children can't share publicly"),
+  c("book.publishToGallery", coAuthorB, bookA, "co_author_not_allowed", "co-author"),
+  c("book.inviteCoAuthor", parentAWithPin, bookA, true, "parent with PIN and co-author consent"),
+  c("book.inviteCoAuthor", parentA, bookA, "grown_up_pin_required", "approval gate"),
+  c("book.inviteCoAuthor", parentAWithPin, bookIn(scope("fam-a", ["vpc"])), "consent_required", "no co-author consent"),
+  c("book.inviteCoAuthor", childA, bookA, "child_not_allowed", "parent-only invites"),
+  c("book.inviteCoAuthor", coAuthorB, bookA, "co_author_not_allowed", "co-authors can't invite others"),
+  c("book.removeContributor", parentA, bookA, true, "parent"),
+  c("book.removeContributor", childA, bookA, "child_not_allowed", "child"),
+
+  // Pages.
+  c("page.read", parentA, childPage, true, "parent"),
+  c("page.read", coAuthorB, childPage, true, "co-author reads the invited book"),
+  c("page.read", parentC, childPage, "outside_family", "cross-family"),
+  c("page.read", admin, childPage, "staff_not_allowed", "staff outside a review"),
+  c("page.create", childA, bookA, true, "contributing child"),
+  c("page.create", coAuthorB, bookA, true, "co-author"),
+  c("page.create", siblingA, bookA, "not_a_contributor", "non-contributing child"),
+  c("page.create", coAuthorB, bookA2, "outside_family", "co-author not invited"),
+  c("page.update", childA, childPage, true, "child edits own page"),
+  c("page.update", parentA, childPage, true, "parent scribes"),
+  c("page.update", coAuthorB, coAuthorPage, true, "co-author edits own page"),
+  c("page.update", coAuthorB, childPage, "co_author_not_allowed", "suggestions, not overwrites"),
+  c("page.update", siblingA, childPage, "not_a_contributor", "non-contributing child"),
+  c("page.update", childB, childPage, "outside_family", "cross-family child"),
+  c("page.delete", parentA, childPage, true, "parent"),
+  c("page.delete", coAuthorB, childPage, "co_author_not_allowed", "co-author can't delete a child's page"),
+  c("page.reassignCredit", parentA, childPage, true, "parent reassigns the page"),
+  c("page.reassignCredit", childA, childPage, "child_not_allowed", "child"),
+  c("page.reassignCredit", coAuthorB, coAuthorPage, "co_author_not_allowed", "co-author"),
+
+  // Assets (the R2 objects behind them are served only after this check).
+  c("asset.read", childA, bookAssetByChild, true, "book asset, family child"),
+  c("asset.read", coAuthorB, bookAssetByChild, true, "book asset, invited co-author"),
+  c("asset.read", parentC, bookAssetByChild, "outside_family", "cross-family"),
+  c("asset.read", childA, familyAssetByChild, true, "child's own family-level asset"),
+  c("asset.read", siblingA, familyAssetByChild, "child_not_allowed", "sibling's family-level asset"),
+  c("asset.read", coAuthorB, familyAssetByChild, "outside_family", "family-level asset, co-author"),
+  c("asset.upload", childA, bookA, true, "contributing child with VPC"),
+  c("asset.upload", parentA, bookIn(famANoConsent), "consent_required", "no upload before VPC"),
+  c("asset.upload", siblingA, bookA, "not_a_contributor", "non-contributing child"),
+  c("asset.upload", parentC, bookA, "outside_family", "cross-family"),
+  c("asset.delete", parentA, bookAssetByChild, true, "parent"),
+  c("asset.delete", childA, bookAssetByChild, true, "child deletes what they made"),
+  c("asset.delete", coAuthorB, bookAssetByChild, "co_author_not_allowed", "co-author can't delete a child's drawing"),
+  c("asset.delete", parentC, bookAssetByChild, "outside_family", "cross-family"),
+
+  // Orders: only the parent is ever charged.
+  c("order.list", parentA, familyA, true, "parent"),
+  c("order.list", childA, familyA, "child_not_allowed", "child"),
+  c("order.create", parentAWithPin, familyA, true, "parent with PIN"),
+  c("order.create", parentA, familyA, "grown_up_pin_required", "printing needs the approval gate"),
+  c("order.create", childA, familyA, "child_not_allowed", "children can't buy"),
+  c("order.create", coAuthorB, familyA, "outside_family", "co-authors aren't charged"),
+  c("order.create", parentC, familyB, "outside_family", "cross-family"),
+  c("order.read", parentA, orderA, true, "parent"),
+  c("order.read", childA, orderA, "child_not_allowed", "child"),
+  c("order.read", parentC, orderA, "outside_family", "cross-family"),
+
+  // Messaging stays closed around children.
+  c("message.send", parentA, msgToParentA, true, "parent to another parent of the family"),
+  c("message.send", parentA, msgToChildA, "messaging_not_allowed", "no direct messages to a child"),
+  c("message.send", parentA, msgOutside, "messaging_not_allowed", "outside the family"),
+  c("message.send", childA, msgToParentA, "child_not_allowed", "children message no one"),
+  c("message.send", childA, msgOutside, "child_not_allowed", "children message no one outside the family"),
+  c("message.send", coAuthorB, msgToChildA, "messaging_not_allowed", "no chat between co-authors and children"),
+
+  // Staff queue.
+  c("staffQueue.review", admin, staffQueue, true, "staff"),
+  c("staffQueue.review", parentA, staffQueue, "staff_not_allowed", "parent"),
+  c("staffQueue.review", childA, staffQueue, "staff_not_allowed", "child"),
+];
+
+function label(actor: Actor): string {
+  switch (actor.kind) {
+    case "parent":
+      return `parent ${actor.parentUserId}`;
+    case "child":
+      return `child ${actor.childProfileId}`;
+    case "admin":
+      return `admin ${actor.staffId}`;
+  }
+}
+
+describe("authorization matrix", () => {
+  it.each(cases.map((k) => [`${k.action}: ${label(k.actor)} (${k.why})`, k] as const))("%s", (_name, k) => {
+    const decision = decide(k.actor, k.action, k.resource as never);
+    if (k.expected === true) {
+      expect(decision).toEqual({ allowed: true });
+    } else {
+      expect(decision).toEqual({ allowed: false, reason: k.expected });
+    }
+  });
+
+  it("has an allowed and a denied case for every action", () => {
+    const missing = actions.filter(
+      (action) =>
+        !cases.some((k) => k.action === action && k.expected === true) ||
+        !cases.some((k) => k.action === action && k.expected !== true),
+    );
+    expect(missing).toEqual([]);
+  });
+
+  // A sample family A resource for every action, so the cross-family sweep
+  // below covers new actions automatically (adding one without a sample is a type error).
+  const samples: { readonly [A in Action]: ResourceFor<A> } = {
+    "family.read": familyA,
+    "family.update": familyA,
+    "family.delete": familyA,
+    "consent.read": familyA,
+    "consent.record": familyA,
+    "address.read": familyA,
+    "address.manage": familyA,
+    "auditLog.read": familyA,
+    "childProfile.list": familyA,
+    "childProfile.create": familyA,
+    "childProfile.read": childProfileA,
+    "childProfile.update": childProfileA,
+    "childProfile.delete": childProfileA,
+    "book.list": familyA,
+    "book.create": familyA,
+    "book.read": bookA,
+    "book.update": bookA,
+    "book.delete": bookA,
+    "book.submitForReview": bookA,
+    "book.approve": bookA,
+    "book.createShareLink": bookA,
+    "book.publishToGallery": bookA,
+    "book.inviteCoAuthor": bookA,
+    "book.removeContributor": bookA,
+    "page.read": childPage,
+    "page.create": bookA,
+    "page.update": coAuthorPage,
+    "page.delete": coAuthorPage,
+    "page.reassignCredit": coAuthorPage,
+    "asset.read": bookAssetByChild,
+    "asset.upload": bookA,
+    "asset.delete": bookAssetByChild,
+    "order.list": familyA,
+    "order.create": familyA,
+    "order.read": orderA,
+    "message.send": msgToParentA,
+    "staffQueue.review": staffQueue,
+  };
+
+  const familyScoped = actions.filter((a) => a !== "staffQueue.review");
+
+  it.each(familyScoped)("%s: denies a parent of another family (with grown-up PIN)", (action) => {
+    const expected = action === "message.send" ? "messaging_not_allowed" : "outside_family";
+    expect(decide(parentC, action, samples[action] as never)).toEqual({ allowed: false, reason: expected });
+  });
+
+  it.each(familyScoped)("%s: denies a child of another family", (action) => {
+    const expected = action === "message.send" ? "messaging_not_allowed" : "outside_family";
+    expect(decide(childB, action, samples[action] as never)).toEqual({ allowed: false, reason: expected });
+  });
+
+  it.each(familyScoped)("%s: denies a co-author on a book they weren't invited to", (action) => {
+    // Re-point book-scoped samples at bookA2, which has no co-author.
+    const sample = samples[action];
+    const retarget = (r: unknown): unknown => {
+      if (typeof r !== "object" || r === null) return r;
+      const res = r as { type: string; book?: unknown };
+      if (res.type === "book") return bookA2;
+      if ((res.type === "page" || res.type === "asset") && res.book) return { ...res, book: bookA2 };
+      return r;
+    };
+    const decision = decide(coAuthorB, action, retarget(sample) as never);
+    expect(decision.allowed).toBe(false);
+  });
+});
