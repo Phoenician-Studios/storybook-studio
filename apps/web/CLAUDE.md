@@ -21,6 +21,7 @@ Route groups (folders in parentheses) don't add a URL segment, so two groups can
 - **Don't use the Edge runtime** (`export const runtime = "edge"`). OpenNext runs everything on the Node.js-compatible Workers runtime.
 - **No third-party scripts, fonts, pixels or SDKs** in the root layout or any child-facing group. That includes `next/font/google` and hosted analytics. Use the system font stack or self-hosted fonts in `public/`.
 - **No cookies or child data before consent.** Pages in `(parent)` and `(editor)` must check consent and the policy layer on the server once those land; the UI check alone is never enough.
+- **No D1, R2 or Drizzle in app code.** Pages, route handlers and server actions call `@storybook-studio/db/access`, which checks the policy layer. ESLint (`dataAccessBoundary` from `@storybook-studio/policy/eslint`) enforces this.
 - **Bindings** (D1, R2, Durable Objects, Queues) go in `wrangler.jsonc` per environment (SS-29). Read them with `getCloudflareContext()` from `@opennextjs/cloudflare`, only inside data-access modules, never in a page or route handler directly. Run `npm run cf-typegen` after changing bindings.
 - **No `account_id` or resource IDs invented here.** They come from the real Cloudflare account.
 - Next.js, PostCSS, ESLint and OpenNext config files and `page.tsx` / `layout.tsx` / `not-found.tsx` need default exports; everything else uses named exports.

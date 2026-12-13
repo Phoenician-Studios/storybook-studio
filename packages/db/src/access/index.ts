@@ -1,0 +1,10 @@
+// Data-access modules: the only code that queries D1. Each function loads
+// the attributes the policy needs, calls authorize() (which logs denials to
+// audit_log), and only then reads or writes. Route handlers, server actions,
+// Durable Objects and queue consumers call these, never Drizzle or D1.
+export { createDatabase, type D1Client, type Database } from "./db";
+export type { AccessContext } from "./context";
+export { AccessDeniedError, InvalidInputError } from "./errors";
+export { createChildProfile, getChildProfile, listChildProfiles, type ChildProfileView, type NewChildProfile } from "./childProfiles";
+export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook } from "./books";
+export { listPages, updatePageText, type PageView } from "./pages";

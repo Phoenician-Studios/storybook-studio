@@ -2,9 +2,10 @@
   "name": "@storybook-studio/db",
   "version": "0.0.0",
   "private": true,
-  "description": "D1 schema (Drizzle ORM) and migrations for Storybook Studio.",
+  "description": "D1 schema (Drizzle ORM), migrations and the data-access modules for Storybook Studio.",
   "type": "module",
   "exports": {
+    "./access": "./src/access/index.ts",
     "./schema": "./src/schema/index.ts"
   },
   "scripts": {
@@ -13,10 +14,12 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:authz": "vitest run test/access"
   },
   "dependencies": {
-    "drizzle-orm": "^0.45.4"
+    "drizzle-orm": "^0.45.4",
+    "@storybook-studio/policy": "0.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

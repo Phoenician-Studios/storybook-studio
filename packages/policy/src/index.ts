@@ -1,0 +1,24 @@
+// The shared authorization layer: can(actor, action, resource).
+// Pure functions only. Data-access modules in packages/db load the resource
+// attributes, call `decide`, and log denials to audit_log.
+export type { Actor, AdminActor, ChildActor, ParentActor } from "./actors";
+export { actions, isAction, type Action, type ActionResourceMap, type ResourceFor } from "./actions";
+export { can, decide } from "./can";
+export { allow, deny, denyReasons, type Decision, type DenyReason } from "./decision";
+export { relationTo, type Relation } from "./relation";
+export {
+  consentPurposes,
+  familyOf,
+  type AssetResource,
+  type BookResource,
+  type ChildProfileResource,
+  type ConsentPurpose,
+  type FamilyResource,
+  type FamilyScope,
+  type MessageResource,
+  type OrderResource,
+  type PageResource,
+  type PersonRef,
+  type Resource,
+  type StaffQueueResource,
+} from "./resources";
