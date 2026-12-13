@@ -43,8 +43,8 @@ The user must say, in this session, that you may start a separate session per st
 2. Start a new session for the step on a fresh checkout of `main`, titled `<SS-ticket>: <short step title>` (or `Step <n>: <short step title>` with no ticket). Send it a self-contained prompt built from the template below.
 3. Wait for progress without polling in a tight loop. Subscribe to the step's PR activity once it exists, or check the session with `get_session` and `list_events` every few minutes. Don't claim to keep monitoring after your turn ends.
 4. When the step session reports a PR, check it yourself: CI, Codex reviews and comments on the head commit, and unresolved review threads (`gh api $R/pulls/<N>/ccr/review_threads`). If more work is needed, send that session a focused follow-up asking it to run `address-pr-feedback` again. Never resolve a human's thread or answer a human reviewer for it.
-5. The step session merges its own PR when the gate in section 4 holds. You never merge a step PR yourself: you didn't open it.
-6. Confirm the PR shows `merged: true` and its merge commit is on `main`:
+5. If the user allowed merging, the step session merges its own PR when the gate in section 4 holds. If they didn't, the step session stops once the gate holds and you tell the user the PR is ready for them to merge. Either way, you never merge a step PR yourself: you didn't open it.
+6. Once the PR is merged (by the step session, or by the user if merging wasn't allowed), confirm it shows `merged: true` and its merge commit is on `main`:
    ```
    gh api $R/pulls/<N> --jq '{merged, merge_commit_sha, base: .base.ref}'
    ```
@@ -53,9 +53,13 @@ The user must say, in this session, that you may start a separate session per st
 
 ### Step session prompt
 
-Fill in real values; don't leave placeholders:
+Fill in real values; don't leave placeholders. For `<merge instruction>`, use the merge authorization the user actually gave:
 
-> Implement step `<step>` of `<plan path>` in `Phoenician-Studios/storybook-studio`, and only that step and its acceptance criteria. Read CLAUDE.md, the plan and the relevant Legal Workplan sections first, and follow CLAUDE.md throughout (non-negotiable rules, branch and PR naming, PR checklist, Jira ticket `<SS-ticket>`). The previous step merged in `<PR URL>` at `<commit>`. Branch from the latest `main` and open a ready-for-review PR. Run lint, typecheck and tests, and report failures honestly. Then post `@codex review` and run the `address-pr-feedback` skill until Codex is satisfied on the current head. You may reply to and resolve Codex threads and request new Codex reviews. Merge your own PR only when CLAUDE.md allows it; if the PR changes auth, consent, authorization, payments, AI or retention code, don't merge: say it needs a human approval. Don't start another step. Report the PR URL, head SHA, test results, review status, merge commit and any blockers. Stop and ask on any unresolved product, legal or security decision instead of weakening a rule.
+- **Merging allowed:** "Merge your own PR only when CLAUDE.md allows it. If the PR changes auth, consent, authorization, payments, AI or retention code, don't merge: say it needs a human approval."
+- **Merging not allowed:** "Don't merge this PR, even when CLAUDE.md or `address-pr-feedback` would allow it. The user will merge it. Once Codex is satisfied, report that it's ready."
+
+
+> Implement step `<step>` of `<plan path>` in `Phoenician-Studios/storybook-studio`, and only that step and its acceptance criteria. Read CLAUDE.md, the plan and the relevant Legal Workplan sections first, and follow CLAUDE.md throughout (non-negotiable rules, branch and PR naming, PR checklist, Jira ticket `<SS-ticket>`). The previous step merged in `<PR URL>` at `<commit>`. Branch from the latest `main` and open a ready-for-review PR. Run lint, typecheck and tests, and report failures honestly. Then post `@codex review` and run the `address-pr-feedback` skill until Codex is satisfied on the current head. You may reply to and resolve Codex threads and request new Codex reviews. `<merge instruction>` Don't start another step. Report the PR URL, head SHA, test results, review status, merge commit and any blockers. Stop and ask on any unresolved product, legal or security decision instead of weakening a rule.
 
 ## 4. Merge gate
 
