@@ -1,0 +1,153 @@
+# CLAUDE.md
+
+Shared instructions for everyone working on this repo, people and Claude Code sessions alike.
+
+## The product
+
+Storybook Studio (working name) is a web app where children aged 5–12, their parents, or both together write and illustrate their own storybook. They get a digital flipbook and a printed book shipped home. AI helps with the child's own work and never replaces it. The customer is the parent; the users include young children, so COPPA applies in full.
+
+Source of truth, read before any large change:
+- [docs/product-plan.md](docs/product-plan.md): roles, creation journey, AI principles, architecture, data model, roadmap.
+- [docs/legal-plan.md](docs/legal-plan.md): COPPA, state law, AI, IP, safety and commerce requirements.
+
+If code and the plans disagree, stop and raise it. Don't quietly pick one.
+
+## Non-negotiable rules
+
+These come from the plans. A PR that breaks one of them doesn't merge.
+
+**Consent and child data**
+- No child profile, upload, AI call, recording or cookie before verifiable parental consent is recorded. Check consent on the server, not only in the UI.
+- Non-integral third-party disclosures (for example narration, gallery, invited co-authors, analytics) each need their own consent toggle. Don't bundle them.
+- Child profiles hold only nickname, age band, avatar and PIN. No email, password, real surname, school, photo or location. Addresses belong to the parent account.
+- No face recognition anywhere. Character Keeper works from drawings, not faces. Author photos never appear in public copies.
+
+**Authorization**
+- D1 has no row-level security. Every read and write goes through the shared policy layer (`can(actor, action, resource)`).
+- Never query D1 directly from a route handler, server action, Durable Object or queue consumer. Use the data-access modules that call the policy layer.
+- Every new resource or action gets authorization tests (allowed and denied cases, cross-family access). CI blocks merges when they fail.
+
+**Tracking**
+- No third-party analytics, pixels, attribution or ad SDKs on child-facing screens. First-party analytics only (Workers Analytics Engine).
+- No engagement nudges, social metrics, likes or comments on child surfaces.
+
+**AI**
+- Every AI call starts from the child's own input (a drawing, a sentence, an idea). No "generate a book from a prompt".
+- Story Coach only asks questions. No persona, no memory across sessions, no open chat.
+- Magic Polish opens with "Keep my drawing" selected and always keeps the original. AI versions are offered, never pre-selected.
+- Label all AI output in the UI. Log AI use per book (feature, page, model, time).
+- Enforce the per-child AI level (Off / Light / Full) on the server, for every AI endpoint.
+- Only use vendors whose terms rule out training on our data and keep retention minimal. Route all AI calls through AI Gateway. Moderate all AI output.
+- Adding a new AI vendor or feature needs a terms check first; see legal plan 2.4 and 2.8.
+
+**Credits and approvals**
+- Book credits are generated from page credits. Parents can't edit them; to change a credit, reassign the page.
+- Publishing, sharing and printing need the parent approval gate, unlocked with the grown-up PIN (not the account password).
+- Only the parent is ever charged. Children can't buy, share publicly or message anyone.
+
+**Retention and deletion**
+- Retention and deletion jobs are product features with tests and monitoring, not chores. Automated deletion must work at launch.
+- Indefinite retention is not allowed. Raw uploads are deleted after processing; narration is deleted with the book.
+
+**Test data**
+- Never use real children's names, photos, voices or drawings in tests, fixtures, seeds, demos or screenshots. Use synthetic data only.
+
+**Secrets**
+- Never commit secrets. Use `wrangler secret` for deployed environments and `.dev.vars` (gitignored) locally. Commit only a `.dev.vars.example` with placeholder values.
+- This repo is public: no personal information, internal URLs, financials or customer data in code, comments, issues or PRs.
+
+## Stack (decided)
+
+| Area | Choice |
+|---|---|
+| Web app | Next.js App Router, TypeScript, Tailwind, on Cloudflare Workers via OpenNext (or vinext) |
+| Database | D1 (SQLite) with Drizzle ORM and migrations |
+| Files | R2: drawings, uploads, audio, print PDFs. Signed, short-lived URLs only; no public buckets |
+| Live editing | Durable Objects, one per book, holding a Yjs document |
+| Background jobs | Queues (with dead-letter queues) and Cron Triggers |
+| Print PDFs | Browser Rendering, 300 DPI with 0.125 in bleed, preflight with pdf-lib |
+| Auth | Better Auth on D1 for parents; child PIN/picture login under the parent session |
+| Payments | Stripe Checkout, Stripe Tax, Stripe Billing; webhooks into a Worker |
+| Bot protection | Turnstile on sign-up, login and checkout |
+| AI | Through AI Gateway (Claude for Story Coach, an image model for Magic Polish, TTS) |
+
+Dev, staging and prod each have their own D1, R2 and Durable Object namespaces. Test data never touches prod. Keep to Next.js features the Workers adapter supports, and build for Workers in CI from day one.
+
+## Proposed repo layout
+
+**Proposed, not final.** Nothing below exists yet; adjust it in the PR that adds the first code.
+
+```
+apps/web/            Next.js app (marketing, parent, kid and editor screens)
+workers/book-room/   Durable Object for live co-editing (Yjs)
+workers/jobs/        Queue consumers and cron (print, vendor orders, retention)
+packages/policy/     Authorization: can(actor, action, resource) and its tests
+packages/db/         Drizzle schema, migrations, data-access modules
+packages/ai/         AI Gateway client, AI-level checks, AI-use logging, moderation
+packages/ui/         Shared components, including kid-sized controls
+docs/                Product and legal plans
+```
+
+When one of these directories is created, add a short `CLAUDE.md` inside it for area-specific rules (for example, migration rules in `packages/db`).
+
+## Commands
+
+There is no `package.json` yet. Fill these in with the first code PR; until then none of them work.
+
+| Task | Command |
+|---|---|
+| Install | TODO |
+| Dev server | TODO |
+| Unit tests | TODO |
+| E2E tests | TODO |
+| Lint | TODO |
+| Typecheck | TODO |
+| DB migration (local / remote) | TODO |
+| Deploy (staging / prod) | TODO (CI only) |
+
+## Code conventions
+
+- TypeScript `strict` mode. No `any`; use `unknown` and narrow it. No `@ts-ignore` without a comment saying why.
+- Named exports only, except where a framework needs a default export (Next.js pages and layouts).
+- Small, focused modules. One responsibility per file.
+- Validate all input at boundaries (route handlers, server actions, queue messages, webhooks, Durable Object messages) with zod. Verify Stripe and vendor webhook signatures.
+- Errors: throw typed errors inside the app; map them to safe responses at the boundary. Never send stack traces or internal IDs to the client. Never log child content, PINs, tokens or personal information.
+- Accessibility: WCAG 2.1 AA. Kid screens use touch targets of at least 48×48 px, large readable text, and don't rely on reading alone (icons, read-aloud). The drawing canvas needs accessible alternatives.
+- Testing:
+  - Unit tests for every policy rule, AI-level check, credit generation and retention rule.
+  - Authorization tests for every data-access function.
+  - E2E tests for consent, child profile creation, the approval gate (grown-up PIN) and checkout.
+  - Synthetic test data only.
+
+## Team workflow
+
+- **Never push to `main`.** All changes go through a pull request with at least one approving review.
+- Jira project key is **SS**. Reference the issue in the branch name and PR title.
+- Branches: `<type>/SS-<number>-<short-description>`, for example `feat/SS-123-consent-flow`. Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`.
+- Commits: imperative mood, short subject (under ~72 characters), for example `Add consent check to child profile API`. Explain the why in the body when it isn't obvious.
+- PR titles: `SS-123: Add consent flow`. Keep PRs small and focused; split large work.
+- Code review: reviewers check behavior and the rules above, not just style. Changes to auth, consent, authorization, payments, AI or retention need a second reviewer who knows that area.
+
+### PR checklist
+
+Copy into each PR description:
+
+- [ ] Linked Jira issue (SS-…)
+- [ ] Tests added or updated; lint, typecheck and tests pass locally
+- [ ] No child data collected or processed before consent
+- [ ] All data access goes through the policy layer, with authorization tests
+- [ ] No third-party scripts, SDKs or trackers on child screens
+- [ ] AI changes: child input first, original kept, output labeled and logged, AI level enforced server-side
+- [ ] New data stored? Retention and deletion covered
+- [ ] No secrets, real child data or personal information in code, fixtures or screenshots
+- [ ] Accessibility checked (keyboard, contrast, 48 px targets on kid screens)
+- [ ] Plans updated if this changes a product or legal decision
+
+## For Claude Code sessions
+
+- Read the relevant sections of both plans before a large change or a new feature.
+- Follow the rules above even if a request seems to conflict; point out the conflict and ask.
+- Ask before changing auth, consent, authorization, payment or deletion code paths that have no tests. Write the tests first.
+- Don't invent commands, scripts or config. If a command in this file is TODO, say so.
+- Run lint, typecheck and tests before pushing, and report failures honestly.
+- Work on a branch and open a PR. Never push to `main` and never merge your own PR.
