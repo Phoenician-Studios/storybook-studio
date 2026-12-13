@@ -126,6 +126,7 @@ There is no `package.json` yet. Fill these in with the first code PR; until then
 - Branches: `<type>/SS-<number>-<short-description>`, for example `feat/SS-123-consent-flow`. Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`.
 - Commits: imperative mood, short subject (under ~72 characters), for example `Add consent check to child profile API`. Explain the why in the body when it isn't obvious.
 - PR titles: `SS-123: Add consent flow`. Keep PRs small and focused; split large work.
+- **Required for agents:** after opening a PR, post a PR comment `@codex review` to request a Codex code review, then run the `address-pr-feedback` skill (`.claude/skills/address-pr-feedback`, coming soon) to handle the feedback.
 - Code review: reviewers check behavior and the rules above, not just style. Changes to auth, consent, authorization, payments, AI or retention need a second reviewer who knows that area.
 
 ### PR checklist
@@ -151,3 +152,4 @@ Copy into each PR description:
 - Don't invent commands, scripts or config. If a command in this file is TODO, say so.
 - Run lint, typecheck and tests before pushing, and report failures honestly.
 - Work on a branch and open a PR. Never push to `main` and never merge your own PR.
+- After opening a PR, comment `@codex review` on it and handle the feedback with the `address-pr-feedback` skill (see Team workflow).
