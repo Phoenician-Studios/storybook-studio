@@ -9,6 +9,7 @@ Storybook Studio (working name) is a web app where children aged 5–12, their p
 Source of truth, read before any large change:
 - [docs/product-plan.md](docs/product-plan.md): roles, creation journey, AI principles, architecture, data model, roadmap.
 - The legal workplan (the "Storybook Studio – Legal Workplan" page in Confluence, not in this repo): COPPA, state law, AI, IP, safety and commerce requirements. Ask the user if you can't reach it.
+- The UI mockups (a private claude.ai artifact, not in this repo): each Phase 1 epic with screens has a **Design reference** section in Jira that links them and names the boards for that epic. They show intent; where they disagree with the plans, the plans win, and you raise it.
 
 If code and the plans disagree, stop and raise it. Don't quietly pick one.
 
@@ -177,6 +178,7 @@ Copy into each PR description:
 ## For Claude Code sessions
 
 - Read the relevant sections of both plans before a large change or a new feature.
+- Before building or changing a screen, open the **Design reference** in the ticket's epic and read the boards it names with the claude-artifacts tools (`list_files`, then `read_file` with the board's path). If you can't open the mockups, tell the user; don't guess the design.
 - Follow the rules above even if a request seems to conflict; point out the conflict and ask.
 - Ask before changing auth, consent, authorization, payment or deletion code paths that have no tests. Write the tests first.
 - Don't invent commands, scripts or config. If a command in this file is TODO, say so.
