@@ -200,8 +200,8 @@ ModerationFlag · ConsentRecord · AuditLog
 
 ## 8. Phased roadmap
 
-### Phase 0: Validate (4–6 weeks)
-- Clickable prototype of the planner, editor and preview; test with 10–15 families.
+### Phase 0: Prepare (2–3 weeks)
+- The UI/UX mockups are the design reference for the MVP. There's no separate clickable prototype and no family test sessions before the build.
 - Order sample books from 3 POD vendors; compare quality, cost and shipping time.
 - Landing page and waitlist; test pricing (see business proposal).
 - COPPA legal review and choice of consent provider.
@@ -213,6 +213,7 @@ ModerationFlag · ConsentRecord · AuditLog
 - **Async family collaboration** (shared book, page credits, turn notifications to the parent).
 - Cover designer, flipbook preview, preflight, parent approval.
 - Stripe checkout, one POD vendor, hardcover and softcover, order tracking.
+- First feedback from real families comes from a beta on the MVP, after the consent flow is live.
 - Private share link and PDF.
 
 ### Phase 2: Delight and growth (≈3 months)

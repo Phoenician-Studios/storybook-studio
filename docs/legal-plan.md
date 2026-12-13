@@ -10,7 +10,7 @@
 
 ## 1. One-page summary: the 10 most important items
 
-1. **Full COPPA compliance before collecting any child data, including in Phase 0.** The service is directed to children, so the amended COPPA Rule applies in full. Compliance has been mandatory since April 22, 2026, with penalties up to $53,088 per violation ([Federal Register](https://www.federalregister.gov/documents/2025/04/22/2025-05904/childrens-online-privacy-protection-rule), [Davis Polk](https://www.davispolk.com/insights/client-update/ftc-prioritizes-coppa-enforcement-new-compliance-obligations-take-effect)). **[ATTORNEY]**
+1. **Full COPPA compliance before collecting any child data, including in any beta.** The service is directed to children, so the amended COPPA Rule applies in full. Compliance has been mandatory since April 22, 2026, with penalties up to $53,088 per violation ([Federal Register](https://www.federalregister.gov/documents/2025/04/22/2025-05904/childrens-online-privacy-protection-rule), [Davis Polk](https://www.davispolk.com/insights/client-update/ftc-prioritizes-coppa-enforcement-new-compliance-obligations-take-effect)). **[ATTORNEY]**
 2. **Vendor map: "integral" vs. separate consent.** Each vendor that touches child data has to be classed. Disclosure for AI training, advertising or payment is never integral ([IAPP](https://iapp.org/news/a/top-5-impacts-of-the-new-coppa-rule)). **[ATTORNEY]**
 3. **AI provider contracts:** no training, zero or minimal retention, use with minors permitted, and a DPA. Without these, Magic Polish, Story Coach and TTS can't ship.
 4. **A written information security program and a posted, written retention policy.** Both are new COPPA duties.
@@ -170,13 +170,13 @@ Large AI vendors often won't negotiate, so pick vendors whose standard terms alr
 
 ## 3. Phased checklist
 
-### Phase 0 — Validation (10–15 test families)
+### Phase 0 — Preparation (no family testing)
 | What | Why | Owner | Cost *(estimate)* | Pri |
 |---|---|---|---|---|
 | Delaware C-corp, vesting, 83(b), founder IP assignment | Clean equity and IP | A + F | DE min. tax $175/$400 + $50; counsel: quote | P0 |
 | IP assignment from any agency or freelancer | Own the code and designs | A | Template | P0 |
 | Trademark clearance; intent-to-use filing in 4 classes; then domains | Avoid rebranding | A + F | USPTO $1,400 (4 × $350) + counsel | P0 |
-| Test protocol: research consent and NDA; synthetic content; **no real child photos, voice or names without COPPA consent** | COPPA applies to prototypes | F + A | Low | P0 |
+| No real child data before the consent flow is live; design work uses the UI mockups and synthetic content only | COPPA applies to any child data we collect | F | — | P0 |
 | Screen AI and POD vendors on terms (training, retention, minors, DPA) | Terms can kill features | F | — | P0 |
 | Data map and integral/separate-consent table | Basis for notices | F → A | — | P0 |
 | Choose a VPC method or vendor | Core sign-up screen | F + A | Vendor quote | P0 |
@@ -246,7 +246,7 @@ Large AI vendors often won't negotiate, so pick vendors whose standard terms alr
 | Shipping, refund and reprint policy; credit and subscription terms | Mail Order Rule, gift card and auto-renewal laws | F + A |
 | Influencer agreement | FTC disclosures | A |
 | Teacher/school agreement and student-data addendum | FERPA, state laws | A |
-| Phase 0 research consent and NDA | Test families | A |
+| MVP beta terms (if we run a beta) | Families using pre-launch features | A |
 
 ---
 
@@ -264,7 +264,7 @@ Large AI vendors often won't negotiate, so pick vendors whose standard terms alr
 10. Are book credits gift cards? What about arbitration and class waivers for a family product?
 11. Which safe harbor fits us, at what cost? Which insurance exclusions matter?
 12. How should school accounts be structured, given that COPPA's school-consent exception rests on guidance?
-13. How do we run Phase 0 tests compliantly?
+13. If we run an MVP beta with real families, what do the beta terms need beyond our standard COPPA consent?
 
 **Uncertain or in litigation (recap):**
 - California AADC (on remand); the Maryland and South Carolina challenges.
