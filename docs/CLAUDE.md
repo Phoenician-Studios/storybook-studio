@@ -1,10 +1,10 @@
 # docs/CLAUDE.md
 
-Rules for editing the plans in this folder.
+Rules for editing the docs in this folder.
 
-- The copies in this GitHub repo are the source of truth. If a plan exists elsewhere (a shared doc, a slide), update it here first.
+- The product plan in this repo is its source of truth. If it exists elsewhere (Confluence, a slide), update it here first. The legal workplan lives only in Confluence (page "Storybook Studio – Legal Workplan"); don't add it back to this repo.
 - Write in plain, clear English: short sentences, active voice, no jargon without a definition. Prefer tables and lists over long paragraphs.
-- When a decision changes, update **both** plans in the same PR if it affects both (for example, a new AI vendor touches the architecture in `product-plan.md` and the vendor terms in `legal-plan.md`). Also check the root `CLAUDE.md` rules and the README.
+- When a decision changes, update `product-plan.md` and, if it affects legal requirements, the Legal Workplan in Confluence at the same time (for example, a new AI vendor touches the architecture here and the vendor terms there). Also check the root `CLAUDE.md` rules and the README.
 - Note the date when you change a decision, and keep the "Working assumptions" and "Open questions" sections current.
 - Mark any legal point that needs a lawyer's review with **[ATTORNEY]**. Don't present anything as legal advice. Link to primary or reputable sources and mark unverified items as uncertain.
 - Mark figures that are estimates as *(estimate)*.
