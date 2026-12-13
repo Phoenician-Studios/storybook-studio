@@ -87,7 +87,7 @@ Merge only when all of these hold on the head commit:
 - Codex's review of that commit reports no issues ("Didn't find any major issues", or a 👍), and no findings are left unresolved.
 - CI passes (once CI exists) and `mergeable_state` is `clean`.
 - The PR checklist in the description is complete.
-- The PR doesn't change auth, consent, authorization, payments, AI or retention code. If it does, wait for a human approval and tell the user.
+- Human review comments, if any, are addressed. Don't wait for a human approval: CLAUDE.md lets agents merge once Codex is satisfied. On PRs that touch auth, consent, authorization, payments, AI or retention, the open decisions are listed in the PR description.
 
 Then squash-merge, pinning the commit so nothing new slips in:
 

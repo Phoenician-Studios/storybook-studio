@@ -18,7 +18,7 @@ env:
 
 jobs:
   web:
-    name: Lint, typecheck and Workers build
+    name: Lint, typecheck, tests, migrations and Workers build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -37,6 +37,21 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+
+      # Unit tests, including the schema tests in packages/db (migrations
+      # applied to a fresh SQLite database).
+      - name: Test
+        run: npm test
+
+      # Fails if src/schema changed without a matching migration.
+      - name: Check schema and migrations are in sync
+        run: npm run db:check
+
+      # Applies every migration to a local D1 (Miniflare) with Wrangler, the
+      # same tool that applies them to the real databases. Needs no Cloudflare
+      # account. Remote dev / staging / prod runs come with SS-29.
+      - name: Apply migrations to a local D1
+        run: npm run db:migrate:local
 
       # OpenNext adapter build: runs `next build`, then bundles the Worker
       # and its static assets into apps/web/.open-next.

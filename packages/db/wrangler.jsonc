@@ -1,0 +1,20 @@
+// LOCAL ONLY. Lets `wrangler d1 migrations apply DB --local` run the
+// migrations against a local D1 (Miniflare, stored in .wrangler/, gitignored).
+//
+// This is not a deploy config. The dev / staging / prod D1 databases, their
+// real database IDs and the remote migration runs come with SS-29. The
+// all-zero database_id below is a placeholder Wrangler needs for --local; it
+// is not a real database. Never run this config with --remote.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "storybook-studio-db-local",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "storybook-studio-local",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
