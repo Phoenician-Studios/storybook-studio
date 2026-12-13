@@ -121,7 +121,7 @@ There is no `package.json` yet. Fill these in with the first code PR; until then
 
 ## Team workflow
 
-- **Never push to `main`.** All changes go through a pull request with at least one approving review.
+- **Never push to `main`.** All changes go through a pull request that passes review (a Codex review for agent PRs, see below).
 - Jira project key is **SS**. Reference the issue in the branch name and PR title.
 - Branches: `<type>/SS-<number>-<short-description>`, for example `feat/SS-123-consent-flow`. Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`.
 - Commits: imperative mood, short subject (under ~72 characters), for example `Add consent check to child profile API`. Explain the why in the body when it isn't obvious.
@@ -130,7 +130,17 @@ There is no `package.json` yet. Fill these in with the first code PR; until then
   ```
   gh api repos/Phoenician-Studios/storybook-studio/issues/<PR number>/comments -f body='@codex review'
   ```
-- Code review: reviewers check behavior and the rules above, not just style. Changes to auth, consent, authorization, payments, AI or retention need a second reviewer who knows that area.
+- **Agents merge their own PR once Codex is satisfied.** That means all of these hold on the PR's latest commit:
+  - Codex's review of that commit reports no issues (its "Didn't find any major issues" comment, or a 👍 reaction), and no Codex findings are left unresolved. After pushing a fix, request `@codex review` again and wait for the new result.
+  - CI checks pass (when CI exists) and there is no merge conflict.
+  - The PR checklist is complete.
+
+  Then squash-merge through the REST API:
+  ```
+  gh api -X PUT repos/Phoenician-Studios/storybook-studio/pulls/<PR number>/merge -f merge_method=squash
+  ```
+  Exception: PRs that change auth, consent, authorization, payments, AI or retention code still need a human approval before the agent merges.
+- Code review: reviewers check behavior and the rules above, not just style. Changes to auth, consent, authorization, payments, AI or retention need a human reviewer who knows that area.
 
 ### PR checklist
 
@@ -154,5 +164,5 @@ Copy into each PR description:
 - Ask before changing auth, consent, authorization, payment or deletion code paths that have no tests. Write the tests first.
 - Don't invent commands, scripts or config. If a command in this file is TODO, say so.
 - Run lint, typecheck and tests before pushing, and report failures honestly.
-- Work on a branch and open a PR. Never push to `main` and never merge your own PR.
-- After opening a PR, comment `@codex review` on it and handle the feedback with the `address-pr-feedback` skill (see Team workflow).
+- Work on a branch and open a PR. Never push to `main`.
+- After opening a PR, comment `@codex review` on it and handle the feedback with the `address-pr-feedback` skill. Merge it yourself once Codex is satisfied, following the conditions in Team workflow. Never merge a PR you didn't open.
