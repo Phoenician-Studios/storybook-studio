@@ -1,6 +1,6 @@
 import type { BookResource, ConsentPurpose, FamilyScope, PageResource, PersonRef } from "@storybook-studio/policy";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { book, consentRecord, contributor, moderationFlag, orderItem, page, printJob } from "../schema";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { asset, book, consentRecord, contributor, moderationFlag, orderItem, page, printJob } from "../schema";
 import type { Database } from "./db";
 
 // Loaders turn D1 rows into the attributes the policy decides on. They run
@@ -46,11 +46,27 @@ function dedupe(people: readonly PersonRef[]): PersonRef[] {
   });
 }
 
+/**
+ * An open moderation flag on the book, or on any of its pages or assets
+ * (a flag can point at a page or asset without setting `book_id`), or an
+ * active print job for the book.
+ */
 async function isUnderStaffReview(db: Database, bookId: string): Promise<boolean> {
+  const bookPages = db.select({ id: page.id }).from(page).where(eq(page.bookId, bookId));
+  const bookAssets = db.select({ id: asset.id }).from(asset).where(eq(asset.bookId, bookId));
   const flag = await db
     .select({ id: moderationFlag.id })
     .from(moderationFlag)
-    .where(and(eq(moderationFlag.bookId, bookId), eq(moderationFlag.status, "open")))
+    .where(
+      and(
+        eq(moderationFlag.status, "open"),
+        or(
+          eq(moderationFlag.bookId, bookId),
+          inArray(moderationFlag.pageId, bookPages),
+          inArray(moderationFlag.assetId, bookAssets),
+        ),
+      ),
+    )
     .limit(1);
   if (flag.length > 0) return true;
 

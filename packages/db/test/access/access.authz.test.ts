@@ -17,7 +17,7 @@ import {
   type AccessContext,
   type Database,
 } from "../../src/access";
-import { auditLog, book, childProfile, consentPurposes, page } from "../../src/schema";
+import { asset, auditLog, book, childProfile, consentPurposes, moderationFlag, page } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, ids, revoke, seed } from "./seed";
 
@@ -192,6 +192,37 @@ describe("pages", () => {
     await expectDenied(() => updatePageText(as(actors.siblingA), ids.childPage, "x"), "not_a_contributor", { type: "page", id: ids.childPage }, ids.siblingA);
     await expectDenied(() => updatePageText(as(actors.parentC), ids.childPage, "x"), "outside_family", { type: "page", id: ids.childPage }, ids.parentC);
     await expectDenied(() => updatePageText(as(actors.parentA), "no-such-page", "x"), "not_found", { type: "page", id: "no-such-page" }, ids.parentA);
+  });
+});
+
+describe("staff", () => {
+  const admin: Actor = { kind: "admin", staffId: "staff-1" };
+  const bookFor = (id: string) => getBook(as(admin), id);
+
+  it("can't read a book that isn't under review", async () => {
+    await expectDenied(() => bookFor(ids.bookA2), "staff_not_allowed", { type: "book", id: ids.bookA2 }, "staff-1");
+    expect(await lastAudit()).toMatchObject({ actorType: "staff", familyId: ids.famA });
+  });
+
+  it("can read a book while a flag on one of its pages is open, and not after", async () => {
+    const [flag] = await db
+      .insert(moderationFlag)
+      .values({ familyId: ids.famA, pageId: ids.childPage, source: "text_filter", category: "personal_info" })
+      .returning({ id: moderationFlag.id });
+    expect((await bookFor(ids.bookA)).id).toBe(ids.bookA);
+    expect(await listPages(as(admin), ids.bookA)).toHaveLength(2);
+
+    await db.update(moderationFlag).set({ status: "resolved" }).where(eq(moderationFlag.id, flag!.id));
+    await expectDenied(() => bookFor(ids.bookA), "staff_not_allowed", { type: "book", id: ids.bookA }, "staff-1");
+  });
+
+  it("can read a book while a flag on one of its assets is open", async () => {
+    const [drawing] = await db
+      .insert(asset)
+      .values({ familyId: ids.famA, bookId: ids.bookA2, kind: "drawing", r2Key: "test/synthetic-drawing", contentType: "image/png" })
+      .returning({ id: asset.id });
+    await db.insert(moderationFlag).values({ familyId: ids.famA, assetId: drawing!.id, source: "image_moderation", category: "unsafe_image" });
+    expect((await bookFor(ids.bookA2)).id).toBe(ids.bookA2);
   });
 });
 
