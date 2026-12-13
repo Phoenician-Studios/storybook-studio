@@ -15,7 +15,7 @@ Personal environments are private to each person, so **each developer creates th
 | Name | `storybook-studio` | Matches the repo |
 | Network access | **Limited** | Least privilege. The app handles children's data, so no open internet by default |
 | Package registries | Allowed | npm etc. for installs |
-| MCP servers | Allowed | Atlassian (Jira/Confluence) and other connectors |
+| MCP servers | Allowed | Atlassian (Jira/Confluence) and other connectors. Which connectors the project uses is on the Confluence page "Storybook Studio – Agent tools & connectors" |
 | Allowed hosts | `api.cloudflare.com` | Wrangler and the Cloudflare API (D1, R2, Workers deploys) |
 | Repositories | `Phoenician-Studios/storybook-studio` | So new sessions on this repo pick the environment |
 | Environment variables | None for now | Never put secrets in variables; they're stored in plain text |
