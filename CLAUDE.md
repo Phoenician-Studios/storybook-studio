@@ -56,6 +56,15 @@ These come from the plans. A PR that breaks one of them doesn't merge.
 - Never commit secrets. Use `wrangler secret` for deployed environments and `.dev.vars` (gitignored) locally. Commit only a `.dev.vars.example` with placeholder values.
 - This repo is public: no personal information, internal URLs, financials or customer data in code, comments, issues or PRs.
 
+## Tools and connectors
+
+Internal identifiers (Atlassian site, Jira and Confluence page IDs, the Claude Code environment) are kept out of this public repo. They are on the Confluence page **"Storybook Studio – Agent tools & connectors"**, under the Storybook Studio hub page. Read it at the start of a session.
+
+- Connectors (Atlassian, Cloudflare, later Stripe) belong to the claude.ai account, not the repo. A session sees only the connectors that were connected when it started.
+- GitHub: use the `gh` CLI with REST (`gh api`). GraphQL is blocked in cloud sessions, so `gh pr view`, `gh pr comment` and similar fail.
+- Credentials (for example the Cloudflare API token) go in the cloud environment's network secrets. Never put them in chat, commits, PRs, Jira or Confluence.
+- If a connector or credential you need is missing, stop and tell the user what's missing. Don't mock the service or invent data.
+
 ## Stack (decided)
 
 | Area | Choice |
@@ -134,7 +143,7 @@ There is no `package.json` yet. Fill these in with the first code PR; until then
 - Branches: `<type>/SS-<number>-<short-description>`, for example `feat/SS-123-consent-flow`. Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`.
 - Commits: imperative mood, short subject (under ~72 characters), for example `Add consent check to child profile API`. Explain the why in the body when it isn't obvious.
 - PR titles: `SS-123: Add consent flow`. Keep PRs small and focused; split large work.
-- **Required for agents:** after opening a PR, post a PR comment `@codex review` to request a Codex code review, then run the `address-pr-feedback` skill (`.claude/skills/address-pr-feedback`, coming soon) to handle the feedback. Post the comment through the REST API (`gh pr comment` uses GraphQL, which is blocked in cloud sessions):
+- **Required for agents:** after opening a PR, post a PR comment `@codex review` to request a Codex code review, then run the `address-pr-feedback` skill (`.claude/skills/address-pr-feedback`) to handle the feedback. Post the comment through the REST API (`gh pr comment` uses GraphQL, which is blocked in cloud sessions):
   ```
   gh api repos/Phoenician-Studios/storybook-studio/issues/<PR number>/comments -f body='@codex review'
   ```
