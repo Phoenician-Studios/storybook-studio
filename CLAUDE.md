@@ -83,37 +83,40 @@ Internal identifiers (Atlassian site, Jira and Confluence page IDs, the Claude C
 
 Dev, staging and prod each have their own D1, R2 and Durable Object namespaces. Test data never touches prod. Keep to Next.js features the Workers adapter supports, and build for Workers in CI from day one.
 
-## Proposed repo layout
+## Repo layout
 
-**Proposed, not final.** Nothing below exists yet; adjust it in the PR that adds the first code.
+An npm workspaces monorepo (Node 22, see `.nvmrc`). Only `apps/web/` exists so far (SS-30); the other directories are **proposed** and get created by the ticket that first needs them.
 
 ```
-apps/web/            Next.js app (marketing, parent, kid and editor screens)
-workers/book-room/   Durable Object for live co-editing (Yjs)
-workers/jobs/        Queue consumers and cron (print, vendor orders, retention)
-packages/policy/     Authorization: can(actor, action, resource) and its tests
-packages/db/         Drizzle schema, migrations, data-access modules
-packages/ai/         AI Gateway client, AI-level checks, AI-use logging, moderation
-packages/ui/         Shared components, including kid-sized controls
+apps/web/            Next.js app (marketing, parent, kid and editor screens)  [exists]
+workers/book-room/   Durable Object for live co-editing (Yjs)                 [proposed]
+workers/jobs/        Queue consumers and cron (print, vendor orders, retention) [proposed]
+packages/policy/     Authorization: can(actor, action, resource) and its tests [proposed]
+packages/db/         Drizzle schema, migrations, data-access modules           [proposed]
+packages/ai/         AI Gateway client, AI-level checks, AI-use logging, moderation [proposed]
+packages/ui/         Shared components, including kid-sized controls           [proposed]
 docs/                Product plan and dev environment guide
 ```
 
-When one of these directories is created, add a short `CLAUDE.md` inside it for area-specific rules (for example, migration rules in `packages/db`).
+When one of these directories is created, add it to the root `workspaces` list if it has a `package.json`, and add a short `CLAUDE.md` inside it for area-specific rules (for example, migration rules in `packages/db`). See [apps/web/CLAUDE.md](apps/web/CLAUDE.md) for the web app.
 
 ## Commands
 
-There is no `package.json` yet. Fill these in with the first code PR; until then none of them work.
+Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, typecheck, the Workers build and the Worker dry run on every PR.
 
 | Task | Command |
 |---|---|
-| Install | TODO |
-| Dev server | TODO |
-| Unit tests | TODO |
-| E2E tests | TODO |
-| Lint | TODO |
-| Typecheck | TODO |
-| DB migration (local / remote) | TODO |
-| Deploy (staging / prod) | TODO (CI only) |
+| Install | `npm ci` |
+| Dev server | `npm run dev` (Next.js on Node, http://localhost:3000) |
+| Workers build (OpenNext adapter) | `npm run build:worker` |
+| Check the Worker bundle, no deploy | `npm run check:worker` (after `build:worker`; needs no Cloudflare account) |
+| Run the built Worker locally | `npm run preview` (workerd, http://localhost:8787) |
+| Unit tests | TODO: no test runner yet. Added with the first module that has rules to test (for example `packages/policy`) |
+| E2E tests | TODO: added with the first E2E flow (consent) |
+| Lint | `npm run lint` |
+| Typecheck | `npm run typecheck` |
+| DB migration (local / remote) | TODO: with `packages/db` and the D1 environments (SS-29) |
+| Deploy (staging / prod) | TODO (CI only): needs the Cloudflare environments and a deploy token (SS-29) |
 
 ## Code conventions
 

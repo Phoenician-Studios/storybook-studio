@@ -1,6 +1,6 @@
 # Development environment setup
 
-This guide covers the **Claude Code cloud environment** used for agent sessions on this repo. Local machine setup and the Cloudflare app environments (dev / staging / prod) come later: see Jira **SS-29** (Cloudflare environments) and **SS-30** (Next.js on Workers scaffold). This guide will grow when they land.
+This guide covers the **Claude Code cloud environment** used for agent sessions on this repo. Local machine setup for the web app is in section 3. The Cloudflare app environments (dev / staging / prod) come later with Jira **SS-29**.
 
 ## 1. Claude Code cloud environment
 
@@ -19,7 +19,7 @@ Personal environments are private to each person, so **each developer creates th
 | Allowed hosts | `api.cloudflare.com` | Wrangler and the Cloudflare API (D1, R2, Workers deploys) |
 | Repositories | `Phoenician-Studios/storybook-studio` | So new sessions on this repo pick the environment |
 | Environment variables | None for now | Never put secrets in variables; they're stored in plain text |
-| Setup script | None for now | There's no `package.json` yet. See step 4 |
+| Setup script | Installs dependencies | See step 4 |
 
 Add a host only when a real request is blocked or a build file needs it (e.g. `api.stripe.com` once Stripe work starts). Note why in the PR that needs it.
 
@@ -28,7 +28,7 @@ Add a host only when a real request is blocked or a build file needs it (e.g. `a
 1. Go to **claude.ai/code → Settings → Environments → New environment** (or the environment menu in a session's title bar).
 2. Enter the settings from the table above and save.
 3. **Cloudflare credentials:** in the environment, open **Edit → Network secrets** and add a Cloudflare API token for host `api.cloudflare.com` (Authorization header). Use a token scoped to the Storybook Studio account with the least permissions the task needs; read-only until you deploy. The proxy adds it to requests, so the token never sits in the container, the repo or the chat. **Never paste tokens into chat, commit them, or put them in environment variables.**
-4. **Setup script (add when the app is scaffolded):** once `package.json` exists, add a script that installs dependencies. It runs from the folder that holds the checkout, so guard it:
+4. **Setup script:** add a script that installs dependencies. It runs from the folder that holds the checkout, so guard it:
    ```bash
    if [ -f storybook-studio/package.json ]; then (cd storybook-studio && npm ci); fi
    ```
@@ -47,7 +47,23 @@ Add a host only when a real request is blocked or a build file needs it (e.g. `a
 - Secrets live in environment network secrets (cloud) or `.dev.vars` / Wrangler secrets (local, gitignored), never in the repo.
 - Keep dev, staging and prod Cloudflare resources separate (SS-29).
 
-## 3. Coming later
-- **Local setup** (Node version, `npm ci`, `wrangler dev`, `.dev.vars`): with SS-30.
-- **Cloudflare dev / staging / prod resources** (D1, R2, Queues, Durable Objects): with SS-29.
-- **CI** (typecheck, lint, tests, authorization test gate): with SS-28 / SS-30.
+## 3. Local setup (web app)
+
+| Step | Command |
+|---|---|
+| Use Node 22 | `nvm use` (reads `.nvmrc`) |
+| Install | `npm ci` |
+| Local secrets, if a feature needs them | `cp apps/web/.dev.vars.example apps/web/.dev.vars` (gitignored; placeholder values only in the example) |
+| Dev server (Next.js on Node) | `npm run dev`, then open http://localhost:3000 |
+| Build for Workers (OpenNext) | `npm run build:worker` |
+| Check the Worker bundle without deploying | `npm run check:worker` |
+| Run the built Worker locally (workerd) | `npm run preview`, then open http://localhost:8787 |
+| Lint and typecheck | `npm run lint` and `npm run typecheck` |
+
+CI runs install, lint, typecheck, the Workers build and the dry run on every PR (`.github/workflows/ci.yml`). None of it needs a Cloudflare account. Deploys come with SS-29.
+
+Set `NEXT_TELEMETRY_DISABLED=1` and `WRANGLER_SEND_METRICS=false` if you don't want Next.js or Wrangler to send usage telemetry (CI sets both). In a cloud session with limited network, Wrangler's telemetry and update checks are blocked; that's expected and harmless.
+
+## 4. Coming later
+- **Cloudflare dev / staging / prod resources** (D1, R2, Queues, Durable Objects) and deploys from CI: with SS-29.
+- **Unit, authorization and E2E tests in CI**: with SS-28 and the first modules that need them.

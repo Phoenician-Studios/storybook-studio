@@ -1,0 +1,36 @@
+# apps/web/CLAUDE.md
+
+The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Workers with static assets** (not Pages), built by the OpenNext adapter (`@opennextjs/cloudflare`). The root `CLAUDE.md` rules apply here in full.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `app/(marketing)/` | Public pages. Home is `/` |
+| `app/(parent)/` | Parent (account owner) area, for example `/family`. Not indexed |
+| `app/(editor)/` | Book editor, kid and parent modes, for example `/editor`. Child-facing. Not indexed |
+| `app/layout.tsx` | Root layout shared by every group |
+| `wrangler.jsonc` | Worker config: entry `.open-next/worker.js`, assets in `.open-next/assets` |
+| `open-next.config.ts` | OpenNext adapter config |
+
+Route groups (folders in parentheses) don't add a URL segment, so two groups can't both define the same path.
+
+## Rules for this app
+
+- **Adapter-supported features only.** Check the OpenNext Cloudflare docs before using a Next.js feature that needs a Node server (for example `next/image` optimisation with a custom loader, ISR, `after()`, middleware with Node APIs). If unsure, run `npm run build:worker` and `npm run preview` before pushing. CI runs the adapter build on every PR.
+- **Don't use the Edge runtime** (`export const runtime = "edge"`). OpenNext runs everything on the Node.js-compatible Workers runtime.
+- **No third-party scripts, fonts, pixels or SDKs** in the root layout or any child-facing group. That includes `next/font/google` and hosted analytics. Use the system font stack or self-hosted fonts in `public/`.
+- **No cookies or child data before consent.** Pages in `(parent)` and `(editor)` must check consent and the policy layer on the server once those land; the UI check alone is never enough.
+- **Bindings** (D1, R2, Durable Objects, Queues) go in `wrangler.jsonc` per environment (SS-29). Read them with `getCloudflareContext()` from `@opennextjs/cloudflare`, only inside data-access modules, never in a page or route handler directly. Run `npm run cf-typegen` after changing bindings.
+- **No `account_id` or resource IDs invented here.** They come from the real Cloudflare account.
+- Next.js, PostCSS, ESLint and OpenNext config files and `page.tsx` / `layout.tsx` / `not-found.tsx` need default exports; everything else uses named exports.
+
+## Commands (run from the repo root)
+
+| Task | Command |
+|---|---|
+| Dev server (Next.js, Node) | `npm run dev` |
+| Lint / typecheck | `npm run lint` / `npm run typecheck` |
+| Workers build (OpenNext) | `npm run build:worker` |
+| Check the Worker bundle without deploying | `npm run check:worker` (after `build:worker`) |
+| Run the built Worker locally (workerd) | `npm run preview` |

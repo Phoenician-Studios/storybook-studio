@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Next.js and OpenNext build output
+.next/
+.open-next/
+out/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# Wrangler local state
+.wrangler/
+
+# Local secrets (commit only .dev.vars.example)
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
+
+# Logs and OS files
+npm-debug.log*
+.DS_Store
+cloudflare-env.d.ts
