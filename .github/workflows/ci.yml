@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  web:
+    name: Lint, typecheck and Workers build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # OpenNext adapter build: runs `next build`, then bundles the Worker
+      # and its static assets into apps/web/.open-next.
+      - name: Build for Cloudflare Workers
+        run: npm run build:worker
+
+      # Bundles and validates the Worker + static assets config without
+      # deploying. Needs no Cloudflare account or token.
+      - name: Check Worker bundle (wrangler dry run)
+        run: npm run check:worker

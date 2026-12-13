@@ -1,0 +1,26 @@
+// Worker config for the Next.js app, built by OpenNext.
+// Deployed to Cloudflare Workers with static assets (not Pages).
+// No account_id here: it comes from the deploy environment (CLOUDFLARE_ACCOUNT_ID).
+// Per-environment resources (dev / staging / prod D1, R2, Durable Objects) are
+// added with SS-29.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "storybook-studio-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      // Lets the worker call itself (used by OpenNext for cache revalidation).
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "storybook-studio-web"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}
