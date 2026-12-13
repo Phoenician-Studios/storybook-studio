@@ -85,24 +85,24 @@ Dev, staging and prod each have their own D1, R2 and Durable Object namespaces. 
 
 ## Repo layout
 
-An npm workspaces monorepo (Node 22, see `.nvmrc`). Only `apps/web/` exists so far (SS-30); the other directories are **proposed** and get created by the ticket that first needs them.
+An npm workspaces monorepo (Node 22, see `.nvmrc`). `apps/web/` (SS-30) and `packages/db/` (SS-31) exist so far; the other directories are **proposed** and get created by the ticket that first needs them.
 
 ```
 apps/web/            Next.js app (marketing, parent, kid and editor screens)  [exists]
 workers/book-room/   Durable Object for live co-editing (Yjs)                 [proposed]
 workers/jobs/        Queue consumers and cron (print, vendor orders, retention) [proposed]
 packages/policy/     Authorization: can(actor, action, resource) and its tests [proposed]
-packages/db/         Drizzle schema, migrations, data-access modules           [proposed]
+packages/db/         Drizzle schema, migrations, data-access modules           [exists: schema + migrations]
 packages/ai/         AI Gateway client, AI-level checks, AI-use logging, moderation [proposed]
 packages/ui/         Shared components, including kid-sized controls           [proposed]
 docs/                Product plan and dev environment guide
 ```
 
-When one of these directories is created, add it to the root `workspaces` list if it has a `package.json`, and add a short `CLAUDE.md` inside it for area-specific rules (for example, migration rules in `packages/db`). See [apps/web/CLAUDE.md](apps/web/CLAUDE.md) for the web app.
+When one of these directories is created, add it to the root `workspaces` list if it has a `package.json`, and add a short `CLAUDE.md` inside it for area-specific rules (for example, migration rules in `packages/db`). See [apps/web/CLAUDE.md](apps/web/CLAUDE.md) for the web app and [packages/db/CLAUDE.md](packages/db/CLAUDE.md) for the schema and migrations.
 
 ## Commands
 
-Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, typecheck, the Workers build and the Worker dry run on every PR.
+Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, typecheck, tests, the schema drift check, the local D1 migration run, the Workers build and the Worker dry run on every PR.
 
 | Task | Command |
 |---|---|
@@ -111,11 +111,14 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, type
 | Workers build (OpenNext adapter) | `npm run build:worker` |
 | Check the Worker bundle, no deploy | `npm run check:worker` (after `build:worker`; needs no Cloudflare account) |
 | Run the built Worker locally | `npm run preview` (workerd, http://localhost:8787) |
-| Unit tests | TODO: no test runner yet. Added with the first module that has rules to test (for example `packages/policy`) |
+| Unit tests | `npm test` (Vitest, in each workspace that has tests; today `packages/db`) |
 | E2E tests | TODO: added with the first E2E flow (consent) |
 | Lint | `npm run lint` |
 | Typecheck | `npm run typecheck` |
-| DB migration (local / remote) | TODO: with `packages/db` and the D1 environments (SS-29) |
+| DB: generate a migration after a schema change | `npm run db:generate` |
+| DB: check schema and migrations are in sync | `npm run db:check` |
+| DB migration (local) | `npm run db:migrate:local` (local D1 via Wrangler, in `packages/db/.wrangler`) |
+| DB migration (remote) | TODO: with the D1 environments (SS-29) |
 | Deploy (staging / prod) | TODO (CI only): needs the Cloudflare environments and a deploy token (SS-29) |
 
 ## Code conventions

@@ -1,0 +1,107 @@
+// Allowed values for the schema's enum columns. Each one is enforced twice:
+// in TypeScript (Drizzle `text({ enum })`) and in the database (a CHECK
+// constraint built with `oneOf`). Changing a list needs a new migration.
+
+/** Junior (5–8) and Explorer (9–12) age modes. Product plan §1. */
+export const ageBands = ["5-8", "9-12"] as const;
+
+export const parentRoles = ["owner", "guardian"] as const;
+
+/** kid-authored, parent-authored, co-authored (family book). Product plan §2. */
+export const bookModes = ["kid", "parent", "co"] as const;
+
+export const bookStatuses = ["draft", "review", "approved", "printed"] as const;
+
+export const contributorRoles = ["writer", "illustrator", "editor"] as const;
+
+/** Page layouts. Product plan §3.2. */
+export const pageLayouts = ["full_bleed", "picture_top", "text_only", "spread"] as const;
+
+/** Story pages in the outline. Product plan §3.1. */
+export const storyPageCounts = [12, 16, 24] as const;
+
+export const assetKinds = [
+  "drawing",
+  "upload",
+  "narration",
+  "cover_image",
+  "author_image",
+  "snapshot",
+  "print_pdf",
+] as const;
+
+export const assetStatuses = ["pending", "ready"] as const;
+
+export const orderStatuses = [
+  "pending_payment",
+  "paid",
+  "in_production",
+  "shipped",
+  "delivered",
+  "cancelled",
+  "refunded",
+] as const;
+
+/** Print products. Product plan §5. */
+export const printProducts = ["softcover_8x8", "hardcover_8_5x8_5"] as const;
+
+export const printJobStatuses = [
+  "queued",
+  "rendering",
+  "preflight_failed",
+  "submitted",
+  "in_production",
+  "shipped",
+  "delivered",
+  "failed",
+  "cancelled",
+] as const;
+
+export const moderationSources = [
+  "text_filter",
+  "image_moderation",
+  "ai_output",
+  "user_report",
+  "staff",
+] as const;
+
+export const moderationCategories = [
+  "personal_info",
+  "profanity",
+  "unsafe_image",
+  "fan_art",
+  "abuse_disclosure",
+  "other",
+] as const;
+
+export const moderationStatuses = ["open", "resolved", "dismissed"] as const;
+
+/**
+ * What a consent record covers. `vpc` is verifiable parental consent for the
+ * service itself. Every other value is a separate, non-integral disclosure
+ * with its own toggle (CLAUDE.md: don't bundle them). Which AI processing
+ * needs separate consent is still an [ATTORNEY] question (Legal Workplan §2.2);
+ * `ai_features` exists so the product can record it either way.
+ */
+export const consentPurposes = [
+  "vpc",
+  "ai_features",
+  "narration",
+  "gallery",
+  "co_authors",
+  "share_links",
+  "analytics",
+] as const;
+
+export const consentActions = ["granted", "revoked"] as const;
+
+/** VPC methods from Legal Workplan §2.2. The method is chosen with counsel. */
+export const consentMethods = [
+  "card_check",
+  "id_check",
+  "knowledge_based",
+  "text_plus",
+  "consent_vendor",
+] as const;
+
+export const actorTypes = ["parent", "child", "staff", "system"] as const;

@@ -1,0 +1,30 @@
+{
+  "name": "@storybook-studio/db",
+  "version": "0.0.0",
+  "private": true,
+  "description": "D1 schema (Drizzle ORM) and migrations for Storybook Studio.",
+  "type": "module",
+  "exports": {
+    "./schema": "./src/schema/index.ts"
+  },
+  "scripts": {
+    "db:generate": "drizzle-kit generate",
+    "db:check": "drizzle-kit check && node scripts/check-drift.mjs",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
+  }
+}

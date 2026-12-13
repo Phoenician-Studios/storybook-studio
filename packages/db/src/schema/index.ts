@@ -1,0 +1,9 @@
+// The D1 schema for the core data model (product plan §7).
+// Import tables from here only inside data-access modules that call the
+// policy layer; never from a route handler, server action, Durable Object or
+// queue consumer (CLAUDE.md).
+export * from "./enums";
+export { family, parentUser, childProfile, address } from "./family";
+export { book, asset, contributor, storyPlan, page, cover, theme, version } from "./book";
+export { order, orderItem, printJob } from "./commerce";
+export { moderationFlag, consentRecord, auditLog } from "./safety";

@@ -6,7 +6,8 @@
     "node": ">=22.12.0"
   },
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "packages/*"
   ],
   "scripts": {
     "dev": "npm run dev --workspace apps/web",
@@ -15,6 +16,10 @@
     "build": "npm run build --workspaces --if-present",
     "build:worker": "npm run build:worker --workspace apps/web",
     "check:worker": "npm run check:worker --workspace apps/web",
-    "preview": "npm run preview --workspace apps/web"
+    "preview": "npm run preview --workspace apps/web",
+    "test": "npm run test --workspaces --if-present",
+    "db:generate": "npm run db:generate --workspace packages/db",
+    "db:check": "npm run db:check --workspace packages/db",
+    "db:migrate:local": "npm run db:migrate:local --workspace packages/db"
   }
 }

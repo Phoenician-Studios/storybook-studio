@@ -1,0 +1,238 @@
+import { sql } from "drizzle-orm";
+import {
+  check,
+  index,
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+  type AnySQLiteColumn,
+} from "drizzle-orm/sqlite-core";
+import { id, oneOf, timestamp, timestamps } from "./columns";
+import {
+  assetKinds,
+  assetStatuses,
+  bookModes,
+  bookStatuses,
+  contributorRoles,
+  pageLayouts,
+  storyPageCounts,
+} from "./enums";
+import { childProfile, family, parentUser } from "./family";
+
+/**
+ * A book, owned by one family. `last_edited_at` drives the retention job for
+ * abandoned drafts (SS-115). Book credits are not stored: they are generated
+ * from page credits, so parents can't edit them.
+ */
+export const book = sqliteTable(
+  "book",
+  {
+    id: id(),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => family.id, { onDelete: "cascade" }),
+    title: text("title").notNull().default(""),
+    mode: text("mode", { enum: bookModes }).notNull(),
+    status: text("status", { enum: bookStatuses }).notNull().default("draft"),
+    lastEditedAt: timestamp("last_edited_at")
+      .notNull()
+      .$defaultFn(() => new Date()),
+    ...timestamps(),
+  },
+  (t) => [
+    index("book_family_idx").on(t.familyId),
+    index("book_status_last_edited_idx").on(t.status, t.lastEditedAt),
+    check("book_mode_check", oneOf(t.mode, bookModes)),
+    check("book_status_check", oneOf(t.status, bookStatuses)),
+  ],
+);
+
+/**
+ * A file in R2 (drawing, upload, narration, print PDF...). D1 holds only the
+ * metadata and the R2 key; files are served through signed, short-lived URLs.
+ *
+ * - Assets with a `book_id` are deleted with the book (narration included).
+ * - `delete_after` marks raw uploads for deletion once processed (SS-115).
+ * - Deleting a row does not delete the R2 object; the retention jobs do both.
+ */
+export const asset = sqliteTable(
+  "asset",
+  {
+    id: id(),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => family.id, { onDelete: "cascade" }),
+    bookId: text("book_id").references(() => book.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: assetKinds }).notNull(),
+    status: text("status", { enum: assetStatuses }).notNull().default("pending"),
+    r2Key: text("r2_key").notNull().unique(),
+    contentType: text("content_type").notNull(),
+    byteSize: integer("byte_size"),
+    createdByParentUserId: text("created_by_parent_user_id").references(() => parentUser.id, {
+      onDelete: "set null",
+    }),
+    createdByChildProfileId: text("created_by_child_profile_id").references(() => childProfile.id, {
+      onDelete: "set null",
+    }),
+    deleteAfter: timestamp("delete_after"),
+    createdAt: timestamp("created_at")
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [
+    index("asset_family_idx").on(t.familyId),
+    index("asset_book_idx").on(t.bookId),
+    index("asset_delete_after_idx").on(t.deleteAfter),
+    check("asset_kind_check", oneOf(t.kind, assetKinds)),
+    check("asset_status_check", oneOf(t.status, assetStatuses)),
+    check("asset_byte_size_check", sql`${t.byteSize} is null or ${t.byteSize} >= 0`),
+  ],
+);
+
+/**
+ * Someone who works on a book: exactly one of a parent user (from this family
+ * or an invited adult) or a child profile, in one role. One row per role.
+ */
+export const contributor = sqliteTable(
+  "contributor",
+  {
+    id: id(),
+    bookId: text("book_id")
+      .notNull()
+      .references(() => book.id, { onDelete: "cascade" }),
+    parentUserId: text("parent_user_id").references(() => parentUser.id, { onDelete: "cascade" }),
+    childProfileId: text("child_profile_id").references(() => childProfile.id, {
+      onDelete: "cascade",
+    }),
+    role: text("role", { enum: contributorRoles }).notNull(),
+    invitedByParentUserId: text("invited_by_parent_user_id").references(() => parentUser.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at")
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [
+    index("contributor_book_idx").on(t.bookId),
+    uniqueIndex("contributor_parent_role_unique")
+      .on(t.bookId, t.parentUserId, t.role)
+      .where(sql`${t.parentUserId} is not null`),
+    uniqueIndex("contributor_child_role_unique")
+      .on(t.bookId, t.childProfileId, t.role)
+      .where(sql`${t.childProfileId} is not null`),
+    check("contributor_role_check", oneOf(t.role, contributorRoles)),
+    check(
+      "contributor_exactly_one_person_check",
+      sql`(${t.parentUserId} is null) <> (${t.childProfileId} is null)`,
+    ),
+  ],
+);
+
+/** The story planner's output: the chosen structure and the child's answers. */
+export const storyPlan = sqliteTable(
+  "story_plan",
+  {
+    id: id(),
+    bookId: text("book_id")
+      .notNull()
+      .unique()
+      .references(() => book.id, { onDelete: "cascade" }),
+    structure: text("structure").notNull(),
+    answers: text("answers", { mode: "json" }).$type<Record<string, unknown>>().notNull().default({}),
+    pageCount: integer("page_count"),
+    ...timestamps(),
+  },
+  (t) => [check("story_plan_page_count_check", sql`${t.pageCount} is null or ${t.pageCount} in (${sql.raw(storyPageCounts.join(", "))})`)],
+);
+
+/**
+ * One page of a book. The writer and illustrator credits point at
+ * contributors; the title-page credits are generated from them.
+ */
+export const page = sqliteTable(
+  "page",
+  {
+    id: id(),
+    bookId: text("book_id")
+      .notNull()
+      .references(() => book.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    layout: text("layout", { enum: pageLayouts }).notNull().default("picture_top"),
+    text: text("text").notNull().default(""),
+    drawingAssetId: text("drawing_asset_id").references(() => asset.id, { onDelete: "set null" }),
+    narrationAssetId: text("narration_asset_id").references(() => asset.id, {
+      onDelete: "set null",
+    }),
+    writerContributorId: text("writer_contributor_id").references(() => contributor.id, {
+      onDelete: "set null",
+    }),
+    illustratorContributorId: text("illustrator_contributor_id").references(() => contributor.id, {
+      onDelete: "set null",
+    }),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("page_book_position_unique").on(t.bookId, t.position),
+    check("page_layout_check", oneOf(t.layout, pageLayouts)),
+    check("page_position_check", sql`${t.position} >= 0`),
+  ],
+);
+
+/** Cover and front matter. The author image is never shown in public copies. */
+export const cover = sqliteTable("cover", {
+  id: id(),
+  bookId: text("book_id")
+    .notNull()
+    .unique()
+    .references(() => book.id, { onDelete: "cascade" }),
+  title: text("title").notNull().default(""),
+  backBlurb: text("back_blurb"),
+  dedication: text("dedication"),
+  frontImageAssetId: text("front_image_asset_id").references(() => asset.id, {
+    onDelete: "set null",
+  }),
+  authorImageAssetId: text("author_image_asset_id").references(() => asset.id, {
+    onDelete: "set null",
+  }),
+  ...timestamps(),
+});
+
+/** The book's theme: keys into the print-safe catalog of fonts, palettes and borders. */
+export const theme = sqliteTable("theme", {
+  id: id(),
+  bookId: text("book_id")
+    .notNull()
+    .unique()
+    .references(() => book.id, { onDelete: "cascade" }),
+  fontKey: text("font_key").notNull(),
+  paletteKey: text("palette_key").notNull(),
+  borderKey: text("border_key"),
+  ...timestamps(),
+});
+
+/**
+ * A saved snapshot of a book or one page, for version history. The snapshot
+ * itself (for example Yjs state) lives in R2 as an asset.
+ */
+export const version = sqliteTable(
+  "version",
+  {
+    id: id(),
+    bookId: text("book_id")
+      .notNull()
+      .references(() => book.id, { onDelete: "cascade" }),
+    pageId: text("page_id").references((): AnySQLiteColumn => page.id, { onDelete: "cascade" }),
+    snapshotAssetId: text("snapshot_asset_id")
+      .notNull()
+      .references(() => asset.id, { onDelete: "cascade" }),
+    createdByContributorId: text("created_by_contributor_id").references(() => contributor.id, {
+      onDelete: "set null",
+    }),
+    label: text("label"),
+    createdAt: timestamp("created_at")
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [index("version_book_idx").on(t.bookId, t.createdAt), index("version_page_idx").on(t.pageId)],
+);

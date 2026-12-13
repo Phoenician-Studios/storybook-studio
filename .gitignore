@@ -24,3 +24,6 @@ next-env.d.ts
 npm-debug.log*
 .DS_Store
 cloudflare-env.d.ts
+
+# drizzle-kit drift check scratch copy (packages/db)
+.drift-check/

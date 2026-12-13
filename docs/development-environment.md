@@ -59,11 +59,14 @@ Add a host only when a real request is blocked or a build file needs it (e.g. `a
 | Check the Worker bundle without deploying | `npm run check:worker` |
 | Run the built Worker locally (workerd) | `npm run preview`, then open http://localhost:8787 |
 | Lint and typecheck | `npm run lint` and `npm run typecheck` |
+| Unit tests | `npm test` |
+| Apply DB migrations to a local D1 | `npm run db:migrate:local` |
 
-CI runs install, lint, typecheck, the Workers build and the dry run on every PR (`.github/workflows/ci.yml`). None of it needs a Cloudflare account. Deploys come with SS-29.
+CI runs install, lint, typecheck, tests, the schema drift check, the local D1 migration run, the Workers build and the dry run on every PR (`.github/workflows/ci.yml`). None of it needs a Cloudflare account. Deploys come with SS-29.
 
 Set `NEXT_TELEMETRY_DISABLED=1` and `WRANGLER_SEND_METRICS=false` if you don't want Next.js or Wrangler to send usage telemetry (CI sets both). In a cloud session with limited network, Wrangler's telemetry and update checks are blocked; that's expected and harmless.
 
 ## 4. Coming later
 - **Cloudflare dev / staging / prod resources** (D1, R2, Queues, Durable Objects) and deploys from CI: with SS-29.
-- **Unit, authorization and E2E tests in CI**: with SS-28 and the first modules that need them.
+- **Authorization and E2E tests in CI**: with SS-28 and the first modules that need them. (Unit tests already run in CI.)
+- **Remote D1 migrations** for dev / staging / prod: with SS-29.
