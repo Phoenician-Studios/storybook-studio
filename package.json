@@ -7,7 +7,8 @@
   },
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "workers/*"
   ],
   "scripts": {
     "dev": "npm run dev --workspace apps/web",
@@ -15,7 +16,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "build:worker": "npm run build:worker --workspace apps/web",
-    "check:worker": "npm run check:worker --workspace apps/web",
+    "check:worker": "npm run check:worker --workspace apps/web && npm run check:worker --workspace workers/jobs",
     "preview": "npm run preview --workspace apps/web",
     "test": "npm run test --workspaces --if-present",
     "test:authz": "npm run test:authz --workspaces --if-present && npm run check:authz-coverage",
@@ -26,8 +27,8 @@
     "db:migrate:dev": "npm run db:migrate:dev --workspace apps/web",
     "db:migrate:staging": "npm run db:migrate:staging --workspace apps/web",
     "db:migrate:production": "npm run db:migrate:production --workspace apps/web",
-    "deploy:dev": "npm run deploy:dev --workspace apps/web",
-    "deploy:staging": "npm run deploy:staging --workspace apps/web",
-    "deploy:production": "npm run deploy:production --workspace apps/web"
+    "deploy:dev": "npm run deploy:dev --workspace apps/web && npm run deploy:dev --workspace workers/jobs",
+    "deploy:staging": "npm run deploy:staging --workspace apps/web && npm run deploy:staging --workspace workers/jobs",
+    "deploy:production": "npm run deploy:production --workspace apps/web && npm run deploy:production --workspace workers/jobs"
   }
 }

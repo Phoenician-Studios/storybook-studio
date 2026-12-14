@@ -1,0 +1,32 @@
+{
+  "name": "@storybook-studio/jobs",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Background jobs Worker: queue consumers (print render, vendor submit, AI jobs, retention), dead-letter alerts and the nightly retention cron.",
+  "type": "module",
+  "exports": {
+    "./messages": "./src/messages.ts",
+    "./queues": "./src/queues.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check:worker": "wrangler deploy --dry-run --outdir .wrangler/dry-run/local && wrangler deploy --dry-run --env dev --outdir .wrangler/dry-run/dev && wrangler deploy --dry-run --env staging --outdir .wrangler/dry-run/staging && wrangler deploy --dry-run --env production --outdir .wrangler/dry-run/production",
+    "deploy:dev": "wrangler deploy --env dev",
+    "deploy:staging": "wrangler deploy --env staging",
+    "deploy:production": "wrangler deploy --env production"
+  },
+  "dependencies": {
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@storybook-studio/policy": "0.0.0",
+    "@types/node": "^22.20.8",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
+  }
+}

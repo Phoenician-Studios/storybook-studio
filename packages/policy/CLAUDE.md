@@ -16,7 +16,7 @@ The shared authorization layer: `can(actor, action, resource)`. D1 has no row-le
 | `test/exhaustive.authz.test.ts` | The exhaustive matrix: the pinned decision for every action × subject (`test/subjects.ts`: each actor in each situation, cross-family attempts included) |
 | `test/matrix.authz.test.ts`, `test/rules.authz.test.ts` | Hand-picked cases with reasons, the cross-family sweeps and rule tests |
 | `test/fixtures.ts` | Synthetic actors and resources, and `samples` (one resource per action) |
-| `scripts/check-authz-coverage.mjs` | The coverage check CI runs: every route in `apps/*` and every data-access function needs an authorization test |
+| `scripts/check-authz-coverage.mjs` | The coverage check CI runs: every route in `apps/*`, every Worker entry point in `workers/*` (main module and `src/handlers/`) and every data-access function needs an authorization test |
 
 ## Rules for this package
 

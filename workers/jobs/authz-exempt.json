@@ -1,0 +1,10 @@
+{
+  "$comment": "Worker entry points (src/index.ts and src/handlers/**) with no authorization test, because they never touch family data. The check (npm run check:authz-coverage) fails if one of these reaches @storybook-studio/db, directly or through the worker's own modules. Add <name>.authz.test.ts next to the handler and remove its entry here when it starts loading data. See workers/jobs/CLAUDE.md.",
+  "src/index.ts": "Worker entry: routes queue batches and cron events to handlers, no data access",
+  "src/handlers/print-render.ts": "Skeleton (SS-33): validates the job and throws not-implemented, no data access yet",
+  "src/handlers/vendor-submit.ts": "Skeleton (SS-33): validates the job and throws not-implemented, no data access yet",
+  "src/handlers/ai-jobs.ts": "Skeleton (SS-33): validates the job and throws not-implemented, no data access yet",
+  "src/handlers/retention.ts": "Skeleton (SS-33): runs the registered retention rules, none yet (SS-115), no data access",
+  "src/handlers/retention-cron.ts": "Nightly cron: enqueues a retention sweep message, no data access",
+  "src/handlers/dead-letter.ts": "Dead-letter alert: logs IDs from the job envelope and acknowledges, no data access"
+}

@@ -123,7 +123,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      - name: Deploy the Worker
+      # The web app, then the jobs Worker (SS-33), which attaches the queue
+      # consumers and dead-letter queues; the token needs Queues: Edit too.
+      - name: Deploy the Workers (web app, then jobs)
         run: npm run "deploy:$TARGET_ENV"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

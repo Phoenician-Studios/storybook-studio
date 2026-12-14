@@ -9,7 +9,13 @@
 //    test, or an entry in the app's `authz-exempt.json` with a reason. An
 //    exempt route may not reach `@storybook-studio/db`, directly or through
 //    the app's own modules: once it touches data, it needs a test.
-// 2. A public data-access function in packages/db (exported from
+// 2. An entry point of a Worker in workers/* has no authorization test. Entry
+//    points are the Worker's main module (wrangler "main", default
+//    src/index.ts) and every module under src/handlers/ (queue consumers, cron
+//    and Durable Object handlers). Same rule as routes: a colocated
+//    `<name>.authz.test.ts`, or an entry in the worker's `authz-exempt.json`
+//    that never reaches `@storybook-studio/db`.
+// 3. A public data-access function in packages/db (exported from
 //    src/access/index.ts) isn't called in any packages/db/test/access/*.authz.test.ts.
 //
 // Run from the repo root: `npm run check:authz-coverage`. No dependencies.
@@ -97,6 +103,37 @@ export function findRouteModules(appRoot) {
   for (const file of listFiles(appRoot)) {
     if (!isSource(file) || isTestFile(file)) continue;
     if (hasUseServerDirective(readFileSync(file, "utf8"))) found.add(file);
+  }
+  return [...found].sort();
+}
+
+/**
+ * The Worker's main module, from wrangler.jsonc / wrangler.json ("main"), or
+ * src/index.ts when there is no config.
+ * @param {string} workerRoot
+ */
+export function workerMainModule(workerRoot) {
+  for (const name of ["wrangler.jsonc", "wrangler.json"]) {
+    const file = path.join(workerRoot, name);
+    if (!existsSync(file)) continue;
+    const match = /"main"\s*:\s*"([^"]+)"/.exec(readFileSync(file, "utf8"));
+    if (match?.[1] !== undefined) return path.join(workerRoot, match[1]);
+  }
+  return path.join(workerRoot, "src", "index.ts");
+}
+
+/**
+ * The entry points of a Worker package (workers/*): its main module and every
+ * module under src/handlers/.
+ * @param {string} workerRoot absolute path of the worker package
+ * @returns {string[]} absolute paths
+ */
+export function findWorkerEntryModules(workerRoot) {
+  const found = new Set();
+  const main = workerMainModule(workerRoot);
+  if (existsSync(main) && isSource(main)) found.add(main);
+  for (const file of listFiles(path.join(workerRoot, "src", "handlers"))) {
+    if (isSource(file) && !isTestFile(file) && !file.endsWith(".d.ts")) found.add(file);
   }
   return [...found].sort();
 }
@@ -226,17 +263,20 @@ function readExemptions(appRoot) {
 }
 
 /**
- * Check one Next.js app. Errors are relative to the repo root.
+ * Check one Next.js app (route modules) or Worker (entry points). Errors are
+ * relative to the repo root.
  * @param {string} repoRoot
  * @param {string} appRoot
+ * @param {{ findModules: (root: string) => string[], kind: string }} [options]
  * @returns {{ errors: string[], routes: number, tested: number, exempt: number }}
  */
-export function checkApp(repoRoot, appRoot) {
+export function checkApp(repoRoot, appRoot, options = { findModules: findRouteModules, kind: "route" }) {
+  const { findModules, kind } = options;
   const rel = (/** @type {string} */ f) => toPosix(path.relative(repoRoot, f));
   const appRel = (/** @type {string} */ f) => toPosix(path.relative(appRoot, f));
   const { exemptions, errors: exemptErrors } = readExemptions(appRoot);
   const errors = exemptErrors.map((e) => `${rel(appRoot)}/${e}`);
-  const routes = findRouteModules(appRoot);
+  const routes = findModules(appRoot);
   let tested = 0;
   let exempt = 0;
 
@@ -263,13 +303,13 @@ export function checkApp(repoRoot, appRoot) {
       continue;
     }
     errors.push(
-      `${rel(file)}: route without an authorization test. Add ${path.basename(file, path.extname(file))}.authz.test.ts next to it (allowed, denied and cross-family cases), or exempt it in ${rel(appRoot)}/${exemptFileName} if it never touches family data`,
+      `${rel(file)}: ${kind} without an authorization test. Add ${path.basename(file, path.extname(file))}.authz.test.ts next to it (allowed, denied and cross-family cases), or exempt it in ${rel(appRoot)}/${exemptFileName} if it never touches family data`,
     );
   }
 
   const routeKeys = new Set(routes.map(appRel));
   for (const key of Object.keys(exemptions)) {
-    if (!routeKeys.has(key)) errors.push(`${rel(appRoot)}/${exemptFileName}: "${key}" is not a route module (stale entry?)`);
+    if (!routeKeys.has(key)) errors.push(`${rel(appRoot)}/${exemptFileName}: "${key}" is not a ${kind} module (stale entry?)`);
   }
   return { errors, routes: routes.length, tested, exempt };
 }
@@ -333,6 +373,19 @@ export function nextApps(repoRoot) {
 }
 
 /**
+ * The Worker packages in the repo: workers/* with a package.json.
+ * @param {string} repoRoot
+ */
+export function workerPackages(repoRoot) {
+  const dir = path.join(repoRoot, "workers");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .map((name) => path.join(dir, name))
+    .filter((d) => existsSync(path.join(d, "package.json")))
+    .sort();
+}
+
+/**
  * Run every check.
  * @param {string} repoRoot
  */
@@ -344,6 +397,13 @@ export function checkRepo(repoRoot) {
     errors.push(...result.errors);
     summary.push(
       `${toPosix(path.relative(repoRoot, appRoot))}: ${result.routes} route modules, ${result.tested} with authorization tests, ${result.exempt} exempt (no data access)`,
+    );
+  }
+  for (const workerRoot of workerPackages(repoRoot)) {
+    const result = checkApp(repoRoot, workerRoot, { findModules: findWorkerEntryModules, kind: "worker entry point" });
+    errors.push(...result.errors);
+    summary.push(
+      `${toPosix(path.relative(repoRoot, workerRoot))}: ${result.routes} entry points, ${result.tested} with authorization tests, ${result.exempt} exempt (no data access)`,
     );
   }
   const data = checkDataAccess(repoRoot);

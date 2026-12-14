@@ -1,0 +1,50 @@
+# Background jobs: queues, dead-letter queues and cron (SS-33)
+
+Print rendering, vendor order submission, asynchronous AI work and retention run on Cloudflare Queues, consumed by the `workers/jobs` Worker. Every job queue has retries and a dead-letter queue (DLQ), and every message that lands in a DLQ raises an alert. A nightly Cron Trigger starts the retention sweep. Code and rules: [workers/jobs/CLAUDE.md](../workers/jobs/CLAUDE.md).
+
+## Queues
+
+Each environment has its own queues: `storybook-studio-<env>-<queue>` and `storybook-studio-<env>-<queue>-dlq`, for `dev`, `staging` and `production` (created in the Cloudflare account; `local` uses Miniflare). Settings live in `workers/jobs/src/queues.ts`.
+
+| Queue | Producer | Batch | Retries | Base retry delay | Concurrency |
+|---|---|---|---|---|---|
+| `print-render` | `apps/web` (`PRINT_RENDER_QUEUE`) | 1 | 3 | 60 s | 2 |
+| `vendor-submit` | `apps/web` (`VENDOR_SUBMIT_QUEUE`) | 5 | 5 | 300 s | 2 |
+| `ai-jobs` | `apps/web` (`AI_JOBS_QUEUE`) | 5 | 2 | 30 s | 5 |
+| `retention` | `workers/jobs` cron (`RETENTION_QUEUE`) | 1 | 3 | 600 s | 1 |
+
+A failed message is retried with exponential backoff (base delay × 2^(attempt − 1), at most 12 hours). After the last retry Cloudflare moves it to the queue's DLQ. Messages are acked or retried one at a time, so one failure doesn't redeliver the rest of the batch.
+
+Messages hold IDs only (`workers/jobs/src/messages.ts`, strict zod schemas). Handlers load anything else through `@storybook-studio/db/access`. So no queue, DLQ or log line ever holds child content.
+
+The handlers for `print-render`, `vendor-submit` and `ai-jobs` are skeletons until their tickets land: a message sent to them today retries and dead-letters (and alerts). Nothing enqueues to them yet.
+
+## Retention cron
+
+`workers/jobs` has one Cron Trigger, `17 8 * * *` (08:17 UTC, the small hours in the US). It enqueues one `retention.sweep` message; the retention consumer runs every rule in `retentionRules` (`workers/jobs/src/handlers/retention.ts`). There are no rules yet: SS-115 adds them (abandoned drafts, raw uploads, narration with the book, AI logs) with their tests. A failing rule fails the sweep, so it retries and, in the end, dead-letters and alerts.
+
+## Alerts
+
+Everything that needs a person is logged at **error** level, with `"alert": true`, in the jobs Worker's Workers Logs (observability is on):
+
+| Event | When |
+|---|---|
+| `job.dead_lettered` | A message arrived in a DLQ (the DLQ consumer logs it, then acks it). Includes the job envelope (IDs only) for redriving |
+| `job.rejected` | A message failed validation. It is acked without retrying; its body is not logged |
+| `retention.rule.failed` | A retention rule threw during the sweep |
+| `queue.unknown`, `cron.unknown` | The Worker got a batch or a cron it isn't configured for |
+
+Failed scheduled runs (for example the cron couldn't enqueue the sweep) show up as failed invocations.
+
+**Getting notified (one-time set-up per account, by a person):** in the Cloudflare dashboard, turn on **Workers Issues** for `storybook-studio-jobs-<env>` (Workers & Pages → the Worker → Observability → Issues) and add an **Issues automation** with an occurrence threshold of 1 that sends to the team's chosen destination (email or webhook). Issues picks up error-level logs and failed invocations. For a count-based alert (for example "any `job.dead_lettered` in 15 minutes"), add a Workers Observability **Monitor** on `event = "job.dead_lettered"`. The destination is not in this repo because it is a contact detail.
+
+## Redriving a dead letter
+
+1. Find the `job.dead_lettered` line in the jobs Worker's logs (filter on `event`). Fix the cause first.
+2. Re-send its `job` object to the source queue (`sourceQueue`) with a new `jobId` and `enqueuedAt`, from the Cloudflare dashboard (Queues → the queue → Messages → Send) or `wrangler queues` from CI. Handlers are idempotent, so a repeat is safe.
+
+Dead letters are not stored anywhere else: the DLQ consumer acks them after logging, and Workers Logs keeps them only for its retention period. A durable dead-letter store (with its own retention) can be added later if redrives need more than the log window.
+
+## Deploying
+
+The Deploy workflow deploys `workers/jobs` right after `apps/web` for each environment (`npm run deploy:<env>` at the root runs both). The first deploy attaches the consumers and the DLQs to the queues, so the deploy token needs **Queues: Edit** in addition to Workers Scripts. `npm run check:worker` dry-runs both Workers for every environment in CI.
