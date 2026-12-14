@@ -251,6 +251,46 @@ describe("clearLegalHold", () => {
   });
 });
 
+describe("races and stale holds (Codex review, PR #44)", () => {
+  it("refuses to extend an expired, not yet swept hold to another past date", async () => {
+    const a = await makeFamily("x1");
+    await setLegalHold(as(staff), { familyId: a.fam, reasonCode: "litigation", expiresAt: new Date(t0 + 10 * day) }, t0);
+    // Day 20: the hold expired on day 10, but the sweep hasn't run.
+    await expect(
+      setLegalHold(as(staff), { familyId: a.fam, reasonCode: "litigation", expiresAt: new Date(t0 + 15 * day) }, t0 + 20 * day),
+    ).rejects.toMatchObject({ reason: "expiry_too_soon" });
+    // A future date still extends it.
+    const change = await setLegalHold(as(staff), { familyId: a.fam, reasonCode: "litigation", expiresAt: new Date(t0 + 60 * day) }, t0 + 20 * day);
+    expect(change.kind).toBe("extended");
+    expect(await expireLegalHolds(as(retentionJob), t0 + 21 * day)).toMatchObject({ expired: 0 });
+    expect(await flag(a.fam)).toBe(true);
+  });
+
+  it("a clear racing an extension writes nothing and reports a conflict", async () => {
+    const a = await makeFamily("x2");
+    await setLegalHold(as(staff), { familyId: a.fam, reasonCode: "litigation" }, t0);
+    // Another staff member extends the hold after clearLegalHold read it, just before its batch.
+    const racing = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === "batch") {
+          return async (statements: Parameters<Database["batch"]>[0]) => {
+            await target.update(legalHold).set({ expiresAt: new Date(t0 + 500 * day) }).where(eq(legalHold.familyId, a.fam));
+            return target.batch(statements);
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    await expect(
+      clearLegalHold({ db: racing, actor: staff }, { familyId: a.fam, reasonCode: "litigation", clearReason: "matter_closed" }, t0 + day),
+    ).rejects.toMatchObject({ reason: "conflict" });
+    const [row] = await db.select().from(legalHold).where(eq(legalHold.familyId, a.fam));
+    expect(row).toMatchObject({ clearedAt: null, clearReason: null });
+    expect(await flag(a.fam)).toBe(true);
+    expect((await events(a.fam)).map((e) => e.kind)).toEqual(["set"]);
+  });
+});
+
 describe("reading holds", () => {
   it("allowed: staff see a family's active holds and history, and every active hold", async () => {
     const a = await makeFamily("r1");

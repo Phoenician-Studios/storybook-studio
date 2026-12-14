@@ -245,7 +245,9 @@ export async function setLegalHold(ctx: AccessContext, input: LegalHoldSetInput,
   const eventId = crypto.randomUUID();
   if (existing) {
     // An extension: only later. The legal minimum ran from when it was set.
-    if (expiresAt <= existing.expiresAt.getTime()) throw new LegalHoldRefusedError("expiry_too_soon");
+    // An expired hold the sweep hasn't ended yet is still active: extending it
+    // to another past date would leave it due for expiry tonight.
+    if (expiresAt <= existing.expiresAt.getTime() || expiresAt <= now) throw new LegalHoldRefusedError("expiry_too_soon");
     const previous = existing.expiresAt.getTime();
     await ctx.db.batch([
       eventStatement(ctx.db, {
@@ -354,12 +356,14 @@ export async function clearLegalHold(ctx: AccessContext, input: LegalHoldClearIn
       previousExpiresAt: null,
       heldAfter: otherActiveHold(familyId, hold.id),
       clearReason,
-      guard: sql`EXISTS (SELECT 1 FROM legal_hold WHERE id = ${hold.id} AND cleared_at IS NULL)`,
+      // Only the hold as read: if another staff member extended it meanwhile, nothing is
+      // written and staff get `conflict`, so they reread before clearing.
+      guard: sql`EXISTS (SELECT 1 FROM legal_hold WHERE id = ${hold.id} AND cleared_at IS NULL AND expires_at = ${hold.expiresAt.getTime()})`,
     }),
     ctx.db
       .update(legalHold)
       .set({ clearedAt: new Date(now), clearedBy: staffId, clearReason })
-      .where(and(eq(legalHold.id, hold.id), isNull(legalHold.clearedAt))),
+      .where(and(eq(legalHold.id, hold.id), isNull(legalHold.clearedAt), eq(legalHold.expiresAt, hold.expiresAt))),
     refreshFamilyFlag(ctx.db, familyId, now),
   ]);
   return finish(ctx.db, hold.id, eventId, "cleared");
