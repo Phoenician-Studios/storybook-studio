@@ -171,7 +171,7 @@ describe("setGrownUpPin", () => {
     expect(await setGrownUpPin(auth, db, h(fam.cookie), { password, pin: grownUpPin })).toBe("saved");
     const [row] = await db.select({ hash: parentUser.grownUpPinHash }).from(parentUser).where(eq(parentUser.id, fam.parentUserId));
     expect(row?.hash).toMatch(/^pbkdf2-sha256\$/);
-    expect(row?.hash).not.toContain(grownUpPin);
+    expect(row?.hash).not.toBe(grownUpPin);
 
     const actor = await actorOf(fam.cookie);
     expect(actor?.grownUpPinVerified).toBe(true);
@@ -179,7 +179,9 @@ describe("setGrownUpPin", () => {
 
     const audits = await db.select().from(auditLog).where(and(eq(auditLog.familyId, fam.familyId), eq(auditLog.action, "grown_up_pin.set")));
     expect(audits).toHaveLength(1);
-    expect(JSON.stringify(audits)).not.toContain(grownUpPin);
+    // Whole values and the metadata, not a substring of the rows: IDs and timestamps can contain any 4 digits.
+    expect(audits.flatMap((a) => Object.values(a))).not.toContain(grownUpPin);
+    expect(audits.map((a) => a.metadata)).toEqual([null]);
     expect(JSON.stringify(audits)).not.toContain(password);
   });
 
@@ -287,7 +289,7 @@ describe("unlockGrownUpGate and lockGrownUpGate", () => {
     expect((await actorOf(fam.cookie))?.grownUpPinVerified).toBe(false);
     const audits = await db.select().from(auditLog).where(and(eq(auditLog.familyId, fam.familyId), eq(auditLog.action, "grown_up_pin.locked_out")));
     expect(audits).toHaveLength(1);
-    expect(JSON.stringify(audits)).not.toContain("0912");
+    expect(audits.map((a) => a.metadata)).toEqual([{ kind: "pin", attempts: maxGrownUpAttempts }]);
 
     // The lockout spans the parent's devices.
     const other = await signIn("gate-lockout@example.test");

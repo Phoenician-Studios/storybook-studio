@@ -142,7 +142,7 @@ describe("createChildProfile (SS-63)", () => {
     expect(Object.keys(created).sort()).toEqual(["ageBand", "aiLevel", "avatar", "familyId", "id", "nickname"]);
     const [row] = await db.select().from(childProfile).where(eq(childProfile.id, created.id));
     expect(row?.pinHash).toMatch(/^pbkdf2-sha256\$100000\$/);
-    expect(row?.pinHash).not.toContain("1357");
+    expect(row?.pinHash).not.toBe("1357");
     expect(await verifyChildPin("1357", row!.pinHash)).toBe(true);
     expect(await verifyChildPin("1358", row!.pinHash)).toBe(false);
     // The same PIN gets a different salt.

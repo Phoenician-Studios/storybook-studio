@@ -9,7 +9,8 @@ describe("child PIN hashing", () => {
     const b = await hashChildPin("4821");
     expect(a).toMatch(/^pbkdf2-sha256\$100000\$[A-Za-z0-9_-]{22}\$[A-Za-z0-9_-]{43}$/);
     expect(a).not.toBe(b);
-    expect(a).not.toContain("4821");
+    // The format above already proves it is a hash; a substring check would flake on random base64.
+    expect(a).not.toBe("4821");
   });
 
   it("verifies the right PIN and rejects a wrong one", async () => {
