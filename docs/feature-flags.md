@@ -42,7 +42,7 @@ To add a flag, put it in `flagDefinitions` with tests, then create it in every L
 - **Events.** Off (`sendEvents: false`). Percentage rollouts are hashed inside the SDK and don't need events. Guarded rollouts and experiments do need them, so we don't use those.
 - **Browser.** Nothing. `packages/flags/test/no-browser-flags.test.ts` fails if any workspace depends on a LaunchDarkly browser or client SDK, if anything outside `packages/flags` uses a LaunchDarkly package or host, if a client component imports `@storybook-studio/flags`, or if a `NEXT_PUBLIC_` variable mentions flags.
 
-Interim, pending attorney review: LaunchDarkly receives no child information. It gets an opaque, keyed hash of a family ID and the environment name, and with events off it gets nothing back from our Workers at all. Because no personal information about a child reaches it, it isn't a disclosure of children's information under COPPA §312.2, and it needs no consent toggle. It is a service provider to us (like hosting). When the adapter lands, it gets an `integral` row in `packages/policy/src/disclosures.ts` saying so, and a line in the direct notice if the notice lists that kind of provider. This follows the interim legal positions page in Confluence.
+Interim, pending attorney review: LaunchDarkly receives no child information. It gets an opaque, keyed hash of a family ID and the environment name, and with events off it gets nothing back from our Workers at all. Because no personal information about a child reaches it, it isn't a disclosure of children's information under COPPA §312.2, and it needs no consent toggle. It is a service provider to us (like hosting). When the adapter lands (SS-169), it gets an `integral` row in `packages/policy/src/disclosures.ts` saying so, and a line in the direct notice if the notice lists that kind of provider. This follows the interim legal positions page in Confluence.
 
 ## Failing closed
 
@@ -59,15 +59,17 @@ Interim, pending attorney review: LaunchDarkly receives no child information. It
 
 Logs carry the flag key and an error class name only, never the family ID or its flag key.
 
-## Status: adapter pending
+## Status: adapter pending (SS-169)
 
 | Piece | Status |
 |---|---|
 | `FlagProvider` interface, family keyer, evaluator, in-memory fake, browser guard | Done (SS-36) |
 | AI access check (D1 level + flags) | Done (SS-36). SS-82 wires it and builds the parent screen |
-| LaunchDarkly adapter | **Not built.** The supported Workers SDK, `@launchdarkly/cloudflare-server-sdk`, reads flags from Workers KV that LaunchDarkly's Cloudflare integration fills. LaunchDarkly's docs say that integration is only on "select plans" (contact Sales), which appears to mean a paid plan. The Node server SDK isn't viable on Workers: it needs long-lived connections, and each isolate would count as a service connection. We enable nothing paid without the founder's decision |
+| LaunchDarkly adapter | **Not built.** The supported Workers SDK, `@launchdarkly/cloudflare-server-sdk`, reads flags from Workers KV that LaunchDarkly's Cloudflare integration fills. LaunchDarkly's docs say that integration is only on "select plans" (contact Sales), which appears to mean a paid plan. The Node server SDK isn't viable on Workers: it needs long-lived connections, and each isolate would count as a service connection. We enable nothing paid without the founder's decision. SS-169 tracks it. Syncing flag data into KV ourselves was rejected: LaunchDarkly doesn't document it, so it carries a terms risk |
 | LaunchDarkly project, environments, flags | Not created |
 | `FLAG_CONTEXT_SECRET`, `LAUNCHDARKLY_SDK_KEY` secrets | Not set. Use `wrangler secret put <NAME> --env <env>`. Locally, the placeholders are in `apps/web/.dev.vars.example` |
+
+The LaunchDarkly dependency (`@launchdarkly/cloudflare-server-sdk`, in `packages/flags` only) and LaunchDarkly's `integral` row in `packages/policy/src/disclosures.ts` both get added with the adapter in SS-169, not before.
 
 Until the adapter lands, no Worker has a flag provider, so every flag is off and every AI helper with it. That changes nothing in practice, because no AI vendor is enabled yet either (SS-116).
 
