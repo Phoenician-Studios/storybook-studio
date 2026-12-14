@@ -475,6 +475,35 @@ describe("re-checking access while connected", () => {
     }
   });
 
+  it("keeps the re-check of a device that joins while the last one out is still saving to D1", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket("parent-a", "s-a"), accessFor([pageChild, pageParent]));
+    a.connect();
+    await room.drain();
+    a.type(pageParent, "Pending words");
+    await room.drain();
+    let release: () => void = () => undefined;
+    room.writeBackGate = new Promise<void>((r) => {
+      release = r;
+    });
+    a.socket?.close(); // the last one out: flush, snapshot, write-back (held)
+    const closing = room.queue.shift();
+    const closed = closing?.();
+    await new Promise((r) => setTimeout(r, 0));
+    // A device joins while D1 is still saving.
+    room.clock.t += 5_000;
+    const b = room.device(parentTicket("parent-a", "s-b"), accessFor([pageChild, pageParent], { [pageParent]: "Pending words" }));
+    b.connect();
+    await room.drain();
+    const deadline = room.alarm;
+    expect(deadline).not.toBeNull();
+    expect(deadline ?? Infinity).toBeLessThanOrEqual(room.clock.now() + recheckIntervalMs);
+    release();
+    await closed;
+    // The save finished: the joined device's re-check is still due within the minute.
+    expect(room.alarm).toBe(deadline);
+  });
+
   it("stops the alarm once nobody is connected", async () => {
     const room = new TestRoom();
     const a = room.device(parentTicket(), accessFor([pageChild]));

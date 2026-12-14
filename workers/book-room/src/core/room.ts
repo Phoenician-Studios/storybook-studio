@@ -390,7 +390,24 @@ export class RoomCore {
     if (this.store.getMeta(meta.dirty) === "1") await this.snapshot();
     else if (this.pendingWriteBacks() > 0) await this.writeBack();
     this.store.setMeta(meta.writeBackRetries, "0");
-    await this.scheduleIdle();
+    // Someone may have connected while D1 was saving: their re-check stays.
+    await this.scheduleNext();
+  }
+
+  /**
+   * The next alarm, decided after any await: with sockets open, the minute
+   * re-check, never later than one already set; with none, the idle retry
+   * of pending write-backs (or no alarm).
+   */
+  private async scheduleNext(): Promise<void> {
+    const open = this.host.sockets().filter((s) => s.getState() !== null);
+    if (open.length === 0) {
+      await this.scheduleIdle();
+      return;
+    }
+    const due = this.host.now() + recheckIntervalMs;
+    const current = await this.host.getAlarm();
+    if (current === null || current > due) await this.host.setAlarm(due);
   }
 
   /** Pages changed in the room whose words haven't reached D1 yet. */
@@ -446,6 +463,7 @@ export class RoomCore {
       // A write-back that failed earlier: retry it, even with no new change.
       await this.writeBack();
     }
+    // This alarm has fired, so any alarm set now is the next one.
     const open = this.host.sockets().filter((s) => s.getState() !== null);
     if (open.length > 0) await this.host.setAlarm(this.host.now() + recheckIntervalMs);
     else await this.scheduleIdle();
