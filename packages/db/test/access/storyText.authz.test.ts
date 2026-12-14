@@ -19,6 +19,7 @@ import { flagStatements, scanStoryText, type StoryTextTarget } from "../../src/a
 import { asset, auditLog, book, cover, moderationFlag, page } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, ids, parent, revoke, seed } from "./seed";
+import { expectNoText } from "./noContent";
 
 // Story-text filters and the release gate (SS-106), against a local D1: the
 // filter runs on page text, titles, cover text, dedications and suggestions
@@ -64,7 +65,7 @@ beforeAll(async () => {
   ({ db, dispose } = await localD1());
   await seed(db);
   await grant(db, ids.famA, ["share_links"], ids.parentA);
-}, 60_000);
+});
 
 afterAll(async () => {
   await dispose();
@@ -108,8 +109,10 @@ describe("updatePageText: the filter on save", () => {
       aiFeature: null,
       status: "open",
     });
-    // IDs, category, field and time only: no column holds the text or the match.
-    for (const value of Object.values(rows[0]!)) expect(String(value)).not.toContain("555");
+    // IDs, category, field and time only: no column holds the text or the match. Every
+    // text-bearing value is checked; random UUIDs and timestamps are skipped, since they
+    // can contain "555" by chance (SS-175).
+    expectNoText(rows[0], ["555", "0199", "Pip called"]);
   });
 
   it("keeps one open flag per field and category, however often the page is saved", async () => {

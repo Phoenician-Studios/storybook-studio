@@ -32,7 +32,7 @@ beforeAll(async () => {
   await seed(db);
   await grant(db, ids.famA, ["ai_features"], ids.parentA);
   await grant(db, ids.famB, ["ai_features"], ids.parentB);
-}, 60_000);
+});
 
 afterAll(async () => {
   await dispose();

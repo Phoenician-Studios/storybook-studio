@@ -65,7 +65,7 @@ async function events(familyId: string) {
 
 beforeEach(async () => {
   ({ db, bucket, dispose } = await localD1());
-}, 60_000);
+});
 
 afterEach(async () => {
   await dispose();

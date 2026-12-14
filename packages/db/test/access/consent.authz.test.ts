@@ -99,7 +99,7 @@ beforeAll(async () => {
   await db.insert(childProfile).values({ id: "child-s", familyId: famS, nickname: "Kid S2", ageBand: "5-8", avatar: "avatar-fox", pinHash: "hash:synthetic" });
   await db.insert(book).values({ id: bookS, familyId: famS, title: "Synthetic Book S", mode: "co" });
   await db.insert(contributor).values({ id: "contrib-s-c", bookId: bookS, parentUserId: ids.parentC, role: "writer", invitedByParentUserId: "parent-s" });
-}, 60_000);
+});
 
 afterAll(async () => {
   await dispose();

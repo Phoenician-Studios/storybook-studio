@@ -75,7 +75,7 @@ beforeAll(async () => {
   ]);
   await db.update(page).set({ drawingAssetId: original }).where(eq(page.id, ids.childPage));
   await db.update(page).set({ drawingAssetId: otherOriginal }).where(eq(page.id, ids.coAuthorPage));
-}, 60_000);
+});
 
 afterAll(async () => {
   await dispose();
