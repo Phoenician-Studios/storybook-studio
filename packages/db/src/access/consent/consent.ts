@@ -7,6 +7,7 @@ import { InvalidInputError } from "../errors";
 import { loadFamilyScope } from "../loaders";
 import { ConsentVerificationError } from "./errors";
 import type { ConsentMethod, VpcVerifier } from "./verifier";
+import { cancelWithdrawalDeletion, scheduledDeletionFor, scheduleWithdrawalDeletion } from "../withdrawal";
 import { conditionalConsentWrite, isGranted, lastGrantedNotice } from "./writes";
 
 // Verifiable parental consent (SS-61). Consent rows are append-only (one
@@ -26,6 +27,11 @@ export interface ConsentStatus {
   readonly vpc: ParentalConsentView | null;
   /** Every purpose currently granted family-wide, `vpc` included. */
   readonly granted: readonly ConsentPurpose[];
+  /**
+   * When the family's child data will be deleted after a withdrawal (SS-66),
+   * or null if no deletion is scheduled. Giving consent again cancels it.
+   */
+  readonly pendingDeletion: Date | null;
 }
 
 /** One consent row, for the parent's consent record. IDs and choices only. */
@@ -47,7 +53,8 @@ export function familyTarget(familyId: string) {
 
 export async function currentStatus(ctx: AccessContext, familyId: string): Promise<ConsentStatus> {
   const scope = await loadFamilyScope(ctx.db, familyId);
-  if (!scope.consents.has("vpc")) return { vpc: null, granted: [...scope.consents] };
+  const pendingDeletion = await scheduledDeletionFor(ctx.db, familyId);
+  if (!scope.consents.has("vpc")) return { vpc: null, granted: [...scope.consents], pendingDeletion };
   const [grant] = await ctx.db
     .select({ method: consentRecord.method, noticeVersion: consentRecord.noticeVersion, recordedAt: consentRecord.recordedAt })
     .from(consentRecord)
@@ -62,8 +69,12 @@ export async function currentStatus(ctx: AccessContext, familyId: string): Promi
     .orderBy(desc(consentRecord.recordedAt), desc(sql`rowid`))
     .limit(1);
   // The CHECK constraint guarantees a VPC grant has a method.
-  if (!grant || grant.method === null) return { vpc: null, granted: [...scope.consents].filter((p) => p !== "vpc") };
-  return { vpc: { method: grant.method, noticeVersion: grant.noticeVersion, recordedAt: grant.recordedAt }, granted: [...scope.consents] };
+  if (!grant || grant.method === null) return { vpc: null, granted: [...scope.consents].filter((p) => p !== "vpc"), pendingDeletion };
+  return {
+    vpc: { method: grant.method, noticeVersion: grant.noticeVersion, recordedAt: grant.recordedAt },
+    granted: [...scope.consents],
+    pendingDeletion,
+  };
 }
 
 /** The family's current consents. Parents of the family only. */
@@ -153,7 +164,9 @@ export async function recordParentalConsent(
     method: input.verifier.method,
     noticeVersion: input.noticeVersion,
   };
-  await ctx.db.batch([ctx.db.insert(consentRecord).values(row), auditRow(ctx, familyId, row, "consent.granted")]);
+  // A new consent cancels a deletion scheduled by an earlier withdrawal (SS-66), in the same batch.
+  const [cancelAudit, cancel] = cancelWithdrawalDeletion(ctx.db, familyId, ctx.actor.parentUserId, Date.now());
+  await ctx.db.batch([cancelAudit, cancel, ctx.db.insert(consentRecord).values(row), auditRow(ctx, familyId, row, "consent.granted")]);
   return currentStatus(ctx, familyId);
 }
 
@@ -163,8 +176,10 @@ export async function recordParentalConsent(
  * it, since none of them stands without VPC; granting VPC again leaves them
  * off until the parent turns each one back on. From the next request the
  * policy refuses every child-data write and every child and co-author action
- * (packages/policy, `childDataActions`). The parent can still review and
- * delete the family's data. Returns the new (empty) status.
+ * (packages/policy, `childDataActions`). The parent can still review,
+ * download and delete the family's data. The same batch schedules the
+ * deletion of all the family's child data in 30 days (SS-66), cancelled if
+ * the parent gives consent again first. Returns the new (empty) status.
  */
 export async function revokeParentalConsent(ctx: AccessContext, familyId: string): Promise<ConsentStatus> {
   const family = await loadFamilyScope(ctx.db, familyId);
@@ -185,6 +200,10 @@ export async function revokeParentalConsent(ctx: AccessContext, familyId: string
     ),
   );
   if (first === undefined) return currentStatus(ctx, familyId);
-  await ctx.db.batch([first, ...rest]);
+  // First, while VPC is still granted: schedule the deletion of the
+  // family's child data in 30 days (SS-66), only if this batch is the one
+  // that withdraws VPC.
+  const [scheduleAudit, schedule] = scheduleWithdrawalDeletion(ctx.db, familyId, ctx.actor.parentUserId, Date.now());
+  await ctx.db.batch([scheduleAudit, schedule, first, ...rest]);
   return currentStatus(ctx, familyId);
 }

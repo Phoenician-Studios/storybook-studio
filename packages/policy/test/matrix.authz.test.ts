@@ -242,6 +242,19 @@ const cases: Case[] = [
   c("childData.review", parentC, familyA, "outside_family", "cross-family"),
   c("childData.review", admin, familyA, "staff_not_allowed", "staff"),
 
+  // Export and the withdrawal deletion (SS-66).
+  c("childData.export", parentAWithPin, familyA, true, "parent with the grown-up PIN"),
+  c("childData.export", parentAWithPin, familyANoConsent, true, "parent after a withdrawal (the 30 days)"),
+  c("childData.export", parentA, familyA, "grown_up_pin_required", "parent without the PIN"),
+  c("childData.export", childA, familyA, "child_not_allowed", "a child"),
+  c("childData.purgeWithdrawn", retentionJob, familyANoConsent, true, "the retention job, family without VPC"),
+  c("childData.purgeWithdrawn", retentionJob, familyA, "consent_granted", "the retention job, family has VPC again"),
+  c("childData.purgeWithdrawn", backupJob, familyANoConsent, "system_not_allowed", "the backup job"),
+  c("childData.purgeWithdrawn", parentAWithPin, familyANoConsent, "system_only", "a parent can't trigger it"),
+  c("childData.remindWithdrawn", retentionJob, familyANoConsent, true, "the retention job, family without VPC"),
+  c("childData.remindWithdrawn", retentionJob, familyA, "consent_granted", "the retention job, family has VPC again"),
+  c("childData.remindWithdrawn", admin, familyANoConsent, "system_only", "staff"),
+
   // The media deletion queue (SS-66): the retention job only.
   c("media.purge", retentionJob, database, true, "the nightly retention job"),
   c("media.purge", backupJob, database, "system_not_allowed", "the backup job"),
@@ -294,7 +307,15 @@ describe("authorization matrix", () => {
   });
 
   // Not family-scoped: the staff queue, the whole-database backup (SS-35) and the media deletion queue (SS-66).
-  const familyScoped = actions.filter((a) => a !== "staffQueue.review" && a !== "database.backup" && a !== "media.purge");
+  // The withdrawal-deletion actions (SS-66) are family-scoped but job-only:
+  // every person, other families included, gets system_only (checked below).
+  const jobOnly: readonly Action[] = ["childData.remindWithdrawn", "childData.purgeWithdrawn"];
+  const familyScoped = actions.filter((a) => a !== "staffQueue.review" && a !== "database.backup" && a !== "media.purge" && !jobOnly.includes(a));
+
+  it.each(jobOnly)("%s: denies another family's parent and child (system_only)", (action) => {
+    expect(decide(parentC, action, samples[action] as never)).toEqual({ allowed: false, reason: "system_only" });
+    expect(decide(childB, action, samples[action] as never)).toEqual({ allowed: false, reason: "system_only" });
+  });
 
   it.each(familyScoped)("%s: denies a parent of another family (with grown-up PIN)", (action) => {
     const expected = action === "message.send" ? "messaging_not_allowed" : "outside_family";

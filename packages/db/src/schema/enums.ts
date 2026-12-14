@@ -118,6 +118,12 @@ export const consentMethods = [
   "local_test",
 ] as const;
 
+/**
+ * A family's scheduled child-data deletion after a consent withdrawal
+ * (SS-66): waiting out the 30 days, cancelled by a new consent, or done.
+ */
+export const withdrawalDeletionStatuses = ["scheduled", "cancelled", "completed"] as const;
+
 export const actorTypes = ["parent", "child", "staff", "system"] as const;
 
 /**

@@ -13,6 +13,17 @@
 // SS-115). Most deletion jobs don't exist yet; SS-115 builds them. Parent-only
 // records (orders, unfinished sign-ups) belong in the online notice, not here.
 
+/**
+ * After a parent withdraws verifiable parental consent, the family's child
+ * data is deleted this many days later, unless they give consent again
+ * (SS-66; interim legal positions SS-112: COPPA §312.6(a)(2) and §312.10).
+ * The withdrawal deletion job reads it from here.
+ */
+export const withdrawalGraceDays = 30;
+
+/** Days after a withdrawal on which the parent is reminded of the coming deletion (SS-66). */
+export const withdrawalReminderDays = [1, 23] as const;
+
 export interface RetentionRow {
   /** Stable key for tests, docs and the jobs. */
   readonly id: string;
@@ -48,6 +59,12 @@ export const retentionSchedule: readonly RetentionRow[] = [
     data: "Narration recordings",
     keptFor: "As long as their book",
     deletion: "Deleted with the book, or within 7 days of you turning narration off",
+  },
+  {
+    id: "withdrawn_consent",
+    data: "Everything about your children, after you withdraw your consent",
+    keptFor: "30 days, so you can download it or change your mind",
+    deletion: "Deleted 30 days after you withdraw, unless you give consent again first. We email you on day 1 and day 23",
   },
   {
     id: "child_profile",

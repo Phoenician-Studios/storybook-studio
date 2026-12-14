@@ -1,4 +1,4 @@
-import { asc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { mediaDeletion } from "../../schema";
 import { authorize } from "../authorize";
 import type { AccessContext } from "../context";
@@ -32,9 +32,12 @@ export function queueAssetMedia(db: Database, requestId: string, assetCondition:
   // insert().select() lists every column in schema order (schema/retention.ts).
   return db
     .insert(mediaDeletion)
-    .select(sql`SELECT asset.r2_key, ${requestId}, ${now} FROM asset WHERE ${assetCondition}`)
+    .select(sql`SELECT asset.r2_key, ${requestId}, ${now}, asset.family_id FROM asset WHERE ${assetCondition}`)
     .onConflictDoNothing({ target: mediaDeletion.r2Key });
 }
+
+/** Queue rows whose family is not on legal hold now (SS-66). A family that no longer exists holds nothing. */
+const notHeld = sql`NOT EXISTS (SELECT 1 FROM family f WHERE f.id = ${mediaDeletion.familyId} AND f.legal_hold)`;
 
 async function deleteKeys(db: Database, bucket: MediaBucket, rows: readonly { r2Key: string }[]): Promise<void> {
   for (let i = 0; i < rows.length; i += deleteChunk) {
@@ -55,29 +58,31 @@ async function deleteKeys(db: Database, bucket: MediaBucket, rows: readonly { r2
  * Delete the R2 objects one deletion request queued, right after its batch.
  * Internal to the data-access modules, called only after authorize() allowed
  * that deletion. Never throws: on an R2 failure the keys stay queued for the
- * nightly job. Returns how many objects are still waiting.
+ * nightly job. Keys of a family on legal hold are left queued. Returns how
+ * many objects are still waiting.
  */
 export async function purgeQueuedMedia(db: Database, bucket: MediaBucket, requestId: string): Promise<number> {
   const rows = await db
     .select({ r2Key: mediaDeletion.r2Key })
     .from(mediaDeletion)
-    .where(eq(mediaDeletion.requestId, requestId));
+    .where(and(eq(mediaDeletion.requestId, requestId), notHeld));
   try {
     await deleteKeys(db, bucket, rows);
-    return 0;
   } catch {
-    const [left] = await db
-      .select({ n: sql<number>`count(*)` })
-      .from(mediaDeletion)
-      .where(eq(mediaDeletion.requestId, requestId));
-    return left?.n ?? rows.length;
+    // Left queued for the nightly job.
   }
+  const [left] = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(mediaDeletion)
+    .where(eq(mediaDeletion.requestId, requestId));
+  return Number(left?.n ?? 0);
 }
 
 /**
  * The nightly retention rule for the queue (SS-66): delete every queued R2
  * object, oldest first, and its queue row. Only the retention job may run it
- * (`media.purge`). Throws on an R2 or D1 failure, so the sweep fails, retries
+ * (`media.purge`). Skips families on legal hold, whose objects wait until the
+ * hold is lifted. Throws on an R2 or D1 failure, so the sweep fails, retries
  * and, in the end, alerts; what was deleted before the failure stays deleted.
  * Returns the number of objects deleted.
  */
@@ -88,6 +93,8 @@ export async function purgeDeletedMedia(ctx: AccessContext, bucket: MediaBucket)
     const rows = await ctx.db
       .select({ r2Key: mediaDeletion.r2Key })
       .from(mediaDeletion)
+      // A family on legal hold keeps its queued objects until the hold is lifted.
+      .where(notHeld)
       .orderBy(asc(mediaDeletion.requestedAt))
       .limit(deleteChunk);
     if (rows.length === 0) break;

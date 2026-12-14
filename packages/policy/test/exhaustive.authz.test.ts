@@ -103,6 +103,30 @@ const expected: { readonly [A in Action]: Row } = {
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed",
   },
+  // Downloading every child's data (SS-66): the parent with the PIN, also without VPC.
+  "childData.export": {
+    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed",
+  },
+  // The withdrawal deletion (SS-66): the retention job, only once the family has no VPC (family A has it).
+  "childData.remindWithdrawn": {
+    parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
+    child: "system_only", sibling: "system_only", childNoVpc: "consent_required",
+    coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
+    otherParent: "system_only", otherChild: "system_only",
+    staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: "consent_granted",
+  },
+  // The withdrawal deletion (SS-66): the retention job, only once the family has no VPC (family A has it).
+  "childData.purgeWithdrawn": {
+    parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
+    child: "system_only", sibling: "system_only", childNoVpc: "consent_required",
+    coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
+    otherParent: "system_only", otherChild: "system_only",
+    staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: "consent_granted",
+  },
   "childProfile.list": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
     child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
@@ -421,6 +445,7 @@ describe("exhaustive authorization matrix: every action × subject", () => {
       "order.create",
       "family.delete",
       "childProfile.delete",
+      "childData.export",
     ];
     for (const action of gated) {
       expect(expected[action].parent).toBe("grown_up_pin_required");

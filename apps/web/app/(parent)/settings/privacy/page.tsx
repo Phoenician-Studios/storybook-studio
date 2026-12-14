@@ -22,6 +22,8 @@ const errors: Record<string, string> = {
   confirm: "Tick the box to confirm the deletion.",
   pin: "Enter your grown-up PIN first.",
   failed: "We couldn’t delete that. Please try again.",
+  // A legal hold (SS-66). Deliberately says nothing about why.
+  held: "We can’t delete this right now. Please contact us and we’ll help.",
 };
 
 const toggleErrors: Record<string, string> = {
@@ -207,6 +209,21 @@ export default async function PrivacyPage({
         </p>
       </div>
 
+      {overview.scheduledDeletion ? (
+        <section aria-labelledby="pending-h" className="flex flex-col gap-2 rounded-2xl border-2 border-[#F2C9C5] bg-white p-5">
+          <h2 id="pending-h" className="text-lg font-semibold text-[#8C1D18]">
+            Everything here will be deleted on {day(overview.scheduledDeletion)}
+          </h2>
+          <p className="leading-relaxed text-ink-muted">
+            You withdrew your consent, so we’ve stopped collecting and using your children’s information. Download it
+            before then if you want to keep a copy. To keep it here instead, give your consent again before that date.
+          </p>
+          <Link href="/consent" className="self-start font-bold text-teal">
+            Give consent again
+          </Link>
+        </section>
+      ) : null}
+
       {deleted ? (
         <p role="status" className="rounded-2xl border border-line bg-white p-4 leading-relaxed">
           Deleted. It’s gone from our app straight away. Copies in our backups are removed within 30 days.
@@ -252,6 +269,27 @@ export default async function PrivacyPage({
         <Link href="/settings/consent" className="mt-2 self-start font-bold text-teal">
           Your consent record, and withdrawing consent
         </Link>
+      </section>
+
+      <section aria-labelledby="download-h" className="flex flex-col gap-2 rounded-[20px] border border-line bg-white p-6">
+        <h2 id="download-h" className="text-[22px] font-semibold">
+          Download everything
+        </h2>
+        <p className="leading-relaxed text-ink-muted">
+          A file with each child’s profile, the words of their pages and a list of their drawings and files. Keep it, or
+          take it elsewhere.
+        </p>
+        {pin.unlocked ? (
+          <a
+            href="/settings/privacy/export"
+            download
+            className="inline-flex min-h-12 items-center gap-2 self-start rounded-2xl border-2 border-ink px-4 font-bold text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+          >
+            Download your children’s data
+          </a>
+        ) : (
+          <p className="font-bold">Enter your grown-up PIN above to download.</p>
+        )}
       </section>
 
       <section aria-labelledby="keep-h" className="flex flex-col gap-2 rounded-[20px] border border-line bg-white p-6">

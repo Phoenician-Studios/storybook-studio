@@ -9,6 +9,11 @@ import { disclosures, retentionSchedule, type RetentionRow } from "@storybook-st
 // they were made under; only new consents record the new one, and a family
 // that agreed to an older version is asked again on /consent.
 //
+// interim-2 (SS-66): withdrawing consent deletes the child's information 30
+// days later (reminders on day 1 and day 23; consenting again cancels it),
+// and deleted information can stay in backups for up to 30 days. SS-163 had
+// deliberately left this out until the deletion was built.
+//
 // INTERIM, pending attorney review. The content follows the interim legal
 // positions (Confluence, "Interim legal positions (pre-attorney)", SS-112 and
 // SS-53) and the elements §312.4(c)(1) lists. It is still draft copy: counsel
@@ -48,7 +53,7 @@ const optionalRecipients = disclosures.filter((row) => row.class === "separate")
 const neverAllowed = disclosures.filter((row) => row.class === "prohibited").map((row) => row.notice);
 
 export const directNotice: DirectNotice = {
-  version: "direct-notice-2026-12-interim-1",
+  version: "direct-notice-2026-12-interim-2",
   draft: true,
   title: "Notice to parents: what we collect about your child, and why",
   intro:
@@ -91,7 +96,8 @@ export const directNotice: DirectNotice = {
       items: [
         "You can consent to us collecting and using your child’s information without consenting to us sharing it with anyone, except the sharing above that the service needs to work.",
         "You can review your child’s information, ask us to delete it, or withdraw this permission at any time in Settings.",
-        "If you withdraw permission, we stop collecting and using your child’s information straight away. You can still see and delete what is already there.",
+        "If you withdraw permission, we stop collecting and using your child’s information straight away, and we delete all of it 30 days later. Until then you can see it, download it or delete it, and giving permission again cancels the deletion. We email you on day 1 and day 23.",
+        "Deleted information can stay in our backups for up to 30 days after it is deleted, then it is gone.",
       ],
     },
     {

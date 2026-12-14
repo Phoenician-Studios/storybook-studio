@@ -16,6 +16,8 @@ export const denyReasons = [
   "system_only",
   /** The family hasn't granted (or has revoked) the consent this needs. */
   "consent_required",
+  /** The family has consent on record, so its data must not be deleted for a withdrawal (SS-66). */
+  "consent_granted",
   /** The parent approval gate: the grown-up PIN must be checked first. */
   "grown_up_pin_required",
   /** Messaging is closed (no direct chat with children; children message no one). */

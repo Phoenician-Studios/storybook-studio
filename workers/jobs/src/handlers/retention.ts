@@ -1,6 +1,15 @@
 import type { SystemActor } from "@storybook-studio/policy";
-import { createDatabase, purgeDeletedMedia, type D1Client } from "@storybook-studio/db/access";
+import {
+  createDatabase,
+  purgeDeletedMedia,
+  purgeWithdrawnChildData,
+  sendWithdrawalReminders,
+  type D1Client,
+  type EmailSender,
+} from "@storybook-studio/db/access";
 import type { JobContext, JobHandler } from "../consumer";
+import { emailSenderFor } from "../email";
+import type { Env } from "../runtime";
 import { errorName } from "../log";
 
 // The nightly retention sweep (SS-33). The cron (retention-cron.ts) enqueues
@@ -29,8 +38,50 @@ export class RetentionRuleFailedError extends Error {
   override name = "RetentionRuleFailedError";
 }
 
+export class ReminderSendFailedError extends Error {
+  override name = "ReminderSendFailedError";
+}
+
 /** The retention job as the policy sees it. Built here, never from a message. */
 export const retentionActor: SystemActor = { kind: "system", job: "retention" };
+
+function accessFor(ctx: JobContext) {
+  // The binding is the Workers D1Database; runtime.ts types it opaquely.
+  return { db: createDatabase(ctx.env.DB as D1Client), actor: retentionActor };
+}
+
+/**
+ * Delete all the child data of families whose consent withdrawal is 30 days
+ * old (SS-66), unless they gave consent again or are on legal hold. A held
+ * family is logged (warn, counts only) and checked again the next night.
+ */
+export const withdrawalDeletionRule: RetentionRule = {
+  name: "withdrawal-deletions",
+  async run(ctx) {
+    const result = await purgeWithdrawnChildData(accessFor(ctx), { bucket: ctx.env.MEDIA });
+    if (result.held > 0) ctx.log.log("warn", "retention.withdrawal.held", { families: result.held });
+    if (result.filesPending > 0) ctx.log.log("warn", "retention.withdrawal.files_pending", { files: result.filesPending });
+    return { deleted: result.children };
+  },
+};
+
+/**
+ * The day-1 and day-23 reminders and the "deletion done" email (SS-66).
+ * Fails safe without an email sender: nothing sent, a warning logged, the
+ * deletion unaffected. A send that throws fails the rule, so it alerts and
+ * the next attempt retries it.
+ */
+export function createWithdrawalReminderRule(senderFor: (env: Env) => EmailSender | undefined = emailSenderFor): RetentionRule {
+  return {
+    name: "withdrawal-reminders",
+    async run(ctx) {
+      const result = await sendWithdrawalReminders(accessFor(ctx), senderFor(ctx.env));
+      if (result.skipped > 0) ctx.log.log("warn", "retention.reminder.skipped", { emails: result.skipped, reason: "email_not_configured" });
+      if (result.failed > 0) throw new ReminderSendFailedError(`${result.failed} reminder email(s) failed`);
+      return { deleted: 0 };
+    },
+  };
+}
 
 /**
  * Delete the R2 objects of rows already deleted (SS-66): what a parent's
@@ -40,14 +91,16 @@ export const retentionActor: SystemActor = { kind: "system", job: "retention" };
 export const deletedMediaRule: RetentionRule = {
   name: "deleted-media",
   async run(ctx) {
-    // The binding is the Workers D1Database; runtime.ts types it opaquely.
-    const access = { db: createDatabase(ctx.env.DB as D1Client), actor: retentionActor };
-    return { deleted: await purgeDeletedMedia(access, ctx.env.MEDIA) };
+    return { deleted: await purgeDeletedMedia(accessFor(ctx), ctx.env.MEDIA) };
   },
 };
 
-/** The rules the sweep runs, in order. SS-115 adds the rest. */
-export const retentionRules: readonly RetentionRule[] = [deletedMediaRule];
+/**
+ * The rules the sweep runs, in order: the withdrawal deletions first, so the
+ * "done" email goes out the same night, and the media purge last, to catch
+ * any object an earlier rule couldn't delete. SS-115 adds the rest.
+ */
+export const retentionRules: readonly RetentionRule[] = [withdrawalDeletionRule, createWithdrawalReminderRule(), deletedMediaRule];
 
 export function createRetentionHandler(rules: readonly RetentionRule[]): JobHandler<"retention"> {
   return async (job, ctx) => {

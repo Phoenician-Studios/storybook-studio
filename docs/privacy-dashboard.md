@@ -30,13 +30,44 @@ Looking needs no grown-up PIN (`childData.review`, parent of the family only), a
 
 One D1 batch writes the `child_profile.deleted` audit row (IDs and counts only: pages, books, files), queues the R2 keys in `media_deletion`, and deletes the rows. Each statement selects its rows in SQL when the batch runs, so a page added between the check and the batch goes too. The request then deletes the R2 objects. If R2 fails, the rows are still gone and the keys stay queued: the nightly retention sweep deletes them (`deleted-media` rule, below). The action logs counts only (`privacy.child_deleted`, a warning when files are pending).
 
+## Downloading everything
+
+"Download your children’s data" (`/settings/privacy/export`, a route handler) returns a JSON file from `exportChildData`: each child's profile (never the PIN hash), their books with the words of the pages they're credited on, the list of their files and the AI-use log. Drawings themselves aren't in the file; it lists them by kind and date. It needs the grown-up PIN (`childData.export`) and works without VPC, so it works during the 30 days after a withdrawal. Each download writes a `child_data.exported` audit row (counts only). The response is never cached.
+
+## Legal hold
+
+`family.legal_hold` (staff only, no screen yet) pauses every deletion of the family's data, for the SS-108 and SS-109 cases where a law requires us to keep evidence (18 U.S.C. §2258A(h): a reported provider preserves the report's contents for a year). While it is set:
+
+- a parent's own deletion is refused (`DeletionOnHoldError`) with a generic message, "We can’t delete this right now. Please contact us and we’ll help.", never the reason, so nothing tips anyone off about a report;
+- the withdrawal deletion skips the family, keeps it scheduled, logs `retention.withdrawal.held` (warn, a count) and tries again each night;
+- every deleting statement re-checks the flag in SQL when its batch runs, so a hold set mid-request still stops it.
+
+Interim, pending attorney review **[ATTORNEY]**: whether a hold should block a parent's request outright or only keep the held items, and what the parent is told.
+
+## Deletion after consent is withdrawn
+
+Interim legal position (SS-112, pending attorney review **[ATTORNEY]**): withdrawing VPC stops all collection and use at once (SS-61), then all the family's child data is deleted 30 days later. COPPA §312.6(a)(2) lets the parent refuse further use and direct deletion, and §312.10 allows keeping data only while it serves its purpose; after a withdrawal none remains.
+
+| When | What happens | Where |
+|---|---|---|
+| Withdrawal | The same D1 batch that revokes VPC writes a `withdrawal_deletion` row (`scheduled`, `delete_after` = 30 days, `withdrawalGraceDays` in `packages/policy/src/retention.ts`) and a `child_data.deletion_scheduled` audit row, only if VPC was still granted then | `revokeParentalConsent`, `scheduleWithdrawalDeletion` |
+| Days 0–30 | The dashboard and `/settings/consent` show the date. Review, download and delete all keep working | `scheduledDeletionFor` |
+| Day 1, day 23 | The retention job emails each verified parent (`withdrawalReminderDays`): no child names, the date, how to keep or download it. One email a night per family; a day-23 email replaces a day-1 one that never went out. Each sent email writes `child_data.deletion_notice_sent` | `sendWithdrawalReminders`, rule `withdrawal-reminders` |
+| Consent given again | The same batch that records VPC cancels the row (`cancelled`) and writes `child_data.deletion_cancelled`. Separate consents stay off, as after any withdrawal | `recordParentalConsent`, `cancelWithdrawalDeletion` |
+| Day 30 | The retention job deletes every child profile of the family with everything linked to it (as a parent's deletion does, R2 objects included), marks the row `completed` and writes `child_data.deleted_after_withdrawal` and one `child_profile.deleted` (reason `consent_withdrawn`) per child. Every statement re-checks, when the batch runs, that the row is still scheduled, VPC wasn't given again and no hold is set | `purgeWithdrawnChildData`, rule `withdrawal-deletions` |
+| After | The parent gets a "we've deleted" email, but only once no R2 object of the family is left in the deletion queue, from this deletion or an earlier one (if R2 failed, the email waits for the media purge). The parent account, consent records and the audit log stay | `sendWithdrawalReminders` |
+
+**Email.** The job sends through the `EmailSender` abstraction (`workers/jobs/src/email.ts`), the same interface as the web app's account email. No environment has a sender yet (the provider is still an open decision, [auth.md](auth.md)), so the reminders **fail safe**: nothing is sent or marked, the job logs `retention.reminder.skipped` (warn, a count, `reason: email_not_configured`), and the deletion still runs on day 30. A send that throws fails the rule, which retries and alerts.
+
+**Who may run it.** Only the retention system actor, and only while the family has no VPC (`childData.remindWithdrawn`, `childData.purgeWithdrawn`: `consent_granted` otherwise).
+
 ## Revoking consent per purpose
 
 The dashboard shows the same separate-consent toggles as `/settings/consent` (SS-62), behind the grown-up PIN. Turning one off writes a `revoked` consent row and a `consent.revoked` audit row, and the policy refuses that purpose's actions from the next request (`decide`, [consent.md](consent.md#separate-consent-toggles-ss-62)). The toggles come back to the page they were changed on (`returnTo`, from a fixed list). Withdrawing VPC altogether stays on `/settings/consent`.
 
 ## The media deletion queue
 
-`media_deletion` holds R2 keys waiting to be deleted: the key (a prefix and a random UUID), the request that queued it and when. No family, child or content. The nightly retention sweep (`workers/jobs`, 08:17 UTC) runs the `deleted-media` rule as the **retention system actor**, which the policy allows `media.purge` and nothing else. It deletes every queued object, oldest first, then its row. Any R2 or D1 error fails the rule, so the sweep retries and, after its last retry, dead-letters and alerts (`retention.rule.failed`, `job.dead_lettered`; [background-jobs.md](background-jobs.md)).
+`media_deletion` holds R2 keys waiting to be deleted: the key (a prefix and a random UUID), the request that queued it, when, and the family's ID (no foreign key, so it outlives the family) so a legal hold set later still stops the purge. No child or content. The nightly retention sweep (`workers/jobs`, 08:17 UTC) runs the `deleted-media` rule as the **retention system actor**, which the policy allows `media.purge` and nothing else. It deletes every queued object, oldest first, then its row, skipping families on legal hold until the hold is lifted. Any R2 or D1 error fails the rule, so the sweep retries and, after its last retry, dead-letters and alerts (`retention.rule.failed`, `job.dead_lettered`; [background-jobs.md](background-jobs.md)).
 
 An upload still in flight when its asset is deleted can write its object after the purge ran. So when an upload's final update finds its row gone, it queues its own key and deletes the object (`writeSignedMedia`); if R2 fails there, the nightly sweep deletes it.
 
@@ -50,9 +81,13 @@ An upload still in flight when its asset is deleted can write its object after t
 
 The posted target for deletion requests is 30 days, aiming for 7 (interim legal positions, SS-115). **[ATTORNEY]**
 
+## Monitoring
+
+Every rule logs `retention.rule.completed` with its count; a failing rule logs `retention.rule.failed` (error, alert) and fails the sweep, which retries and, after its last retry, dead-letters (`job.dead_lettered`, alert). Warnings worth a look: `retention.withdrawal.held`, `retention.withdrawal.files_pending`, `retention.reminder.skipped` (expected every night until an email provider is set up). See [background-jobs.md](background-jobs.md#alerts).
+
 ## Tests
 
 - Policy: `childData.review`, `childProfile.delete` (now behind the PIN) and `media.purge` rows and the `retention` subject column in `packages/policy/test/exhaustive.authz.test.ts`, cases in `matrix.authz.test.ts`.
-- Data access: `packages/db/test/access/childData.authz.test.ts` (local D1 and R2: allowed, denied, cross-family, after a withdrawal, an R2 outage and the nightly purge).
-- Jobs: `workers/jobs/src/handlers/retention.authz.test.ts`.
-- Routes: `app/(parent)/settings/privacy/page.authz.test.tsx`, `lib/privacy/actions.authz.test.ts`; E2E: `e2e/privacy.spec.ts`.
+- Data access: `packages/db/test/access/childData.authz.test.ts` (local D1 and R2: allowed, denied, cross-family, after a withdrawal, an R2 outage and the nightly purge) and `withdrawal.authz.test.ts` (scheduling, cancelling, reminders with and without a sender, the day-30 deletion, legal hold, the consent race, export).
+- Jobs: `workers/jobs/src/handlers/retention.authz.test.ts` (the three rules on a local D1 and R2).
+- Routes: `app/(parent)/settings/privacy/page.authz.test.tsx`, `export/route.authz.test.ts`, `lib/privacy/actions.authz.test.ts`; E2E: `e2e/privacy.spec.ts`.

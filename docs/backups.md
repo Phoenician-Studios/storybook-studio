@@ -31,7 +31,7 @@ The export API needs a Cloudflare API token. Until it is set, the backup fails c
 Backups hold every family's data, so they follow the retention rules:
 
 - Nothing is kept past 30 days, in the bucket or in Time Travel. The posted retention policy must say that deleted data can stay in backups for up to 30 days. **[ATTORNEY]** (SS-115)
-- **A restore can bring back deleted data.** After any restore, before the database serves traffic again, re-apply every deletion made since the restore point: run the retention sweep and replay the deletion requests and account deletions recorded in `audit_log` after the restore point (SS-115 owns the deletion records). Do not skip this step.
+- **A restore can bring back deleted data.** After any restore, before the database serves traffic again, re-apply every deletion made since the restore point: run the retention sweep and replay the deletion requests and account deletions recorded in `audit_log` after the restore point: `child_profile.deleted` (a parent's deletion, or a withdrawal's) and `child_data.deleted_after_withdrawal` (SS-66; [privacy-dashboard.md](privacy-dashboard.md)). A `withdrawal_deletion` row restored as `scheduled` is deleted again by the next sweep once due. Do not skip this step.
 
 ## Restore runbook
 

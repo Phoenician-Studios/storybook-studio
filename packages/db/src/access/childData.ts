@@ -1,12 +1,14 @@
-import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { asset, assetKinds, assetStatuses, auditLog, book, bookModes, bookStatuses, childProfile, page } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { AccessDeniedError } from "./errors";
 import { loadFamilyScope } from "./loaders";
 import type { MediaBucket } from "./media/context";
-import { purgeQueuedMedia, queueAssetMedia } from "./media/purge";
+import { purgeQueuedMedia } from "./media/purge";
+import { childDeletionStatements, childOnlyBooks, contributorIdsOf, DeletionOnHoldError, isOnLegalHold, notOnLegalHold } from "./childDeletion";
 import type { ChildProfileView } from "./childProfiles";
+import { scheduledDeletionFor } from "./withdrawal";
 
 // The parent privacy dashboard (SS-66): everything the service holds about
 // each child, and deleting a child's profile with everything linked to it.
@@ -68,35 +70,8 @@ export interface ChildDataView {
 
 export interface ChildDataOverview {
   readonly children: readonly ChildDataView[];
-}
-
-/** The child's contributor rows. */
-function contributorIdsOf(childProfileId: string): SQL {
-  return sql`(SELECT id FROM contributor WHERE child_profile_id = ${childProfileId})`;
-}
-
-/** Books of the family where this child is the only contributor. */
-function childOnlyBooks(familyId: string, childProfileId: string): SQL {
-  return sql`(SELECT b.id FROM book b WHERE b.family_id = ${familyId}
-    AND EXISTS (SELECT 1 FROM contributor c WHERE c.book_id = b.id AND c.child_profile_id = ${childProfileId})
-    AND NOT EXISTS (SELECT 1 FROM contributor c WHERE c.book_id = b.id AND (c.child_profile_id IS NULL OR c.child_profile_id <> ${childProfileId})))`;
-}
-
-/** Pages of the family's books credited to this child, as writer or illustrator. */
-function childPages(familyId: string, childProfileId: string): SQL {
-  const mine = contributorIdsOf(childProfileId);
-  return sql`(SELECT p.id FROM page p JOIN book b ON b.id = p.book_id WHERE b.family_id = ${familyId}
-    AND (p.writer_contributor_id IN ${mine} OR p.illustrator_contributor_id IN ${mine}))`;
-}
-
-/** Assets that go with the child: what they made, the files on their pages, and everything in books only they worked on. */
-function childAssets(familyId: string, childProfileId: string): SQL {
-  const pages = childPages(familyId, childProfileId);
-  return sql`asset.family_id = ${familyId} AND (
-    asset.created_by_child_profile_id = ${childProfileId}
-    OR asset.book_id IN ${childOnlyBooks(familyId, childProfileId)}
-    OR asset.id IN (SELECT drawing_asset_id FROM page WHERE id IN ${pages} AND drawing_asset_id IS NOT NULL)
-    OR asset.id IN (SELECT narration_asset_id FROM page WHERE id IN ${pages} AND narration_asset_id IS NOT NULL))`;
+  /** When all of it will be deleted after a consent withdrawal (SS-66), or null. */
+  readonly scheduledDeletion: Date | null;
 }
 
 async function childView(ctx: AccessContext, profile: ChildProfileView): Promise<ChildDataView> {
@@ -160,7 +135,92 @@ export async function getChildDataOverview(ctx: AccessContext, familyId: string)
     .orderBy(asc(childProfile.createdAt));
   const children: ChildDataView[] = [];
   for (const profile of profiles) children.push(await childView(ctx, profile));
-  return { children };
+  return { children, scheduledDeletion: await scheduledDeletionFor(ctx.db, familyId) };
+}
+
+/** One page of the child's, in the export: their words, never another person's. */
+export interface ExportedPage {
+  readonly position: number;
+  readonly layout: string;
+  readonly text: string;
+  readonly hasDrawing: boolean;
+}
+
+export interface ExportedChild {
+  readonly profile: Omit<ChildProfileView, "familyId">;
+  readonly books: readonly (Omit<ChildBookView, "lastEditedAt"> & { readonly lastEditedAt: string; readonly pages: readonly ExportedPage[] })[];
+  readonly files: readonly (Omit<ChildUploadView, "createdAt"> & { readonly createdAt: string })[];
+  readonly aiUse: PlannedSection<AiUseEntry>;
+}
+
+/** The download (SS-66): JSON, so a parent can keep it or move it elsewhere. */
+export interface ChildDataExport {
+  readonly format: "storybook-studio-child-data";
+  readonly version: 1;
+  readonly exportedAt: string;
+  readonly scheduledDeletion: string | null;
+  readonly children: readonly ExportedChild[];
+  /** What the file doesn't hold, in plain words. */
+  readonly notes: readonly string[];
+}
+
+/**
+ * Everything held about the family's children, as a download (SS-66): each
+ * child's profile (never the PIN hash), their books with the words of the
+ * pages they're credited on, the list of their files and the AI-use log.
+ * The drawings themselves stay in R2 and are listed by kind and date.
+ * Behind the grown-up PIN (`childData.export`), open without VPC so it works
+ * during the 30 days after a withdrawal. Writes a `child_data.exported`
+ * audit row (counts only).
+ */
+export async function exportChildData(ctx: AccessContext, familyId: string): Promise<ChildDataExport> {
+  const family = await loadFamilyScope(ctx.db, familyId);
+  await authorize(ctx, "childData.export", { type: "family", family }, { type: "family", id: familyId });
+  const overview = await getChildDataOverview(ctx, familyId);
+  const children: ExportedChild[] = [];
+  for (const child of overview.children) {
+    const mine = contributorIdsOf(child.profile.id);
+    const books = [];
+    for (const b of child.books) {
+      const pages = await ctx.db
+        .select({ position: page.position, layout: page.layout, text: page.text, drawing: page.drawingAssetId })
+        .from(page)
+        .where(and(eq(page.bookId, b.id), sql`(page.writer_contributor_id IN ${mine} OR page.illustrator_contributor_id IN ${mine})`))
+        .orderBy(asc(page.position));
+      books.push({
+        ...b,
+        lastEditedAt: b.lastEditedAt.toISOString(),
+        pages: pages.map((p) => ({ position: p.position, layout: p.layout, text: p.text, hasDrawing: p.drawing !== null })),
+      });
+    }
+    const { id, nickname, ageBand, avatar, aiLevel } = child.profile;
+    children.push({
+      profile: { id, nickname, ageBand, avatar, aiLevel },
+      books,
+      files: child.uploads.map((u) => ({ ...u, createdAt: u.createdAt.toISOString() })),
+      aiUse: child.aiUse,
+    });
+  }
+  await ctx.db.insert(auditLog).values({
+    familyId,
+    actorType: "parent",
+    actorId: ctx.actor.kind === "parent" ? ctx.actor.parentUserId : null,
+    action: "child_data.exported",
+    resourceType: "family",
+    resourceId: familyId,
+    metadata: { children: children.length },
+  });
+  return {
+    format: "storybook-studio-child-data",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    scheduledDeletion: overview.scheduledDeletion?.toISOString() ?? null,
+    children,
+    notes: [
+      "The PIN is not included: we only keep a scrambled code we can’t read back.",
+      "Drawings and other files are listed by kind and date. Open each book in Storybook Studio to see or print them.",
+    ],
+  };
 }
 
 /** What a child-profile deletion removed. */
@@ -185,7 +245,8 @@ export interface ChildProfileDeletion {
  * One D1 batch counts what goes (for the audit row), queues the R2 keys,
  * deletes the rows and writes the `child_profile.deleted` audit row (IDs and
  * counts only). Every statement selects its rows in SQL when the batch runs,
- * so a page or file added since the check goes too. The R2 objects are then
+ * so a page or file added since the check goes too, and writes nothing while
+ * the family is on legal hold (DeletionOnHoldError). The R2 objects are then
  * deleted straight away; any that fail stay queued for the nightly retention
  * job (`purgeDeletedMedia`).
  */
@@ -201,39 +262,28 @@ export async function deleteChildProfile(
   await authorize(ctx, "childProfile.delete", resource, { type: "child_profile", id: childProfileId });
   if (!row) throw new Error("authorize() lets a missing profile through");
   const { familyId } = row;
-  const parentUserId = ctx.actor.kind === "parent" ? ctx.actor.parentUserId : null;
+  if (await isOnLegalHold(ctx.db, familyId)) throw new DeletionOnHoldError();
 
   const requestId = crypto.randomUUID();
   const auditId = crypto.randomUUID();
-  const assets = childAssets(familyId, childProfileId);
-  const pages = childPages(familyId, childProfileId);
-  const books = childOnlyBooks(familyId, childProfileId);
-  const now = Date.now();
-
-  // insert().select() lists every column in schema order (schema/safety.ts).
-  // First, so its counts see the rows before they go; written only if the
-  // profile is still there.
-  const audit = ctx.db.insert(auditLog).select(sql`
-    SELECT ${auditId}, ${now}, ${familyId}, 'parent', ${parentUserId}, 'child_profile.deleted', 'child_profile', ${childProfileId},
-      json_object(
-        'pages', (SELECT count(*) FROM page WHERE id IN ${pages}),
-        'books', (SELECT count(*) FROM book WHERE id IN ${books}),
-        'files', (SELECT count(*) FROM asset WHERE ${assets}))
-    WHERE EXISTS (SELECT 1 FROM child_profile WHERE id = ${childProfileId} AND family_id = ${familyId})`);
-
-  await ctx.db.batch([
-    audit,
-    queueAssetMedia(ctx.db, requestId, assets),
-    ctx.db.delete(asset).where(assets),
-    // Pages before books and the profile: both are found through the child's contributor rows.
-    ctx.db.delete(page).where(sql`${page.id} IN ${pages}`),
-    ctx.db.delete(book).where(sql`${book.id} IN ${books}`),
-    ctx.db.delete(childProfile).where(and(eq(childProfile.id, childProfileId), eq(childProfile.familyId, familyId))),
-  ]);
+  await ctx.db.batch(
+    childDeletionStatements(ctx.db, {
+      familyId,
+      childProfileId,
+      requestId,
+      auditId,
+      actor: { type: "parent", id: ctx.actor.kind === "parent" ? ctx.actor.parentUserId : null },
+      reason: "parent_request",
+      guard: notOnLegalHold(familyId),
+    }),
+  );
 
   const [written] = await ctx.db.select({ metadata: auditLog.metadata }).from(auditLog).where(eq(auditLog.id, auditId));
-  // Deleted by a concurrent request between the check and the batch.
-  if (!written) throw new AccessDeniedError("not_found");
+  if (!written) {
+    // A hold set, or the profile deleted, between the check and the batch: nothing was written.
+    if (await isOnLegalHold(ctx.db, familyId)) throw new DeletionOnHoldError();
+    throw new AccessDeniedError("not_found");
+  }
   const counts = written.metadata ?? {};
   const filesPending = await purgeQueuedMedia(ctx.db, media.bucket, requestId);
   return {
