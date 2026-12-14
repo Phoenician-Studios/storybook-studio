@@ -19,7 +19,7 @@ import {
   type OutgoingEmail,
   type VpcVerifier,
 } from "../../src/access";
-import { asset, auditLog, book, childProfile, contributor, family, page, parentUser, withdrawalDeletion } from "../../src/schema";
+import { asset, auditLog, book, childProfile, contributor, family, mediaDeletion, page, parentUser, withdrawalDeletion } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, ids, parent, seed } from "./seed";
 
@@ -232,6 +232,24 @@ describe("purgeWithdrawnChildData", () => {
     expect(await bucket.get(w.key)).toBeNull();
     await sendWithdrawalReminders(as(retentionJob), mail, due + day);
     expect(mine().map((m) => m.subject)).toEqual([expect.stringMatching(/We’ve deleted/)]);
+  });
+
+  it("a legal hold set after a failed R2 delete keeps the queued objects until it is lifted", async () => {
+    const w = await familyWithChild(16);
+    await revokeParentalConsent(as(w.par), w.fam);
+    const due = (await scheduleRow(w.fam))!.deleteAfter.getTime();
+    const failing: MediaBucket = { get: (k) => bucket.get(k), put: (...a) => bucket.put(...a), delete: () => Promise.reject(new Error("synthetic R2 outage")) };
+    await purgeWithdrawnChildData(as(retentionJob), { bucket: failing }, due);
+    expect(await db.select().from(mediaDeletion).where(eq(mediaDeletion.r2Key, w.key))).toEqual([expect.objectContaining({ familyId: w.fam })]);
+
+    await db.update(family).set({ legalHold: true }).where(eq(family.id, w.fam));
+    await purgeDeletedMedia(as(retentionJob), bucket);
+    expect(await bucket.get(w.key)).not.toBeNull();
+    expect(await db.select().from(mediaDeletion).where(eq(mediaDeletion.r2Key, w.key))).toHaveLength(1);
+
+    await db.update(family).set({ legalHold: false }).where(eq(family.id, w.fam));
+    await purgeDeletedMedia(as(retentionJob), bucket);
+    expect(await bucket.get(w.key)).toBeNull();
   });
 
   it("a family on legal hold is kept and stays scheduled", async () => {

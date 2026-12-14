@@ -8,10 +8,11 @@ import { family } from "./family";
  * R2 objects waiting to be deleted (SS-66). D1 rows are deleted at once, in
  * the same batch that queues their objects here; the request then deletes
  * the objects and these rows, and the nightly retention job
- * (`purgeDeletedMedia`) retries anything left. Holds R2 keys only: a key is a
- * prefix and a random UUID (access/media/keys.ts), so no family, child or
- * content is linked. `request_id` groups the keys one deletion queued, so
- * that request can purge its own.
+ * (`purgeDeletedMedia`) retries anything left. A key is a prefix and a random
+ * UUID (access/media/keys.ts), so no child or content is linked. `request_id`
+ * groups the keys one deletion queued, so that request can purge its own.
+ * `family_id` is kept only so a legal hold set later still stops the purge
+ * (SS-66); it has no foreign key, so it outlives the family row.
  */
 export const mediaDeletion = sqliteTable(
   "media_deletion",
@@ -22,6 +23,8 @@ export const mediaDeletion = sqliteTable(
     requestedAt: timestamp("requested_at")
       .notNull()
       .$defaultFn(() => new Date()),
+    // Last, as migration 0007 adds it: insert().select() follows this order.
+    familyId: text("family_id"),
   },
   (t) => [index("media_deletion_request_idx").on(t.requestId), index("media_deletion_requested_idx").on(t.requestedAt)],
 );

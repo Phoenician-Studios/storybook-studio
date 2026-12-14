@@ -112,7 +112,7 @@ export async function writeSignedMedia(db: Database, media: MediaContext, token:
     // the nightly retention sweep finishes the job if R2 fails here. (Only this
     // request can have written the object: the put above is conditional.)
     const requestId = crypto.randomUUID();
-    await db.insert(mediaDeletion).values({ r2Key: grant.key, requestId }).onConflictDoNothing({ target: mediaDeletion.r2Key });
+    await db.insert(mediaDeletion).values({ r2Key: grant.key, requestId, familyId: row.familyId }).onConflictDoNothing({ target: mediaDeletion.r2Key });
     await purgeQueuedMedia(db, media.bucket, requestId);
     return notFound("asset_not_pending");
   }

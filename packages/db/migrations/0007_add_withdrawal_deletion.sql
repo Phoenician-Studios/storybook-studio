@@ -16,4 +16,5 @@ CREATE TABLE `withdrawal_deletion` (
 --> statement-breakpoint
 CREATE UNIQUE INDEX `withdrawal_deletion_one_scheduled` ON `withdrawal_deletion` (`family_id`) WHERE "withdrawal_deletion"."status" = 'scheduled';--> statement-breakpoint
 CREATE INDEX `withdrawal_deletion_due_idx` ON `withdrawal_deletion` (`status`,`delete_after`);--> statement-breakpoint
-ALTER TABLE `family` ADD `legal_hold` integer DEFAULT false NOT NULL;
+ALTER TABLE `family` ADD `legal_hold` integer DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE `media_deletion` ADD `family_id` text;
