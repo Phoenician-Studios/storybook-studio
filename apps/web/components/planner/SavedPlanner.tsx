@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { saveStoryPlanAction, type SavePlanResult } from "@/lib/planner/actions";
+import type { StoryPageCount } from "@storybook-studio/book-layout";
+import { makeOutlinePagesAction, saveStoryPlanAction, type MakePagesResult, type SavePlanResult } from "@/lib/planner/actions";
 import type { StoryPlan } from "@/lib/planner/story-plan";
 import { JuniorPlanner } from "./JuniorPlanner";
+import { MakePages } from "./MakePages";
 
 /** How long typing pauses before the plan is saved. Taps save at the same pace. */
 export const SAVE_DELAY_MS = 700;
@@ -42,14 +44,20 @@ async function flushQueue(queue: SaveQueue, saveOne: (plan: StoryPlan) => Promis
 export function SavedPlanner({
   bookId,
   initialPlan,
+  pageCount = null,
   save = saveStoryPlanAction,
+  makePages = makeOutlinePagesAction,
 }: {
   bookId: string;
   initialPlan: StoryPlan;
-  /** Tests pass a fake. */
+  /** The outline's length once the book's pages are made (SS-70). */
+  pageCount?: StoryPageCount | null;
+  /** Tests pass fakes. */
   save?: (input: { bookId: string; plan: StoryPlan }) => Promise<SavePlanResult>;
+  makePages?: (input: { bookId: string; storyPages: StoryPageCount }) => Promise<MakePagesResult>;
 }) {
   const [state, setState] = useState<SaveState>("saved");
+  const [made, setMade] = useState<StoryPageCount | null>(pageCount);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const queue = useRef<SaveQueue>({ pending: null, running: false });
@@ -97,7 +105,11 @@ export function SavedPlanner({
 
   return (
     <div className="flex flex-col gap-3">
-      <JuniorPlanner initialPlan={initialPlan} onPlanChange={onPlanChange} />
+      <JuniorPlanner
+        initialPlan={initialPlan}
+        onPlanChange={onPlanChange}
+        whenComplete={(plan) => <MakePages bookId={bookId} plan={plan} made={made} onMade={setMade} makePages={makePages} />}
+      />
       <p role="status" aria-live="polite" className="text-base text-ink-muted">
         {state === "saved" ? "Saved" : state === "saving" ? "Saving…" : "Not saved yet. Your answers are still here, and your next answer tries again."}
       </p>

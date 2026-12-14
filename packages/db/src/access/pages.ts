@@ -1,5 +1,5 @@
-import { asc, eq, sql } from "drizzle-orm";
-import { book, page, pageLayouts } from "../schema";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { book, contributor, page, pageLayouts, storyPageCounts, storyPlan } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
@@ -66,4 +66,63 @@ export async function updatePageText(ctx: AccessContext, pageId: string, text: s
   const [row] = rows;
   if (!row) throw new Error("Page disappeared after authorization");
   return { ...row, textCheck: checkFor(found) };
+}
+
+/**
+ * Create a book's story pages from its outline (SS-70): `storyPages` empty
+ * pages in order, and the plan's page count. Allowed as `page.create`
+ * (whoever may add to the book). Only for a book with no pages yet. The
+ * outline's notes are never stored: the app works them out from the plan, so
+ * they can't end up in the page text.
+ *
+ * Each page is credited to the person who made the outline, from their
+ * writer and illustrator rows on the book, so a co-author can't overwrite a
+ * child's page; reassigning credits is SS-88's.
+ */
+export async function createOutlinePages(ctx: AccessContext, bookId: string, storyPages: number): Promise<PageView[]> {
+  const resource = await loadBookResource(ctx.db, bookId);
+  await authorize(ctx, "page.create", resource, { type: "book", id: bookId });
+  if (!(storyPageCounts as readonly number[]).includes(storyPages)) throw new InvalidInputError("storyPages");
+
+  const [existing] = await ctx.db.select({ id: page.id }).from(page).where(eq(page.bookId, bookId)).limit(1);
+  if (existing) throw new InvalidInputError("pages_exist");
+
+  const person =
+    ctx.actor.kind === "child"
+      ? eq(contributor.childProfileId, ctx.actor.childProfileId)
+      : ctx.actor.kind === "parent"
+        ? eq(contributor.parentUserId, ctx.actor.parentUserId)
+        : null;
+  if (person === null) throw new Error("Policy allowed page.create for a non-family actor");
+  const roles = await ctx.db.select({ id: contributor.id, role: contributor.role }).from(contributor).where(and(eq(contributor.bookId, bookId), person));
+  const writer = roles.find((r) => r.role === "writer")?.id ?? null;
+  const illustrator = roles.find((r) => r.role === "illustrator")?.id ?? null;
+
+  const now = new Date();
+  const rows = Array.from({ length: storyPages }, (_, position) => ({
+    id: crypto.randomUUID(),
+    bookId,
+    position,
+    writerContributorId: writer,
+    illustratorContributorId: illustrator,
+  }));
+  try {
+    // One INSERT per page: D1 binds at most 100 parameters per statement.
+    const [first, ...rest] = rows.map((row) => ctx.db.insert(page).values(row));
+    if (first === undefined) throw new Error("An outline has pages");
+    await ctx.db.batch([
+      first,
+      ...rest,
+      ctx.db
+        .insert(storyPlan)
+        .values({ bookId, structure: "junior_spine", answers: {}, pageCount: storyPages, updatedAt: now })
+        .onConflictDoUpdate({ target: storyPlan.bookId, set: { pageCount: storyPages, updatedAt: now } }),
+      ctx.db.update(book).set({ lastEditedAt: now }).where(eq(book.id, bookId)),
+    ]);
+  } catch (error) {
+    // Two requests raced: the page positions are unique per book, so one wins.
+    if (String(error).includes("UNIQUE")) throw new InvalidInputError("pages_exist");
+    throw error;
+  }
+  return ctx.db.select(viewColumns).from(page).where(eq(page.bookId, bookId)).orderBy(asc(page.position));
 }
