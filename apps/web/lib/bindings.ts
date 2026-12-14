@@ -12,6 +12,11 @@ export interface Bindings {
   readonly media: MediaContext;
   /** The ANALYTICS dataset (SS-35), for recordProductEvent. Undefined where it isn't bound. */
   readonly analytics: AnalyticsDataset | undefined;
+  /**
+   * The SAFETY_METRICS dataset (SS-110), for recordReviewMetric: the
+   * time-to-resolve safety metric, no IDs. Undefined where it isn't bound.
+   */
+  readonly safetyMetrics: AnalyticsDataset | undefined;
   /** APP_ENV: local, dev, staging or production. */
   readonly appEnv: string;
   /**
@@ -51,7 +56,8 @@ function isBucket(value: unknown): value is MediaBucket {
 
 /**
  * The request's bindings: DB (D1), MEDIA (the private R2 bucket), the
- * MEDIA_SIGNING_KEY secret, ANALYTICS (Analytics Engine, SS-35) and the
+ * MEDIA_SIGNING_KEY secret, ANALYTICS (Analytics Engine, SS-35), SAFETY_METRICS
+ * (Analytics Engine, SS-110) and the
  * parent-auth settings (SS-60). A missing secret isn't an error here: the media
  * functions then refuse to issue or serve anything (MediaNotConfiguredError).
  */
@@ -66,6 +72,7 @@ export async function getBindings(): Promise<Bindings> {
     db: createDatabase(raw.DB as D1Client),
     media: { bucket: raw.MEDIA, signingSecret },
     analytics: isDataset(raw.ANALYTICS) ? raw.ANALYTICS : undefined,
+    safetyMetrics: isDataset(raw.SAFETY_METRICS) ? raw.SAFETY_METRICS : undefined,
     appEnv: typeof raw.APP_ENV === "string" ? raw.APP_ENV : "local",
     authSettings: {
       APP_ENV: raw.APP_ENV,

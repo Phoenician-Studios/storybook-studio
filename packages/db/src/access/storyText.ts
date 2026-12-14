@@ -39,11 +39,15 @@ export const storyTextFlagThreshold: ModerationSeverity = "medium";
 
 /**
  * Categories a later clean save of the same field clears by itself: once the
- * text no longer holds them there is nothing left to review. Everything else
- * (abuse, grooming, self-harm, sexual content...) stays open for a person to
- * review even after the words are removed (interim legal positions, SS-109).
+ * text no longer holds them there is nothing left to review. Only profanity.
+ * Everything else stays open for a person to review even after the words are
+ * removed: abuse, grooming, self-harm and sexual content (interim legal
+ * positions, SS-109), and personal information, which only a reviewer clears
+ * (SS-110: a parent can't clear a personal-info flag by editing the text, so
+ * a reviewer checks the book before it is printed or shared; open product
+ * decision, interim, pending attorney review).
  */
-const selfClearingCategories: readonly TextModerationCategory[] = ["personal_info", "profanity"];
+const selfClearingCategories: readonly TextModerationCategory[] = ["profanity"];
 
 /** Marks a flag cleared by a clean re-scan rather than by a reviewer. */
 export const rescanResolver = "system:text_rescan";
@@ -188,7 +192,7 @@ export function flagStatements(
     // insert().select() lists every column in schema order (schema/safety.ts).
     return db.insert(moderationFlag).select(sql`
       SELECT ${crypto.randomUUID()}, ${target.familyId}, ${target.bookId}, ${target.pageId}, NULL,
-        'text_filter', ${category}, NULL, ${target.field}, 'open', NULL, ${at}, NULL
+        'text_filter', ${category}, NULL, ${target.field}, 'open', NULL, ${at}, NULL, NULL, NULL, NULL, NULL
       WHERE NOT EXISTS (
         SELECT 1 FROM moderation_flag WHERE ${and(sameTarget(target), eq(moderationFlag.category, category))}
       ) AND ${current} ${keepReview}`);
@@ -279,7 +283,7 @@ export async function screenSuggestionText(ctx: AccessContext, input: Suggestion
 }
 
 /** Open flags of any source except AI output on the book, its pages or its assets. Internal. */
-export function openBookFlagsWhere(bookId: string): SQL {
+export function openBookFlagsWhere(bookId: string | SQL): SQL {
   return and(
     eq(moderationFlag.status, "open"),
     // A flag on AI output names an output that was dropped and never reached

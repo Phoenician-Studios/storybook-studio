@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 // Staff sign-in (SS-171). Password and Turnstile, then TOTP. There is no
 // staff sign-up: accounts come from the operator CLI (docs/staff-auth.md).
 export default async function StaffSignInPage() {
-  if (await currentStaff()) redirect("/admin/account");
+  if (await currentStaff()) redirect("/admin/review");
   const siteKey = await turnstileSiteKey();
   return (
     <AccountShell>

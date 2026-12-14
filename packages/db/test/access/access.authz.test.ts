@@ -322,7 +322,8 @@ describe("staff", () => {
 
   it("can't read a book that isn't under review", async () => {
     await expectDenied(() => bookFor(ids.bookA2), "staff_not_allowed", { type: "book", id: ids.bookA2 }, "staff-1");
-    expect(await lastAudit()).toMatchObject({ actorType: "staff", familyId: ids.famA });
+    // Filed under no family (SS-110): the family's parents may read their own rows and must not learn that staff tried.
+    expect(await lastAudit()).toMatchObject({ actorType: "staff", familyId: null, metadata: { resourceFamilyId: ids.famA } });
   });
 
   it("can read a book while a flag on one of its pages is open, and not after", async () => {
