@@ -559,7 +559,8 @@ describe("retention sweep: whole-account deletions (SS-165)", () => {
     expect(await rows("SELECT id FROM parent_user WHERE family_id = ?", a.fam)).toEqual([]);
     expect(await media.get(a.key)).toBeNull();
     expect(await rows("SELECT status FROM account_deletion WHERE family_id = ?", a.fam)).toEqual([{ status: "completed" }]);
-    expect(await rows("SELECT id FROM consent_record WHERE family_id = ?", a.fam)).toHaveLength(1);
+    // The consent records are kept, ending in the revocation the deletion wrote.
+    expect(await rows("SELECT action FROM consent_record WHERE family_id = ? ORDER BY recorded_at, rowid", a.fam)).toEqual([{ action: "granted" }, { action: "revoked" }]);
     expect(JSON.stringify(log.entries)).not.toMatch(/fam-acct-1|example\.test|Kid Acct/);
   });
 

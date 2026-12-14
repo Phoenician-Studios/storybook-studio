@@ -28,6 +28,7 @@ import { childDeletionStatements, isOnLegalHold, notOnLegalHold } from "./childD
 import type { AccessContext } from "./context";
 import type { Database } from "./db";
 import { AccessDeniedError, InvalidInputError } from "./errors";
+import { closingConsentRevocations } from "./consent/writes";
 import { checkAccountPassword } from "./grownUpPin";
 import { loadFamilyScope } from "./loaders";
 import type { MediaBucket } from "./media/context";
@@ -92,6 +93,8 @@ export interface AccountDeletionCounts {
  *
  * - The `account.deleted` audit row first, so its counts see the rows (IDs and
  *   counts only: no name, email or child).
+ * - A `revoked` consent row for every family-wide purpose still granted
+ *   (consent/writes.ts), so consent ends atomically with the account.
  * - Each child through `childDeletionStatements` (reason `account_deleted`):
  *   their pages, books, files (R2 keys queued), consents, sign-in attempts,
  *   with a `child_profile.deleted` row each, as a backup restore replays.
@@ -107,8 +110,8 @@ export interface AccountDeletionCounts {
  *   rows on other families' books: their pages there stay, without a credit).
  * - The request marked completed, last: every statement above needs it pending.
  *
- * Kept, by design (`accountDeletionKeeps`): consent records (the parent's ID
- * on them is nulled), the audit log, orders (the placing parent and the
+ * Kept, by design (`accountDeletionKeeps`): consent records, ending in the
+ * revocations above (the parent's ID on them is nulled), the audit log, orders (the placing parent and the
  * shipping address are nulled), legal holds, the media deletion queue.
  */
 function accountDeletionStatements(db: Database, run: AccountDeletionRun, kids: readonly string[], mediaRequestId: string, auditId: string, now: number) {
@@ -144,6 +147,9 @@ function accountDeletionStatements(db: Database, run: AccountDeletionRun, kids: 
     FROM child_profile c WHERE c.family_id = ${familyId} AND ${guard}`);
   return [
     audit,
+    // Consent ends with the account, at batch time: any write still in flight
+    // that re-checks VPC in SQL (a child profile being created) writes nothing.
+    ...closingConsentRevocations(db, familyId, run.actor, guard),
     ...children,
     lateChildAudits,
     db.delete(childProfile).where(and(eq(childProfile.familyId, familyId), guard)),

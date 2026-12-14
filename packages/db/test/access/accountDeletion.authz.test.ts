@@ -417,6 +417,30 @@ describe("resumeAccountDeletions", () => {
     expect(JSON.stringify(audits)).not.toContain("Kid Late");
   });
 
+  it("a child profile being created while the account is deleted writes nothing: consent ends in the same batch (regression)", async () => {
+    const fam = await makeFamily("inflight");
+    await db.insert(accountDeletion).values({ familyId: fam.familyId, status: "pending", requestedAt: new Date() });
+    const batch = db.batch.bind(db);
+    // createChildProfile has authorized and hashed the PIN; the account is deleted just before its insert batch runs.
+    const spy = vi.spyOn(db, "batch").mockImplementationOnce(async (statements) => {
+      expect(await resumeAccountDeletions({ db, actor: retentionJob }, media())).toMatchObject({ deleted: 1 });
+      return batch(statements);
+    });
+    await expect(
+      createChildProfile({ db, actor: parent(fam.parentUserId, fam.familyId, true) }, fam.familyId, { nickname: "Kid Inflight", ageBand: "5-8", avatar: "avatar-fox", pin: "8642", aiLevel: "off" }),
+    ).rejects.toMatchObject({ reason: "consent_required" });
+    spy.mockRestore();
+    expect(await count(childProfile, fam.familyId)).toBe(0);
+    // Every consent the family had ends with a revocation row, kept with the records.
+    const vpc = await db.select().from(consentRecord).where(and(eq(consentRecord.familyId, fam.familyId), eq(consentRecord.purpose, "vpc")));
+    expect(vpc.map((c) => c.action)).toEqual(["granted", "revoked"]);
+    const narration = await db.select().from(consentRecord).where(and(eq(consentRecord.familyId, fam.familyId), eq(consentRecord.purpose, "narration")));
+    expect(narration.map((c) => c.action)).toEqual(["granted", "revoked"]);
+    const revokedAudits = await db.select().from(auditLog).where(and(eq(auditLog.familyId, fam.familyId), eq(auditLog.action, "consent.revoked")));
+    expect(revokedAudits.map((a) => a.metadata?.purpose).sort()).toEqual(["narration", "vpc"]);
+    expect(revokedAudits.every((a) => a.actorType === "system" && a.metadata?.reason === "account_deleted")).toBe(true);
+  });
+
   it("denied: a parent, staff or the backup job can't run it", async () => {
     const fam = await makeFamily("resume-denied");
     await db.insert(accountDeletion).values({ familyId: fam.familyId, status: "pending", requestedAt: new Date() });

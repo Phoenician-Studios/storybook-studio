@@ -1,7 +1,9 @@
 import type { ConsentPurpose } from "@storybook-studio/policy";
 import { sql, type SQL } from "drizzle-orm";
 import { auditLog, consentRecord } from "../../schema";
+import { consentPurposes } from "../../schema/enums";
 import type { AccessContext } from "../context";
+import type { Database } from "../db";
 
 // Conditional consent writes (SS-62). D1 has no interactive transactions, but
 // each batch runs atomically and batches don't interleave. So a write that
@@ -66,4 +68,36 @@ export function conditionalConsentWrite(ctx: AccessContext, row: ConditionalCons
     SELECT ${id}, ${row.familyId}, ${parentUserId}, NULL, ${row.purpose}, ${row.action}, NULL, ${row.noticeVersion}, ${notBefore(row.familyId, now)}
     WHERE ${condition}`);
   return [audit, consent] as const;
+}
+
+/**
+ * Deleting the whole account (SS-165) ends every consent: for each
+ * family-wide purpose granted when the batch runs, a `revoked` row (one per
+ * purpose, never bundled) and a `consent.revoked` audit row (IDs, the purpose
+ * and `reason: account_deleted`), each only if `condition` holds then. Put
+ * them in the deletion batch. The kept consent records then show that consent
+ * ended with the account, and every write that re-checks VPC in SQL (a child
+ * profile being created at that moment, for one) finds none.
+ */
+export function closingConsentRevocations(
+  db: Database,
+  familyId: string,
+  actor: { readonly type: "parent" | "system"; readonly id: string | null },
+  condition: SQL,
+) {
+  const now = Date.now();
+  const parentUserId = actor.type === "parent" ? actor.id : null;
+  return consentPurposes.flatMap((purpose) => {
+    const id = crypto.randomUUID();
+    const when = sql`${isGranted(familyId, purpose)} AND ${condition}`;
+    return [
+      db.insert(auditLog).select(sql`
+        SELECT ${crypto.randomUUID()}, ${now}, ${familyId}, ${actor.type}, ${actor.id}, 'consent.revoked', 'consent_record', ${id},
+          json_object('purpose', ${purpose}, 'method', NULL, 'reason', 'account_deleted')
+        WHERE ${when}`),
+      db.insert(consentRecord).select(sql`
+        SELECT ${id}, ${familyId}, ${parentUserId}, NULL, ${purpose}, 'revoked', NULL, ${lastGrantedNotice(familyId, purpose)}, ${notBefore(familyId, now)}
+        WHERE ${when}`),
+    ] as const;
+  });
 }
