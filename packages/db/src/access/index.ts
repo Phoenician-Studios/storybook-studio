@@ -153,6 +153,7 @@ export {
   type ParentAuth,
   type ParentAuthConfig,
 } from "./auth";
+export * from "./staffAuth";
 export {
   aiQuotaLimits,
   aiQuotaWindowMs,
@@ -187,6 +188,8 @@ export {
   listRetentionNotices,
   purgeExpiredSessions,
   purgeIdleAiVersions,
+  purgeStaffAuthRecords,
+  type StaffAuthPurgeResult,
   purgeInactiveAccounts,
   purgeNarrationOff,
   purgeRawUploads,

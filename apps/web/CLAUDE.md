@@ -7,10 +7,12 @@ The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Work
 | Path | What |
 |---|---|
 | `app/(marketing)/` | Public pages. Home is `/` |
-| `app/(account)/` | Parent sign-up (`/sign-up`) and sign-in (`/sign-in`), SS-60. The only pages that load the Turnstile widget. Not indexed |
+| `app/(account)/` | Parent sign-up (`/sign-up`) and sign-in (`/sign-in`), SS-60. With staff sign-in (`/admin/sign-in`, SS-171), the only pages that load the Turnstile widget. Not indexed |
 | `app/(parent)/` | Parent (account owner) area, for example `/family`. Its layout lets in only a signed-in parent with a verified email. Not indexed |
 | `app/(editor)/` | Book editor, kid and parent modes, for example `/editor`. Child-facing. Not indexed |
 | `app/(kids)/` | Kid sign-in (`/kids`) and the signed-in child's home (`/kids/home`), SS-64. Child-facing; only under a parent session in kid mode. Not indexed |
+| `app/(staff)/admin/`, `app/admin/api/` | Staff sign-in (SS-171): `/admin/sign-in`, `/admin/enroll`, `/admin/account`, and the staff auth and enrollment endpoints. Staff only; Turnstile on sign-in. Not indexed. See [docs/staff-auth.md](../../docs/staff-auth.md) |
+| `lib/staff/session.ts` | `currentStaff()`: the verified staff member as an `AdminActor` (or null, always null for a parent or child session), `currentStaffSession()` and `getStaffAuth()` |
 | `app/layout.tsx` | Root layout shared by every group |
 | `wrangler.jsonc` | Worker config: entry `.open-next/worker.js`, assets in `.open-next/assets`. Top level is local only; `env.dev`, `env.staging` and `env.production` hold each environment's bindings ([docs/environments.md](../../docs/environments.md)). Only staging has `workers_dev` on, behind Cloudflare Access (SS-162) |
 | `open-next.config.ts` | OpenNext adapter config |
@@ -50,7 +52,7 @@ Route groups (folders in parentheses) don't add a URL segment, so two groups can
 - **No third-party scripts, fonts, pixels or SDKs** in the root layout or any child-facing group. That includes `next/font/google` and hosted analytics. Use the system font stack or self-hosted fonts in `public/`. Product analytics are server side only (`recordProductEvent`, Analytics Engine).
 - **Nothing changes the child's words on its own.** The editor turns off browser spellcheck, autocorrect, autocapitalize and Grammarly (some browsers spellcheck in the cloud). Spellcheck runs on the device and only underlines; a word changes only when the child taps a suggestion.
 - **Log through `serverLog`** (`lib/log.ts`), never `console` directly with request data: it scrubs every line. Invocation logs are off for this Worker because media URLs carry tokens in the path; keep them off.
-- **Build the actor from `currentParent()`** (or `currentChild()` on kid screens), never from a family or user ID in the request. `currentParent()` returns null until the parent has verified their email, and while the device is in kid mode.
+- **Build the actor from `currentParent()`** (or `currentChild()` on kid screens, `currentStaff()` on staff screens), never from a family or user ID in the request. `currentParent()` returns null until the parent has verified their email, and while the device is in kid mode.
 - **No cookies or child data before consent.** Pages in `(parent)` and `(editor)` must check consent and the policy layer on the server once those land; the UI check alone is never enough.
 - **Every route has an authorization test.** Each `page`, `layout`, `template`, `default`, `not-found` and `route` file under `app/`, `middleware`/`proxy`, and every `"use server"` module needs a colocated `<name>.authz.test.ts` that imports it and covers allowed, denied and cross-family cases (for example `app/api/books/route.authz.test.ts`). A route that never touches family data can instead be listed in `authz-exempt.json` with a reason; the check fails once an exempt route reaches `@storybook-studio/db`, even through the app's own modules. CI runs this check (`npm run check:authz-coverage`) as part of the required `Authorization tests` job.
 - **No D1, R2 or Drizzle in app code.** Pages, route handlers and server actions call `@storybook-studio/db/access`, which checks the policy layer. ESLint (`dataAccessBoundary` from `@storybook-studio/policy/eslint`) enforces this.

@@ -43,9 +43,9 @@ Interim position, pending attorney review: the download stays open during a hold
 
 ## Staff procedure
 
-There is no staff sign-in yet: the admin queue (SS-110) brings one. Until then a hold is changed only with the staff CLI, run by a person from a checkout of this repo. No web route or server action exists for it.
+Staff sign-in exists since SS-171 ([staff-auth.md](staff-auth.md)), and the admin queue (SS-110) builds on it. Until the admin UI sets and clears holds, a hold is changed only with the staff CLI, run by a person from a checkout of this repo. No web route or server action exists for it yet.
 
-**Who may run it:** only staff on the safety rota (SS-108/SS-109), and only with Cloudflare credentials that have D1 access to the environment (`wrangler login`, or a `CLOUDFLARE_API_TOKEN` with Account → D1 → Edit). Those credentials are what keeps everyone else out; `--staff` records which staff member made the change. Use your staff handle (lowercase letters, digits, dashes), never your name or email.
+**Who may run it:** only staff on the safety rota (SS-108/SS-109), and only with Cloudflare credentials that have D1 access to the environment (`wrangler login`, or a `CLOUDFLARE_API_TOKEN` with Account → D1 → Edit). Those credentials are what keeps everyone else out; `--staff` records which staff member made the change. Use your staff handle (lowercase letters, digits, dashes), never your name or email. Since SS-171 it must be an **active staff account** in that environment (`npm run staff-account -- list`); while the environment has no staff accounts yet, the CLI runs and prints a warning. This catches a mistyped or made-up handle; it doesn't prove who is typing.
 
 ```sh
 npm ci
@@ -85,7 +85,7 @@ npm run legal-hold -- clear --env production --staff <handle> --family <family-i
 | `packages/policy/src/rules.ts` | `legalHold.read`, `.list`, `.set`, `.clear`: staff only (`staff_only` for everyone else); `.expire`, `.purgeRecords`: the retention job only |
 | `packages/db/src/schema/legalHold.ts`, migration `0014_add_legal_hold.sql` | `legal_hold` (one active per family and code) and `legal_hold_event` (the audit trail) |
 | `packages/db/src/access/legalHold.ts` | `setLegalHold`, `clearLegalHold`, `getFamilyLegalHolds`, `listActiveLegalHolds`, `expireLegalHolds`, `purgeLegalHoldRecords`. Each change is one D1 batch: the hold, its event and the family's flag |
-| `packages/db/scripts/legal-hold/` | The staff CLI (`cli.ts`: arguments, validated with zod, and commands; `main.ts`: the connection) |
+| `packages/db/scripts/legal-hold/` | The staff CLI (`cli.ts`: arguments, validated with zod, the `--staff` check and commands; `main.ts`: the entry point; the connection is `scripts/shared/d1.ts`) |
 | `workers/jobs/src/handlers/retention.ts` | `legalHoldExpiryRule` (`legal-hold-expiry`), first in the sweep, enforcing the `safety_holds` row |
 
 Tests: `packages/policy/test/legalHold.test.ts` and the matrix rows, `packages/db/test/access/legalHold.authz.test.ts` (allowed, denied, cross-family, expiry, clear, deletion resuming, an audit event per change), `packages/db/test/legal-hold-cli.test.ts`, and the `legal-hold-expiry` cases in `workers/jobs/src/handlers/retention.authz.test.ts`.
@@ -93,6 +93,6 @@ Tests: `packages/policy/test/legalHold.test.ts` and the matrix rows, `packages/d
 ## Open items
 
 - **[ATTORNEY]** Every period and rule above; that a hold may override a parent's COPPA deletion request; that the download stays open during a hold; the REPORT Act's storage standard (NIST CSF) for preserved material (SS-108).
-- **Staff sign-in (SS-110).** The CLI's `--staff` handle is declared, not verified: anyone with D1 credentials for the environment could run it. When the admin queue brings staff sign-in, move set and clear behind it and keep the CLI for break-glass use, or retire it.
+- **Move set and clear to the admin UI (SS-110).** Staff sign-in exists (SS-171) and the CLI now checks `--staff` against the staff accounts, but that only catches typos: anyone with D1 credentials for the environment can run the CLI, and could also write to the staff tables. A signed staff token wouldn't help, since the CLI can't check it without the Worker's `STAFF_AUTH_SECRET`, and whoever holds the secret could mint one. Recommendation: SS-110's admin UI replaces the CLI for `set` and `clear`, with the actor from `currentStaff()`; keep the CLI for break-glass use. See [staff-auth.md](staff-auth.md#legal-hold-cli-and---staff).
 - **Scope.** A hold pauses deletion of the whole family's data. Holding only the reported book (SS-109 says "a legal hold on the book") would need per-book holds; until then the family-wide hold keeps more than needed, never less.
 - **Remote run untested from CI.** The CLI's `local` path is tested; the remote path (Wrangler remote bindings) has to be tried once on dev by a person with credentials.

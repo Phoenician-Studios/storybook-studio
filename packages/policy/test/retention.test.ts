@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysToMs, minimumWarningDays, retentionPeriods, retentionSchedule } from "../src";
+import { daysToMs, minimumWarningDays, retentionPeriods, retentionSchedule, staffAuthPeriods, staffRetentionSchedule } from "../src";
 
 // The written retention schedule (COPPA §312.10) shown in the direct notice
 // (SS-163). Interim periods, pending attorney review.
@@ -86,5 +86,32 @@ describe("the retention schedule", () => {
         if (row.notEnforcedByJob !== undefined) expect(row.notEnforcedByJob.trim().length, row.id).toBeGreaterThan(20);
       }
     });
+  });
+});
+
+// SS-171: the internal schedule for staff sign-in records. Not shown to parents.
+describe("the staff retention schedule (SS-171)", () => {
+  it("has unique ids, distinct from the children's schedule, and fills every column", () => {
+    const ids = staffRetentionSchedule.map((row) => row.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) expect(retentionSchedule.map((row) => row.id)).not.toContain(id);
+    for (const row of staffRetentionSchedule) {
+      expect(row.data.trim().length, row.id).toBeGreaterThan(0);
+      expect(`${row.keptFor} ${row.deletion}`, row.id).not.toMatch(/indefinite|forever|permanent/i);
+    }
+  });
+
+  it("matches the periods the code reads", () => {
+    const byId = new Map(staffRetentionSchedule.map((row) => [row.id, row]));
+    expect(byId.get("staff_sessions")?.keptFor).toMatch(new RegExp(`session ${staffAuthPeriods.sessionHours} hours`));
+    expect(byId.get("staff_sessions")?.keptFor).toMatch(new RegExp(`challenge ${staffAuthPeriods.challengeMinutes} minutes`));
+    expect(byId.get("staff_sessions")?.keptFor).toMatch(new RegExp(`link ${staffAuthPeriods.enrollmentHours} hours`));
+    expect(byId.get("staff_accounts")?.deletion).toMatch(new RegExp(`${staffAuthPeriods.inactiveAccountDays} days after`));
+    expect(byId.get("staff_sign_in_audit")?.keptFor).toBe("1 year");
+    expect(staffAuthPeriods.auditEventDays).toBe(365);
+  });
+
+  it("never stores an IP address, password or code in the audit trail", () => {
+    expect(staffRetentionSchedule.find((row) => row.id === "staff_sign_in_audit")?.data).toMatch(/no IP address, password or code/);
   });
 });

@@ -9,5 +9,7 @@
   "app/(account)/layout.tsx": "Sign-up and sign-in layout: static shell, no data access",
   "app/(editor)/planner/page.tsx": "Junior story planner (SS-67): answers stay in the browser tab, nothing loaded or saved yet",
   "app/(kids)/layout.tsx": "Kid sign-in layout: static shell and self-hosted fonts, no data access; each page checks the session",
-  "app/(marketing)/privacy/page.tsx": "Public privacy notice (SS-115): renders the retention schedule from @storybook-studio/policy, no data access"
+  "app/(marketing)/privacy/page.tsx": "Public privacy notice (SS-115): renders the retention schedule from @storybook-studio/policy, no data access",
+  "app/(staff)/layout.tsx": "Staff sign-in layout (SS-171): static shell, no data access; each page checks the staff session",
+  "app/(staff)/admin/enroll/page.tsx": "Staff enrollment page (SS-171): static shell; the form posts the link's token to /admin/api/enroll, which has its own authorization test"
 }

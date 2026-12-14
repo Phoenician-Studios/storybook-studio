@@ -25,6 +25,7 @@ export {
   withdrawalReminderDays,
   type RetentionRow,
 } from "./retention";
+export { staffAuthPeriods, staffRetentionSchedule } from "./staffRetention";
 export {
   isLegalHoldReasonCode,
   legalHoldMaximumDays,

@@ -38,7 +38,7 @@ We use AI to **amplify the child's imagination, not replace it**. The child's id
 | **Child creator** | Child profile under a parent account (no email or password; PIN or picture login) | Creates and edits their own books and shared books. Cannot buy, share publicly or message anyone outside the family |
 | **Co-author** (invited adult) | Second parent, grandparent, relative | Joins a specific book by invitation, with permissions set by the parent |
 | **Teacher** (phase 3) | Verified educator | Class roster, assignments, class anthology |
-| **Admin / moderator** | Internal staff | Review queue, print QA, support |
+| **Admin / moderator** | Internal staff | Review queue, print QA, support. Signs in with a staff account (password and TOTP, no sign-up; accounts from an operator CLI), separate from parent accounts, under `/admin` behind Cloudflare Access (SS-171, 2026-12-14; [staff-auth.md](staff-auth.md)) |
 
 ### Three ways to make a book
 1. **Kid-authored:** the child leads and the parent approves at the end.

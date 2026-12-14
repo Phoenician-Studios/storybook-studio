@@ -56,6 +56,7 @@ export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Ac
     "retention.warnFamily",
     "retention.purgeNarration",
     "retention.purgeSessions",
+    "retention.purgeStaffAuth",
     "legalHold.expire",
     "legalHold.purgeRecords",
   ],

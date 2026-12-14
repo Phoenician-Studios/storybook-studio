@@ -4,8 +4,8 @@ import Script from "next/script";
 import { useCallback, useEffect, useRef } from "react";
 
 // Cloudflare Turnstile (SS-60): bot protection on parent sign-up and sign-in
-// only (product plan §7). Parent screens only, never in the root layout or a
-// child-facing group. Turnstile sets no cookies and shows no ads; its token
+// (product plan §7) and staff sign-in (SS-171). Those screens only, never in
+// the root layout or a child-facing group. Turnstile sets no cookies and shows no ads; its token
 // is checked on the server by Better Auth's captcha plugin.
 
 interface TurnstileApi {
