@@ -24,6 +24,7 @@ import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
 import { loadBookResource } from "./loaders";
 import { issueAssetDownloadUrl, type MediaContext, type SignedUrl } from "./media";
+import { retentionJobActorId } from "./retention/shared";
 import { openBookFlagsWhere } from "./storyText";
 
 // The staff moderation and print-QA review queue (SS-110, product plan §2,
@@ -61,8 +62,12 @@ type StoredDecision = (typeof reviewDecisions)[number];
 export const flagDecisions = ["approve", "block", "request_change", "escalate"] as const;
 export type FlagDecision = (typeof flagDecisions)[number];
 
-/** What a reviewer can do to a held book (a `needs_review` or `blocked` hold). */
-export const bookDecisions = ["approve", "block"] as const;
+/**
+ * What a reviewer can do to a held book (a `needs_review` or `blocked` hold).
+ * `escalate` only applies to a child-safety `needs_review` hold, which no one
+ * has reviewed yet: the escalating reviewer becomes the first of the two.
+ */
+export const bookDecisions = ["approve", "block", "escalate"] as const;
 export type BookDecision = (typeof bookDecisions)[number];
 
 /**
@@ -95,7 +100,9 @@ export function staffResolver(staffId: string): string {
 /** Thrown when a decision isn't allowed on the item as it stands. `reason` is safe to show staff. */
 export class ReviewNotAllowedError extends Error {
   override readonly name = "ReviewNotAllowedError";
-  constructor(readonly reason: "not_open" | "not_held" | "second_reviewer_required" | "not_for_this_category" | "already_escalated") {
+  constructor(
+    readonly reason: "not_open" | "not_held" | "second_reviewer_required" | "not_for_this_category" | "already_escalated" | "content_changed",
+  ) {
     super(`Review decision not allowed: ${reason}`);
   }
 }
@@ -151,6 +158,12 @@ export interface HeldBook {
   readonly hold: ReviewHold;
   readonly heldSince: Date | null;
   readonly legalHold: boolean;
+  /** A child-safety flag is behind the hold: two different reviewers are needed to lift it. */
+  readonly childSafety: boolean;
+  /** The current reviewer set it (blocked or escalated it), so someone else must lift it. */
+  readonly heldByMe: boolean;
+  /** A child-safety hold the retention job set that no one has escalated yet. */
+  readonly awaitingEscalation: boolean;
 }
 
 export interface FlaggedPrintJob {
@@ -213,7 +226,14 @@ export async function listReviewQueue(ctx: AccessContext): Promise<ReviewQueue> 
       .orderBy(sql`CASE WHEN ${inArray(moderationFlag.category, [...childSafetyCategories])} THEN 0 ELSE 1 END`, asc(moderationFlag.createdAt))
       .limit(reviewQueueLimit),
     ctx.db
-      .select({ bookId: book.id, hold: book.reviewHold, heldSince: book.reviewHoldAt, legalHold: family.legalHold })
+      .select({
+        bookId: book.id,
+        hold: book.reviewHold,
+        heldSince: book.reviewHoldAt,
+        heldBy: book.reviewHoldBy,
+        childSafety: book.reviewHoldChildSafety,
+        legalHold: family.legalHold,
+      })
       .from(book)
       .innerJoin(family, eq(family.id, book.familyId))
       .where(isNotNull(book.reviewHold))
@@ -259,7 +279,21 @@ export async function listReviewQueue(ctx: AccessContext): Promise<ReviewQueue> 
         f.decision === "change_requested" && f.decidedAt !== null && f.changedAt !== null && Number(f.changedAt) > f.decidedAt.getTime(),
       legalHold: f.legalHold,
     })),
-    heldBooks: held.flatMap((b) => (b.hold === null ? [] : [{ bookId: b.bookId, hold: b.hold, heldSince: b.heldSince, legalHold: b.legalHold }])),
+    heldBooks: held.flatMap((b) =>
+      b.hold === null
+        ? []
+        : [
+            {
+              bookId: b.bookId,
+              hold: b.hold,
+              heldSince: b.heldSince,
+              legalHold: b.legalHold,
+              childSafety: b.childSafety,
+              heldByMe: b.heldBy === me.staffId,
+              awaitingEscalation: b.childSafety && b.heldBy === retentionJobActorId,
+            },
+          ],
+    ),
     printJobs: jobs.flatMap((j) =>
       j.bookId === null
         ? []
@@ -357,6 +391,11 @@ export interface ReviewText {
   readonly pagePosition: number | null;
   /** The text as stored now; null for a suggestion, which isn't stored yet. */
   readonly text: string | null;
+  /**
+   * When this field's words last changed (ms, 0 if never recorded). An
+   * approval passes it back, and is refused if the words changed since.
+   */
+  readonly revision: number;
 }
 
 /**
@@ -370,25 +409,40 @@ export async function viewReviewText(ctx: AccessContext, input: ReviewItemRef): 
   await viewAudit(ctx, me.staffId, resource.family.familyId, ref, "text", { bookId, field: flag?.field ?? null });
 
   const [[bookRow], [coverRow], pages] = await ctx.db.batch([
-    ctx.db.select({ title: book.title }).from(book).where(eq(book.id, bookId)),
-    ctx.db.select({ title: cover.title, backBlurb: cover.backBlurb, dedication: cover.dedication }).from(cover).where(eq(cover.bookId, bookId)),
-    ctx.db.select({ id: page.id, position: page.position, text: page.text }).from(page).where(eq(page.bookId, bookId)).orderBy(asc(page.position)),
+    ctx.db.select({ title: book.title, titleAt: book.titleUpdatedAt }).from(book).where(eq(book.id, bookId)),
+    ctx.db
+      .select({
+        title: cover.title,
+        backBlurb: cover.backBlurb,
+        dedication: cover.dedication,
+        titleAt: cover.titleUpdatedAt,
+        backBlurbAt: cover.backBlurbUpdatedAt,
+        dedicationAt: cover.dedicationUpdatedAt,
+      })
+      .from(cover)
+      .where(eq(cover.bookId, bookId)),
+    ctx.db
+      .select({ id: page.id, position: page.position, text: page.text, textAt: page.textUpdatedAt })
+      .from(page)
+      .where(eq(page.bookId, bookId))
+      .orderBy(asc(page.position)),
   ]);
+  const rev = (at: Date | null | undefined) => at?.getTime() ?? 0;
   const all: ReviewText[] = [
-    { field: "book_title", pageId: null, pagePosition: null, text: bookRow?.title ?? "" },
+    { field: "book_title", pageId: null, pagePosition: null, text: bookRow?.title ?? "", revision: rev(bookRow?.titleAt) },
     ...(coverRow
       ? [
-          { field: "cover_title" as const, pageId: null, pagePosition: null, text: coverRow.title },
-          { field: "back_blurb" as const, pageId: null, pagePosition: null, text: coverRow.backBlurb ?? "" },
-          { field: "dedication" as const, pageId: null, pagePosition: null, text: coverRow.dedication ?? "" },
+          { field: "cover_title" as const, pageId: null, pagePosition: null, text: coverRow.title, revision: rev(coverRow.titleAt) },
+          { field: "back_blurb" as const, pageId: null, pagePosition: null, text: coverRow.backBlurb ?? "", revision: rev(coverRow.backBlurbAt) },
+          { field: "dedication" as const, pageId: null, pagePosition: null, text: coverRow.dedication ?? "", revision: rev(coverRow.dedicationAt) },
         ]
       : []),
-    ...pages.map((p) => ({ field: "page_text" as const, pageId: p.id, pagePosition: p.position, text: p.text })),
+    ...pages.map((p) => ({ field: "page_text" as const, pageId: p.id, pagePosition: p.position, text: p.text, revision: rev(p.textAt) })),
   ];
   if (flag === null) return all;
   if (flag.field === "suggestion") {
     const position = pages.find((p) => p.id === flag.pageId)?.position ?? null;
-    return [{ field: "suggestion", pageId: flag.pageId, pagePosition: position, text: null }];
+    return [{ field: "suggestion", pageId: flag.pageId, pagePosition: position, text: null, revision: 0 }];
   }
   if (flag.field === null) {
     // AI output and image flags name no text field: show the page's text, if any.
@@ -466,7 +520,14 @@ export async function issueReviewPictureUrl(ctx: AccessContext, media: MediaCont
 // ------------------------------------------------------- decisions
 
 const flagDecisionSchema = z.discriminatedUnion("decision", [
-  z.strictObject({ kind: z.literal("flag"), flagId: opaqueId, decision: z.literal("approve"), reasonCode: z.enum(reviewReasonCodes.approve) }),
+  z.strictObject({
+    kind: z.literal("flag"),
+    flagId: opaqueId,
+    decision: z.literal("approve"),
+    reasonCode: z.enum(reviewReasonCodes.approve),
+    /** The field revision the reviewer read (`ReviewText.revision`). Required for a flag on stored text. */
+    revision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  }),
   z.strictObject({ kind: z.literal("flag"), flagId: opaqueId, decision: z.literal("block"), reasonCode: z.enum(reviewReasonCodes.block) }),
   z.strictObject({
     kind: z.literal("flag"),
@@ -480,6 +541,7 @@ const flagDecisionSchema = z.discriminatedUnion("decision", [
 const bookDecisionSchema = z.discriminatedUnion("decision", [
   z.strictObject({ kind: z.literal("book"), bookId: opaqueId, decision: z.literal("approve"), reasonCode: z.enum(reviewReasonCodes.approve) }),
   z.strictObject({ kind: z.literal("book"), bookId: opaqueId, decision: z.literal("block"), reasonCode: z.enum(reviewReasonCodes.block) }),
+  z.strictObject({ kind: z.literal("book"), bookId: opaqueId, decision: z.literal("escalate"), reasonCode: z.enum(reviewReasonCodes.escalate) }),
 ]);
 
 export type ReviewDecisionInput = z.infer<typeof flagDecisionSchema> | z.infer<typeof bookDecisionSchema>;
@@ -570,6 +632,11 @@ export async function decideReviewItem(ctx: AccessContext, input: ReviewDecision
     case "approve": {
       if (flag.escalatedBy === me.staffId) throw new ReviewNotAllowedError("second_reviewer_required");
       if (isProtected && flag.escalatedBy === null) throw new ReviewNotAllowedError("second_reviewer_required");
+      // A flag on stored text is approved only for the words the reviewer
+      // read: an edit in between would otherwise count as reviewed
+      // (storyText.ts keeps a reviewer's decision for the words before it).
+      const bound = flag.field !== null && flag.field !== "suggestion";
+      if (bound && decision.revision === undefined) throw new InvalidInputError("revision");
       const [updated] = await ctx.db.batch([
         ctx.db
           .update(moderationFlag)
@@ -579,12 +646,16 @@ export async function decideReviewItem(ctx: AccessContext, input: ReviewDecision
               eq(moderationFlag.id, flag.id),
               eq(moderationFlag.status, "open"),
               flag.escalatedBy === null ? isNull(moderationFlag.escalatedBy) : and(eq(moderationFlag.escalatedBy, flag.escalatedBy), ne(moderationFlag.escalatedBy, me.staffId)),
+              bound ? sql`coalesce(${fieldChangedAt}, 0) = ${decision.revision ?? -1}` : undefined,
             ),
           )
           .returning({ id: moderationFlag.id }),
         decisionAudit(ctx, me.staffId, familyId, ref, "approve", metadata, at, flagLanded(flag.id, "approved", at, resolver)),
       ]);
-      if (updated.length === 0) throw new ReviewNotAllowedError("not_open");
+      if (updated.length === 0) {
+        const [still] = await ctx.db.select({ status: moderationFlag.status }).from(moderationFlag).where(eq(moderationFlag.id, flag.id));
+        throw new ReviewNotAllowedError(bound && still?.status === "open" ? "content_changed" : "not_open");
+      }
       return { resolved: { item: "flag", source: flag.source, category: flag.category, decision: "approve", msToResolve: Math.max(0, at - flag.createdAt.getTime()) } };
     }
     case "block": {
@@ -596,7 +667,7 @@ export async function decideReviewItem(ctx: AccessContext, input: ReviewDecision
           .returning({ id: moderationFlag.id }),
         ctx.db
           .update(book)
-          .set({ reviewHold: "blocked", reviewHoldAt: now })
+          .set(blockHold(me.staffId, now, isProtected))
           .where(and(eq(book.id, bookId), sql`${flagLanded(flag.id, "blocked", at, resolver)}`)),
         unapprove(ctx, bookId, flagLanded(flag.id, "blocked", at, resolver)),
         decisionAudit(ctx, me.staffId, familyId, ref, "block", metadata, at, flagLanded(flag.id, "blocked", at, resolver)),
@@ -643,6 +714,26 @@ function openDecisionLanded(flagId: string, decision: StoredDecision, at: number
   return sql`EXISTS (SELECT 1 FROM moderation_flag WHERE id = ${flagId} AND status = 'open' AND decision = ${decision} AND decided_at = ${at})`;
 }
 
+/** True when `staffId` is a second person for a hold set by `heldBy` (a reviewer, not the job, not themselves). */
+function secondReviewer(heldBy: string | null, staffId: string): boolean {
+  return heldBy !== null && heldBy !== retentionJobActorId && heldBy !== staffId;
+}
+
+/**
+ * The columns a block sets on the book. An existing block keeps its first
+ * blocker and its child-safety mark (a later block can add the mark, never
+ * drop it), so the second-reviewer rule can't be reset by blocking again.
+ */
+function blockHold(staffId: string, now: Date, childSafety: boolean) {
+  return {
+    reviewHold: "blocked" as const,
+    reviewHoldAt: sql`CASE WHEN ${book.reviewHold} = 'blocked' THEN ${book.reviewHoldAt} ELSE ${now.getTime()} END`,
+    reviewHoldBy: sql`CASE WHEN ${book.reviewHold} = 'blocked' THEN ${book.reviewHoldBy} ELSE ${staffId} END`,
+    // Never dropped while a hold is on: a child-safety `needs_review` hold that is blocked stays child-safety.
+    reviewHoldChildSafety: sql`(${book.reviewHoldChildSafety} OR ${childSafety ? 1 : 0})`,
+  };
+}
+
 async function decideBook(
   ctx: AccessContext,
   decision: z.infer<typeof bookDecisionSchema>,
@@ -652,30 +743,63 @@ async function decideBook(
   staffId: string,
   now: Date,
 ): Promise<ReviewOutcome> {
-  const [row] = await ctx.db.select({ hold: book.reviewHold, heldSince: book.reviewHoldAt }).from(book).where(eq(book.id, bookId));
+  const [row] = await ctx.db
+    .select({ hold: book.reviewHold, heldSince: book.reviewHoldAt, heldBy: book.reviewHoldBy, childSafety: book.reviewHoldChildSafety })
+    .from(book)
+    .where(eq(book.id, bookId));
   if (!row) throw new Error("Book disappeared after authorization");
   const metadata = { reasonCode: decision.reasonCode, bookId, hold: row.hold };
 
   if (decision.decision === "approve") {
     if (row.hold === null) throw new ReviewNotAllowedError("not_held");
+    // A child-safety hold needs two people (SS-109): the one who set it (a
+    // blocking reviewer, or one who escalated a hold the retention job set)
+    // and a different one who lifts it.
+    if (row.childSafety && !secondReviewer(row.heldBy, staffId)) throw new ReviewNotAllowedError("second_reviewer_required");
     const hold = row.hold;
     const [updated] = await ctx.db.batch([
       ctx.db
         .update(book)
-        .set({ reviewHold: null, reviewHoldAt: null })
-        .where(and(eq(book.id, bookId), eq(book.reviewHold, hold)))
+        .set({ reviewHold: null, reviewHoldAt: null, reviewHoldBy: null, reviewHoldChildSafety: false })
+        .where(
+          and(
+            eq(book.id, bookId),
+            eq(book.reviewHold, hold),
+            // Re-checked in the write: a child-safety block set in between by this reviewer still needs someone else.
+            sql`(NOT ${book.reviewHoldChildSafety} OR (${book.reviewHoldBy} IS NOT NULL AND ${book.reviewHoldBy} <> ${retentionJobActorId} AND ${book.reviewHoldBy} <> ${staffId}))`,
+          ),
+        )
         .returning({ id: book.id }),
       decisionAudit(ctx, staffId, familyId, ref, "approve", metadata, now.getTime(), sql`EXISTS (SELECT 1 FROM book WHERE id = ${bookId} AND review_hold IS NULL)`),
     ]);
-    if (updated.length === 0) throw new ReviewNotAllowedError("not_held");
+    if (updated.length === 0) {
+      const [still] = await ctx.db.select({ hold: book.reviewHold }).from(book).where(eq(book.id, bookId));
+      throw new ReviewNotAllowedError(still?.hold === null || still === undefined ? "not_held" : "second_reviewer_required");
+    }
     const msToResolve = row.heldSince === null ? 0 : Math.max(0, now.getTime() - row.heldSince.getTime());
     return { resolved: { item: "book_hold", source: hold, category: null, decision: "approve", msToResolve } };
   }
 
+  if (decision.decision === "escalate") {
+    if (row.hold === null) throw new ReviewNotAllowedError("not_held");
+    if (!row.childSafety) throw new ReviewNotAllowedError("not_for_this_category");
+    if (row.heldBy !== retentionJobActorId) throw new ReviewNotAllowedError("already_escalated");
+    const [updated] = await ctx.db.batch([
+      ctx.db
+        .update(book)
+        .set({ reviewHoldBy: staffId })
+        .where(and(eq(book.id, bookId), isNotNull(book.reviewHold), eq(book.reviewHoldChildSafety, true), eq(book.reviewHoldBy, retentionJobActorId)))
+        .returning({ id: book.id }),
+      decisionAudit(ctx, staffId, familyId, ref, "escalate", metadata, now.getTime(), sql`EXISTS (SELECT 1 FROM book WHERE id = ${bookId} AND review_hold_by = ${staffId})`),
+    ]);
+    if (updated.length === 0) throw new ReviewNotAllowedError("already_escalated");
+    return { resolved: null };
+  }
+
   const at = now.getTime();
-  const landed = sql`EXISTS (SELECT 1 FROM book WHERE id = ${bookId} AND review_hold = 'blocked' AND review_hold_at = ${at})`;
+  const landed = sql`EXISTS (SELECT 1 FROM book WHERE id = ${bookId} AND review_hold = 'blocked')`;
   await ctx.db.batch([
-    ctx.db.update(book).set({ reviewHold: "blocked", reviewHoldAt: now }).where(eq(book.id, bookId)),
+    ctx.db.update(book).set(blockHold(staffId, now, false)).where(eq(book.id, bookId)),
     unapprove(ctx, bookId, landed),
     decisionAudit(ctx, staffId, familyId, ref, "block", metadata, at, landed),
   ]);

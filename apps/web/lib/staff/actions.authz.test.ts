@@ -53,7 +53,7 @@ function form(fields: Record<string, string>): FormData {
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   return data;
 }
-const approveFlag = { kind: "flag", id: "flag-1", decision: "approve", reasonCode: "no_issue_found" };
+const approveFlag = { kind: "flag", id: "flag-1", decision: "approve", reasonCode: "no_issue_found", revision: "1234" };
 
 beforeEach(() => {
   for (const f of [currentStaff, getBindings, decideReviewItem, recordReviewMetric, log]) f.mockReset();
@@ -65,7 +65,7 @@ describe("decideReviewAction", () => {
   it("allowed: decides as the session's staff member, records the metric with no IDs and goes back to the queue", async () => {
     currentStaff.mockResolvedValue(staff);
     await expect(decideReviewAction(form({ ...approveFlag, staffId: "staff-9" }))).rejects.toEqual(new Redirected("/admin/review?decided=1"));
-    expect(decideReviewItem).toHaveBeenCalledWith({ db, actor: staff }, { kind: "flag", flagId: "flag-1", decision: "approve", reasonCode: "no_issue_found" });
+    expect(decideReviewItem).toHaveBeenCalledWith({ db, actor: staff }, { kind: "flag", flagId: "flag-1", decision: "approve", reasonCode: "no_issue_found", revision: 1234 });
     expect(recordReviewMetric).toHaveBeenCalledWith(
       safetyMetrics,
       "local",
@@ -111,6 +111,9 @@ describe("decideReviewAction", () => {
     await expect(decideReviewAction(form({ kind: "page", id: "x", decision: "approve", reasonCode: "no_issue_found" }))).rejects.toEqual(
       new Redirected("/admin/review?error=invalid"),
     );
+    await expect(decideReviewAction(form({ ...approveFlag, revision: "-1" }))).rejects.toEqual(new Redirected("/admin/review?error=invalid"));
+    decideReviewItem.mockRejectedValue(new ReviewNotAllowedError("content_changed"));
+    await expect(decideReviewAction(form(approveFlag))).rejects.toEqual(new Redirected("/admin/review/flag/flag-1?error=content_changed"));
   });
 
   it("the metric's closed sets match the database enums", async () => {

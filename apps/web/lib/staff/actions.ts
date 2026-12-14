@@ -20,6 +20,11 @@ const formSchema = z.strictObject({
   id: z.string().min(1).max(64),
   decision: z.string().min(1).max(32),
   reasonCode: z.string().min(1).max(64),
+  /** The field revision the reviewer read, for approving a text flag. */
+  revision: z
+    .string()
+    .regex(/^\d{1,16}$/)
+    .optional(),
 });
 
 function read(formData: FormData) {
@@ -28,6 +33,7 @@ function read(formData: FormData) {
     id: formData.get("id"),
     decision: formData.get("decision"),
     reasonCode: formData.get("reasonCode"),
+    revision: formData.get("revision") ?? undefined,
   });
 }
 
@@ -39,9 +45,12 @@ export async function decideReviewAction(formData: FormData): Promise<void> {
 
   const form = read(formData);
   if (!form.success) redirect("/admin/review?error=invalid");
-  const { kind, id, decision, reasonCode } = form.data;
+  const { kind, id, decision, reasonCode, revision } = form.data;
   const back = `/admin/review/${kind}/${encodeURIComponent(id)}`;
-  const input = kind === "flag" ? { kind, flagId: id, decision, reasonCode } : { kind, bookId: id, decision, reasonCode };
+  const input =
+    kind === "flag"
+      ? { kind, flagId: id, decision, reasonCode, ...(revision !== undefined ? { revision: Number(revision) } : {}) }
+      : { kind, bookId: id, decision, reasonCode };
 
   const { db, safetyMetrics, appEnv } = await getBindings();
   let outcome: Awaited<ReturnType<typeof decideReviewItem>>;

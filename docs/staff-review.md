@@ -37,15 +37,17 @@ Every decision needs a reason code from a closed list (`reviewReasonCodes`). The
 
 | Decision | On a flag | On a held book |
 |---|---|---|
-| Approve | Resolves it. The release gate stops counting it | Clears the hold. Open flags still hold the book |
+| Approve | Resolves it. The release gate stops counting it. On stored text it carries the revision of the words the reviewer read, and is refused (`content_changed`) if they changed since | Clears the hold. Open flags still hold the book |
 | Block | Resolves it and holds the book (`blocked`). An approved book goes back to `review` | Holds the book (`blocked`) |
 | Request a change | Keeps it open. The family's release check lists the field and page (`changesRequested`), never the category | Not offered |
-| Escalate | Keeps it open for a second reviewer | Not offered |
+| Escalate | Keeps it open for a second reviewer | Only for a child-safety `needs_review` hold the retention job set: the escalating reviewer becomes the first of the two |
 
 Child-safety categories (possible abuse disclosure, grooming, sexual content, self-harm):
 
 - never go back to the family as a change request: that could tip off an abuser;
-- can be closed as fine only after an escalation, by a reviewer other than the one who escalated it (the protocol's "second reviewer"). Any escalated flag needs that second reviewer. Blocking needs no second reviewer.
+- can be closed as fine only after an escalation, by a reviewer other than the one who escalated it (the protocol's "second reviewer"). Any escalated flag needs that second reviewer. Blocking needs no second reviewer;
+- a block from one of them marks the book's hold as child-safety (`book.review_hold_child_safety`, with the first blocker in `review_hold_by`). Only a different reviewer can lift it, and blocking again doesn't reset that;
+- if the retention backstop deletes one unreviewed, its `needs_review` hold carries the same mark: a reviewer escalates it, then a different reviewer lifts it.
 
 Escalating doesn't put the family on legal hold. Staff set a hold separately when a report is made (SS-167, [legal-hold.md](legal-hold.md)).
 
@@ -70,7 +72,7 @@ Each resolution (approve or block on a flag, approve on a held book) records one
 | Data | Where | Kept |
 |---|---|---|
 | A flag's decision, who escalated it, when | `moderation_flag.decision`, `escalated_by`, `escalated_at`, `decided_at` (migration 0015) | With the flag: the `moderation_flags` row of the retention schedule |
-| A book's review hold | `book.review_hold`, `review_hold_at` | With the book |
+| A book's review hold | `book.review_hold`, `review_hold_at`, `review_hold_by` (a staff ID or `job:retention`), `review_hold_child_safety` | With the book |
 | Views and decisions | `audit_log` (IDs, codes, times) | The `consent_records` row: while the account exists, plus 3 years |
 | Time to resolve | Analytics Engine, no IDs | Analytics Engine's own retention (no personal data) |
 

@@ -78,7 +78,8 @@ export const refusalLabels: Record<string, string> = {
   not_held: "That book is no longer held.",
   second_reviewer_required: "A second reviewer must close this one. Escalate it, or ask someone else to decide.",
   not_for_this_category: "Child-safety flags are never sent back to the family. Escalate or block instead.",
-  already_escalated: "That flag is already escalated.",
+  already_escalated: "That item is already escalated.",
+  content_changed: "The words changed since you looked. Show the text again before approving.",
   invalid: "Pick a decision and a reason.",
   failed: "That didn’t work. Please try again.",
 };

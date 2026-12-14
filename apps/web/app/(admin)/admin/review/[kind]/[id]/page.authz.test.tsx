@@ -53,7 +53,7 @@ const flag = {
 
 beforeEach(() => {
   for (const f of [currentStaff, listReviewQueue, viewReviewText, viewReviewPage, issueReviewPictureUrl]) f.mockReset();
-  listReviewQueue.mockResolvedValue({ flags: [flag], heldBooks: [{ bookId: "book-b", hold: "blocked", heldSince: new Date(0), legalHold: false }], printJobs: [] });
+  listReviewQueue.mockResolvedValue({ flags: [flag], heldBooks: [{ bookId: "book-b", hold: "blocked", heldSince: new Date(0), legalHold: false, childSafety: false, heldByMe: false, awaitingEscalation: false }], printJobs: [] });
 });
 
 describe("/admin/review/[kind]/[id]", () => {
@@ -70,8 +70,11 @@ describe("/admin/review/[kind]/[id]", () => {
 
   it("allowed: the text and the page on demand, as the session's staff member", async () => {
     currentStaff.mockResolvedValue(staff);
-    viewReviewText.mockResolvedValue([{ field: "page_text", pageId: "page-1", pagePosition: 0, text: "Synthetic story words" }]);
-    expect(renderToStaticMarkup(await Page(props("flag", "flag-1", { show: "text" })))).toContain("Synthetic story words");
+    viewReviewText.mockResolvedValue([{ field: "page_text", pageId: "page-1", pagePosition: 0, text: "Synthetic story words", revision: 1234 }]);
+    const withText = renderToStaticMarkup(await Page(props("flag", "flag-1", { show: "text" })));
+    expect(withText).toContain("Synthetic story words");
+    // With the words on screen, approve carries their revision.
+    expect(withText).toContain('name="revision" value="1234"');
     expect(viewReviewText).toHaveBeenCalledWith({ db, actor: staff }, { kind: "flag", flagId: "flag-1" });
 
     viewReviewPage.mockResolvedValue({ pageId: "page-1", position: 0, layout: "picture_top", text: "Synthetic page", drawingAssetId: "asset-1", writerAgeBand: "5-8" });
@@ -84,13 +87,41 @@ describe("/admin/review/[kind]/[id]", () => {
     expect(issueReviewPictureUrl).toHaveBeenCalledWith({ db, actor: staff }, media, { kind: "flag", flagId: "flag-1" }, "asset-1");
   });
 
-  it("allowed: a held book offers approve and block only", async () => {
+  it("approving a text flag needs the words on screen first", async () => {
+    currentStaff.mockResolvedValue(staff);
+    listReviewQueue.mockResolvedValue({ flags: [{ ...flag, category: "profanity" }], heldBooks: [], printJobs: [] });
+    const html = renderToStaticMarkup(await Page(props("flag", "flag-1")));
+    expect(html).toContain("Show the text first");
+    expect(html).not.toContain('name="decision" value="approve"');
+    expect(html).toContain('name="decision" value="request_change"');
+  });
+
+  it("allowed: a held book offers approve and block", async () => {
     currentStaff.mockResolvedValue(staff);
     const html = renderToStaticMarkup(await Page(props("book", "book-b")));
     expect(html).toContain("Blocked by a reviewer");
     expect(html).toContain('value="approve"');
     expect(html).toContain('value="block"');
     expect(html).not.toContain('value="escalate"');
+  });
+
+  it("a child-safety hold: escalate first when the job set it, and no approve for whoever set it", async () => {
+    currentStaff.mockResolvedValue(staff);
+    const base = { bookId: "book-b", heldSince: new Date(0), legalHold: false, childSafety: true };
+    listReviewQueue.mockResolvedValue({ flags: [], heldBooks: [{ ...base, hold: "needs_review", heldByMe: false, awaitingEscalation: true }], printJobs: [] });
+    let html = renderToStaticMarkup(await Page(props("book", "book-b")));
+    expect(html).toContain('name="decision" value="escalate"');
+    expect(html).not.toContain('name="decision" value="approve"');
+    expect(html).toContain("escalate first");
+
+    listReviewQueue.mockResolvedValue({ flags: [], heldBooks: [{ ...base, hold: "blocked", heldByMe: true, awaitingEscalation: false }], printJobs: [] });
+    html = renderToStaticMarkup(await Page(props("book", "book-b")));
+    expect(html).not.toContain('name="decision" value="approve"');
+    expect(html).toContain("a second reviewer must lift it");
+
+    listReviewQueue.mockResolvedValue({ flags: [], heldBooks: [{ ...base, hold: "blocked", heldByMe: false, awaitingEscalation: false }], printJobs: [] });
+    html = renderToStaticMarkup(await Page(props("book", "book-b")));
+    expect(html).toContain('name="decision" value="approve"');
   });
 
   it("denied: no staff session is a 404 before anything loads", async () => {

@@ -51,6 +51,14 @@ export const book = sqliteTable(
     reviewHold: text("review_hold", { enum: reviewHolds }),
     /** When the review hold was set, for the time-to-resolve metric. */
     reviewHoldAt: timestamp("review_hold_at"),
+    /** Who set the hold: the first reviewer who blocked it, or `job:retention` for `needs_review`. */
+    reviewHoldBy: text("review_hold_by"),
+    /**
+     * True when a child-safety flag's block set (or joined) the hold. Then a
+     * reviewer other than the one who set it must clear it (the SS-109
+     * second-reviewer rule), so a block can't become a one-person release.
+     */
+    reviewHoldChildSafety: integer("review_hold_child_safety", { mode: "boolean" }).notNull().default(false),
     lastEditedAt: timestamp("last_edited_at")
       .notNull()
       .$defaultFn(() => new Date()),

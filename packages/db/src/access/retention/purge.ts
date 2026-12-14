@@ -8,6 +8,7 @@ import { AccessDeniedError } from "../errors";
 import { loadFamilyScope } from "../loaders";
 import type { MediaBucket } from "../media/context";
 import { purgeQueuedMedia, queueAssetMedia } from "../media/purge";
+import { childSafetyCategories } from "../staffReview";
 import { cutoffs, hasChildDataOrBooks, lastGrownUpActivity, nightlyLimit, retentionJobActorId } from "./shared";
 
 // The retention deletions (SS-115), run nightly by the retention job. Each
@@ -247,18 +248,21 @@ export async function purgeResolvedModerationFlags(ctx: AccessContext, now: numb
     const [, removed] = await ctx.db.batch([
       ctx.db
         .update(book)
-        .set({ reviewHold: "needs_review", reviewHoldAt: new Date(now) })
+        .set({
+          reviewHold: "needs_review",
+          reviewHoldAt: new Date(now),
+          reviewHoldBy: retentionJobActorId,
+          // A child-safety flag nobody reviewed keeps the second-reviewer rule on the hold (SS-109, staffReview.ts).
+          reviewHoldChildSafety: sql`EXISTS (SELECT 1 FROM moderation_flag f
+            WHERE ${unresolvedFlagOfBook(familyId, c.unresolvedFlagBy)}
+              AND f.category IN (${sql.join(childSafetyCategories.map((cat) => sql`${cat}`), sql`, `)}))`,
+        })
         .where(
           and(
             eq(book.familyId, familyId),
             isNull(book.reviewHold),
             notOnLegalHold(familyId),
-            sql`${book.id} IN (SELECT coalesce(f.book_id,
-                (SELECT p.book_id FROM page p WHERE p.id = f.page_id),
-                (SELECT a.book_id FROM asset a WHERE a.id = f.asset_id))
-              FROM moderation_flag f
-              WHERE f.family_id = ${familyId} AND f.status = 'open' AND f.source <> 'ai_output'
-                AND f.resolved_at IS NULL AND f.created_at <= ${c.unresolvedFlagBy})`,
+            sql`EXISTS (SELECT 1 FROM moderation_flag f WHERE ${unresolvedFlagOfBook(familyId, c.unresolvedFlagBy)})`,
           ),
         ),
       ctx.db
@@ -269,6 +273,19 @@ export async function purgeResolvedModerationFlags(ctx: AccessContext, now: numb
     deleted += removed.length;
   }
   return { deleted, held, filesPending: 0 };
+}
+
+/**
+ * SQL, inside `FROM moderation_flag f`: f is an unresolved flag past the
+ * backstop that holds the book being updated (any source but AI output), on
+ * the book itself, one of its pages or one of its assets.
+ */
+function unresolvedFlagOfBook(familyId: string, unresolvedBy: number): SQL {
+  return sql`f.family_id = ${familyId} AND f.status = 'open' AND f.source <> 'ai_output'
+    AND f.resolved_at IS NULL AND f.created_at <= ${unresolvedBy}
+    AND coalesce(f.book_id,
+      (SELECT p.book_id FROM page p WHERE p.id = f.page_id),
+      (SELECT a.book_id FROM asset a WHERE a.id = f.asset_id)) = ${book.id}`;
 }
 
 export interface DeletionWindowStatus {

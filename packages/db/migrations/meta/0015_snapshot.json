@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1f995794-fc87-4972-b02e-490865528c14",
+  "id": "9e4bd59c-eeb9-46f1-9e95-de5bc574b58b",
   "prevId": "081e81b2-6ddb-4937-b9e1-e06038f191de",
   "tables": {
     "address": {
@@ -1300,6 +1300,21 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "review_hold_by": {
+          "name": "review_hold_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "review_hold_child_safety": {
+          "name": "review_hold_child_safety",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "last_edited_at": {
           "name": "last_edited_at",
