@@ -1,0 +1,26 @@
+// The server-side AI client (SS-34). Server code only: a test fails if a
+// client component imports this package or any file outside it calls an AI
+// provider. See this package's CLAUDE.md and docs/ai-gateway.md.
+export { childInputSchema, createAiClient, type AiClient, type AiClientDeps, type AiRunRequest, type ChildInput, type LabeledAiOutput } from "./client";
+export { deployedEnvironments, readAiGatewayConfig, type AiGatewayConfig } from "./config";
+export { aiRefusalReasons, AiOutputBlockedError, AiProviderError, AiRefusedError, AiUseLogError, type AiRefusalReason } from "./errors";
+export { aiFeatures, aiFeatureSpecs, aiLevelAllows, aiLevels, type AiFeature, type AiFeatureSpec, type AiLevel, type AiOutputKind } from "./features";
+export { buildGatewayRequest, gatewayOrigin, isSafeProviderPath, type GatewayRequest } from "./gateway";
+export {
+  blockAllModerator,
+  denyAllAccessCheck,
+  unavailableUseRecorder,
+  type AiAccessCheck,
+  type AiAccessDecision,
+  type AiCallContext,
+  type AiModerator,
+  type AiOutputContent,
+  type AiRateLimiters,
+  type AiUseEntry,
+  type AiUseRecorder,
+  type ModerationVerdict,
+  type RateLimiter,
+} from "./hooks";
+export { aiOutputLabel, type AiOutputLabel, type AiProvenance } from "./labels";
+export { aiProviderIds, isAiProviderId, isProviderEnabled, termsCleared, vendorTerms, type AiProviderId, type VendorTerms } from "./providers";
+export { aiRateLimitSettings, rateLimitKeys, withinRateLimits, type RateLimitSetting } from "./rateLimits";

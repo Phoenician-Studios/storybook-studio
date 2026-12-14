@@ -1,0 +1,36 @@
+# packages/ai/CLAUDE.md
+
+The one server-side AI client (SS-34): every AI provider call in the product goes through `createAiClient(...).run()`, and through Cloudflare AI Gateway. The root `CLAUDE.md` AI rules apply here in full. Operations and the gateways: [docs/ai-gateway.md](../../docs/ai-gateway.md).
+
+## Layout
+
+| Path | What |
+|---|---|
+| `src/client.ts` | `createAiClient`: validate → config → provider allowlist → access check and AI level → rate limits → gateway call → moderation → AI-use log → labelled output. Fails closed at every step |
+| `src/features.ts` | The closed list of AI features, the AI level each needs (Off / Light / Full), its output kind and rate-limit cost |
+| `src/providers.ts` | The vendor registry (terms status per vendor) and `isProviderEnabled`. All vendors are unsigned (SS-116), so nothing is enabled |
+| `src/config.ts` | `readAiGatewayConfig(env)`: the gateway per environment; null (refuse everything) when anything is missing |
+| `src/gateway.ts` | The gateway URL and headers. Payload logging off, cache skipped, metadata = the feature name only. The only file that names the gateway host |
+| `src/hooks.ts` | The plug points: `AiAccessCheck` and `AiUseRecorder` (SS-82), `AiModerator` (SS-83), `RateLimiter`. Defaults deny, block and refuse |
+| `src/rateLimits.ts` | Per-family and per-child limits, and the check against the limiter bindings |
+| `src/labels.ts` | The label and provenance on every output ("AI helper" / "A computer helped with this.", "Computer voice" for read-aloud) |
+| `src/errors.ts` | Typed errors with fixed reason codes. Boundaries map them to a generic response |
+| `test/no-browser-ai.test.ts` | The guard: no AI host outside this package, no AI SDKs, no client component importing this package |
+
+## Rules
+
+- **Server only.** Never import this package from a `"use client"` file or `apps/web/components/`. Never add an AI SDK; call the gateway with `fetch` here. The guard test fails otherwise.
+- **Every call starts from the child's own input** (`childInput`: their words or their drawing). No feature builds a request from nothing.
+- **A new vendor** needs signed terms first (no training, minimal retention, minors permitted, DPA: Legal Workplan §2.4 and §2.8, SS-116). Record them in `vendorTerms` with the date, in a PR that cites the agreement, then add the provider to that environment's `AI_ENABLED_PROVIDERS`. Both gates are required. Store its key in AI Gateway (BYOK), never in the repo or a Worker.
+- **A new feature** goes in `aiFeatures` with its minimum AI level, output kind and cost, and tests in `test/config.test.ts`. Its adapter builds the provider body from `childInput` and reads the response (`readOutput`).
+- **Never log content.** Log the feature, provider, model, refusal reason, block category and error class names only. No family, child, book or page IDs in logs or gateway metadata.
+- **Fail closed.** A missing config, limiter, access check, moderator or AI-use log refuses or withholds; never add a default that allows.
+- **Label everything.** Callers show `label` with the output and keep `provenance` with it (C2PA and the print credit page build on it, SS-117).
+- The boundary builds `AiCallContext` from the verified session (`currentChild()` / `currentParent()`) and the loaded book, never from client input.
+
+## Commands (run from the repo root)
+
+| Task | Command |
+|---|---|
+| Tests (including the browser guard) | `npm test` (or `npm test --workspace packages/ai`) |
+| Lint / typecheck | `npm run lint` / `npm run typecheck` |
