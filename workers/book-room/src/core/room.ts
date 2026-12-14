@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 import type { BookRoomAccess, BookRoomPage, BookRoomTicket } from "@storybook-studio/db/access/book-room";
-import { changedPages, clearPage, documentPageIds, isEmptyUpdate, pageText, setPageText, touchedPages } from "./document";
+import { changedPages, clearPage, documentPageIds, isEmptyUpdate, pageText, setPageText, touchedPages, writtenClients } from "./document";
 import {
   chunkBytes,
   compactAfterUpdates,
@@ -122,6 +122,8 @@ export class RoomCore {
     if (this.doc !== null) return this.doc;
     const doc = new Y.Doc({ gc: true });
     for (const update of this.store.loadDocument()) Y.applyUpdate(doc, update, "storage");
+    // The room's own writes (seeding from D1, removing deleted pages) use this client.
+    this.store.setClientOwner(doc.clientID, "room");
     doc.on("update", (update: Uint8Array, origin: unknown) => {
       this.pending.push(update);
       this.broadcast(encodeSync({ kind: "update", update }), origin);
@@ -343,7 +345,23 @@ export class RoomCore {
       this.log.log("warn", "room.update_refused", { reason: "unplaceable" });
       return;
     }
+    // Each Yjs client writes for one person: new structs under a client
+    // someone else writes with are refused (they would spend that person's
+    // clocks, and Yjs would then drop their real edits as already known).
+    // Checked before anything is applied, also for changes that land nowhere.
+    const person = personOf(counted.ticket);
+    const me = `${person.kind}:${person.id}`;
+    const clients = [...writtenClients(doc, message.update)];
+    if (clients.some((client) => (this.store.clientOwner(client) ?? me) !== me)) {
+      this.send(socket, { type: "notice", code: "refused" });
+      this.log.log("warn", "room.update_refused", { reason: "client_not_owned" });
+      return;
+    }
+    const claim = () => {
+      for (const client of clients) this.store.setClientOwner(client, me);
+    };
     if (touched.size === 0) {
+      claim();
       Y.applyUpdate(doc, message.update, socket);
       return;
     }
@@ -357,6 +375,7 @@ export class RoomCore {
       this.send(socket, { type: "notice", code: "too_large" });
       return;
     }
+    claim();
     Y.applyUpdate(doc, message.update, socket);
   }
 

@@ -4,7 +4,7 @@ import { BookRoomClient } from "../src/client";
 import { encodeSync } from "../src/core/protocol";
 import { maxBytesPerWindow, maxControlBytes, maxMessagesPerWindow, maxSyncBytes, maxSnapshots, recheckIntervalMs, snapshotIntervalMs } from "../src/core/limits";
 import { maxWriteBackRetries } from "../src/core/room";
-import { accessFor, bookId, gcUpdate, childTicket, pageChild, pageParent, parentTicket, TestRoom } from "./helpers";
+import { accessFor, bookId, forgeBeside, gcUpdate, childTicket, pageChild, pageParent, parentTicket, TestRoom } from "./helpers";
 
 // The live editing room (SS-121): RoomCore with its real SQLite store
 // (node:sqlite), real Yjs documents on two or more simulated devices, and a
@@ -235,6 +235,94 @@ describe("who may change what", () => {
     reader.connect();
     await room.drain();
     expect(reader.text(pageChild)).toBe("Mine first and more");
+  });
+
+  it("an offline edit inside a paragraph another device deleted lands nowhere; the same update's other edits still arrive", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket("parent-a"), accessFor([pageChild, pageParent], { [pageChild]: "Old paragraph" }));
+    const b = room.device(childTicket(), accessFor([pageChild, pageParent], { [pageChild]: "Old paragraph" }));
+    a.connect();
+    b.connect();
+    await room.drain();
+    b.socket?.close(1006);
+    await room.drain();
+    // A deletes the paragraph (the room garbage-collects it)...
+    a.doc.getXmlFragment(`page:${pageChild}`).delete(0, 1);
+    await room.drain();
+    await room.runTimers();
+    // ...while B, offline, types inside it and writes on the other page.
+    b.type(pageChild, " plus offline words");
+    b.type(pageParent, "Other page words");
+    b.retries.shift()?.();
+    await room.drain();
+    expect(b.socket?.server.closedWith).toBeNull();
+    expect(b.states.at(-1)?.notice).toBeNull();
+    expect(a.text(pageParent)).toBe("Other page words");
+    expect(a.text(pageChild)).toBe("");
+    await room.runTimers(); // the flush
+    room.hibernate();
+    const reader = room.device(parentTicket("parent-a", "s-reader"), accessFor([pageChild, pageParent], { [pageChild]: "Old paragraph" }));
+    reader.connect();
+    await room.drain();
+    expect(reader.text(pageChild)).toBe("");
+    expect(reader.text(pageParent)).toBe("Other page words");
+  });
+
+  it("a crafted item next to a collected one places nothing visible, and can't spend another person's clocks", async () => {
+    const room = new TestRoom();
+    const child = room.device(childTicket(), accessFor([pageChild, pageParent], { [pageChild]: "Gone soon" }));
+    const coAuthor = room.device(parentTicket("parent-b"), accessFor([pageParent], { [pageChild]: "Gone soon" }));
+    child.connect();
+    coAuthor.connect();
+    await room.drain();
+    // The child writes (their client is now theirs and visible to others)...
+    child.type(pageChild, " today");
+    await room.drain();
+    // ...the co-author notes a struct of the child's page, then the child deletes it (collected in the room).
+    const text = (coAuthor.doc.getXmlFragment(`page:${pageChild}`).get(0) as Y.XmlElement).get(0) as Y.XmlText;
+    const collectedId = (text as unknown as { _start: Y.Item })._start.id;
+    child.doc.getXmlFragment(`page:${pageChild}`).delete(0, 1);
+    await room.drain();
+    // 1. Under the co-author's own client: new text whose origin is the collected struct.
+    const own = forgeBeside(987_654, 0, collectedId, "hidden words");
+    coAuthor.socket?.send(encodeSync({ kind: "update", update: own }));
+    await room.drain();
+    expect(child.text(pageChild)).toBe("");
+    expect(JSON.stringify(child.doc.toJSON())).not.toContain("hidden words");
+    // 2. The same under the child's client: refused, and the child's next real edit still lands.
+    const childClient = child.doc.clientID;
+    const stolen = forgeBeside(childClient, Y.getState(child.doc.store, childClient), collectedId, "x".repeat(40));
+    coAuthor.socket?.send(encodeSync({ kind: "update", update: stolen }));
+    await room.drain();
+    expect(coAuthor.states.at(-1)?.notice).toBe("refused");
+    child.doc.getXmlFragment(`page:${pageChild}`).insert(0, [new Y.XmlElement("paragraph")]);
+    child.type(pageChild, "Fresh words");
+    await room.drain();
+    expect(coAuthor.text(pageChild)).toBe("Fresh words");
+  });
+
+  it("refuses new structs under a Yjs client another person writes with, even on a page the sender may edit", async () => {
+    const room = new TestRoom();
+    const child = room.device(childTicket(), accessFor([pageChild, pageParent]));
+    const coAuthor = room.device(parentTicket("parent-b"), accessFor([pageParent]));
+    child.connect();
+    coAuthor.connect();
+    await room.drain();
+    child.type(pageParent, "Child here");
+    await room.drain();
+    // The co-author forges an item under the child's client, on the co-author's own page.
+    const forger = new Y.Doc({ gc: false });
+    Y.applyUpdate(forger, Y.encodeStateAsUpdate(child.doc));
+    // Set after syncing: Yjs picks a new ID when a remote update carries its own.
+    forger.clientID = child.doc.clientID;
+    const sv = Y.encodeStateVector(forger);
+    forger.getXmlFragment(`page:${pageParent}`).insert(0, [new Y.XmlElement("paragraph")]);
+    coAuthor.socket?.send(encodeSync({ kind: "update", update: Y.encodeStateAsUpdate(forger, sv) }));
+    await room.drain();
+    expect(coAuthor.states.at(-1)?.notice).toBe("refused");
+    child.type(pageParent, " and more");
+    await room.drain();
+    expect(coAuthor.text(pageParent)).toBe("Child here and more");
   });
 
   it("refuses a change to a root that isn't a page of the book (no hidden channel)", async () => {

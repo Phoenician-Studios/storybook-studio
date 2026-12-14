@@ -13,6 +13,7 @@ import { chunkBytes, maxSnapshots } from "./limits";
 //   snapshot    the version history: full states, at most `maxSnapshots`
 //   page_sync   per page: the words last written to D1, and who changed
 //               the page since (the ticket, IDs only), for the write-back
+//   client_owner which person writes with each Yjs client ID (IDs only)
 //
 // Everything here is the book's content and goes with the book: the room is
 // wiped whole when the book is deleted, and a deleted page is removed from the
@@ -78,6 +79,7 @@ export class RoomStore {
       `CREATE TABLE IF NOT EXISTS snapshot (id INTEGER NOT NULL, part INTEGER NOT NULL, created_at INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (id, part))`,
     );
     sql.exec(`CREATE TABLE IF NOT EXISTS page_sync (page_id TEXT PRIMARY KEY, written TEXT NOT NULL, editor TEXT)`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS client_owner (client INTEGER PRIMARY KEY, person TEXT NOT NULL)`);
   }
 
   getMeta(key: string): string | null {
@@ -164,6 +166,16 @@ export class RoomStore {
 
   setEditor(pageId: string, editor: BookRoomTicket): void {
     this.sql.exec(`UPDATE page_sync SET editor = ? WHERE page_id = ?`, JSON.stringify(editor), pageId);
+  }
+
+  /** Who writes with a Yjs client ID (a person key, or "room" for the room's own doc), or null if nobody yet. */
+  clientOwner(client: number): string | null {
+    const [row] = this.sql.exec(`SELECT person FROM client_owner WHERE client = ?`, client).toArray();
+    return typeof row?.person === "string" ? row.person : null;
+  }
+
+  setClientOwner(client: number, person: string): void {
+    this.sql.exec(`INSERT INTO client_owner (client, person) VALUES (?, ?) ON CONFLICT (client) DO NOTHING`, client, person);
   }
 
   deletePageSync(pageIds: readonly string[]): void {

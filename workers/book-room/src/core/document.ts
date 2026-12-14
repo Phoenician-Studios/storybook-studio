@@ -63,6 +63,10 @@ function placeOfType(type: Y.AbstractType<unknown>): Place | null {
   return root === null || holder === null ? null : { root, holder };
 }
 
+/** An item Yjs will integrate as garbage (next to, or inside, something the room collected). */
+const nowhere = "nowhere" as const;
+type Placement = Place | typeof nowhere | null;
+
 function findIn(structs: readonly Struct[] | undefined, clock: number): Struct | undefined {
   if (structs === undefined) return undefined;
   let lo = 0;
@@ -118,25 +122,30 @@ export function touchedPages(doc: Y.Doc, update: Uint8Array): Set<string> | null
   }
   for (const list of local.values()) list.sort((a, b) => a.id.clock - b.id.clock);
 
-  const memo = new Map<Y.Item, Place | null>();
+  const memo = new Map<Y.Item, Placement>();
 
   /** Whether the room already has this ID. The room's own structs always win over the update's copies of them. */
   const inDoc = (id: Y.ID): boolean => id.clock < Y.getState(doc.store, id.client);
 
-  /** The place of an item the room already has: where it really is, not where an update says it is. */
-  const placeOfDocItem = (id: Y.ID): Place | null => {
+  /**
+   * The place of an item the room already has: where it really is, not where
+   * an update says it is. Next to something the room garbage-collected, Yjs
+   * integrates the new item as garbage too (no parent), so it lands nowhere.
+   */
+  const placeOfDocItem = (id: Y.ID): Placement => {
     const known = docStruct(doc, id);
+    if (known instanceof Y.GC) return nowhere;
     if (!(known instanceof Y.Item) || !(known.parent instanceof Y.AbstractType)) return null;
     return placeOfType(known.parent);
   };
 
   /** The place an item sits in (its parent), for an item of this update the room doesn't have in full. */
-  const placeOfLocal = (item: Y.Item, depth: number): Place | null => {
+  const placeOfLocal = (item: Y.Item, depth: number): Placement => {
     if (depth > 1000) return null;
     const cached = memo.get(item);
     if (cached !== undefined) return cached;
     memo.set(item, null); // cycle guard
-    let result: Place | null = null;
+    let result: Placement = null;
     const parent: unknown = item.parent;
     // An item the room partly has lands, for the rest, where its own references
     // say (Yjs resolves the parent before it skips the known part), and those
@@ -151,23 +160,25 @@ export function touchedPages(doc: Y.Doc, update: Uint8Array): Set<string> | null
   };
 
   /** The place inside the type an item creates (a `parent` reference). */
-  const placeInside = (id: Y.ID, depth: number): Place | null => {
+  const placeInside = (id: Y.ID, depth: number): Placement => {
     if (inDoc(id)) {
       const known = docStruct(doc, id);
+      // A parent the room garbage-collected: Yjs integrates the item as garbage.
+      if (known instanceof Y.GC) return nowhere;
       if (!(known instanceof Y.Item) || !(known.content instanceof Y.ContentType)) return null;
       return placeOfType(known.content.type);
     }
     const mine = findIn(local.get(id.client), id.clock);
     if (!(mine instanceof Y.Item) || !(mine.content instanceof Y.ContentType)) return null;
     const outer = placeOfLocal(mine, depth);
-    if (outer === null) return null;
+    if (outer === null || outer === nowhere) return outer;
     const type = mine.content.type;
     const holder = type instanceof Y.XmlText ? "text" : type instanceof Y.XmlElement && type.nodeName === paragraphNodeName ? "paragraph" : null;
     return holder === null ? null : { root: outer.root, holder };
   };
 
   /** The place of the item an item was typed next to (an origin reference). */
-  const placeBeside = (id: Y.ID, depth: number): Place | null => {
+  const placeBeside = (id: Y.ID, depth: number): Placement => {
     if (inDoc(id)) return placeOfDocItem(id);
     const mine = findIn(local.get(id.client), id.clock);
     return mine instanceof Y.Item ? placeOfLocal(mine, depth) : null;
@@ -184,6 +195,7 @@ export function touchedPages(doc: Y.Doc, update: Uint8Array): Set<string> | null
     // page. Only ranges the room already has may pass.
     if (s instanceof Y.GC) return null;
     const place = placeOfLocal(s, 0);
+    if (place === nowhere) continue; // integrated as garbage: nothing visible, no page
     if (place === null || !fits(s, place.holder)) return null;
     roots.add(place.root);
   }
@@ -202,6 +214,7 @@ export function touchedPages(doc: Y.Doc, update: Uint8Array): Set<string> | null
       for (const s of local.get(client) ?? []) {
         if (s.id.clock + s.length <= clock || s.id.clock >= clock + len || !(s instanceof Y.Item) || alreadyIntegrated(s)) continue;
         const place = placeOfLocal(s, 0);
+        if (place === nowhere) continue;
         if (place === null) return null;
         roots.add(place.root);
       }
@@ -223,6 +236,25 @@ export function touchedPages(doc: Y.Doc, update: Uint8Array): Set<string> | null
     pages.add(id);
   }
   return pages;
+}
+
+/**
+ * The Yjs clients an update writes new structs for (clocks the room doesn't
+ * have yet). The room binds each client to the person who first writes with
+ * it, so nobody can spend another person's clocks and have their next real
+ * edits dropped as already known.
+ */
+export function writtenClients(doc: Y.Doc, update: Uint8Array): Set<number> {
+  const clients = new Set<number>();
+  try {
+    for (const s of Y.decodeUpdate(update).structs) {
+      if (s instanceof Y.Skip) continue;
+      if (s.id.clock + s.length > Y.getState(doc.store, s.id.client)) clients.add(s.id.client);
+    }
+  } catch {
+    // Unreadable: touchedPages refuses it.
+  }
+  return clients;
 }
 
 /** Whether an update carries nothing: no new structs and no deletions (a sync reply from someone with nothing new). */

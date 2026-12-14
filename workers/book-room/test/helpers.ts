@@ -113,7 +113,7 @@ export class TestRoom {
     },
     wipeStorage: async () => {
       this.wiped++;
-      for (const table of ["meta", "doc_state", "doc_update", "snapshot", "page_sync"]) this.sql.exec(`DROP TABLE IF EXISTS ${table}`);
+      for (const table of ["meta", "doc_state", "doc_update", "snapshot", "page_sync", "client_owner"]) this.sql.exec(`DROP TABLE IF EXISTS ${table}`);
     },
   };
 
@@ -300,3 +300,25 @@ export function gcUpdate(client: number, clock: number, len: number): Uint8Array
   return update;
 }
 
+
+/**
+ * A hand-encoded update (v1) holding one string item for `client` at `clock`,
+ * whose origin (left neighbour) is `origin`, with no parent of its own: Yjs
+ * takes the parent from the origin.
+ */
+export function forgeBeside(client: number, clock: number, origin: Y.ID, text: string): Uint8Array {
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, 1); // one client
+  encoding.writeVarUint(encoder, 1); // one struct
+  encoding.writeVarUint(encoder, client);
+  encoding.writeVarUint(encoder, clock);
+  encoding.writeUint8(encoder, 4 | 0x80); // ContentString, has origin
+  encoding.writeVarUint(encoder, origin.client);
+  encoding.writeVarUint(encoder, origin.clock);
+  encoding.writeVarString(encoder, text);
+  encoding.writeVarUint(encoder, 0); // empty delete set
+  const update = encoding.toUint8Array(encoder);
+  const [struct] = Y.decodeUpdate(update).structs;
+  if (!(struct instanceof Y.Item) || struct.origin === null) throw new Error("not an item with an origin");
+  return update;
+}
