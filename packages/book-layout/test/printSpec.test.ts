@@ -89,6 +89,7 @@ describe("the interior plan (shared with the flipbook preview, SS-94)", () => {
     expect(plan.pages.slice(0, 12).map((p) => (p.kind === "story" ? p.storyIndex : -1))).toEqual([...Array(12).keys()]);
     expect(plan.pages[12]).toEqual({ kind: "keepsake", keepsake: "about_the_author" });
     expect(plan.pages[13]).toEqual({ kind: "keepsake", keepsake: "copyright" });
+    expect(plan.pages[14]).toEqual({ kind: "blank", reason: "fill" });
     expect(plan.pages.slice(14).every((p) => p.kind === "blank")).toBe(true);
     expect(plan).toMatchObject({ storyPrintedPages: 12, blankPages: 10, fits: true });
   });
@@ -101,6 +102,42 @@ describe("the interior plan (shared with the flipbook preview, SS-94)", () => {
     expect(right).toMatchObject({ kind: "story", storyIndex: 1, half: "right", offsetXIn: spec.trimWidthIn });
     expect(last).toMatchObject({ kind: "story", storyIndex: 2 });
     expect(plan.storyPrintedPages).toBe(4);
+  });
+
+  // Regression (Codex review on PR #57): a spread starting on a right-hand page printed its halves on the
+  // two sides of one leaf. Page 1 is a right-hand page, so a left half must sit at an odd 0-based index.
+  it("opens every spread on facing pages, with an alignment blank first when it would start on a right-hand page", () => {
+    const leftHalves = (layouts: readonly LayoutId[]) =>
+      planInterior(story(layouts), spec).pages.flatMap((p, i) => (p.kind === "story" && p.half === "left" ? [i] : []));
+
+    const first = planInterior(story(["spread", "picture_top"]), spec);
+    expect(first.pages[0]).toEqual({ kind: "blank", reason: "alignment" });
+    expect(first.pages[1]).toMatchObject({ kind: "story", storyIndex: 0, half: "left" });
+    expect(first.pages[2]).toMatchObject({ kind: "story", storyIndex: 0, half: "right" });
+    expect(first.storyPrintedPages).toBe(4);
+
+    for (const layouts of [
+      ["spread"],
+      ["picture_top", "picture_top", "spread"],
+      ["spread", "spread"],
+      ["picture_top", "spread", "spread", "text_only", "spread"],
+    ] as const) {
+      const indexes = leftHalves(layouts);
+      expect(indexes.length).toBe(layouts.filter((l) => l === "spread").length);
+      for (const i of indexes) expect(i % 2, layouts.join(",")).toBe(1);
+    }
+    // A spread already on a left-hand page needs no blank.
+    expect(planInterior(story(["picture_top", "spread"]), spec).pages.slice(0, 3).some((p) => p.kind === "blank")).toBe(false);
+  });
+
+  it("counts alignment blanks in the page limits (and so the spine)", () => {
+    // 15 spreads: 30 story pages plus alignment blanks plus 2 keepsakes is over 32.
+    const plan = planInterior(story(Array<LayoutId>(15).fill("spread")), spec);
+    expect(plan.pages.filter((p) => p.kind === "blank" && p.reason === "alignment").length).toBeGreaterThan(0);
+    expect(plan.fits).toBe(false);
+    const fits = planInterior(story(["spread", "picture_top"]), spec);
+    expect(fits.pages).toHaveLength(24);
+    expect(fits.blankPages).toBe(24 - 3 - 2);
   });
 
   it("pads to an even page count and says when a book is too long", () => {

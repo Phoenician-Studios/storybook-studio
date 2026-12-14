@@ -187,6 +187,32 @@ describe("startPrintRender", () => {
     expect(start.input.usedAiHelpers).toBe(true);
   });
 
+  // Regression (Codex review on PR #57): the print credit claimed AI polishing after "Keep my drawing",
+  // and for read-aloud. It now follows getBookAiState: credited helpers on a current page, or a shown AI version.
+  it("credits AI helpers on the copyright page only as the editor and preview do", async () => {
+    await drawing("d-child");
+    await drawing("d-ai");
+    await db.update(page).set({ drawingAssetId: "d-child" }).where(eq(page.id, ids.childPage));
+    const t = new Date();
+    const log = (feature: "magic_polish" | "read_aloud" | "story_coach") =>
+      db.insert(aiUseLog).values({ familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, actorType: "child", childProfileId: ids.childA, feature, provider: "synthetic", model: "synthetic-model", occurredAt: t });
+    // Magic Polish tried, then "Keep my drawing": the version stays, not chosen; read-aloud used.
+    await db.insert(aiVersion).values({ familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, slot: "drawing", assetId: "d-ai", sourceAssetId: "d-child", feature: "magic_polish", provider: "synthetic", model: "synthetic-model", generatedAt: t, chosenAt: null, idleSince: t });
+    await log("magic_polish");
+    await log("read_aloud");
+    const kept = await startPrintRender(as(printer), bucket, jobA);
+    if (kept.kind !== "render") throw new Error("expected a render");
+    expect(kept.input.usedAiHelpers).toBe(false);
+    expect(kept.input.pages[0]?.aiPicture).toBe(false);
+
+    // Story Coach on a current page does count.
+    await db.update(printJob).set({ status: "queued" }).where(eq(printJob.id, jobA));
+    await log("story_coach");
+    const coached = await startPrintRender(as(printer), bucket, jobA);
+    if (coached.kind !== "render") throw new Error("expected a render");
+    expect(coached.input.usedAiHelpers).toBe(true);
+  });
+
   it("returns already_rendered for a job that is done, so a repeat delivery does nothing", async () => {
     await db.update(printJob).set({ status: "rendered" }).where(eq(printJob.id, jobA));
     expect(await startPrintRender(as(printer), bucket, jobA)).toEqual({ kind: "already_rendered" });
@@ -398,6 +424,47 @@ describe("purgeExpiredPrintFiles (retention row print_files)", () => {
 });
 
 describe("print files go with the child (deleteChildProfile)", () => {
+  // Regression (Codex review on PR #57): a child deleted while their co-authored book was rendering got
+  // their pages and nickname back in the stored PDFs. The deletion now sends the job back to `queued`,
+  // so the store refuses and deletes its new files.
+  it("a child deleted mid-render: the store is refused, nothing of theirs is stored, and the job waits for a new render", async () => {
+    const kid = "child-mid-render";
+    const contrib = "contrib-mid-render";
+    await db.insert(childProfile).values({ id: kid, familyId: ids.famA, nickname: "Kid M", ageBand: "5-8", avatar: "avatar-fox", pinHash: "hash:synthetic" });
+    await db.insert(contributor).values({ id: contrib, bookId: ids.bookA, childProfileId: kid, role: "illustrator" });
+    const start = await startPrintRender(as(printer), bucket, jobA);
+    if (start.kind !== "render") throw new Error("expected a render");
+    expect(JSON.stringify(start.input.authors)).toContain("Kid M");
+
+    await deleteChildProfile(as(parent(ids.parentA, ids.famA, true)), { bucket }, kid);
+    expect(await statusOf(jobA)).toBe("queued");
+    await expectBlocked(() => savePrintRender(as(printer), bucket, jobA, { interior: pdfA, cover: pdfB }), "job_closed");
+    expect(await printFiles()).toEqual([]);
+    expect(await db.select().from(mediaDeletion)).toEqual([]);
+    // The next render no longer has the child.
+    const again = await startPrintRender(as(printer), bucket, jobA);
+    if (again.kind !== "render") throw new Error("expected a render");
+    expect(JSON.stringify(again.input.authors)).not.toContain("Kid M");
+  });
+
+  it("a child deleted after the render: the rendered job goes back to queued and its files are deleted; another family's job is untouched", async () => {
+    const kid = "child-after-render";
+    await db.insert(childProfile).values({ id: kid, familyId: ids.famA, nickname: "Kid R", ageBand: "9-12", avatar: "avatar-owl", pinHash: "hash:synthetic" });
+    await db.insert(contributor).values({ id: "contrib-after-render", bookId: ids.bookA, childProfileId: kid, role: "writer" });
+    for (const job of [jobA, jobB]) {
+      await startPrintRender(as(printer), bucket, job);
+      await savePrintRender(as(printer), bucket, job, { interior: pdfA, cover: pdfB });
+    }
+    const keysA = (await db.select().from(asset).where(eq(asset.bookId, ids.bookA))).filter((a) => a.kind === "print_pdf").map((a) => a.r2Key);
+    expect(keysA).toHaveLength(2);
+    await deleteChildProfile(as(parent(ids.parentA, ids.famA, true)), { bucket }, kid);
+    const [job] = await db.select().from(printJob).where(eq(printJob.id, jobA));
+    expect(job).toMatchObject({ status: "queued", pdfAssetId: null, coverPdfAssetId: null, renderedAt: null });
+    for (const key of keysA) expect(await bucket.get(key)).toBeNull();
+    expect(await statusOf(jobB)).toBe("rendered");
+    expect((await printFiles()).filter((f) => f.bookId === bookB)).toHaveLength(2);
+  });
+
   it("deleting a child deletes the print files of every book they worked on, R2 objects included; other books' files stay", async () => {
     const kid = "child-print-del";
     const contrib = "contrib-print-del";

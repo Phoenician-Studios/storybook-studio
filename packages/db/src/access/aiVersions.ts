@@ -408,7 +408,7 @@ export interface BookAiState {
  * make AI versions (Magic Polish) count only through the version the page
  * shows, so the credit follows the picture the child keeps (SS-172).
  */
-const loggedCreditFeatures = aiCreditFeatures.filter((f) => !(aiVersionFeatures as readonly string[]).includes(f));
+export const loggedCreditFeatures = aiCreditFeatures.filter((f) => !(aiVersionFeatures as readonly string[]).includes(f));
 
 /**
  * The book's AI state (SS-86, SS-172), for the editor, the preview, the

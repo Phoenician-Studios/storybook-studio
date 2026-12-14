@@ -1,5 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
-import { asset, auditLog, book, childProfile, family, page } from "../schema";
+import { asset, auditLog, book, childProfile, family, page, printJob } from "../schema";
 import { and, eq } from "drizzle-orm";
 import type { Database } from "./db";
 import { queueAssetMedia } from "./media/purge";
@@ -110,6 +110,17 @@ export function childDeletionStatements(db: Database, d: ChildDeletion) {
     WHERE EXISTS (SELECT 1 FROM child_profile WHERE id = ${childProfileId} AND family_id = ${familyId}) AND ${guard}`);
   return [
     audit,
+    // Print renders of the child's books (SS-97) go back to `queued`: their files are deleted below, and a
+    // render in progress must not store PDFs that still hold the child's pages (savePrintRender needs
+    // `rendering`). Jobs already at the printer are left alone.
+    db
+      .update(printJob)
+      .set({ status: "queued", pdfAssetId: null, coverPdfAssetId: null, renderedAt: null, updatedAt: new Date(now) })
+      .where(
+        sql`${printJob.status} IN ('rendering', 'rendered', 'preflight_failed') AND ${printJob.orderItemId} IN (
+          SELECT oi.id FROM order_item oi JOIN book b ON b.id = oi.book_id
+          WHERE b.family_id = ${familyId} AND oi.book_id IN (SELECT book_id FROM contributor WHERE child_profile_id = ${childProfileId})) AND ${guard}`,
+      ),
     queueAssetMedia(db, d.requestId, sql`(${assets}) AND ${guard}`),
     db.delete(asset).where(sql`(${assets}) AND ${guard}`),
     db.delete(page).where(sql`${page.id} IN ${pages} AND ${guard}`),

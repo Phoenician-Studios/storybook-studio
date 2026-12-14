@@ -8,6 +8,7 @@ import type { MediaBucket } from "./media/context";
 import { newMediaKey } from "./media/keys";
 import { notOnLegalHold } from "./childDeletion";
 import { purgeQueuedMedia, queueAssetMedia } from "./media/purge";
+import { loggedCreditFeatures } from "./aiVersions";
 import { keptForPrivatePrint, openBookFlagsWhere } from "./storyText";
 
 // Print rendering (SS-97), for the print-render queue's consumer, which acts
@@ -187,7 +188,7 @@ export async function startPrintRender(ctx: AccessContext, bucket: MediaBucket, 
   }
 
   const bookId = job.bookId;
-  const [[bookRow], pages, [coverRow], [themeRow], people, [aiUsed]] = await ctx.db.batch([
+  const [[bookRow], pages, [coverRow], [themeRow], people] = await ctx.db.batch([
     ctx.db.select({ title: book.title, updatedAt: book.updatedAt }).from(book).where(eq(book.id, bookId)),
     ctx.db
       .select({
@@ -214,7 +215,6 @@ export async function startPrintRender(ctx: AccessContext, bucket: MediaBucket, 
       .leftJoin(childProfile, eq(childProfile.id, contributor.childProfileId))
       .where(eq(contributor.bookId, bookId))
       .orderBy(asc(contributor.createdAt)),
-    ctx.db.select({ n: sql<number>`count(*)` }).from(aiUseLog).where(eq(aiUseLog.bookId, bookId)),
   ]);
   if (!bookRow) throw new PrintRenderBlockedError("book_missing");
 
@@ -227,7 +227,17 @@ export async function startPrintRender(ctx: AccessContext, bucket: MediaBucket, 
           .select({ pageId: aiVersion.pageId, sourceAssetId: aiVersion.sourceAssetId, key: asset.r2Key, contentType: asset.contentType })
           .from(aiVersion)
           .innerJoin(asset, eq(asset.id, aiVersion.assetId))
-          .where(and(inArray(aiVersion.pageId, pageIds), isNotNull(aiVersion.chosenAt)));
+          .where(and(inArray(aiVersion.pageId, pageIds), eq(aiVersion.slot, "drawing"), isNotNull(aiVersion.chosenAt)));
+  // The book credit follows getBookAiState (SS-172): credited helpers logged on a current page, and
+  // AI versions the pages show. Magic Polish counts only through a shown version ("Keep my drawing"
+  // gives the credit back); read-aloud never counts.
+  const [helped] =
+    pageIds.length === 0
+      ? [undefined]
+      : await ctx.db
+          .select({ n: sql<number>`count(*)` })
+          .from(aiUseLog)
+          .where(and(eq(aiUseLog.bookId, bookId), inArray(aiUseLog.pageId, pageIds), inArray(aiUseLog.feature, [...loggedCreditFeatures])));
 
   const printPages: PrintStoryPage[] = [];
   for (const p of pages) {
@@ -270,7 +280,7 @@ export async function startPrintRender(ctx: AccessContext, bucket: MediaBucket, 
       themeKey: themeRow?.key ?? null,
       authors,
       finishedOn: bookRow.updatedAt,
-      usedAiHelpers: Number(aiUsed?.n ?? 0) > 0 || chosen.length > 0,
+      usedAiHelpers: Number(helped?.n ?? 0) > 0 || printPages.some((p) => p.aiPicture),
     },
   };
 }
