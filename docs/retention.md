@@ -18,7 +18,7 @@ COPPA ([16 CFR §312.10](https://www.ecfr.gov/current/title-16/chapter-I/subchap
 
 ## The rules
 
-The nightly retention sweep (cron `17 8 * * *`, the `retention` queue, `workers/jobs/src/handlers/retention.ts`) runs these as the retention system actor. Each goes through `@storybook-studio/db/access` and `authorize()`; the actions are retention-job only (`systemJobActions.retention`).
+The nightly retention sweep (08:17 UTC, from the jobs Worker's one hourly trigger `17 * * * *` (SS-177), the `retention` queue, `workers/jobs/src/handlers/retention.ts`) runs these as the retention system actor. Each goes through `@storybook-studio/db/access` and `authorize()`; the actions are retention-job only (`systemJobActions.retention`).
 
 | Rule | Row(s) | What it deletes | Data access | Action |
 |---|---|---|---|---|
@@ -38,10 +38,10 @@ The nightly retention sweep (cron `17 8 * * *`, the `retention` queue, `workers/
 | `ai-quota-windows` | `ai_rate_limits` | Ended AI rate-limit windows (SS-34) | `purgeExpiredAiQuota` | `aiQuota.purgeExpired` |
 | `closed-accounts` | `consent_records`, `account_deletion` | What a deleted account kept (`accountDeletionKeeps`): consent records and the audit log 3 years after closing (`closedAccountRecordDays`), orders 7 years after each order (`orderRecordDays`), then the empty family row (SS-165) | `purgeClosedAccounts` | `retention.purgeClosedAccount` |
 | `book-rooms` | `live_editing` | The live editing room (SS-121, a Durable Object, [live-editing.md](live-editing.md)) of every book or page deleted since the last sweep, whatever deleted it: D1 triggers queue each deleted `book` and `page` row in `book_room_deletion` (migration 0021). A deleted book's room is wiped (document, snapshots, sockets); a deleted page leaves the document and every snapshot. Skips legal holds | `purgeDeletedBookRooms` (`@storybook-studio/db/access/book-room`) | `bookRoom.purge` |
-| `data-exports` | `data_exports` | Parents' download ZIPs (SS-166) that were downloaded or have expired, object and row (normally the download deletes its own at once). A ZIP expires 23 hours after it was made, and the same rule also runs **every hour** (cron `53 * * * *`, `handlers/data-export-cron.ts`), so none outlives the posted 24 hours. Skips legal holds | `purgeDataExports` | `retention.purgeDataExports` |
+| `data-exports` | `data_exports` | Parents' download ZIPs (SS-166) that were downloaded or have expired, object and row (normally the download deletes its own at once). A ZIP expires 23 hours after it was made, and the same rule also runs **every hour** (the hourly trigger `17 * * * *`, `handlers/data-export-cron.ts`), so none outlives the posted 24 hours. Skips legal holds | `purgeDataExports` | `retention.purgeDataExports` |
 | `deleted-media` | `deletion_requests` | R2 objects a deletion couldn't delete at once (SS-66) | `purgeDeletedMedia` | `media.purge` |
 | `deletion-window` | `deletion_requests` | Deletes nothing: alerts (`retention.deletion.overdue`, error) on any file queued past the 7-day target | `checkDeletionWindow` | `media.purge` |
-| backup cron (`41 9 * * *`) | `backups` | Exports older than 30 days (SS-35, [backups.md](backups.md)) | `runBackup` | `database.backup` |
+| backup (09:17 UTC, hourly trigger) | `backups` | Exports older than 30 days (SS-35, [backups.md](backups.md)) | `runBackup` | `database.backup` |
 
 Rows with no rule, and why: `child_profile` (no period; deleted by the parent), `ai_use_log` (cascades with the book, page, child and family), `ai_request_logs` (AI Gateway's own setting), `service_logs` (Workers Logs' platform retention). The reasons are in `retention.ts`.
 

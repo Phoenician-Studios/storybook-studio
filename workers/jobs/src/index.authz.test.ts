@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { getPlatformProxy } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import worker from "./index";
-import { backupCron, dataExportCron, retentionCron } from "./queues";
+import { hourlyCron } from "./queues";
 import type { D1Binding, Env, MediaR2Binding, R2Binding } from "./runtime";
 
 // Authorization test for the Worker entry (SS-35): its scheduled() handler
@@ -41,10 +41,10 @@ function env(sent: unknown[]): Env {
 }
 
 describe("jobs Worker scheduled()", () => {
-  it("runs the backup on the backup cron, and it fails closed without the export token", async () => {
+  it("runs the backup in its hour, and it fails closed without the export token", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const sent: unknown[] = [];
-    await expect(worker.scheduled({ cron: backupCron, scheduledTime: Date.now() }, env(sent))).rejects.toMatchObject({ name: "BackupNotConfiguredError" });
+    await expect(worker.scheduled({ cron: hourlyCron, scheduledTime: Date.UTC(2026, 11, 14, 9, 17) }, env(sent))).rejects.toMatchObject({ name: "BackupNotConfiguredError" });
     expect(sent).toEqual([]);
     expect(errors.mock.calls.flat().join("\n")).toContain('"event":"backup.failed"');
     errors.mockRestore();
@@ -54,17 +54,17 @@ describe("jobs Worker scheduled()", () => {
   it("the hourly ZIP clean-up (SS-166) runs the purge as the retention job: it enqueues nothing and never runs the backup", async () => {
     const info = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const sent: unknown[] = [];
-    await worker.scheduled({ cron: dataExportCron, scheduledTime: Date.now() }, env(sent));
+    await worker.scheduled({ cron: hourlyCron, scheduledTime: Date.UTC(2026, 11, 14, 13, 17) }, env(sent));
     expect(sent).toEqual([]);
     expect(info.mock.calls.flat().join("\n")).toContain('"event":"retention.data_exports.completed"');
     expect((await bindings.BACKUPS.list({ prefix: "d1/" })).objects).toEqual([]);
     info.mockRestore();
   });
 
-  it("the retention cron only enqueues the sweep: it never runs the backup", async () => {
+  it("the retention hour only enqueues the sweep (and the ZIP clean-up): it never runs the backup", async () => {
     const info = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const sent: unknown[] = [];
-    await worker.scheduled({ cron: retentionCron, scheduledTime: Date.now() }, env(sent));
+    await worker.scheduled({ cron: hourlyCron, scheduledTime: Date.UTC(2026, 11, 14, 8, 17) }, env(sent));
     expect(sent).toHaveLength(1);
     expect((await bindings.BACKUPS.list({ prefix: "d1/" })).objects).toEqual([]);
     info.mockRestore();
