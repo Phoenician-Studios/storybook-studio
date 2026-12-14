@@ -686,6 +686,11 @@ function decisionAudit(
  * changed in between is refused (`ReviewNotAllowedError`).
  */
 export async function decideReviewItem(ctx: AccessContext, input: ReviewDecisionInput, now: Date = new Date()): Promise<ReviewOutcome> {
+  return decideOnce(ctx, input, now, false);
+}
+
+/** One attempt. A block whose flag changed under it (escalated in between) retries once, from fresh state. */
+async function decideOnce(ctx: AccessContext, input: ReviewDecisionInput, now: Date, retried: boolean): Promise<ReviewOutcome> {
   const decision = parseDecision(input);
   const ref: ReviewItemRef = decision.kind === "flag" ? { kind: "flag", flagId: decision.flagId } : { kind: "book", bookId: decision.bookId };
   const { book: resource, bookId, flag, me } = await authorizeItem(ctx, "staffReview.decide", ref);
@@ -735,7 +740,16 @@ export async function decideReviewItem(ctx: AccessContext, input: ReviewDecision
         ctx.db
           .update(moderationFlag)
           .set({ status: "resolved", decision: "blocked", decidedAt: now, resolvedBy: resolver, resolvedAt: now })
-          .where(and(eq(moderationFlag.id, flag.id), eq(moderationFlag.status, "open")))
+          .where(
+            and(
+              eq(moderationFlag.id, flag.id),
+              eq(moderationFlag.status, "open"),
+              // The hold's two-reviewer mark comes from this snapshot of the
+              // flag, so the block lands only while the flag is still as read:
+              // an escalation in between makes it retry (Codex, PR #45).
+              flag.escalatedBy === null ? isNull(moderationFlag.escalatedBy) : eq(moderationFlag.escalatedBy, flag.escalatedBy),
+            ),
+          )
           .returning({ id: moderationFlag.id }),
         decisionAudit(ctx, me.staffId, familyId, ref, "block", metadata, at, flagLanded(flag.id, "blocked", at, resolver)),
         ctx.db
@@ -747,7 +761,11 @@ export async function decideReviewItem(ctx: AccessContext, input: ReviewDecision
           .where(and(eq(book.id, bookId), sql`${flagLanded(flag.id, "blocked", at, resolver)}`)),
         unapprove(ctx, bookId, flagLanded(flag.id, "blocked", at, resolver)),
       ]);
-      if (updated.length === 0) throw new ReviewNotAllowedError("not_open");
+      if (updated.length === 0) {
+        const [still] = await ctx.db.select({ status: moderationFlag.status }).from(moderationFlag).where(eq(moderationFlag.id, flag.id));
+        if (still?.status === "open" && !retried) return decideOnce(ctx, input, new Date(), true);
+        throw new ReviewNotAllowedError("not_open");
+      }
       return { resolved: { item: "flag", source: flag.source, category: flag.category, decision: "block", msToResolve: Math.max(0, at - flag.createdAt.getTime()) } };
     }
     case "request_change": {

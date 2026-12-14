@@ -534,6 +534,19 @@ describe("decideReviewItem", () => {
     expect(await decisions()).toEqual([]);
     expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: null });
 
+    // A flag escalated by someone else just before the block lands: the block
+    // retries from the fresh flag, so the hold needs two reviewers (Codex, PR #45).
+    await db.update(moderationFlag).set({ status: "open", resolvedBy: null, resolvedAt: null }).where(eq(moderationFlag.id, "flag-1"));
+    await db.insert(moderationFlag).values({ id: "flag-fan-race", familyId: ids.famA, bookId: ids.bookA, pageId: ids.coAuthorPage, source: "staff", category: "fan_art" });
+    const escalateFirst = () => db.update(moderationFlag).set({ decision: "escalated", escalatedBy: "staff-2", escalatedAt: new Date() }).where(eq(moderationFlag.id, "flag-fan-race"));
+    await decideReviewItem(racing(staff1, escalateFirst), { kind: "flag", flagId: "flag-fan-race", decision: "block", reasonCode: "third_party_ip" });
+    expect(await flagRow("flag-fan-race")).toMatchObject({ status: "resolved", decision: "blocked", escalatedBy: "staff-2" });
+    expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: "blocked", reviewHoldBy: "staff-1", reviewHoldTwoReviewers: true });
+    expect((await decisions()).map((r) => r.action)).toEqual(["staffReview.block"]);
+    await db.delete(moderationFlag).where(eq(moderationFlag.id, "flag-fan-race"));
+    await db.delete(auditLog);
+    await db.update(book).set({ reviewHold: null, reviewHoldBy: null, reviewHoldTwoReviewers: false }).where(eq(book.id, ids.bookA));
+
     // Without a race, the same decisions are audited once each.
     await db.update(moderationFlag).set({ status: "open", resolvedBy: null, resolvedAt: null }).where(eq(moderationFlag.id, "flag-1"));
     await decideReviewItem(as(staff1), { kind: "flag", flagId: "flag-1", decision: "block", reasonCode: "policy_other" });
