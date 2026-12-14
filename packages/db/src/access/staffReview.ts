@@ -25,7 +25,7 @@ import { InvalidInputError } from "./errors";
 import { loadBookResource } from "./loaders";
 import { issueAssetDownloadUrl, type MediaContext, type SignedUrl } from "./media";
 import { retentionJobActorId } from "./retention/shared";
-import { openBookFlagsWhere } from "./storyText";
+import { openBookFlagsWhere, scanStoryText } from "./storyText";
 
 // The staff moderation and print-QA review queue (SS-110, product plan §2,
 // §6, §9). Staff only, through the policy layer:
@@ -382,6 +382,64 @@ function viewAudit(ctx: AccessContext, staffId: string, familyId: string, ref: R
   });
 }
 
+/** Every stored text field of the book as it is now, with its revision. Internal: authorize first. */
+async function loadBookTexts(ctx: AccessContext, bookId: string): Promise<ReviewText[]> {
+  const [[bookRow], [coverRow], pages] = await ctx.db.batch([
+    ctx.db.select({ title: book.title, titleAt: book.titleUpdatedAt }).from(book).where(eq(book.id, bookId)),
+    ctx.db
+      .select({
+        title: cover.title,
+        backBlurb: cover.backBlurb,
+        dedication: cover.dedication,
+        titleAt: cover.titleUpdatedAt,
+        backBlurbAt: cover.backBlurbUpdatedAt,
+        dedicationAt: cover.dedicationUpdatedAt,
+      })
+      .from(cover)
+      .where(eq(cover.bookId, bookId)),
+    ctx.db
+      .select({ id: page.id, position: page.position, text: page.text, textAt: page.textUpdatedAt })
+      .from(page)
+      .where(eq(page.bookId, bookId))
+      .orderBy(asc(page.position)),
+  ]);
+  const rev = (at: Date | null | undefined) => at?.getTime() ?? 0;
+  return [
+    { field: "book_title", pageId: null, pagePosition: null, text: bookRow?.title ?? "", revision: rev(bookRow?.titleAt) },
+    ...(coverRow
+      ? [
+          { field: "cover_title" as const, pageId: null, pagePosition: null, text: coverRow.title, revision: rev(coverRow.titleAt) },
+          { field: "back_blurb" as const, pageId: null, pagePosition: null, text: coverRow.backBlurb ?? "", revision: rev(coverRow.backBlurbAt) },
+          { field: "dedication" as const, pageId: null, pagePosition: null, text: coverRow.dedication ?? "", revision: rev(coverRow.dedicationAt) },
+        ]
+      : []),
+    ...pages.map((p) => ({ field: "page_text" as const, pageId: p.id, pagePosition: p.position, text: p.text, revision: rev(p.textAt) })),
+  ];
+}
+
+/** The key a held-book approval uses for one text field's revision: `field:pageId` (`field:` off a page). */
+export function revisionKey(text: { readonly field: ModerationField; readonly pageId: string | null }): string {
+  return `${text.field}:${text.pageId ?? ""}`;
+}
+
+/** SQL: the field's words are still at `revision` (its text timestamp, 0 if never recorded). */
+function stillAtRevision(bookId: string, text: ReviewText): SQL {
+  switch (text.field) {
+    case "page_text":
+      return sql`EXISTS (SELECT 1 FROM page WHERE id = ${text.pageId} AND book_id = ${bookId} AND coalesce(text_updated_at, 0) = ${text.revision})`;
+    case "book_title":
+      return sql`EXISTS (SELECT 1 FROM book WHERE id = ${bookId} AND coalesce(title_updated_at, 0) = ${text.revision})`;
+    case "cover_title":
+      return sql`EXISTS (SELECT 1 FROM cover WHERE book_id = ${bookId} AND coalesce(title_updated_at, 0) = ${text.revision})`;
+    case "back_blurb":
+      return sql`EXISTS (SELECT 1 FROM cover WHERE book_id = ${bookId} AND coalesce(back_blurb_updated_at, 0) = ${text.revision})`;
+    case "dedication":
+      return sql`EXISTS (SELECT 1 FROM cover WHERE book_id = ${bookId} AND coalesce(dedication_updated_at, 0) = ${text.revision})`;
+    case "suggestion":
+      return sql`0`;
+  }
+}
+
 // ------------------------------------------------------- the context views
 
 /** One piece of the book's text as it is now, read live. */
@@ -408,40 +466,11 @@ export async function viewReviewText(ctx: AccessContext, input: ReviewItemRef): 
   const { book: resource, bookId, flag, me } = await authorizeItem(ctx, "staffReview.viewContext", ref);
   await viewAudit(ctx, me.staffId, resource.family.familyId, ref, "text", { bookId, field: flag?.field ?? null });
 
-  const [[bookRow], [coverRow], pages] = await ctx.db.batch([
-    ctx.db.select({ title: book.title, titleAt: book.titleUpdatedAt }).from(book).where(eq(book.id, bookId)),
-    ctx.db
-      .select({
-        title: cover.title,
-        backBlurb: cover.backBlurb,
-        dedication: cover.dedication,
-        titleAt: cover.titleUpdatedAt,
-        backBlurbAt: cover.backBlurbUpdatedAt,
-        dedicationAt: cover.dedicationUpdatedAt,
-      })
-      .from(cover)
-      .where(eq(cover.bookId, bookId)),
-    ctx.db
-      .select({ id: page.id, position: page.position, text: page.text, textAt: page.textUpdatedAt })
-      .from(page)
-      .where(eq(page.bookId, bookId))
-      .orderBy(asc(page.position)),
-  ]);
-  const rev = (at: Date | null | undefined) => at?.getTime() ?? 0;
-  const all: ReviewText[] = [
-    { field: "book_title", pageId: null, pagePosition: null, text: bookRow?.title ?? "", revision: rev(bookRow?.titleAt) },
-    ...(coverRow
-      ? [
-          { field: "cover_title" as const, pageId: null, pagePosition: null, text: coverRow.title, revision: rev(coverRow.titleAt) },
-          { field: "back_blurb" as const, pageId: null, pagePosition: null, text: coverRow.backBlurb ?? "", revision: rev(coverRow.backBlurbAt) },
-          { field: "dedication" as const, pageId: null, pagePosition: null, text: coverRow.dedication ?? "", revision: rev(coverRow.dedicationAt) },
-        ]
-      : []),
-    ...pages.map((p) => ({ field: "page_text" as const, pageId: p.id, pagePosition: p.position, text: p.text, revision: rev(p.textAt) })),
-  ];
+  const all = await loadBookTexts(ctx, bookId);
+  const pages = all.filter((t) => t.field === "page_text");
   if (flag === null) return all;
   if (flag.field === "suggestion") {
-    const position = pages.find((p) => p.id === flag.pageId)?.position ?? null;
+    const position = pages.find((p) => p.pageId === flag.pageId)?.pagePosition ?? null;
     return [{ field: "suggestion", pageId: flag.pageId, pagePosition: position, text: null, revision: 0 }];
   }
   if (flag.field === null) {
@@ -551,7 +580,19 @@ const flagDecisionSchema = z.discriminatedUnion("decision", [
 ]);
 
 const bookDecisionSchema = z.discriminatedUnion("decision", [
-  z.strictObject({ kind: z.literal("book"), bookId: opaqueId, decision: z.literal("approve"), reasonCode: z.enum(reviewReasonCodes.approve) }),
+  z.strictObject({
+    kind: z.literal("book"),
+    bookId: opaqueId,
+    decision: z.literal("approve"),
+    reasonCode: z.enum(reviewReasonCodes.approve),
+    /**
+     * The revision of every text field the reviewer read (`ReviewText.revision`
+     * from `viewReviewText` on the held book), by `revisionKey`.
+     */
+    revisions: z
+      .record(z.string().min(1).max(100), z.number().int().min(0).max(Number.MAX_SAFE_INTEGER))
+      .refine((r) => Object.keys(r).length <= 1000),
+  }),
   z.strictObject({ kind: z.literal("book"), bookId: opaqueId, decision: z.literal("block"), reasonCode: z.enum(reviewReasonCodes.block) }),
   z.strictObject({ kind: z.literal("book"), bookId: opaqueId, decision: z.literal("escalate"), reasonCode: z.enum(reviewReasonCodes.escalate) }),
 ]);
@@ -605,12 +646,13 @@ function decisionAudit(
   metadata: Record<string, string | null>,
   at: number,
   landed: SQL,
+  id: string = crypto.randomUUID(),
 ) {
   const target = targetOf(ref);
   // insert().select() lists every column in schema order (schema/safety.ts).
   // Filed with family_id null, the family in the metadata (see viewAudit).
   return ctx.db.insert(auditLog).select(sql`
-    SELECT ${crypto.randomUUID()}, ${at}, NULL, 'staff', ${staffId}, ${`staffReview.${decision}`},
+    SELECT ${id}, ${at}, NULL, 'staff', ${staffId}, ${`staffReview.${decision}`},
       ${target.type}, ${target.id}, ${JSON.stringify({ ...metadata, resourceFamilyId: familyId })}
     WHERE changes() > 0 AND ${landed}`);
 }
@@ -782,6 +824,27 @@ async function decideBook(
     // and a different one who lifts it.
     if (row.childSafety && !secondReviewer(row.heldBy, staffId)) throw new ReviewNotAllowedError("second_reviewer_required");
     const hold = row.hold;
+    // Lifting a hold accepts the book's words as they are now, so it is bound
+    // to the revisions the reviewer read: any change since refuses it. The
+    // words that still trip the filter get a resolved reviewer decision in the
+    // same batch, so the release gate's re-scan doesn't raise them again
+    // (storyText.ts keeps a decision while the words are unchanged). Without
+    // it, a backstop hold's deleted flags would come straight back (Codex, PR #45).
+    const texts = (await loadBookTexts(ctx, bookId)).filter((t) => t.field !== "suggestion");
+    if (texts.some((t) => decision.revisions[revisionKey(t)] !== t.revision)) throw new ReviewNotAllowedError("content_changed");
+    const unchanged = texts.length === 0 ? sql`1` : sql.join(texts.map((t) => stillAtRevision(bookId, t)), sql` AND `);
+    const at = now.getTime();
+    const auditId = crypto.randomUUID();
+    const resolver = staffResolver(staffId);
+    const records = texts.flatMap((t) =>
+      [...scanStoryText(t.text ?? "")].map((category) =>
+        // insert().select() lists every column in schema order (schema/safety.ts). IDs, codes and times only.
+        ctx.db.insert(moderationFlag).select(sql`
+          SELECT ${crypto.randomUUID()}, ${familyId}, ${bookId}, ${t.pageId}, NULL,
+            'text_filter', ${category}, NULL, ${t.field}, 'resolved', ${resolver}, ${at}, ${at}, 'approved', NULL, NULL, ${at}
+          WHERE EXISTS (SELECT 1 FROM audit_log WHERE id = ${auditId}) AND ${stillAtRevision(bookId, t)}`),
+      ),
+    );
     const [updated] = await ctx.db.batch([
       ctx.db
         .update(book)
@@ -792,14 +855,19 @@ async function decideBook(
             eq(book.reviewHold, hold),
             // Re-checked in the write: a child-safety block set in between by this reviewer still needs someone else.
             sql`(NOT ${book.reviewHoldChildSafety} OR (${book.reviewHoldBy} IS NOT NULL AND ${book.reviewHoldBy} <> ${retentionJobActorId} AND ${book.reviewHoldBy} <> ${staffId}))`,
+            unchanged,
           ),
         )
         .returning({ id: book.id }),
-      decisionAudit(ctx, staffId, familyId, ref, "approve", metadata, now.getTime(), sql`EXISTS (SELECT 1 FROM book WHERE id = ${bookId} AND review_hold IS NULL)`),
+      decisionAudit(ctx, staffId, familyId, ref, "approve", metadata, at, sql`EXISTS (SELECT 1 FROM book WHERE id = ${bookId} AND review_hold IS NULL)`, auditId),
+      ...records,
     ]);
     if (updated.length === 0) {
       const [still] = await ctx.db.select({ hold: book.reviewHold }).from(book).where(eq(book.id, bookId));
-      throw new ReviewNotAllowedError(still?.hold === null || still === undefined ? "not_held" : "second_reviewer_required");
+      if (still?.hold === null || still === undefined) throw new ReviewNotAllowedError("not_held");
+      const now2 = await loadBookTexts(ctx, bookId);
+      const changed = now2.some((t) => t.field !== "suggestion" && decision.revisions[revisionKey(t)] !== t.revision);
+      throw new ReviewNotAllowedError(changed ? "content_changed" : "second_reviewer_required");
     }
     const msToResolve = row.heldSince === null ? 0 : Math.max(0, now.getTime() - row.heldSince.getTime());
     return { resolved: { item: "book_hold", source: hold, category: null, decision: "approve", msToResolve } };

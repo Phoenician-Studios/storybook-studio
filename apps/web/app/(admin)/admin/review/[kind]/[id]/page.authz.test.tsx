@@ -108,13 +108,22 @@ describe("/admin/review/[kind]/[id]", () => {
     expect(html).toContain('name="decision" value="request_change"');
   });
 
-  it("allowed: a held book offers approve and block", async () => {
+  it("allowed: a held book offers block, and approve once its text is on screen, carrying every field's revision", async () => {
     currentStaff.mockResolvedValue(staff);
-    const html = renderToStaticMarkup(await Page(props("book", "book-b")));
+    let html = renderToStaticMarkup(await Page(props("book", "book-b")));
     expect(html).toContain("Blocked by a reviewer");
-    expect(html).toContain('value="approve"');
-    expect(html).toContain('value="block"');
+    expect(html).toContain('name="decision" value="block"');
+    expect(html).not.toContain('name="decision" value="approve"');
+    expect(html).toContain("Show the text first");
     expect(html).not.toContain('value="escalate"');
+
+    viewReviewText.mockResolvedValue([
+      { field: "book_title", pageId: null, pagePosition: null, text: "Synthetic title", revision: 0 },
+      { field: "page_text", pageId: "page-1", pagePosition: 0, text: "Synthetic words", revision: 42 },
+    ]);
+    html = renderToStaticMarkup(await Page(props("book", "book-b", { show: "text" })));
+    expect(html).toContain('name="decision" value="approve"');
+    expect(html).toContain('name="revisions" value="{&quot;book_title:&quot;:0,&quot;page_text:page-1&quot;:42}"');
   });
 
   it("print QA: a book in the queue only for a failed preflight can be blocked (Codex, PR #45)", async () => {
@@ -146,7 +155,8 @@ describe("/admin/review/[kind]/[id]", () => {
     expect(html).toContain("a second reviewer must lift it");
 
     listReviewQueue.mockResolvedValue({ flags: [], heldBooks: [{ ...base, hold: "blocked", heldByMe: false, awaitingEscalation: false }], printJobs: [] });
-    html = renderToStaticMarkup(await Page(props("book", "book-b")));
+    viewReviewText.mockResolvedValue([{ field: "book_title", pageId: null, pagePosition: null, text: "Synthetic title", revision: 0 }]);
+    html = renderToStaticMarkup(await Page(props("book", "book-b", { show: "text" })));
     expect(html).toContain('name="decision" value="approve"');
   });
 

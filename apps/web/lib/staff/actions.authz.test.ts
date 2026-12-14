@@ -78,8 +78,14 @@ describe("decideReviewAction", () => {
   it("allowed: a book hold cleared reports category none; a decision that keeps the item open records no metric", async () => {
     currentStaff.mockResolvedValue(staff);
     decideReviewItem.mockResolvedValue({ resolved: { item: "book_hold", source: "needs_review", category: null, decision: "approve", msToResolve: 5 } });
-    await expect(decideReviewAction(form({ kind: "book", id: "book-a", decision: "approve", reasonCode: "no_issue_found" }))).rejects.toBeInstanceOf(Redirected);
-    expect(decideReviewItem).toHaveBeenCalledWith({ db, actor: staff }, { kind: "book", bookId: "book-a", decision: "approve", reasonCode: "no_issue_found" });
+    const revisions = JSON.stringify({ "book_title:": 0, "page_text:page-1": 42 });
+    await expect(decideReviewAction(form({ kind: "book", id: "book-a", decision: "approve", reasonCode: "no_issue_found", revisions }))).rejects.toBeInstanceOf(
+      Redirected,
+    );
+    expect(decideReviewItem).toHaveBeenCalledWith(
+      { db, actor: staff },
+      { kind: "book", bookId: "book-a", decision: "approve", reasonCode: "no_issue_found", revisions: { "book_title:": 0, "page_text:page-1": 42 } },
+    );
     expect(recordReviewMetric.mock.calls[0]?.[2]).toMatchObject({ category: "none", source: "needs_review" });
 
     recordReviewMetric.mockReset();
@@ -112,6 +118,11 @@ describe("decideReviewAction", () => {
       new Redirected("/admin/review?error=invalid"),
     );
     await expect(decideReviewAction(form({ ...approveFlag, revision: "-1" }))).rejects.toEqual(new Redirected("/admin/review?error=invalid"));
+    for (const revisions of ["not json", JSON.stringify({ "page_text:x": -1 }), JSON.stringify(["x"])]) {
+      await expect(decideReviewAction(form({ kind: "book", id: "book-a", decision: "approve", reasonCode: "no_issue_found", revisions }))).rejects.toEqual(
+        new Redirected("/admin/review?error=invalid"),
+      );
+    }
     decideReviewItem.mockRejectedValue(new ReviewNotAllowedError("content_changed"));
     await expect(decideReviewAction(form(approveFlag))).rejects.toEqual(new Redirected("/admin/review/flag/flag-1?error=content_changed"));
   });

@@ -37,7 +37,7 @@ Every decision needs a reason code from a closed list (`reviewReasonCodes`). The
 
 | Decision | On a flag | On a held book |
 |---|---|---|
-| Approve | Resolves it. The release gate stops counting it. On stored text it carries the revision of the words the reviewer read, and is refused (`content_changed`) if they changed since | Clears the hold. Open flags still hold the book |
+| Approve | Resolves it. The release gate stops counting it. On stored text it carries the revision of the words the reviewer read, and is refused (`content_changed`) if they changed since | Clears the hold, accepting the book's words as the reviewer read them: it carries every text field's revision and is refused if any changed. Words that still trip the filter get a resolved reviewer decision in the same batch, so the release gate doesn't raise them again (the backstop deleted the original flags). Open flags still hold the book |
 | Block | Resolves it and holds the book (`blocked`). An approved book goes back to `review` | Holds the book (`blocked`) |
 | Request a change | Keeps it open. The family's release check lists the field and page (`changesRequested`), never the category | Not offered |
 | Escalate | Keeps it open for a second reviewer | Only for a child-safety `needs_review` hold the retention job set: the escalating reviewer becomes the first of the two |

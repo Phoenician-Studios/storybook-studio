@@ -238,6 +238,7 @@ export {
   listReviewQueue,
   reviewQueueLimit,
   reviewReasonCodes,
+  revisionKey,
   ReviewNotAllowedError,
   staffResolver,
   viewReviewPage,

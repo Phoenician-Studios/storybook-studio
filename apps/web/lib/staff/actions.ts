@@ -25,7 +25,20 @@ const formSchema = z.strictObject({
     .string()
     .regex(/^\d{1,16}$/)
     .optional(),
+  /** For lifting a hold: every text field's revision the reviewer read, as JSON (checked again in the data-access layer). */
+  revisions: z.string().max(100_000).optional(),
 });
+
+const revisionsSchema = z.record(z.string().min(1).max(100), z.number().int().min(0));
+
+function parseRevisions(raw: string): Record<string, number> | null {
+  try {
+    const parsed = revisionsSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
 
 function read(formData: FormData) {
   return formSchema.safeParse({
@@ -34,6 +47,7 @@ function read(formData: FormData) {
     decision: formData.get("decision"),
     reasonCode: formData.get("reasonCode"),
     revision: formData.get("revision") ?? undefined,
+    revisions: formData.get("revisions") ?? undefined,
   });
 }
 
@@ -46,11 +60,13 @@ export async function decideReviewAction(formData: FormData): Promise<void> {
   const form = read(formData);
   if (!form.success) redirect("/admin/review?error=invalid");
   const { kind, id, decision, reasonCode, revision } = form.data;
+  const revisions = form.data.revisions === undefined ? undefined : parseRevisions(form.data.revisions);
+  if (revisions === null) redirect("/admin/review?error=invalid");
   const back = `/admin/review/${kind}/${encodeURIComponent(id)}`;
   const input =
     kind === "flag"
       ? { kind, flagId: id, decision, reasonCode, ...(revision !== undefined ? { revision: Number(revision) } : {}) }
-      : { kind, bookId: id, decision, reasonCode };
+      : { kind, bookId: id, decision, reasonCode, ...(revisions !== undefined ? { revisions } : {}) };
 
   const { db, safetyMetrics, appEnv } = await getBindings();
   let outcome: Awaited<ReturnType<typeof decideReviewItem>>;

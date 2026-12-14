@@ -7,6 +7,7 @@ import {
   issueReviewPictureUrl,
   listReviewQueue,
   reviewReasonCodes,
+  revisionKey,
   viewReviewPage,
   viewReviewText,
   type FlagDecision,
@@ -43,7 +44,17 @@ const selectClass = "min-h-[44px] rounded-[12px] border-2 border-field bg-white 
 
 type Shown = { readonly kind: "text"; readonly texts: readonly ReviewText[] } | { readonly kind: "page"; readonly page: ReviewPage } | { readonly kind: "picture"; readonly url: string };
 
-function DecisionForm({ item, decision, revision }: { readonly item: ReviewItemRef; readonly decision: FlagDecision; readonly revision?: number }) {
+function DecisionForm({
+  item,
+  decision,
+  revision,
+  revisions,
+}: {
+  readonly item: ReviewItemRef;
+  readonly decision: FlagDecision;
+  readonly revision?: number;
+  readonly revisions?: string;
+}) {
   const id = item.kind === "flag" ? item.flagId : item.bookId;
   const selectId = `reason-${decision}`;
   return (
@@ -52,6 +63,7 @@ function DecisionForm({ item, decision, revision }: { readonly item: ReviewItemR
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="decision" value={decision} />
       {revision !== undefined ? <input type="hidden" name="revision" value={String(revision)} /> : null}
+      {revisions !== undefined ? <input type="hidden" name="revisions" value={revisions} /> : null}
       <label htmlFor={selectId} className="flex flex-col gap-1 font-bold">
         {decisionLabels[decision]}: reason
         <select id={selectId} name="reasonCode" required className={selectClass} defaultValue="">
@@ -123,11 +135,20 @@ export default async function ReviewItemPage({
   // A held book with a child-safety mark needs two reviewers: whoever set it can't lift it,
   // and a hold the retention job set must be escalated first.
   const liftBlocked = held !== undefined && held.childSafety && (held.heldByMe || held.awaitingEscalation);
+  // Lifting a hold accepts every word of the book as it is: the form carries
+  // the revision of each text field on screen, and the data-access layer
+  // refuses if any changed.
+  const bookRevisions =
+    item.kind === "book" && shown?.kind === "text"
+      ? JSON.stringify(Object.fromEntries(shown.texts.filter((t) => t.field !== "suggestion").map((t) => [revisionKey(t), t.revision])))
+      : undefined;
   const decisions: readonly FlagDecision[] =
     item.kind === "book"
       ? printOnly
         ? bookDecisions.filter((d) => d === "block")
-        : bookDecisions.filter((d) => (d === "approve" ? !liftBlocked : d === "escalate" ? held?.awaitingEscalation === true : true))
+        : bookDecisions.filter((d) =>
+            d === "approve" ? !liftBlocked && bookRevisions !== undefined : d === "escalate" ? held?.awaitingEscalation === true : true,
+          )
       : flagDecisions.filter((d) => !(d === "request_change" && safetyFlag) && !(d === "approve" && textBound && shownRevision === undefined));
   const approveNote =
     item.kind === "flag" && textBound && shownRevision === undefined
@@ -136,7 +157,9 @@ export default async function ReviewItemPage({
         ? held?.awaitingEscalation
           ? "A child-safety flag expired unreviewed: escalate first, then a second reviewer can lift the hold."
           : "You set this hold: a second reviewer must lift it."
-        : null;
+        : item.kind === "book" && held !== undefined && bookRevisions === undefined
+          ? "Show the text first: lifting the hold accepts the book’s words as they are on screen."
+          : null;
 
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-6 p-8">
@@ -273,7 +296,13 @@ export default async function ReviewItemPage({
           </h2>
           {approveNote !== null ? <p className="rounded-[16px] border border-line bg-white p-4 font-bold">{approveNote}</p> : null}
           {decisions.map((d) => (
-            <DecisionForm key={d} item={item} decision={d} {...(d === "approve" && shownRevision !== undefined && item.kind === "flag" ? { revision: shownRevision } : {})} />
+            <DecisionForm
+              key={d}
+              item={item}
+              decision={d}
+              {...(d === "approve" && shownRevision !== undefined && item.kind === "flag" ? { revision: shownRevision } : {})}
+              {...(d === "approve" && bookRevisions !== undefined ? { revisions: bookRevisions } : {})}
+            />
           ))}
         </section>
       ) : null}
