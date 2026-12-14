@@ -14,10 +14,13 @@ export const metadata: Metadata = { title: "Your children" };
 // Per request: it depends on the session and the family's consent.
 export const dynamic = "force-dynamic";
 
-// Product plan §10 Q2 (open): no age mode has a default AI level yet, so the
-// parent must pick one (SS-63). Once a default is configured, the choice may
-// be left empty and the mode's default applies (SS-82).
-const aiLevelRequired = Object.values(defaultAiLevelByMode).every((level) => level === null);
+// Product plan §10 Q2 (decided, SS-174): every new child starts at AI Off.
+// The add form pre-selects the default when every age mode shares it; the
+// parent can pick Light or Full instead. Left empty, the server applies the
+// mode's default (SS-82). A level is required only if no mode had a default.
+const modeDefaults = Object.values(defaultAiLevelByMode);
+const aiLevelRequired = modeDefaults.every((level) => level === null);
+const sharedDefaultAiLevel = modeDefaults.every((level) => level === modeDefaults[0]) ? (modeDefaults[0] ?? null) : null;
 
 const errors: Record<string, string> = {
   invalid: "Check the details: a first name or nickname (letters only), an age group, an avatar, a 4-digit PIN and an AI level.",
@@ -290,12 +293,19 @@ export default async function ChildrenPage({
               <legend className="mb-1 font-bold">AI help</legend>
               <p className="text-sm leading-relaxed text-ink-muted">
                 AI only ever works from your child’s own drawings and words. It never writes a story for them, and every
-                AI result is labeled. You can change this later.
+                AI result is labeled. New children start with AI off. You can change this later.
               </p>
               <div className="grid gap-2">
                 {aiLevels.map((level) => (
                   <label key={level} className={`${choice} items-start`}>
-                    <input type="radio" name="aiLevel" value={level} required={aiLevelRequired} className={`${radio} mt-0.5`} />
+                    <input
+                      type="radio"
+                      name="aiLevel"
+                      value={level}
+                      required={aiLevelRequired}
+                      defaultChecked={level === sharedDefaultAiLevel}
+                      className={`${radio} mt-0.5`}
+                    />
                     <span>
                       <span className="font-bold">{aiLevelLabels[level].name}</span>
                       <span className="block text-sm text-ink-muted">{aiLevelLabels[level].summary}</span>

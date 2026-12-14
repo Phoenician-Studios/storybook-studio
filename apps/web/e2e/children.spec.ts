@@ -3,7 +3,7 @@ import { giveConsent, signUpAndVerify } from "./helpers";
 
 // E2E: child profile creation (SS-63). Before consent the parent can't add a
 // child; after consent they add one with only a nickname, an age group, a
-// preset avatar, a PIN and an AI level, and see its mode and AI level.
+// preset avatar, a PIN and an AI level (Off unless they pick another), and see its mode and AI level.
 // Synthetic data only.
 
 test("a parent adds a child profile only after giving consent", async ({ page }) => {
@@ -19,9 +19,10 @@ test("a parent adds a child profile only after giving consent", async ({ page })
   await page.waitForURL("**/family/children");
   await expect(page.getByText("No children yet.")).toBeVisible();
 
-  // The form asks only for the minimal fields, and no AI level is pre-selected.
+  // The form asks only for the minimal fields, and the AI level starts at Off (SS-174); nothing else is pre-selected.
   const form = page.getByRole("region", { name: "Add a child" });
-  await expect(form.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(form.getByRole("radio", { checked: true })).toHaveCount(1);
+  await expect(form.getByRole("radio", { name: /^Off/ })).toBeChecked();
   await form.getByLabel("First name or nickname").fill("Pip");
   await form.getByRole("radio", { name: /Explorer/ }).check();
   await form.getByRole("radio", { name: "Owl" }).check();

@@ -18,14 +18,17 @@ export const childModes: Readonly<Record<AgeBand, "junior" | "explorer">> = { "5
 export type ChildMode = (typeof childModes)[AgeBand];
 
 /**
- * The default AI level for each age mode (SS-82; product plan §10, open
- * question 2, suggested Light for both). Null means no default: the parent
- * must pick a level at creation, with nothing pre-selected, which is the
- * interim decision (SS-63). When Q2 is decided, set the value here; a
- * profile created without a level then gets its mode's default. Never set a
- * default above "light" without a product and legal decision.
+ * The default AI level for each age mode (SS-82; product plan §10 Q2,
+ * decided: user decision, 2026-12-14, SS-174). Every new child starts at Off
+ * in both Junior and Explorer mode; a profile created without a level gets
+ * its mode's default. The parent can pick Light or Full at creation (adding a
+ * child needs the grown-up PIN, SS-65) or raise it later with
+ * `setChildAiLevel`. Full is included for every family: there is no plan or
+ * payment check on any level. Null would mean no default (the parent must
+ * pick). Never set a default above "off" without a product and legal
+ * decision; existing profiles keep their stored level.
  */
-export const defaultAiLevelByMode: Readonly<Record<ChildMode, AiLevel | null>> = { junior: null, explorer: null };
+export const defaultAiLevelByMode: Readonly<Record<ChildMode, AiLevel | null>> = { junior: "off", explorer: "off" };
 
 /** The default AI level for a new child in `ageBand`, or null when the parent must choose. */
 export function defaultAiLevelFor(ageBand: AgeBand, defaults: Readonly<Record<ChildMode, AiLevel | null>> = defaultAiLevelByMode): AiLevel | null {
@@ -94,8 +97,9 @@ export interface NewChildProfile {
   /** The child's 4-digit PIN. Hashed here; only the hash is stored, and it is never returned or logged. */
   readonly pin: string;
   /**
-   * Set by the parent at creation (SS-63). Leave it out only when the age
-   * mode has a default (`defaultAiLevelByMode`, SS-82); otherwise it's refused.
+   * The parent's explicit pick at creation (SS-63), behind the grown-up PIN.
+   * Left out, the age mode's default applies (`defaultAiLevelByMode`: Off,
+   * SS-174). The default is never read from the caller.
    */
   readonly aiLevel?: AiLevel | undefined;
 }
