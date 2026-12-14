@@ -16,7 +16,7 @@ import {
   type MediaContext,
   type NewUpload,
 } from "../../src/access";
-import { asset, auditLog, book, family, parentUser } from "../../src/schema";
+import { asset, auditLog, book, family, mediaDeletion, parentUser } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, ids, parent, revoke, seed } from "./seed";
 
@@ -285,6 +285,45 @@ describe("readSignedMedia and writeSignedMedia", () => {
     // The stored object is the winner's, and it isn't overwritten afterwards.
     const winner = results[0]?.ok ? first : second;
     expect(storedBytes).toEqual(winner);
+  });
+
+  it("an upload still in flight when its asset is deleted leaves no object behind (SS-66)", async () => {
+    const ticket = await createAssetUpload(as(actors.parentA), media(), ids.bookA, png);
+    const [row] = await db.select().from(asset).where(eq(asset.id, ticket.assetId));
+    const key = row?.r2Key ?? "";
+    // The parent deletes the asset (as a child deletion does) while the bytes are still arriving.
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        await db.delete(asset).where(eq(asset.id, ticket.assetId));
+        controller.enqueue(pngBytes);
+        controller.close();
+      },
+      // Lazy: pulled only once the upload reads it, after its pending check.
+    }, { highWaterMark: 0 });
+    const write = await writeSignedMedia(db, media(), tokenOf(ticket.url), { contentType: "image/png", contentLength: 8, body });
+    expect(write).toMatchObject({ ok: false, status: 404, reason: "asset_not_pending" });
+    expect(await bucket.get(key)).toBeNull();
+    expect(await db.select().from(mediaDeletion).where(eq(mediaDeletion.r2Key, key))).toHaveLength(0);
+  });
+
+  it("if R2 fails then, the object stays queued for the nightly purge", async () => {
+    const ticket = await createAssetUpload(as(actors.parentA), media(), ids.bookA, png);
+    const [row] = await db.select().from(asset).where(eq(asset.id, ticket.assetId));
+    const key = row?.r2Key ?? "";
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        await db.delete(asset).where(eq(asset.id, ticket.assetId));
+        controller.enqueue(pngBytes);
+        controller.close();
+      },
+      // Lazy: pulled only once the upload reads it, after its pending check.
+    }, { highWaterMark: 0 });
+    const failingDelete: MediaContext = { ...media(), bucket: { get: (k) => bucket.get(k), put: (...a) => bucket.put(...a), delete: () => Promise.reject(new Error("synthetic")) } };
+    await writeSignedMedia(db, failingDelete, tokenOf(ticket.url), { contentType: "image/png", contentLength: 8, body });
+    expect(await db.select().from(mediaDeletion).where(eq(mediaDeletion.r2Key, key))).toHaveLength(1);
+    expect(await bucket.get(key)).not.toBeNull();
+    await bucket.delete(key);
+    await db.delete(mediaDeletion).where(eq(mediaDeletion.r2Key, key));
   });
 
   it("refuses an upload whose object already exists, leaving it untouched", async () => {

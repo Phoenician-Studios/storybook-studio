@@ -114,6 +114,8 @@ export const rules: Rules = {
   // password and checking it is rate-limited; both in the data-access layer.
   "grownUpPin.set": parentOnly(ownFamily),
   "grownUpPin.unlock": parentOnly(ownFamily),
+  // The privacy dashboard (SS-66): read-only, no PIN, open after a withdrawal.
+  "childData.review": parentOnly(ownFamily),
   "auditLog.read": (_actor, _resource, relation) => {
     if (relation === "familyParent" || relation === "staff") return allow;
     return deny(notAllowed[relation]);
@@ -136,7 +138,10 @@ export const rules: Rules = {
     return deny(notAllowed[relation]);
   },
   "childProfile.update": parentOnly(ownFamily),
-  "childProfile.delete": parentOnly(ownFamily),
+  // Deleting a child's profile, pages and drawings is behind the grown-up PIN
+  // (SS-66), so a child on a signed-in device can't. It stays open without
+  // VPC: a parent can always delete (COPPA §312.6).
+  "childProfile.delete": parentOnly(ownFamily, { pin: true }),
   // A child signs in only under a parent session of their own family, and only after VPC (SS-64).
   "childProfile.signIn": parentOnly(ownFamily, { consents: ["vpc"] }),
   // The parent's AI setting, not data about the child, so it stays open after
@@ -220,4 +225,10 @@ export const rules: Rules = {
   // included, exports the database through the app.
   "database.backup": (actor, _resource, relation) =>
     relation === "system" && actor.kind === "system" && actor.job === "backup" ? allow : deny("system_only"),
+
+  // Deleting R2 objects whose rows are already gone (SS-66). Only the nightly
+  // retention job; a parent's own deletion queues the objects and purges them
+  // in the same request through the data-access layer.
+  "media.purge": (actor, _resource, relation) =>
+    relation === "system" && actor.kind === "system" && actor.job === "retention" ? allow : deny("system_only"),
 };

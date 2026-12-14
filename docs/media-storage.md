@@ -45,7 +45,7 @@ Keys are a prefix and a random UUID, nothing else: no family, child or book IDs,
 | `raw/` | Raw uploads (photos or scans of paper drawings, kind `upload`). Deleted after processing (SS-74). The asset row gets `delete_after` = 1 day, and the bucket's lifecycle rule deletes anything under `raw/` after 1 day as a backstop |
 | `media/` | Everything else: drawings, processed images, narration, snapshots, print PDFs |
 
-Deleting an `asset` row doesn't delete the R2 object: the retention jobs (SS-115) delete both.
+Deleting an `asset` row doesn't delete the R2 object by itself. A deletion queues the object's key in `media_deletion` in the same batch, deletes the object straight away, and the nightly retention sweep deletes anything left (SS-66, [privacy-dashboard.md](privacy-dashboard.md#the-media-deletion-queue)).
 
 ## The signing secret
 

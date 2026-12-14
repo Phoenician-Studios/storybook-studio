@@ -39,6 +39,7 @@ export const childDataActions: readonly Action[] = [
 
 export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Action[] } = {
   backup: ["database.backup"],
+  retention: ["media.purge"],
 };
 
 /**

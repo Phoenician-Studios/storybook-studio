@@ -21,7 +21,13 @@ The handlers for `print-render`, `vendor-submit` and `ai-jobs` are skeletons unt
 
 ## Retention cron
 
-`workers/jobs` has one Cron Trigger, `17 8 * * *` (08:17 UTC, the small hours in the US). It enqueues one `retention.sweep` message; the retention consumer runs every rule in `retentionRules` (`workers/jobs/src/handlers/retention.ts`). There are no rules yet: SS-115 adds them (abandoned drafts, raw uploads, narration with the book, AI logs) with their tests. A failing rule fails the sweep, so it retries and, in the end, dead-letters and alerts.
+`workers/jobs` has one Cron Trigger, `17 8 * * *` (08:17 UTC, the small hours in the US). It enqueues one `retention.sweep` message; the retention consumer runs every rule in `retentionRules` (`workers/jobs/src/handlers/retention.ts`) as the retention system actor (`{ kind: "system", job: "retention" }`), which the policy confines to its retention actions. Rules so far:
+
+| Rule | What | Since |
+|---|---|---|
+| `deleted-media` | Deletes the R2 objects queued in `media_deletion` by a deletion whose own R2 delete failed (`purgeDeletedMedia`, action `media.purge`). Needs the `MEDIA` binding (the web app's media bucket) | SS-66 ([privacy-dashboard.md](privacy-dashboard.md#the-media-deletion-queue)) |
+
+SS-115 adds the rest (abandoned drafts, raw uploads, narration with the book, AI logs) with their tests. A failing rule fails the sweep, so it retries and, in the end, dead-letters and alerts.
 
 ## Backup cron (SS-35)
 
@@ -52,4 +58,4 @@ Dead letters are not stored anywhere else: the DLQ consumer acks them after logg
 
 ## Deploying
 
-The Deploy workflow deploys `workers/jobs` right after `apps/web` for each environment (`npm run deploy:<env>` at the root runs both). The first deploy attaches the consumers and the DLQs to the queues, so the deploy token needs **Queues: Edit** in addition to Workers Scripts. Since SS-35 the jobs Worker is also bound to the environment's D1 database and backups bucket. `npm run check:worker` dry-runs both Workers for every environment in CI.
+The Deploy workflow deploys `workers/jobs` right after `apps/web` for each environment (`npm run deploy:<env>` at the root runs both). The first deploy attaches the consumers and the DLQs to the queues, so the deploy token needs **Queues: Edit** in addition to Workers Scripts. Since SS-35 the jobs Worker is also bound to the environment's D1 database and backups bucket, and since SS-66 to its media bucket (`MEDIA`, the same bucket as the web app's), so the deploy token needs R2 access to it (it already has it for the web app). `npm run check:worker` dry-runs both Workers for every environment in CI.

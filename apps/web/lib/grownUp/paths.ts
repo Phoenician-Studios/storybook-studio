@@ -2,7 +2,7 @@
 // these internal paths, never a URL from the request, so the `next` field
 // can't be used as an open redirect.
 
-export const gatedPaths = ["/family", "/family/children", "/consent", "/settings/consent", "/settings/grown-up-pin"] as const;
+export const gatedPaths = ["/family", "/family/children", "/consent", "/settings/consent", "/settings/grown-up-pin", "/settings/privacy"] as const;
 
 export type GatedPath = (typeof gatedPaths)[number];
 

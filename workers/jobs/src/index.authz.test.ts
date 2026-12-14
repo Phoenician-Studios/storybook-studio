@@ -4,7 +4,7 @@ import { getPlatformProxy } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import worker from "./index";
 import { backupCron, retentionCron } from "./queues";
-import type { D1Binding, Env, R2Binding } from "./runtime";
+import type { D1Binding, Env, MediaR2Binding, R2Binding } from "./runtime";
 
 // Authorization test for the Worker entry (SS-35): its scheduled() handler
 // routes the backup cron to the backup handler, which acts only as the backup
@@ -15,10 +15,10 @@ import type { D1Binding, Env, R2Binding } from "./runtime";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 let dispose: () => Promise<void>;
-let bindings: { DB: D1Binding; BACKUPS: R2Binding };
+let bindings: { DB: D1Binding; BACKUPS: R2Binding; MEDIA: MediaR2Binding };
 
 beforeAll(async () => {
-  const proxy = await getPlatformProxy<{ DB: D1Binding; BACKUPS: R2Binding }>({ configPath: path.join(here, "..", "wrangler.jsonc"), persist: false });
+  const proxy = await getPlatformProxy<{ DB: D1Binding; BACKUPS: R2Binding; MEDIA: MediaR2Binding }>({ configPath: path.join(here, "..", "wrangler.jsonc"), persist: false });
   bindings = proxy.env;
   dispose = () => proxy.dispose();
 });
@@ -28,7 +28,7 @@ afterAll(async () => {
 });
 
 function env(sent: unknown[]): Env {
-  return { DB: bindings.DB, BACKUPS: bindings.BACKUPS, APP_ENV: "local", RETENTION_QUEUE: { send: (b: unknown) => Promise.resolve(void sent.push(b)) } };
+  return { DB: bindings.DB, BACKUPS: bindings.BACKUPS, MEDIA: bindings.MEDIA, APP_ENV: "local", RETENTION_QUEUE: { send: (b: unknown) => Promise.resolve(void sent.push(b)) } };
 }
 
 describe("jobs Worker scheduled()", () => {

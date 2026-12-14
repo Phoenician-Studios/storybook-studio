@@ -35,10 +35,13 @@ describe("nightly retention cron", () => {
 describe("retention sweep", () => {
   const ctx = () => ({ env: env(), log: memoryLogger(), attempt: 1 });
 
-  it("has no rules yet (SS-115 adds them) and completes", async () => {
-    expect(retentionRules).toEqual([]);
+  it("runs the media deletion queue rule (SS-66); SS-115 adds the rest", () => {
+    expect(retentionRules.map((r) => r.name)).toEqual(["deleted-media"]);
+  });
+
+  it("completes with no rules", async () => {
     const c = ctx();
-    await createRetentionHandler(retentionRules)(job, c);
+    await createRetentionHandler([])(job, c);
     expect(c.log.entries).toEqual([expect.objectContaining({ event: "retention.sweep.completed", fields: expect.objectContaining({ rules: 0, failed: 0 }) })]);
   });
 

@@ -101,6 +101,9 @@ export default async function FamilyPage({
       <Link href="/settings/consent" className="self-start font-bold text-teal">
         Your consent record
       </Link>
+      <Link href="/settings/privacy" className="self-start font-bold text-teal">
+        Your children’s data
+      </Link>
       {pin.isSet ? (
         <Link href="/settings/grown-up-pin" className="self-start font-bold text-teal">
           Your grown-up PIN

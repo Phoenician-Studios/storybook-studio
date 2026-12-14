@@ -12,7 +12,8 @@
 // queue has a dead_letter_queue, and every DLQ is consumed here so that each
 // dead letter raises an alert (src/handlers/dead-letter.ts).
 //
-// D1 (DB) and the backups bucket (BACKUPS, SS-35) are passed to
+// D1 (DB), the backups bucket (BACKUPS, SS-35) and the web app's media bucket
+// (MEDIA, SS-66: deleting the objects of deleted rows) are passed to
 // @storybook-studio/db/access only (CLAUDE.md). DB is the same database as
 // apps/web's in each environment (IDs read from the Cloudflare API, never
 // invented); D1_DATABASE_ID repeats it for the export API. No account_id
@@ -61,6 +62,10 @@
     {
       "binding": "BACKUPS",
       "bucket_name": "storybook-studio-local-backups"
+    },
+    {
+      "binding": "MEDIA",
+      "bucket_name": "storybook-studio-local-media"
     }
   ],
   "queues": {
@@ -164,6 +169,10 @@
         {
           "binding": "BACKUPS",
           "bucket_name": "storybook-studio-dev-backups"
+        },
+        {
+          "binding": "MEDIA",
+          "bucket_name": "storybook-studio-dev-media"
         }
       ],
       "queues": {
@@ -267,6 +276,10 @@
         {
           "binding": "BACKUPS",
           "bucket_name": "storybook-studio-staging-backups"
+        },
+        {
+          "binding": "MEDIA",
+          "bucket_name": "storybook-studio-staging-media"
         }
       ],
       "queues": {
@@ -370,6 +383,10 @@
         {
           "binding": "BACKUPS",
           "bucket_name": "storybook-studio-production-backups"
+        },
+        {
+          "binding": "MEDIA",
+          "bucket_name": "storybook-studio-production-media"
         }
       ],
       "queues": {

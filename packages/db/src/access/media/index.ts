@@ -17,3 +17,4 @@ export {
 } from "./issue";
 export { readSignedMedia, writeSignedMedia, type MediaDownload, type MediaRefusal, type MediaUpload, type UploadBody } from "./serve";
 export { signedUrlTtlMs } from "./tokens";
+export { purgeDeletedMedia } from "./purge";

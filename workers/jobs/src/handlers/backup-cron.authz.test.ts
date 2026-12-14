@@ -41,6 +41,8 @@ function env(): Env {
     RETENTION_QUEUE: { send: () => Promise.resolve() },
     DB: db,
     BACKUPS: bucket,
+    // The backup never touches media.
+    MEDIA: { get: () => Promise.reject(new Error("unused")), put: () => Promise.reject(new Error("unused")), delete: () => Promise.reject(new Error("unused")) },
   };
 }
 

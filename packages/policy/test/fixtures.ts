@@ -92,6 +92,8 @@ export const database = { type: "database" } as const;
 
 /** The nightly backup job (SS-35). */
 export const backupJob: SystemActor = { kind: "system", job: "backup" };
+/** The nightly retention sweep (SS-66). */
+export const retentionJob: SystemActor = { kind: "system", job: "retention" };
 export const bookAssetByChild = assetOn(bookA, { kind: "child", childProfileId: "child-a" });
 
 /**
@@ -109,6 +111,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "address.read": familyA,
   "address.manage": familyA,
   "auditLog.read": familyA,
+  "childData.review": familyA,
   "grownUpPin.set": familyA,
   "grownUpPin.unlock": familyA,
   "childProfile.list": familyA,
@@ -143,6 +146,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "message.send": msgToParentA,
   "staffQueue.review": staffQueue,
   "database.backup": database,
+  "media.purge": database,
 };
 
 export interface Retarget {

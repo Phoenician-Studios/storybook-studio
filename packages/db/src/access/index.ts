@@ -45,6 +45,17 @@ export {
   type NewGrownUpPin,
   type SetGrownUpPinResult,
 } from "./grownUpPin";
+export {
+  deleteChildProfile,
+  getChildDataOverview,
+  type AiUseEntry,
+  type ChildBookView,
+  type ChildDataOverview,
+  type ChildDataView,
+  type ChildProfileDeletion,
+  type ChildUploadView,
+  type PlannedSection,
+} from "./childData";
 export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook } from "./books";
 export { listPages, updatePageText, type PageView } from "./pages";
 export {
@@ -87,6 +98,7 @@ export {
   mediaPathPrefix,
   MediaNotConfiguredError,
   rawUploadTtlMs,
+  purgeDeletedMedia,
   readSignedMedia,
   signedUrlTtlMs,
   uploadContentTypes,

@@ -4,6 +4,7 @@ import {
   admin,
   assetOn,
   backupJob,
+  retentionJob,
   database,
   bookA,
   bookA2,
@@ -117,7 +118,9 @@ const cases: Case[] = [
   c("childProfile.setAiLevel", parentC, childProfileA, "outside_family", "cross-family"),
   c("childProfile.update", parentA, childProfileA, true, "parent"),
   c("childProfile.update", childA, childProfileA, "child_not_allowed", "child can't edit own profile"),
-  c("childProfile.delete", parentA, childProfileA, true, "parent"),
+  c("childProfile.delete", parentAWithPin, childProfileA, true, "parent with the grown-up PIN (SS-66)"),
+  c("childProfile.delete", parentA, childProfileA, "grown_up_pin_required", "parent without the grown-up PIN"),
+  c("childProfile.delete", childA, childProfileA, "child_not_allowed", "a child can't delete their own profile"),
   c("childProfile.delete", parentC, childProfileA, "outside_family", "cross-family"),
 
   // Books.
@@ -233,6 +236,20 @@ const cases: Case[] = [
   c("staffQueue.review", childA, staffQueue, "staff_not_allowed", "child"),
   c("staffQueue.review", backupJob, staffQueue, "system_not_allowed", "a job is not staff"),
 
+  // The privacy dashboard (SS-66).
+  c("childData.review", parentA, familyA, true, "parent, no PIN needed to look"),
+  c("childData.review", childA, familyA, "child_not_allowed", "a child"),
+  c("childData.review", parentC, familyA, "outside_family", "cross-family"),
+  c("childData.review", admin, familyA, "staff_not_allowed", "staff"),
+
+  // The media deletion queue (SS-66): the retention job only.
+  c("media.purge", retentionJob, database, true, "the nightly retention job"),
+  c("media.purge", backupJob, database, "system_not_allowed", "the backup job"),
+  c("media.purge", parentAWithPin, database, "system_only", "a parent"),
+  c("media.purge", admin, database, "system_only", "staff"),
+  c("database.backup", retentionJob, database, "system_not_allowed", "the retention job can't export the database"),
+  c("childProfile.delete", retentionJob, childProfileA, "system_not_allowed", "the retention job can't use parent actions"),
+
   // The nightly database backup (SS-35): the backup job only.
   c("database.backup", backupJob, database, true, "the nightly backup job"),
   c("database.backup", admin, database, "system_only", "staff can't export the database through the app"),
@@ -276,8 +293,8 @@ describe("authorization matrix", () => {
     expect(missing).toEqual([]);
   });
 
-  // Not family-scoped: the staff queue and the whole-database backup (SS-35).
-  const familyScoped = actions.filter((a) => a !== "staffQueue.review" && a !== "database.backup");
+  // Not family-scoped: the staff queue, the whole-database backup (SS-35) and the media deletion queue (SS-66).
+  const familyScoped = actions.filter((a) => a !== "staffQueue.review" && a !== "database.backup" && a !== "media.purge");
 
   it.each(familyScoped)("%s: denies a parent of another family (with grown-up PIN)", (action) => {
     const expected = action === "message.send" ? "messaging_not_allowed" : "outside_family";
