@@ -18,6 +18,10 @@ The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Work
 | `lib/email.ts` | Account email transport per environment: a local outbox (`.dev-outbox/`, gitignored) for development; none yet in deployed environments |
 | `app/api/auth/[...all]/route.ts` | Better Auth's parent endpoints (sign-up, sign-in, sign-out, session, email verification). Fails closed with a 503 when a setting is missing |
 | `components/account/` | Sign-up and sign-in forms, the Turnstile widget and the set-up stepper |
+| `app/(parent)/consent/`, `app/(parent)/settings/consent/` | The direct notice and verifiable parental consent (SS-61), and the consent record with withdrawal. See [docs/consent.md](../../docs/consent.md) |
+| `lib/consent/` | The direct notice (versioned, draft copy), the VPC verifier per environment (none deployed until SS-54) and the consent server actions |
+| `components/consent/` | The notice and the verification fields |
+| `e2e/`, `playwright.config.ts` | E2E tests (Playwright, `npm run test:e2e`) against `next dev` on a local D1 |
 | `lib/log.ts` | `serverLog`: scrubbed structured logs for server code (SS-35). See [docs/observability.md](../../docs/observability.md) |
 | `app/media/[token]/route.ts` | Signed, short-lived media URLs (SS-32): serves and accepts R2 objects for a valid token only. See [docs/media-storage.md](../../docs/media-storage.md) |
 | `components/editor/` | Page editor (SS-71): `PageEditor` (layout picker and page), `PageTextBox` (TipTap text inside the layout's text box), `WordHelper` (spelling hint) |
@@ -50,6 +54,7 @@ Route groups (folders in parentheses) don't add a URL segment, so two groups can
 | Dev server (Next.js, Node) | `npm run dev` |
 | Lint / typecheck | `npm run lint` / `npm run typecheck` |
 | Authorization tests and coverage check | `npm run test:authz` |
+| E2E tests (needs `.dev.vars`) | `npm run test:e2e` |
 | Workers build (OpenNext) | `npm run build:worker` |
 | Check the Worker bundle without deploying | `npm run check:worker` (after `build:worker`; every environment) |
 | Remote migrations and deploys | CI only, see [docs/environments.md](../../docs/environments.md) |

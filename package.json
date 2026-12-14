@@ -19,6 +19,7 @@
     "check:worker": "npm run check:worker --workspace apps/web && npm run check:worker --workspace workers/jobs",
     "preview": "npm run preview --workspace apps/web",
     "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e --workspace apps/web",
     "test:authz": "npm run test:authz --workspaces --if-present && npm run check:authz-coverage",
     "check:authz-coverage": "node packages/policy/scripts/check-authz-coverage.mjs",
     "db:generate": "npm run db:generate --workspace packages/db",

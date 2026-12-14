@@ -10,6 +10,31 @@ import { rules } from "./rules";
  * everything else before any rule runs, so a new rule can't open family data
  * to a job by accident.
  */
+/**
+ * Actions that collect, change or pass on child data (SS-61). Each one needs
+ * verifiable parental consent (`vpc`) on the resource's family for every
+ * actor, the family's own parents included, so nothing about a child is
+ * stored or processed before consent, and revoking consent halts it. Reading,
+ * listing and deleting stay open to the family's parents: they must be able
+ * to review and delete their child's data at any time (COPPA).
+ */
+export const childDataActions: readonly Action[] = [
+  "childProfile.create",
+  "childProfile.update",
+  "book.create",
+  "book.update",
+  "book.submitForReview",
+  "book.approve",
+  "book.createShareLink",
+  "book.publishToGallery",
+  "book.inviteCoAuthor",
+  "page.create",
+  "page.update",
+  "page.reassignCredit",
+  "asset.upload",
+  "order.create",
+];
+
 export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Action[] } = {
   backup: ["database.backup"],
 };
@@ -22,6 +47,9 @@ export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Ac
  *   parental consent (`vpc`) on record.
  * - A co-author acts only while the family's `co_authors` consent stands.
  *   Revoking it ends every invited adult's access at once.
+ * After the rule allows it, a child-data action (`childDataActions`) still
+ * needs `vpc` on the resource's family, whoever asks. Applying it last means
+ * it never changes the reason for a request the rule already denies.
  */
 export function decide<A extends Action>(actor: Actor, action: A, resource: ResourceFor<A>): Decision {
   // Callers can be plain JavaScript or pass a string from a log; unknown actions are denied.
@@ -37,7 +65,11 @@ export function decide<A extends Action>(actor: Actor, action: A, resource: Reso
   }
 
   const rule = rules[action] as (actor: Actor, resource: ResourceFor<A>, relation: Relation) => Decision;
-  return rule(actor, resource, relation);
+  const decision = rule(actor, resource, relation);
+  if (decision.allowed && family !== null && childDataActions.includes(action) && !family.consents.has("vpc")) {
+    return deny("consent_required");
+  }
+  return decision;
 }
 
 /** `true` if `actor` may do `action` on `resource`. Use `decide` when you need the reason. */

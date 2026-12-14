@@ -116,13 +116,26 @@ describe("constraints", () => {
     const db = migratedDb();
     const ids = seedFamily(db, "a");
     const insert = db.prepare(
-      "INSERT INTO consent_record (id, family_id, parent_user_id, purpose, action, notice_version, recorded_at) VALUES (?, ?, ?, ?, 'granted', 'v1', ?)",
+      "INSERT INTO consent_record (id, family_id, parent_user_id, purpose, action, method, notice_version, recorded_at) VALUES (?, ?, ?, ?, 'granted', 'card_check', 'v1', ?)",
     );
     insert.run("r1", ids.family, ids.parent, "vpc", now);
     insert.run("r2", ids.family, ids.parent, "narration", now);
     expect(() => insert.run("r3", ids.family, ids.parent, "vpc,narration", now)).toThrow(
       /CHECK constraint failed/,
     );
+  });
+
+  it("a VPC grant always records how the parent was verified (SS-61)", () => {
+    const db = migratedDb();
+    const ids = seedFamily(db, "a");
+    const insert = db.prepare(
+      "INSERT INTO consent_record (id, family_id, parent_user_id, purpose, action, method, notice_version, recorded_at) VALUES (?, ?, ?, ?, ?, ?, 'v1', ?)",
+    );
+    expect(() => insert.run("r1", ids.family, ids.parent, "vpc", "granted", null, now)).toThrow(/CHECK constraint failed/);
+    expect(() => insert.run("r2", ids.family, ids.parent, "vpc", "granted", "made_up", now)).toThrow(/CHECK constraint failed/);
+    insert.run("r3", ids.family, ids.parent, "vpc", "granted", "card_check", now);
+    insert.run("r4", ids.family, ids.parent, "vpc", "revoked", null, now);
+    insert.run("r5", ids.family, ids.parent, "narration", "granted", null, now);
   });
 
   it("page positions are unique within a book", () => {
@@ -175,7 +188,7 @@ describe("deletion", () => {
       "INSERT INTO address (id, family_id, recipient_name, line1, city, region, postal_code, created_at, updated_at) VALUES ('addr', ?, 'Test Parent', '1 Test St', 'Testville', 'TX', '00000', ?, ?)",
     ).run(a.family, now, now);
     db.prepare(
-      "INSERT INTO consent_record (id, family_id, parent_user_id, child_profile_id, purpose, action, notice_version, recorded_at) VALUES ('r1', ?, ?, ?, 'vpc', 'granted', 'v1', ?)",
+      "INSERT INTO consent_record (id, family_id, parent_user_id, child_profile_id, purpose, action, method, notice_version, recorded_at) VALUES ('r1', ?, ?, ?, 'vpc', 'granted', 'card_check', 'v1', ?)",
     ).run(a.family, a.parent, a.child, now);
     db.prepare(
       "INSERT INTO audit_log (id, occurred_at, family_id, actor_type, actor_id, action, resource_type) VALUES ('l1', ?, ?, 'parent', ?, 'book.create', 'book')",

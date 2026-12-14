@@ -95,13 +95,19 @@ export const consentPurposes = [
 
 export const consentActions = ["granted", "revoked"] as const;
 
-/** VPC methods from Legal Workplan §2.2. The method is chosen with counsel. */
+/**
+ * VPC methods from Legal Workplan §2.2. The method is chosen with counsel
+ * (SS-54). `local_test` is the stand-in verifier for local development and
+ * the E2E tests (SS-61): it proves nothing, and the app offers it only when
+ * APP_ENV is `local` (apps/web/lib/consent/verifiers.ts).
+ */
 export const consentMethods = [
   "card_check",
   "id_check",
   "knowledge_based",
   "text_plus",
   "consent_vendor",
+  "local_test",
 ] as const;
 
 export const actorTypes = ["parent", "child", "staff", "system"] as const;

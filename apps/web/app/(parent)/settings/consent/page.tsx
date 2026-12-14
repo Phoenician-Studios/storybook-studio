@@ -1,0 +1,144 @@
+import { getConsentStatus, listConsentHistory } from "@storybook-studio/db/access";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { checkboxClass } from "@/components/consent/VerifyFields";
+import { currentParent } from "@/lib/auth";
+import { getBindings } from "@/lib/bindings";
+import { revokeParentalConsentAction } from "@/lib/consent/actions";
+import { methodLabels } from "@/lib/consent/verifiers";
+
+export const metadata: Metadata = { title: "Your consent" };
+
+// Per request: it depends on the session and the family's consent.
+export const dynamic = "force-dynamic";
+
+const purposeLabels: Record<string, string> = {
+  vpc: "Parental consent",
+  ai_features: "AI helpers",
+  narration: "Narration recording",
+  gallery: "Public gallery",
+  co_authors: "Invited co-authors",
+  share_links: "Private share links",
+  analytics: "Product analytics",
+};
+
+const errors: Record<string, string> = {
+  confirm: "Tick the box to confirm you want to withdraw consent.",
+  failed: "We couldn’t withdraw your consent. Please try again.",
+};
+
+const date = (value: Date) => value.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+
+// The family's consent record and the way to withdraw consent (SS-61), in
+// the parent settings ("Your data" on the Settings mockup board). Read and
+// changed through the policy layer, for the signed-in parent's own family.
+export default async function ConsentSettingsPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<{ error?: string; revoked?: string }>;
+}) {
+  const parent = await currentParent();
+  if (!parent) redirect("/sign-in");
+  const { db } = await getBindings();
+  const ctx = { db, actor: parent };
+  const [status, history] = await Promise.all([
+    getConsentStatus(ctx, parent.familyId),
+    listConsentHistory(ctx, parent.familyId),
+  ]);
+  const { error, revoked } = await searchParams;
+  const message = error ? (errors[error] ?? null) : null;
+
+  return (
+    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
+      <div className="flex flex-col gap-1.5">
+        <Link href="/family" className="self-start font-bold text-teal">
+          Back to your family
+        </Link>
+        <h1 className="text-[32px] font-semibold">Your consent</h1>
+      </div>
+
+      {revoked ? (
+        <p role="status" className="rounded-2xl border border-line bg-white p-4 leading-relaxed">
+          Consent withdrawn. We’ve stopped collecting and using your child’s information. You can still see and delete
+          what is already here.
+        </p>
+      ) : null}
+
+      <section aria-labelledby="current-h" className="flex flex-col gap-3 rounded-[20px] border border-line bg-white p-6">
+        <h2 id="current-h" className="text-[22px] font-semibold">
+          Parental consent
+        </h2>
+        {status.vpc ? (
+          <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
+            <dt className="font-bold">Status</dt>
+            <dd>Given</dd>
+            <dt className="font-bold">How you were verified</dt>
+            <dd>{methodLabels[status.vpc.method]}</dd>
+            <dt className="font-bold">When</dt>
+            <dd>{date(status.vpc.recordedAt)}</dd>
+            <dt className="font-bold">Notice you agreed to</dt>
+            <dd>{status.vpc.noticeVersion}</dd>
+          </dl>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <p className="leading-relaxed text-ink-muted">Not given. Your child’s space stays closed until you give consent.</p>
+            <Link href="/consent" className="self-start font-bold text-teal">
+              Read the notice and give consent
+            </Link>
+          </div>
+        )}
+      </section>
+
+      {status.vpc ? (
+        <section aria-labelledby="revoke-h" className="flex flex-col gap-3 rounded-2xl border-2 border-[#F2C9C5] bg-white p-6">
+          <h2 id="revoke-h" className="text-[22px] font-semibold text-[#8C1D18]">
+            Withdraw consent
+          </h2>
+          <p className="leading-relaxed text-ink-muted">
+            Your children won’t be able to sign in or make anything, and we stop collecting and using their information
+            straight away. Optional permissions (narration, sharing, co-authors) are turned off too. Their books stay
+            here for you to see, download or delete.
+          </p>
+          <form action={revokeParentalConsentAction} className="flex flex-col gap-3">
+            <label className="flex min-h-12 items-start gap-3 font-bold">
+              <input type="checkbox" name="confirmRevoke" value="yes" required className={checkboxClass} />
+              I want to withdraw my consent
+            </label>
+            <p role="alert" aria-live="assertive" className="min-h-6 font-bold text-error">
+              {message ?? ""}
+            </p>
+            <button
+              type="submit"
+              className="min-h-12 self-start rounded-2xl bg-[#B3261E] px-5 font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+            >
+              Withdraw consent
+            </button>
+          </form>
+        </section>
+      ) : null}
+
+      <section aria-labelledby="history-h" className="flex flex-col gap-3 rounded-[20px] border border-line bg-white p-6">
+        <h2 id="history-h" className="text-[22px] font-semibold">
+          History
+        </h2>
+        {history.length === 0 ? (
+          <p className="text-ink-muted">No consent choices yet.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {history.map((entry) => (
+              <li key={entry.id} className="flex flex-wrap gap-x-3 border-t border-line pt-2 first:border-t-0 first:pt-0">
+                <span className="font-bold">
+                  {purposeLabels[entry.purpose] ?? entry.purpose}: {entry.action === "granted" ? "given" : "withdrawn"}
+                </span>
+                <span className="text-ink-muted">{date(entry.recordedAt)}</span>
+                {entry.method ? <span className="text-ink-muted">{methodLabels[entry.method]}</span> : null}
+                <span className="text-ink-muted">Notice {entry.noticeVersion}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </main>
+  );
+}

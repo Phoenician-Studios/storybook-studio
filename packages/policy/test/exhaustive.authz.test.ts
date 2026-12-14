@@ -96,7 +96,7 @@ const expected: { readonly [A in Action]: Row } = {
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed",
   },
   "childProfile.update": {
-    parent: Y, parentPin: Y, parentNoVpc: Y,
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
     child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
@@ -117,7 +117,7 @@ const expected: { readonly [A in Action]: Row } = {
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed",
   },
   "book.create": {
-    parent: Y, parentPin: Y, parentNoVpc: Y,
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
     child: Y, sibling: Y, childNoVpc: "consent_required",
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
@@ -131,7 +131,7 @@ const expected: { readonly [A in Action]: Row } = {
     staff: "staff_not_allowed", staffReview: Y, system: "system_not_allowed",
   },
   "book.update": {
-    parent: Y, parentPin: Y, parentNoVpc: Y,
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
     child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
@@ -145,14 +145,14 @@ const expected: { readonly [A in Action]: Row } = {
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed",
   },
   "book.submitForReview": {
-    parent: Y, parentPin: Y, parentNoVpc: Y,
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
     child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed",
   },
   "book.approve": {
-    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: Y,
+    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
     child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
@@ -194,14 +194,14 @@ const expected: { readonly [A in Action]: Row } = {
     staff: "staff_not_allowed", staffReview: Y, system: "system_not_allowed",
   },
   "page.create": {
-    parent: Y, parentPin: Y, parentNoVpc: Y,
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
     child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed",
   },
   "page.update": {
-    parent: Y, parentPin: Y, parentNoVpc: Y,
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
     child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
@@ -215,7 +215,7 @@ const expected: { readonly [A in Action]: Row } = {
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed",
   },
   "page.reassignCredit": {
-    parent: Y, parentPin: Y, parentNoVpc: Y,
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
     child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
@@ -250,7 +250,7 @@ const expected: { readonly [A in Action]: Row } = {
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed",
   },
   "order.create": {
-    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: Y,
+    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
     child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",

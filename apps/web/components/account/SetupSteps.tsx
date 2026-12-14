@@ -1,6 +1,7 @@
 // The family set-up stepper from the "Parent sign-up and consent" mockup
-// board. Step 1 (the parent account) is this ticket; the others come with
-// consent (SS-61), child profiles and the grown-up PIN.
+// board. Step 1 is the parent account (SS-60) and step 2 the notice and
+// verifiable parental consent (SS-61); the others come with optional
+// permissions (SS-62), child profiles (SS-63) and the grown-up PIN.
 
 const steps = ["Your parent account", "Verify you’re a parent", "Choose optional permissions", "Add your child", "Set your grown-up PIN"];
 

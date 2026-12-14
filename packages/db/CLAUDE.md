@@ -17,6 +17,7 @@ The D1 (SQLite) schema, written with Drizzle ORM, its SQL migrations, and the da
 | `src/access/authorize.ts` | Calls `decide` from `@storybook-studio/policy`; on a denial (or a missing resource) writes an `audit_log` row and throws `AccessDeniedError` |
 | `src/access/loaders.ts` | Builds policy resources from rows: family consents (latest row per purpose), book contributors, page credits, staff-review state |
 | `src/access/auth/` | Parent sign-up and sign-in (SS-60): Better Auth on D1, Turnstile, email verification, and `getParentActor` (session to policy actor). See [docs/auth.md](../../docs/auth.md) |
+| `src/access/consent/` | Verifiable parental consent (SS-61): status and history, recording VPC after a pluggable `VpcVerifier` confirms the parent, and revocation, each with an `audit_log` row. See [docs/consent.md](../../docs/consent.md) |
 | `src/access/media/` | R2 media (SS-32): object keys, signed URL tokens, issuing URLs (after `authorize()`) and redeeming them. See [docs/media-storage.md](../../docs/media-storage.md) |
 | `src/access/backups/` | Nightly D1 export (SS-35): the export API client, storing the dump in the backups bucket and pruning after 30 days, after `authorize("database.backup")`. See [docs/backups.md](../../docs/backups.md) |
 | `scripts/order-dump.mjs`, `scripts/restore-drill.mjs` | Restore helpers: reorder an export for an empty database, and the CI restore drill (`npm run db:restore-drill`) |
@@ -50,7 +51,7 @@ The D1 (SQLite) schema, written with Drizzle ORM, its SQL migrations, and the da
 - **Child profiles hold only** nickname, age band, avatar (a preset key, never a photo) and PIN hash, plus `id`, `family_id` and timestamps. A test fails if a column is added. Anything else about a child needs a product and legal decision first.
 - **Addresses, orders and payments belong to the family and the parent**, never to a child. No table in `commerce.ts` references `child_profile`.
 - **Book credits are not stored.** They're generated from page credits (`page.writer_contributor_id`, `page.illustrator_contributor_id`).
-- **Consent is append-only**, one purpose per row. Never bundle purposes or update a consent row in place; insert a new `granted` or `revoked` row.
+- **Consent is append-only**, one purpose per row. Never bundle purposes or update a consent row in place; insert a new `granted` or `revoked` row. Write consent rows only through `src/access/consent/`, which adds the audit row in the same batch. A VPC grant must record its method (CHECK constraint).
 - **Deletion cascades from the family**, and narration and other book assets cascade from the book. Deleting a row doesn't delete the R2 object: the retention jobs (SS-115) delete both. `audit_log` rows keep their IDs with `family_id` set to null.
 - **No child content or personal information in `audit_log.metadata` or `moderation_flag`.** Store IDs and point at the content.
 - Every enum column has a CHECK constraint (`oneOf`) as well as a TypeScript type, so D1 rejects bad values too.
