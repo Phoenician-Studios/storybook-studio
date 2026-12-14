@@ -158,3 +158,4 @@ export {
   purgeExpiredAiQuota,
   type AiQuotaResult,
 } from "./aiQuota";
+export { getAiLevelForPage, type AiLevelForPage } from "./aiAccess";

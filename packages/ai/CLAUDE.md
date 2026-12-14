@@ -11,6 +11,7 @@ The one server-side AI client (SS-34): every AI provider call in the product goe
 | `src/providers.ts` | The vendor registry (terms status per vendor) and `isProviderEnabled`. All vendors are unsigned (SS-116), so nothing is enabled |
 | `src/config.ts` | `readAiGatewayConfig(env)`: the gateway per environment; null (refuse everything) when anything is missing |
 | `src/gateway.ts` | The gateway URL and headers. Payload logging off, cache skipped, metadata = the feature name only. The only file that names the gateway host |
+| `src/access.ts` | `createAiAccessCheck` (SS-36): the `AiAccessCheck` every endpoint uses. The child's AI level from D1 (`getAiLevelForPage`), and the `ai-helpers` kill switch and the feature's flag (`aiFeatureFlags`), which can only turn AI off. Any failure refuses. See [docs/feature-flags.md](../../docs/feature-flags.md) |
 | `src/hooks.ts` | The plug points: `AiAccessCheck` and `AiUseRecorder` (SS-82), `AiModerator` (SS-83), `AiRateLimiter` (D1: `consumeAiQuota`). Defaults deny, block and refuse |
 | `src/rateLimits.ts` | The fail-closed limiter check, and `bindingRateLimiter` (the Workers binding option, not wired). The limits live with the D1 counter (`aiQuotaLimits`) |
 | `src/labels.ts` | The label and provenance on every output ("AI helper" / "A computer helped with this.", "Computer voice" for read-aloud) |
@@ -22,6 +23,7 @@ The one server-side AI client (SS-34): every AI provider call in the product goe
 - **Server only.** Never import this package from a `"use client"` file or `apps/web/components/`. Never add an AI SDK; call the gateway with `fetch` here. The guard test fails otherwise.
 - **Every call starts from the child's own input** (`childInput`: their words or their drawing). No feature builds a request from nothing.
 - **A new vendor** needs signed terms first (no training, minimal retention, minors permitted, DPA: Legal Workplan §2.4 and §2.8, SS-116). Record them in `vendorTerms` with the date, in a PR that cites the agreement, then add the provider to that environment's `AI_ENABLED_PROVIDERS`. Both gates are required. Store its key in AI Gateway (BYOK), never in the repo or a Worker.
+- **A new feature** also needs a rollout flag in `packages/flags` and in `aiFeatureFlags` (the compiler enforces the second).
 - **A new feature** goes in `aiFeatures` with its minimum AI level, output kind and cost, and tests in `test/config.test.ts`. Its adapter builds the provider body from `childInput` and reads the response (`readOutput`).
 - **Never log content.** Log the feature, provider, model, refusal reason, block category and error class names only. No family, child, book or page IDs in logs or gateway metadata.
 - **Fail closed.** A missing config, limiter, access check, moderator or AI-use log refuses or withholds; never add a default that allows.

@@ -52,7 +52,8 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 | Piece | Status |
 |---|---|
 | Gateways, client, allowlist, config vars | Done (SS-34) |
-| Access check (consent + AI level from D1) and AI-use log table | Interfaces only. SS-82 implements them; the defaults deny every call |
+| Access check (consent + AI level from D1, plus flags) | `createAiAccessCheck` and `getAiLevelForPage` (SS-36, [feature flags](feature-flags.md)). SS-82 wires them at the boundary with the parent's AI-level screen; until then the default denies every call |
+| AI-use log table | Interface only. SS-82 implements it; the default withholds every output |
 | Moderation | Interface only. SS-83 brings the vendor; the default blocks every output |
 | Rate limits | Done: `consumeAiQuota` in `@storybook-studio/db/access`. The boundary wires it as the client's `AiRateLimiter` when the first endpoint lands (SS-77); without one the client refuses every call |
 | `AI_GATEWAY_ACCOUNT_ID`, `AI_GATEWAY_TOKEN` secrets | Not set. Set them with `wrangler secret put <NAME> --env <env>` when the first provider is enabled |

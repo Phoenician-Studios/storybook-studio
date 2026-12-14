@@ -1,6 +1,7 @@
 // The server-side AI client (SS-34). Server code only: a test fails if a
 // client component imports this package or any file outside it calls an AI
 // provider. See this package's CLAUDE.md and docs/ai-gateway.md.
+export { aiFeatureFlags, aiKillSwitchFlag, createAiAccessCheck, type AiAccessCheckDeps } from "./access";
 export { childInputSchema, createAiClient, type AiClient, type AiClientDeps, type AiRunRequest, type ChildInput, type LabeledAiOutput } from "./client";
 export { deployedEnvironments, readAiGatewayConfig, type AiGatewayConfig } from "./config";
 export { aiRefusalReasons, AiOutputBlockedError, AiProviderError, AiRefusedError, AiUseLogError, type AiRefusalReason } from "./errors";

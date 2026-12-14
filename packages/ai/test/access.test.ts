@@ -1,0 +1,97 @@
+import { createFamilyKeyer, createFlagEvaluator, createInMemoryFlagProvider, type FlagEvaluator } from "@storybook-studio/flags";
+import { describe, expect, it } from "vitest";
+import { aiFeatureFlags, aiFeatures, aiKillSwitchFlag, createAiAccessCheck, createAiClient, type AiCallContext, type AiFeature } from "../src";
+import { allowAll, memoryRecorder, recordingFetch, signedAnthropicRegistry, storyCoachRequest, syntheticConfig, unlimited } from "./helpers";
+
+// The AI access check (SS-36): the parent's AI level from D1, and the flags,
+// which can only turn AI off. Synthetic IDs only; no real flag provider.
+
+const secret = "synthetic-test-secret-that-is-long-enough-0123456789";
+const quiet = { log: () => {} };
+
+function context(feature: AiFeature = "story_coach"): AiCallContext {
+  return { feature, familyId: "fam_test_1", childProfileId: "kid_test_1", bookId: "book_test_1", pageId: "page_test_1" };
+}
+
+async function flagsWith(on: readonly string[]): Promise<FlagEvaluator> {
+  const rules = Object.fromEntries(on.map((f) => [f, true]));
+  return createFlagEvaluator({ provider: createInMemoryFlagProvider(rules), familyKeyer: await createFamilyKeyer(secret), environment: "staging", logger: quiet });
+}
+
+const allOn = [aiKillSwitchFlag, ...Object.values(aiFeatureFlags)];
+
+describe("createAiAccessCheck", () => {
+  it("has a rollout flag for every AI feature", () => {
+    for (const feature of aiFeatures) expect(aiFeatureFlags[feature]).toMatch(/^ai-/);
+  });
+
+  it("allows with the D1 level when the kill switch and the feature's flag are on", async () => {
+    const check = createAiAccessCheck({ readAiLevel: async () => ({ aiLevel: "light" }), flags: await flagsWith(allOn), logger: quiet });
+    expect(await check.authorize(context())).toEqual({ allowed: true, aiLevel: "light" });
+  });
+
+  it("never raises the level: flags all on, the parent's Off stays Off", async () => {
+    const check = createAiAccessCheck({ readAiLevel: async () => ({ aiLevel: "off" }), flags: await flagsWith(allOn), logger: quiet });
+    expect(await check.authorize(context())).toEqual({ allowed: false });
+  });
+
+  it("refuses every feature when the global kill switch is off", async () => {
+    const check = createAiAccessCheck({ readAiLevel: async () => ({ aiLevel: "full" }), flags: await flagsWith(Object.values(aiFeatureFlags)), logger: quiet });
+    for (const feature of aiFeatures) expect(await check.authorize(context(feature))).toEqual({ allowed: false });
+  });
+
+  it("refuses only the feature whose flag is off", async () => {
+    const check = createAiAccessCheck({
+      readAiLevel: async () => ({ aiLevel: "full" }),
+      flags: await flagsWith(allOn.filter((f) => f !== "ai-magic-polish")),
+      logger: quiet,
+    });
+    expect(await check.authorize(context("magic_polish"))).toEqual({ allowed: false });
+    expect(await check.authorize(context("story_coach"))).toEqual({ allowed: true, aiLevel: "full" });
+  });
+
+  it("refuses without flags configured", async () => {
+    const check = createAiAccessCheck({ readAiLevel: async () => ({ aiLevel: "full" }), flags: null, logger: quiet });
+    expect(await check.authorize(context())).toEqual({ allowed: false });
+  });
+
+  it("refuses when the level lookup throws, or returns something unknown", async () => {
+    const flags = await flagsWith(allOn);
+    const throws = createAiAccessCheck({ readAiLevel: async () => { throw new Error("denied"); }, flags, logger: quiet });
+    expect(await throws.authorize(context())).toEqual({ allowed: false });
+    for (const aiLevel of [undefined, null, "FULL", "max", 2]) {
+      const odd = createAiAccessCheck({ readAiLevel: async () => ({ aiLevel }), flags, logger: quiet });
+      expect(await odd.authorize(context())).toEqual({ allowed: false });
+    }
+  });
+
+  it("refuses when flag evaluation throws", async () => {
+    const flags: FlagEvaluator = { isEnabled: async () => { throw new Error("boom"); } };
+    const check = createAiAccessCheck({ readAiLevel: async () => ({ aiLevel: "full" }), flags, logger: quiet });
+    expect(await check.authorize(context())).toEqual({ allowed: false });
+  });
+
+  it("logs the feature and error class only, no IDs", async () => {
+    const lines: string[] = [];
+    const logger = { log: (_l: string, event: string, fields?: Readonly<Record<string, unknown>>) => void lines.push(JSON.stringify({ event, fields })) };
+    const check = createAiAccessCheck({ readAiLevel: async () => { throw new TypeError("x"); }, flags: await flagsWith(allOn), logger });
+    await check.authorize(context());
+    expect(lines.join("\n")).not.toMatch(/fam_test_1|kid_test_1|book_test_1|page_test_1/);
+  });
+
+  it("plugs into the client: a Full level with Magic Polish's flag off is refused before any gateway call", async () => {
+    const { calls, fetch } = recordingFetch();
+    const client = createAiClient({
+      config: syntheticConfig,
+      accessCheck: createAiAccessCheck({ readAiLevel: async () => ({ aiLevel: "light" }), flags: await flagsWith([aiKillSwitchFlag]), logger: quiet }),
+      rateLimiter: unlimited,
+      moderator: allowAll,
+      useRecorder: memoryRecorder(),
+      fetch,
+      registry: signedAnthropicRegistry,
+      logger: quiet,
+    });
+    await expect(client.run(storyCoachRequest())).rejects.toMatchObject({ reason: "access_denied" });
+    expect(calls).toHaveLength(0);
+  });
+});

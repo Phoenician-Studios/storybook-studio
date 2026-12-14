@@ -187,6 +187,9 @@ export const rules: Rules = {
   // AI quota for a call on a page (SS-34): whoever may change the page. VPC
   // (childDataActions) and ai_features (disclosures.ts) are checked in decide.
   "aiQuota.consume": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
+  // The AI level for a call on a page (SS-36): the same people as the quota.
+  // VPC (childDataActions) and ai_features (disclosures.ts) are checked in decide.
+  "aiAccess.read": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
 
   "asset.read": (actor, resource, relation) => {
     if (resource.book !== null) return readBook(resource.book, relation);

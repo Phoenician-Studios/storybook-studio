@@ -1,0 +1,26 @@
+{
+  "name": "@storybook-studio/flags",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Server-side feature flags (SS-36): staged rollouts and kill switches behind a small FlagProvider interface, evaluated only on the server, failing closed.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@storybook-studio/observability": "0.0.0",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

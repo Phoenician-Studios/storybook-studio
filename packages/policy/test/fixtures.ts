@@ -141,6 +141,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "page.delete": coAuthorPage,
   "page.reassignCredit": coAuthorPage,
   "aiQuota.consume": coAuthorPage,
+  "aiAccess.read": coAuthorPage,
   "asset.read": bookAssetByChild,
   "asset.upload": bookA,
   "asset.delete": bookAssetByChild,
