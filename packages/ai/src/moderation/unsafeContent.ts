@@ -118,3 +118,47 @@ export function findInSpacedRuns(runs: readonly string[], list: CompiledWordList
   }
   return [...found].map((e) => ({ category: e.category, severity: e.severity, rule: `wordlist.${e.category}` }));
 }
+
+/** Common English words of one to three letters. A short piece that isn't one is a fragment of a split word. */
+const shortWords = new Set(
+  (
+    "a i am an as at be by do go he hi if in is it me my no of oh ok on or so to up us we yo " +
+    "ace act add ago aid aim air all and ant any ape arm art ask ate awe axe bad bag ban bat bay bed bee bet big bin bit bow box boy bud bug bun bus but buy bye " +
+    "can cap car cat cow cry cub cup cut dad day den did dig dim dip dog dot dry due dug ear eat egg elf elk end eye fan far fat fed few fig fin fit fix fly fog " +
+    "for fox fun fur gap gas get got gum gut guy had ham has hat hay hen her hey hid him hip his hit hog hop hot how hug hum hut ice icy ill ink its jam jar jaw " +
+    "jet job jog joy key kid kin kit lab lad lap law lay led leg let lid lie lip lit log lot low mad man map mat may men met mix mob mom mop mud mug mum nap net " +
+    "new nod nor not now nut oak oar odd off oil old one our out owl own pad pal pan paw pay pea peg pen pet pie pig pin pit pod pop pot pub pup put rag ram ran " +
+    "rat raw ray red rib rid rim rip rob rod rot row rub rug run sad sag sat saw say sea see set sew she shy sip sir sit six ski sky sly sob sod son sow soy spa " +
+    "spy sum sun tab tag tan tap tar tea ten the tie tin tip toe ton too top toy try tub tug two use van vet via wag war was wax way web wed wet who why wig " +
+    "win wit won woo wow yak yam yes yet you zap zip zoo"
+  ).split(" "),
+);
+
+function isFragment(word: string): boolean {
+  const n = Array.from(word).length;
+  return n >= 1 && n <= 3 && !shortWords.has(word);
+}
+
+/**
+ * Medium and high entries written as two or three pieces ("fu ck", "sh it",
+ * "bit ch"). Pieces are joined only when at least one is a fragment, not a
+ * real short word, so "pen is" stays two words.
+ */
+export function findSplitWords(words: readonly (readonly string[])[], list: CompiledWordList = defaultCompiled): Finding[] {
+  const found = new Set<CompiledEntry>();
+  const lower = words.map((forms) => forms[0] ?? "");
+  for (let i = 0; i + 1 < lower.length; i++) {
+    for (let n = 2; n <= 3 && i + n <= lower.length; n++) {
+      const parts = lower.slice(i, i + n);
+      if (!parts.some(isFragment)) continue;
+      for (const v of variants(parts.join(""))) {
+        const entry = list.squashed.get(v);
+        if (entry !== undefined) found.add(entry);
+        for (const p of list.prefixes) {
+          if (atLeast(p.severity, "medium") && v.startsWith(p.words[0]!)) found.add(p);
+        }
+      }
+    }
+  }
+  return [...found].map((e) => ({ category: e.category, severity: e.severity, rule: `wordlist.${e.category}` }));
+}

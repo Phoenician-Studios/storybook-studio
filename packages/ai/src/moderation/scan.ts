@@ -1,7 +1,7 @@
 import { maxSeverity, type ModerationSeverity, type TextModerationCategory } from "./categories";
 import { normalizeText, spacedLetterRuns, tokenize, wordTokens } from "./normalize";
 import { findPersonalInfo } from "./personalInfo";
-import { findInSpacedRuns, findUnsafeWords, type Finding } from "./unsafeContent";
+import { findInSpacedRuns, findSplitWords, findUnsafeWords, type Finding } from "./unsafeContent";
 
 // The local text checks (SS-159): personal information and the word list,
 // with no vendor involved. Used by the AI text moderator on every AI text
@@ -38,9 +38,11 @@ export function scanText(text: string): TextScan {
   const normalized = normalizeText(text);
   const tokens = tokenize(normalized);
   const lowerWords = tokens.map((t) => t.lower);
+  const words = wordTokens(tokens);
   const findings = [
     ...findPersonalInfo(normalized, tokens, lowerWords),
-    ...findUnsafeWords(wordTokens(tokens)),
+    ...findUnsafeWords(words),
+    ...findSplitWords(words),
     ...findInSpacedRuns(spacedLetterRuns(tokens)),
   ];
   return { findings, worst: worstOf(findings) };

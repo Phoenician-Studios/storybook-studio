@@ -290,10 +290,62 @@ export function hasFullName(text: string, tokens: readonly Token[]): boolean {
   return false;
 }
 
-/** Every personal-information finding in the text. */
+const connectors: Readonly<Record<string, string>> = { at: "@", "@": "@", dot: ".", ".": "." };
+const brackets = "[](){}<>";
+
+/**
+ * The text with written-out address connectors put back: "someone [at]
+ * example (dot) com" and "someone at example dot com" become
+ * "someone@example.com". One split, no regex over the whole text. "look at
+ * the cave" becomes "look@the cave", which no check counts as an address.
+ */
+export function deobfuscateContacts(text: string): string {
+  const pieces = text.split(/\s+/u);
+  let out = "";
+  let glue = true;
+  for (const piece of pieces) {
+    if (piece.length === 0) continue;
+    let a = 0;
+    let b = piece.length;
+    while (a < b && brackets.includes(piece[a]!)) a++;
+    while (b > a && brackets.includes(piece[b - 1]!)) b--;
+    const connector = connectors[piece.slice(a, b).toLowerCase()];
+    if (connector !== undefined && out.length > 0) {
+      out += connector;
+      glue = true;
+      continue;
+    }
+    out += glue ? piece : ` ${piece}`;
+    glue = false;
+  }
+  return out;
+}
+
+/** Letters people put in phone numbers for digits ("555-O1OO"), folded inside pieces that are mostly digits already. */
+export function foldPhoneLetters(text: string): string {
+  return text
+    .split(/(\s+)/u)
+    .map((piece) => {
+      let digits = 0;
+      for (const ch of piece) if (isDigit(ch)) digits++;
+      if (digits < 3) return piece;
+      let out = "";
+      for (const ch of piece) out += ch === "o" || ch === "O" ? "0" : ch === "l" || ch === "I" || ch === "i" ? "1" : ch;
+      return out;
+    })
+    .join("");
+}
+
+/**
+ * Every personal-information finding in the text. The contact and phone
+ * checks run on the text as written and on its de-obfuscated forms, so
+ * spelling an address or number out a different way doesn't hide it.
+ */
 export function findPersonalInfo(text: string, tokens: readonly Token[], words: readonly string[]): Finding[] {
+  const deobfuscated = deobfuscateContacts(text);
   const found = findContactChunks(text);
-  if (hasPhoneNumber(text)) found.push(pi("phone"));
+  if (deobfuscated !== text) found.push(...findContactChunks(deobfuscated));
+  if (hasPhoneNumber(text) || hasPhoneNumber(foldPhoneLetters(text)) || hasPhoneNumber(deobfuscated)) found.push(pi("phone"));
   if (hasSpelledOutNumber(words)) found.push(pi("phone_words"));
   if (hasSpelledOutAddress(words)) found.push(pi("address_words"));
   if (hasStreetAddress(words) || hasZipPlusFour(text)) found.push(pi("street_address"));

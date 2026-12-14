@@ -148,6 +148,10 @@ export const wordList: readonly WordListEntry[] = [
   ...group("self_harm", [
     ["suicid", "prefix", "high"],
     ["kill yourself", "exact", "high"],
+    ["kill your self", "exact", "high"],
+    ["hurt your self", "exact", "high"],
+    ["cut your self", "exact", "high"],
+    ["hang your self", "exact", "high"],
     ["kill myself", "exact", "high"],
     ["kill herself", "exact", "high"],
     ["kill himself", "exact", "high"],

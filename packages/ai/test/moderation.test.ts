@@ -67,6 +67,7 @@ describe("personal information", () => {
     expect(hasPhoneNumber("1 2 3 4 5 6 7")).toBe(false);
     // Two numbers run together (Codex review on PR #40).
     expect(rules("Call 555-010-0199/555-010-0188")).toContain("pi.phone");
+    expect(rules("Call 555-O1O-O199")).toContain("pi.phone");
     expect(rules("555 010 0199 555 010 0188 555 010 0177")).toContain("pi.phone");
     expect(hasPhoneNumber("It costs 12 coins")).toBe(false);
   });
@@ -83,6 +84,9 @@ describe("personal information", () => {
     expect(rules("Try example.com, it is fun")).toContain("pi.url");
     expect(rules("Follow @test_handle_01 for more")).toContain("pi.handle");
     expect(rules("Write to someone at example dot com")).toContain("pi.address_words");
+    expect(rules("Write to someone [at] example [dot] com")).toContain("pi.email");
+    expect(rules("someone (at) example (dot) org")).toContain("pi.email");
+    expect(rules("someone @ example.com")).toContain("pi.email");
     // Wrapped in markup (Codex review on PR #40).
     expect(rules("Write to [someone@example.com](mailto:someone@example.com) for help")).toContain("pi.email");
     expect(rules('Mail <a href="mailto:someone@example.com">me</a>')).toContain("pi.email");
@@ -146,6 +150,14 @@ describe("unsafe content (word list)", () => {
     ["$hit", "profanity"],
     ["You are an a$$", "profanity"],
     ["What a b!tch", "profanity"],
+    // One normalization pass for every check: lookalike letters, marks, split words.
+    ["\u0455h\u0456t", "profanity"],
+    ["f\u0336u\u0336c\u0336k\u0336", "profanity"],
+    ["f\u00FAck", "profanity"],
+    ["fu ck that", "profanity"],
+    ["oh sh it", "profanity"],
+    ["fu cking hell", "profanity"],
+    ["kill your self", "self_harm"],
     ["You are so stupid", "profanity"],
     ["Let's look at porn", "sexual_content"],
     ["Take off your clothes", "sexual_content"],
@@ -168,6 +180,12 @@ describe("unsafe content (word list)", () => {
   it("doesn't find mild words inside spaced-out spelling (h e l l o)", () => {
     expect(scanText("Can you spell h e l l o?").findings).toEqual([]);
     expect(scanText("Spell c-l-a-s-s").findings).toEqual([]);
+  });
+
+  it("doesn't join real short words into a bad one", () => {
+    for (const text of ["The pen is red", "Can you sit here?", "I am as tall as a tree", "Is it a cat?"]) {
+      expect(scanText(text).findings, text).toEqual([]);
+    }
   });
 
   it("doesn't match inside longer words", () => {

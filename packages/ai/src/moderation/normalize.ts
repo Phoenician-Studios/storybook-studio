@@ -9,9 +9,34 @@
 /** Invisible characters people use to hide a word from a filter. */
 const invisible = /[­͏؜ᅟᅠ឴឵᠎​-‏‪-‮⁠-⁤⁦-⁯﻿]/gu;
 
-/** NFKC (folds full-width and styled letters), drops invisible characters. Keeps case. */
+/**
+ * Letters from other scripts that look like Latin ones, folded to Latin for
+ * checking ("ѕhіt" in Cyrillic). The product is English; the folded text is
+ * only ever checked, never shown.
+ */
+const confusables: Readonly<Record<string, string>> = {
+  // Cyrillic
+  "а": "a", "в": "b", "е": "e", "ё": "e", "к": "k", "м": "m", "н": "h", "о": "o", "р": "p", "с": "c", "т": "t", "у": "y", "х": "x",
+  "і": "i", "ї": "i", "ј": "j", "ѕ": "s", "ԁ": "d", "ӏ": "l", "ɡ": "g", "ԛ": "q", "ԝ": "w",
+  "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H", "О": "O", "Р": "P", "С": "C", "Т": "T", "Х": "X", "І": "I", "Ј": "J", "Ѕ": "S",
+  // Greek
+  "α": "a", "β": "b", "ε": "e", "ι": "i", "κ": "k", "ν": "v", "ο": "o", "ρ": "p", "τ": "t", "υ": "u", "χ": "x", "ω": "w",
+  "Α": "A", "Β": "B", "Ε": "E", "Ζ": "Z", "Η": "H", "Ι": "I", "Κ": "K", "Μ": "M", "Ν": "N", "Ο": "O", "Ρ": "P", "Τ": "T", "Υ": "Y", "Χ": "X",
+  // Latin lookalikes
+  "ı": "i", "ſ": "s", "ɑ": "a", "ʟ": "l",
+};
+
+/**
+ * The one normalization every check runs on: NFKC (folds full-width and
+ * styled letters), accents and other combining marks removed ("f̶u̶c̶k̶",
+ * "fúck"), invisible characters dropped, and lookalike letters from other
+ * scripts folded to Latin. Keeps case.
+ */
 export function normalizeText(text: string): string {
-  return text.normalize("NFKC").replace(invisible, "");
+  const stripped = text.normalize("NFKD").replace(/\p{M}/gu, "").normalize("NFKC").replace(invisible, "");
+  let out = "";
+  for (const ch of stripped) out += confusables[ch] ?? ch;
+  return out;
 }
 
 export interface Token {
@@ -46,7 +71,7 @@ function isApostrophe(ch: string): boolean {
 
 /** Characters that can sit inside a word: letters, digits, apostrophes and the symbols people swap for letters. */
 function isWordChar(ch: string): boolean {
-  return isLetter(ch) || isDigit(ch) || ch === "'" || ch === "’" || ch === "@" || ch === "$" || ch === "!" || /\p{M}/u.test(ch);
+  return isLetter(ch) || isDigit(ch) || ch === "'" || ch === "’" || ch === "@" || ch === "$" || ch === "!";
 }
 
 /**
