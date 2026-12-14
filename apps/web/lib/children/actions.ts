@@ -28,7 +28,7 @@ const childForm = z.strictObject({
   avatar: z.enum(childAvatars),
   pin: z.string().regex(/^[0-9]{4}$/),
   pinConfirm: z.string(),
-  // Left out only when the age mode has a default (defaultAiLevelByMode, SS-82); the data layer refuses it otherwise.
+  // The parent's explicit pick. Left out, the age mode's default applies (defaultAiLevelByMode: Off, SS-174).
   aiLevel: z.enum(aiLevels).optional(),
 });
 
@@ -44,7 +44,7 @@ async function create(formData: FormData): Promise<Outcome> {
   const form = childForm.safeParse(Object.fromEntries(fields.map((name) => [name, formData.get(name) ?? undefined])));
   if (!form.success) return "invalid";
   if (form.data.pin !== form.data.pinConfirm) return "pin_mismatch";
-  // No level and no default for the child's age mode (product plan §10 Q2): the parent must choose.
+  // No pick: the server's default for the child's age mode (Off, SS-174), never one from the form.
   const aiLevel = form.data.aiLevel ?? defaultAiLevelFor(form.data.ageBand);
   if (aiLevel === null) return "invalid";
 

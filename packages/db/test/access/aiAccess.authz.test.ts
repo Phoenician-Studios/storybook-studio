@@ -27,7 +27,7 @@ beforeAll(async () => {
   // A page the parent wrote alone, on a parent-mode book.
   await db.insert(contributor).values({ id: "contrib-parent-a", bookId: ids.bookA2, parentUserId: ids.parentA, role: "writer" });
   await db.insert(page).values({ id: "page-parent", bookId: ids.bookA2, position: 0, text: "Synthetic parent text", writerContributorId: "contrib-parent-a" });
-}, 60_000);
+});
 
 afterAll(async () => {
   await dispose();

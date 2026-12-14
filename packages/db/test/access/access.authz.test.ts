@@ -36,7 +36,7 @@ let dispose: () => Promise<void>;
 beforeAll(async () => {
   ({ db, dispose } = await localD1());
   await seed(db);
-}, 60_000);
+});
 
 afterAll(async () => {
   await dispose();
@@ -191,20 +191,74 @@ describe("createChildProfile (SS-63)", () => {
     expect((await db.select({ id: childProfile.id }).from(childProfile)).length).toBe(before);
   });
 
-  it("denied: no AI level and no default for the age mode (SS-82: Q2 open, the parent must pick)", async () => {
-    expect(defaultAiLevelByMode).toEqual({ junior: null, explorer: null });
-    const withoutLevel = { nickname: valid.nickname, ageBand: valid.ageBand, avatar: valid.avatar, pin: valid.pin };
+  it("the default AI level is Off for Junior and Explorer (SS-174, product plan §10 Q2)", () => {
+    expect(defaultAiLevelByMode).toEqual({ junior: "off", explorer: "off" });
+    expect(defaultAiLevelFor("5-8")).toBe("off");
+    expect(defaultAiLevelFor("9-12")).toBe("off");
+    // No mode's default may be above Off without a new product and legal decision.
+    for (const level of Object.values(defaultAiLevelByMode)) expect(level).toBe("off");
+  });
+
+  it("allowed: with no AI level, a new child starts at Off in each age mode, on the server", async () => {
+    for (const ageBand of ["5-8", "9-12"] as const) {
+      const created = await createChildProfile(as(withPin(actors.parentA)), ids.famA, {
+        nickname: `Kid Default ${ageBand === "5-8" ? "Junior" : "Explorer"}`,
+        ageBand,
+        avatar: valid.avatar,
+        pin: valid.pin,
+      });
+      expect(created.aiLevel).toBe("off");
+      const [row] = await db.select({ aiLevel: childProfile.aiLevel }).from(childProfile).where(eq(childProfile.id, created.id));
+      expect(row?.aiLevel).toBe("off");
+      const [audit] = await db.select().from(auditLog).where(eq(auditLog.resourceId, created.id));
+      expect(audit?.metadata).toEqual({ aiLevel: "off" });
+    }
+  });
+
+  it("ignores a default supplied by the client: only the server's per-mode default applies", async () => {
+    const sneaky = {
+      nickname: "Kid Sneaky",
+      ageBand: "9-12",
+      avatar: valid.avatar,
+      pin: valid.pin,
+      defaultAiLevel: "full",
+      defaults: { junior: "full", explorer: "full" },
+      defaultAiLevelByMode: { junior: "full", explorer: "full" },
+    };
+    const created = await createChildProfile(as(withPin(actors.parentA)), ids.famA, sneaky as unknown as Parameters<typeof createChildProfile>[2]);
+    expect(created.aiLevel).toBe("off");
+  });
+
+  it("allowed: the parent's explicit pick at creation, Full included, with no plan or payment check", async () => {
+    // Family A has no orders, subscription or plan of any kind: Full is included for everyone.
+    for (const aiLevel of ["light", "full"] as const) {
+      const created = await createChildProfile(as(withPin(actors.parentA)), ids.famA, { ...valid, nickname: `Kid Pick ${aiLevel}`, aiLevel });
+      expect(created.aiLevel).toBe(aiLevel);
+    }
+  });
+
+  it("denied: a level, Full included, without the grown-up PIN", async () => {
     const before = (await db.select({ id: childProfile.id }).from(childProfile)).length;
-    await expect(createChildProfile(as(withPin(actors.parentA)), ids.famA, withoutLevel)).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(createChildProfile(as(actors.parentA), ids.famA, { ...valid, nickname: "Kid NoPin" })).rejects.toMatchObject({ reason: "grown_up_pin_required" });
+    await expect(createChildProfile(as(actors.parentA), ids.famA, { nickname: "Kid NoPin", ageBand: "5-8", avatar: valid.avatar, pin: valid.pin })).rejects.toMatchObject({
+      reason: "grown_up_pin_required",
+    });
     expect((await db.select({ id: childProfile.id }).from(childProfile)).length).toBe(before);
   });
 
-  it("defaultAiLevelFor: reads the mode's default when one is configured (SS-82)", () => {
-    expect(defaultAiLevelFor("5-8")).toBeNull();
-    expect(defaultAiLevelFor("9-12")).toBeNull();
+  it("existing profiles keep their stored level: the new default never raises or lowers anyone", async () => {
+    const existing = await db.select({ id: childProfile.id, aiLevel: childProfile.aiLevel }).from(childProfile);
+    expect(existing.length).toBeGreaterThan(0);
+    await createChildProfile(as(withPin(actors.parentA)), ids.famA, { nickname: "Kid Later", ageBand: "5-8", avatar: valid.avatar, pin: valid.pin });
+    const after = await db.select({ id: childProfile.id, aiLevel: childProfile.aiLevel }).from(childProfile);
+    for (const row of existing) expect(after.find((r) => r.id === row.id)?.aiLevel).toBe(row.aiLevel);
+  });
+
+  it("defaultAiLevelFor: reads the mode's default from the server's table (SS-82)", () => {
     const configured = { junior: "light", explorer: "off" } as const;
     expect(defaultAiLevelFor("5-8", configured)).toBe("light");
     expect(defaultAiLevelFor("9-12", configured)).toBe("off");
+    expect(defaultAiLevelFor("5-8", { junior: null, explorer: null })).toBeNull();
   });
 
   it("allowed: accepts letters from any language, spaces, hyphens and apostrophes", async () => {

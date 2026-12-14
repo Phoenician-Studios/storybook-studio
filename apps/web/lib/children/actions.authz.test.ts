@@ -106,10 +106,28 @@ describe("createChildProfileAction", () => {
     for (const fields of bad) {
       await expect(createChildProfileAction(form(fields))).rejects.toEqual(new Redirected("/family/children?error=invalid#add"));
     }
-    const noLevel = form(valid);
-    noLevel.delete("aiLevel");
-    await expect(createChildProfileAction(noLevel)).rejects.toEqual(new Redirected("/family/children?error=invalid#add"));
     expect(createChildProfile).not.toHaveBeenCalled();
+  });
+
+  it("allowed: with no level picked, the child starts at Off in either age mode (SS-174)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    createChildProfile.mockResolvedValue({ id: "child-new" });
+    for (const ageBand of ["5-8", "9-12"]) {
+      createChildProfile.mockClear();
+      const noLevel = form({ ...valid, ageBand });
+      noLevel.delete("aiLevel");
+      await expect(createChildProfileAction(noLevel)).rejects.toEqual(new Redirected("/family/children?added=1"));
+      expect((createChildProfile.mock.calls[0]?.[2] as { aiLevel: string }).aiLevel).toBe("off");
+    }
+  });
+
+  it("ignores a default sent in the form: only an explicit pick or the server's default reaches the data layer", async () => {
+    currentParent.mockResolvedValue(parentA);
+    createChildProfile.mockResolvedValue({ id: "child-new" });
+    const sneaky = form({ ...valid, defaultAiLevel: "full", defaults: "full" });
+    sneaky.delete("aiLevel");
+    await expect(createChildProfileAction(sneaky)).rejects.toEqual(new Redirected("/family/children?added=1"));
+    expect((createChildProfile.mock.calls[0]?.[2] as { aiLevel: string }).aiLevel).toBe("off");
   });
 
   it("denied: the two PINs must match", async () => {

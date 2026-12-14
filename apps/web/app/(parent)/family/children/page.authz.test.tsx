@@ -62,9 +62,11 @@ describe("/family/children", () => {
     expect(html).toMatch(/AI help:.*Light/);
     expect(html).toContain('name="nickname"');
     const addForm = html.slice(html.indexOf('id="add"'));
-    for (const level of ["off", "light", "full"]) expect(addForm).toContain(`name="aiLevel" value="${level}"`);
-    // No AI level is pre-selected on the add form: the parent chooses one.
-    expect(addForm).not.toMatch(/name="aiLevel"[^>]*checked/);
+    const levelInputs = [...addForm.matchAll(/<input[^>]*name="aiLevel"[^>]*>/g)].map((m) => m[0]);
+    expect(levelInputs.map((i) => /value="(\w+)"/.exec(i)?.[1])).toEqual(["off", "light", "full"]);
+    // The add form starts at Off, the default for every age mode (SS-174); Light and Full aren't pre-selected or marked as paid.
+    expect(levelInputs.filter((i) => /\bchecked/.test(i)).map((i) => /value="(\w+)"/.exec(i)?.[1])).toEqual(["off"]);
+    expect(addForm).not.toMatch(/premium|upgrade|paid plan|subscribe/i);
     // Only the minimal fields: nothing that asks for an email, birthday, surname or photo.
     expect(html).not.toMatch(/type="(email|date|file)"/);
     expect(html).not.toMatch(/name="(email|birthday|surname|photo)"/);

@@ -39,6 +39,7 @@ import {
   type HoldState,
 } from "../../src/access/reviewRules";
 import { localD1 } from "./d1";
+import { expectNoText } from "./noContent";
 import { actors, child, grant, ids, parent, seed } from "./seed";
 
 // The staff review queue (SS-110), against a local D1: staff list open flags,
@@ -128,7 +129,7 @@ const revisionOf = async (flagId: string) => (await viewReviewText(as(staff1), {
 beforeAll(async () => {
   ({ db, bucket, dispose } = await localD1());
   await seed(db);
-}, 60_000);
+});
 
 afterAll(async () => {
   await dispose();
@@ -171,8 +172,8 @@ describe("listReviewQueue", () => {
       ["job-preflight", "preflight_failed"],
     ]);
     // Never the book's words.
-    expect(JSON.stringify(queue)).not.toContain("555");
-    expect(JSON.stringify(queue)).not.toContain("Synthetic Book");
+    // Every text-bearing value in the queue; random UUIDs and timestamps can contain "555" by chance (SS-175).
+    expectNoText(queue, ["555", "0199", "Synthetic Book"]);
     expect(await auditRows()).toMatchObject([{ actorType: "staff", actorId: "staff-1", action: "staffQueue.view" }]);
   });
 

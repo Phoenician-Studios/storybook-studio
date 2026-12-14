@@ -140,7 +140,7 @@ beforeAll(async () => {
   await grant(db, famE, ["vpc"], parentE.parentUserId);
   await db.insert(childProfile).values({ id: kidE, familyId: famE, nickname: "Kid E", ageBand: "5-8", avatar: "avatar-cat", pinHash: "hash:synthetic" });
   await revoke(db, famE, "vpc", parentE.parentUserId);
-}, 60_000);
+});
 
 afterAll(async () => {
   await dispose();

@@ -60,7 +60,7 @@ beforeAll(async () => {
     { id: bookD, familyId: famD, title: "Synthetic Book D", mode: "parent" },
     { id: bookN, familyId: ids.famNoConsent, title: "Synthetic Book N", mode: "parent" },
   ]);
-}, 60_000);
+});
 
 afterAll(async () => {
   await dispose();
