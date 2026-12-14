@@ -84,6 +84,30 @@ describe("Junior planner", () => {
     expect(heading()).toBe("What goes wrong for Pip teh dragon?");
   });
 
+  it("opens a saved plan at its first unanswered card, or at the summary when it's done", () => {
+    const saved = answer(answer(emptyJuniorPlan, "hero", { kind: "typed", text: "Pip" }), "place", { kind: "choice", choiceId: juniorCards[1]!.choices[0]!.id });
+    render(<JuniorPlanner initialPlan={saved} />);
+    expect(heading()).toBe("What goes wrong for Pip?");
+    cleanup();
+    let done = emptyJuniorPlan;
+    for (const card of juniorCards) done = answer(done, card.step, { kind: "choice", choiceId: card.choices[0]!.id });
+    render(<JuniorPlanner initialPlan={done} />);
+    expect(heading()).toBe("Your story plan is ready!");
+  });
+
+  it("hands every answer to onPlanChange, typed text exactly as entered, and limits its length", () => {
+    const onPlanChange = vi.fn();
+    render(<JuniorPlanner onPlanChange={onPlanChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Write my own idea" }));
+    const box = screen.getByLabelText("My own idea");
+    expect(box.getAttribute("maxlength")).toBe("500");
+    fireEvent.change(box, { target: { value: " Pip teh dragon " } });
+    expect(onPlanChange).toHaveBeenLastCalledWith({ structure: "junior_spine", answers: { hero: { kind: "typed", text: " Pip teh dragon " } } });
+    fireEvent.click(next());
+    fireEvent.click(screen.getByRole("button", { name: "A busy city" }));
+    expect(onPlanChange.mock.lastCall?.[0].answers).toMatchObject({ hero: { text: " Pip teh dragon " }, place: { kind: "choice" } });
+  });
+
   it("replaces a typed idea when the child taps a picture instead", () => {
     render(<JuniorPlanner />);
     fireEvent.click(screen.getByRole("button", { name: "Write my own idea" }));

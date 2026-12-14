@@ -1,0 +1,121 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Authorization test for the story-planner server actions (SS-67). The actor
+// always comes from the verified session (the kid-mode child first, else the
+// parent), never from the input; the data-access layer decides (own family,
+// may change the book, VPC) and is tested against a local D1 in
+// packages/db/test/access/storyPlans.authz.test.ts. Refusals come back as one
+// generic outcome. Synthetic data only.
+
+const currentChild = vi.fn();
+const currentParent = vi.fn();
+const createBook = vi.fn();
+const saveStoryPlan = vi.fn();
+const log = vi.fn();
+const db = { synthetic: true };
+vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
+vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
+vi.mock("@/lib/log", () => ({ serverLog: { log: (...args: unknown[]) => log(...args) }, errorName: (e: unknown) => (e instanceof Error ? e.name : "unknown") }));
+vi.mock("@storybook-studio/db/access", async (original) => ({
+  ...(await original<typeof import("@storybook-studio/db/access")>()),
+  createBook: (...args: unknown[]) => createBook(...args),
+  saveStoryPlan: (...args: unknown[]) => saveStoryPlan(...args),
+}));
+
+class Redirected extends Error {
+  constructor(readonly to: string) {
+    super(`redirect ${to}`);
+  }
+}
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Redirected(to);
+  },
+}));
+
+const { AccessDeniedError, InvalidInputError } = await import("@storybook-studio/db/access");
+const { saveStoryPlanAction, startStoryAction } = await import("./actions");
+
+const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } as const;
+const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
+const plan = { structure: "junior_spine", answers: { hero: { kind: "typed", text: "  Pip teh dragon " }, place: { kind: "choice", choiceId: "cave" } } } as const;
+
+async function redirectOf(run: () => Promise<unknown>): Promise<string> {
+  const error = await run().then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(Redirected);
+  return (error as Redirected).to;
+}
+
+beforeEach(() => {
+  for (const fn of [currentChild, currentParent, createBook, saveStoryPlan, log]) fn.mockReset();
+  currentChild.mockResolvedValue(null);
+  currentParent.mockResolvedValue(null);
+});
+
+describe("startStoryAction", () => {
+  it("allowed: the kid-mode child starts a kid book in their own family, and lands on its planner", async () => {
+    currentChild.mockResolvedValue(childA);
+    createBook.mockResolvedValue({ id: "book-new" });
+    expect(await redirectOf(() => startStoryAction())).toBe("/books/book-new/plan");
+    expect(createBook).toHaveBeenCalledWith({ db, actor: childA }, "fam-a", { title: "", mode: "kid" });
+  });
+
+  it("allowed: a parent starts a parent book", async () => {
+    currentParent.mockResolvedValue(parentA);
+    createBook.mockResolvedValue({ id: "book-p" });
+    expect(await redirectOf(() => startStoryAction())).toBe("/books/book-p/plan");
+    expect(createBook).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a", { title: "", mode: "parent" });
+  });
+
+  it("denied: no session creates nothing", async () => {
+    expect(await redirectOf(() => startStoryAction())).toBe("/kids");
+    expect(createBook).not.toHaveBeenCalled();
+  });
+
+  it("denied: a policy refusal (for example no consent) sends the child home, logging only the error name", async () => {
+    currentChild.mockResolvedValue(childA);
+    createBook.mockRejectedValue(new AccessDeniedError("consent_required"));
+    expect(await redirectOf(() => startStoryAction())).toBe("/kids/home");
+    expect(log).toHaveBeenCalledWith("warn", "story_plan.start_refused", { error: "AccessDeniedError" });
+  });
+});
+
+describe("saveStoryPlanAction", () => {
+  it("allowed: saves as the kid-mode child, answers exactly as typed", async () => {
+    currentChild.mockResolvedValue(childA);
+    currentParent.mockResolvedValue(parentA);
+    saveStoryPlan.mockResolvedValue({});
+    expect(await saveStoryPlanAction({ bookId: "book-a", plan })).toEqual({ ok: true });
+    expect(saveStoryPlan).toHaveBeenCalledWith({ db, actor: childA }, "book-a", plan);
+  });
+
+  it("denied: signed out saves nothing", async () => {
+    expect(await saveStoryPlanAction({ bookId: "book-a", plan })).toEqual({ ok: false, reason: "signed_out" });
+    expect(saveStoryPlan).not.toHaveBeenCalled();
+  });
+
+  it("cross-family: another family's book is refused by the policy layer and comes back generic", async () => {
+    currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c" });
+    saveStoryPlan.mockRejectedValue(new AccessDeniedError("outside_family"));
+    expect(await saveStoryPlanAction({ bookId: "book-a", plan })).toEqual({ ok: false, reason: "failed" });
+    saveStoryPlan.mockRejectedValue(new InvalidInputError("answers"));
+    expect(await saveStoryPlanAction({ bookId: "book-a", plan })).toEqual({ ok: false, reason: "failed" });
+  });
+
+  it("refuses bad input before reading the session: an actor in the input, unknown steps, over-long text", async () => {
+    currentChild.mockResolvedValue(childA);
+    for (const input of [
+      { bookId: "book-a", plan, actor: parentA },
+      { bookId: "book-a", plan: { ...plan, answers: { villain: { kind: "choice", choiceId: "x" } } } },
+      { bookId: "book-a", plan: { ...plan, answers: { hero: { kind: "typed", text: "x".repeat(501) } } } },
+      { bookId: "", plan },
+      null,
+    ]) {
+      expect(await saveStoryPlanAction(input)).toEqual({ ok: false, reason: "failed" });
+    }
+    expect(saveStoryPlan).not.toHaveBeenCalled();
+  });
+});
