@@ -77,10 +77,14 @@ export function hasSpelledOutNumber(words: readonly string[]): boolean {
   return false;
 }
 
-/** Whitespace-separated chunks with surrounding punctuation trimmed, lowercased, each at most `maxChunk` long. */
+/**
+ * Chunks for the contact checks: split at whitespace and at markup
+ * delimiters (Markdown and HTML links: "[a@b.example](mailto:a@b.example)"),
+ * surrounding punctuation trimmed, lowercased, each at most `maxChunk` long.
+ */
 function chunks(text: string): string[] {
   const out: string[] = [];
-  for (const piece of text.split(/\s+/u)) {
+  for (const piece of text.split(/[\s[\]()<>"'`|,;{}]+/u)) {
     if (piece.length === 0) continue;
     let a = 0;
     let b = piece.length;
@@ -102,12 +106,34 @@ export const urlTlds = new Set([
 // One chunk, anchored. `[a-z0-9-]` excludes ".", so `(?:[a-z0-9-]+\.)+`
 // can't split a label two ways.
 const domainChunk = /^(?:[\p{L}\p{N}-]{1,63}\.){1,10}([\p{L}]{2,24})(?:[/:?#][^\s]*)?$/u;
-const emailChunk = /^[^@\s]{1,64}@([^@\s]{1,255})$/u;
 const handleChunk = /^@[\p{L}\p{N}_.]{2,30}$/u;
 
 function isDomain(host: string): boolean {
   const m = domainChunk.exec(host);
   return m !== null && urlTlds.has(m[1]!);
+}
+
+/**
+ * An email address anywhere in the chunk: some text, "@", then a domain with a
+ * dot followed by at least two letters ("name@mail.example",
+ * "mailto:name@mail.example", "a@b.example@c"). One pass, no regex.
+ */
+export function hasEmail(chunk: string): boolean {
+  const parts = chunk.split("@");
+  for (let k = 1; k < parts.length; k++) {
+    const left = parts[k - 1]!;
+    if (left.length === 0) continue;
+    // The domain ends at the first character a host name can't have ("/path", "?x").
+    let end = 0;
+    const right = parts[k]!;
+    while (end < right.length && /[\p{L}\p{N}.-]/u.test(right[end]!)) end++;
+    const domain = right.slice(0, end);
+    const dot = domain.lastIndexOf(".");
+    if (dot <= 0) continue;
+    const tld = Array.from(domain.slice(dot + 1));
+    if (tld.length >= 2 && tld.every((ch) => /\p{L}/u.test(ch))) return true;
+  }
+  return false;
 }
 
 /** Emails, web addresses and @handles in the text. */
@@ -118,10 +144,8 @@ export function findContactChunks(text: string): Finding[] {
       found.push(pi("url"));
       continue;
     }
-    const email = emailChunk.exec(chunk);
-    if (email !== null && !chunk.startsWith("@")) {
-      // Any domain with a dot counts: "name@mail.example".
-      if (email[1]!.includes(".")) found.push(pi("email"));
+    if (hasEmail(chunk)) {
+      found.push(pi("email"));
       continue;
     }
     if (handleChunk.test(chunk)) {

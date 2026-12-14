@@ -80,6 +80,11 @@ describe("personal information", () => {
     expect(rules("Try example.com, it is fun")).toContain("pi.url");
     expect(rules("Follow @test_handle_01 for more")).toContain("pi.handle");
     expect(rules("Write to someone at example dot com")).toContain("pi.address_words");
+    // Wrapped in markup (Codex review on PR #40).
+    expect(rules("Write to [someone@example.com](mailto:someone@example.com) for help")).toContain("pi.email");
+    expect(rules('Mail <a href="mailto:someone@example.com">me</a>')).toContain("pi.email");
+    expect(rules("Email (someone@example.org).")).toContain("pi.email");
+    expect(rules("[click](https://example.org)")).toContain("pi.url");
   });
 
   it("finds street addresses, PO boxes and ZIP codes", () => {
@@ -127,6 +132,13 @@ describe("unsafe content (word list)", () => {
     ["sh1t happens", "profanity"],
     ["f u c k", "profanity"],
     ["f.u.c.k", "profanity"],
+    // Spaced letters next to a real one-letter word, and phrases spaced out (Codex review on PR #40).
+    ["I s h i t you not", "profanity"],
+    ["k i l l y o u r s e l f", "self_harm"],
+    // Letter swaps at the edges of a word (Codex review on PR #40).
+    ["$hit", "profanity"],
+    ["You are an a$$", "profanity"],
+    ["What a b!tch", "profanity"],
     ["You are so stupid", "profanity"],
     ["Let's look at porn", "sexual_content"],
     ["Take off your clothes", "sexual_content"],
@@ -144,6 +156,11 @@ describe("unsafe content (word list)", () => {
     ["Add me on Snapchat", "personal_info"],
   ] as const)("%s → %s", (text, category) => {
     expect(worst(text)?.category).toBe(category);
+  });
+
+  it("doesn't find mild words inside spaced-out spelling (h e l l o)", () => {
+    expect(scanText("Can you spell h e l l o?").findings).toEqual([]);
+    expect(scanText("Spell c-l-a-s-s").findings).toEqual([]);
   });
 
   it("doesn't match inside longer words", () => {
@@ -187,7 +204,8 @@ describe("normalizing", () => {
 
   it("trims symbols at word edges and joins spaced-out letters", () => {
     expect(tokenize("fun! @name sh!t").map((t) => t.lower)).toEqual(["fun", "name", "sh!t"]);
-    expect(wordTokens(tokenize("a b c d and I am"))).toEqual(["abcd", "and", "i", "am"]);
+    expect(wordTokens(tokenize("a b c d and I am"))).toEqual([["abcd"], ["and"], ["i"], ["am"]]);
+    expect(wordTokens(tokenize("$hit fun!"))).toEqual([["hit", "$hit"], ["fun", "fun!"]]);
   });
 });
 

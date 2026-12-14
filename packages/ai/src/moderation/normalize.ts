@@ -19,6 +19,11 @@ export interface Token {
   readonly raw: string;
   /** Lowercased, apostrophes dropped. */
   readonly lower: string;
+  /**
+   * As `lower`, but keeping the letter-swap symbols at the edges ("$hit",
+   * "a$$"), for word-list matching only. Equal to `lower` when there are none.
+   */
+  readonly withEdges: string;
   /** Index of the first character in the normalized text. */
   readonly start: number;
   /** Index just after the last character. */
@@ -33,6 +38,10 @@ function isLetter(ch: string): boolean {
 
 function isDigit(ch: string): boolean {
   return ch >= "0" && ch <= "9";
+}
+
+function isApostrophe(ch: string): boolean {
+  return ch === "'" || ch === "’";
 }
 
 /** Characters that can sit inside a word: letters, digits, apostrophes and the symbols people swap for letters. */
@@ -69,9 +78,16 @@ export function tokenize(text: string): Token[] {
     let b = j;
     while (a < b && !isLetter(chars[a]!) && !isDigit(chars[a]!)) a++;
     while (b > a && !isLetter(chars[b - 1]!) && !isDigit(chars[b - 1]!)) b--;
+    // The same word with only apostrophes trimmed, so edge swaps survive.
+    let ea = i;
+    let eb = j;
+    while (ea < eb && isApostrophe(chars[ea]!)) ea++;
+    while (eb > ea && isApostrophe(chars[eb - 1]!)) eb--;
     if (a < b) {
       const raw = chars.slice(a, b).join("");
-      tokens.push({ raw, lower: raw.toLowerCase().replace(/['’]/gu, ""), start: offsets[a]!, end: offsets[b]! });
+      const lower = raw.toLowerCase().replace(/['’]/gu, "");
+      const withEdges = chars.slice(ea, eb).join("").toLowerCase().replace(/['’]/gu, "");
+      tokens.push({ raw, lower, withEdges, start: offsets[a]!, end: offsets[b]! });
     }
     i = j;
   }
@@ -107,30 +123,66 @@ export function variants(lower: string): string[] {
 }
 
 /**
- * Word tokens for word-list matching: lowercased, with runs of single
- * letters joined ("f u c k", "s.h.i.t" → one token), so spacing a word out
- * doesn't hide it.
+ * Word positions for word-list matching: each is the spellings of one word
+ * (lowercased, and with edge letter swaps kept), and a run of three or more
+ * single letters ("f u c k", "s.h.i.t") counts as one word, so spacing a word
+ * out doesn't hide it. `spacedLetterRuns` keeps those runs for a closer look.
  */
-export function wordTokens(tokens: readonly Token[]): string[] {
-  const out: string[] = [];
+export function wordTokens(tokens: readonly Token[]): string[][] {
+  const out: string[][] = [];
   let i = 0;
   while (i < tokens.length) {
-    const t = tokens[i]!;
-    if (Array.from(t.lower).length === 1 && isLetter(t.lower)) {
-      let j = i;
-      let joined = "";
-      while (j < tokens.length && Array.from(tokens[j]!.lower).length === 1 && isLetter(tokens[j]!.lower)) {
-        joined += tokens[j]!.lower;
-        j++;
-      }
-      if (j - i >= 3) {
-        out.push(joined);
-        i = j;
-        continue;
-      }
+    const run = singleLetterRunAt(tokens, i);
+    if (run !== null) {
+      out.push([run.letters]);
+      i = run.end;
+      continue;
     }
-    out.push(t.lower);
+    const t = tokens[i]!;
+    out.push(t.withEdges === t.lower ? [t.lower] : [t.lower, t.withEdges]);
     i++;
   }
   return out;
+}
+
+/** Longest run of spaced-out letters `spacedLetterRuns` returns; longer runs are cut into pieces of this size (overlapping, so no word is lost). */
+export const maxSpacedRun = 64;
+
+/**
+ * Every run of three or more single letters, joined ("I s h i t" → "ishit"),
+ * so the word list can look for words inside it: the spaces that would mark
+ * where one word ends are gone.
+ */
+export function spacedLetterRuns(tokens: readonly Token[]): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < tokens.length) {
+    const run = singleLetterRunAt(tokens, i);
+    if (run === null) {
+      i++;
+      continue;
+    }
+    const letters = Array.from(run.letters);
+    // Overlap by half a piece so a word that crosses a cut is still whole in one piece.
+    for (let start = 0; start < letters.length; start += maxSpacedRun / 2) {
+      out.push(letters.slice(start, start + maxSpacedRun).join(""));
+      if (start + maxSpacedRun >= letters.length) break;
+    }
+    i = run.end;
+  }
+  return out;
+}
+
+function isSingleLetter(t: Token): boolean {
+  return Array.from(t.lower).length === 1 && isLetter(t.lower);
+}
+
+function singleLetterRunAt(tokens: readonly Token[], i: number): { letters: string; end: number } | null {
+  let j = i;
+  let letters = "";
+  while (j < tokens.length && isSingleLetter(tokens[j]!)) {
+    letters += tokens[j]!.lower;
+    j++;
+  }
+  return j - i >= 3 ? { letters, end: j } : null;
 }
