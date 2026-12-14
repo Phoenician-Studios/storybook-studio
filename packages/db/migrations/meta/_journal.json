@@ -64,6 +64,13 @@
       "when": 1797256156741,
       "tag": "0008_add_ai_quota_window",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797259088569,
+      "tag": "0009_add_ai_use_log",
+      "breakpoints": true
     }
   ]
 }

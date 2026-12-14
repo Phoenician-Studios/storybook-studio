@@ -22,6 +22,13 @@ export interface Bindings {
   readonly authSettings: Readonly<Record<string, unknown>>;
   /** TURNSTILE_SITE_KEY (a public var): the widget's site key, for the sign-up and sign-in pages. */
   readonly turnstileSiteKey: string | undefined;
+  /**
+   * Raw settings for the AI client (SS-82), validated by readAiGatewayConfig
+   * and createFlagEvaluatorFromEnv: APP_ENV, AI_GATEWAY_ID and
+   * AI_ENABLED_PROVIDERS (vars), AI_GATEWAY_ACCOUNT_ID, AI_GATEWAY_TOKEN and
+   * FLAG_CONTEXT_SECRET (secrets). Never log these.
+   */
+  readonly aiSettings: Readonly<Record<string, unknown>>;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -59,6 +66,14 @@ export async function getBindings(): Promise<Bindings> {
       APP_URL: raw.APP_URL,
       BETTER_AUTH_SECRET: raw.BETTER_AUTH_SECRET,
       TURNSTILE_SECRET_KEY: raw.TURNSTILE_SECRET_KEY,
+    },
+    aiSettings: {
+      APP_ENV: raw.APP_ENV,
+      AI_GATEWAY_ID: raw.AI_GATEWAY_ID,
+      AI_ENABLED_PROVIDERS: raw.AI_ENABLED_PROVIDERS,
+      AI_GATEWAY_ACCOUNT_ID: raw.AI_GATEWAY_ACCOUNT_ID,
+      AI_GATEWAY_TOKEN: raw.AI_GATEWAY_TOKEN,
+      FLAG_CONTEXT_SECRET: raw.FLAG_CONTEXT_SECRET,
     },
     turnstileSiteKey: typeof raw.TURNSTILE_SITE_KEY === "string" && raw.TURNSTILE_SITE_KEY !== "" ? raw.TURNSTILE_SITE_KEY : undefined,
   };

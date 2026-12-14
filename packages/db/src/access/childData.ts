@@ -1,12 +1,12 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
-import { asset, assetKinds, assetStatuses, auditLog, book, bookModes, bookStatuses, childProfile, page } from "../schema";
+import { aiUseLog, asset, assetKinds, assetStatuses, auditLog, book, bookModes, bookStatuses, childProfile, page } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { AccessDeniedError } from "./errors";
 import { loadFamilyScope } from "./loaders";
 import type { MediaBucket } from "./media/context";
 import { purgeQueuedMedia } from "./media/purge";
-import { childDeletionStatements, childOnlyBooks, contributorIdsOf, DeletionOnHoldError, isOnLegalHold, notOnLegalHold } from "./childDeletion";
+import { childDeletionStatements, childOnlyBooks, childPages, contributorIdsOf, DeletionOnHoldError, isOnLegalHold, notOnLegalHold } from "./childDeletion";
 import type { ChildProfileView } from "./childProfiles";
 import { scheduledDeletionFor } from "./withdrawal";
 
@@ -39,15 +39,18 @@ export interface ChildUploadView {
 }
 
 /**
- * One entry of the per-book AI-use log (CLAUDE.md: feature, page, model,
- * time; never content). The log itself comes with the AI tickets (SS-82);
- * until then the section is empty and `built` is false.
+ * One entry of the per-book AI-use log (SS-82, CLAUDE.md: feature, page,
+ * model, time; never content), as the dashboard lists it for a child: the AI
+ * calls the child made, and every AI call on a page credited to them.
  */
 export interface AiUseEntry {
   readonly bookId: string;
   readonly pageId: string | null;
   readonly feature: string;
+  readonly provider: string;
   readonly model: string;
+  /** Whether the child made the call in kid mode, or a grown-up did on the child's page. */
+  readonly madeBy: "child" | "grown_up";
   readonly occurredAt: Date;
 }
 
@@ -102,12 +105,33 @@ async function childView(ctx: AccessContext, profile: ChildProfileView): Promise
     .from(asset)
     .where(and(eq(asset.familyId, familyId), eq(asset.createdByChildProfileId, id)))
     .orderBy(desc(asset.createdAt));
+  const aiUse = await ctx.db
+    .select({
+      bookId: aiUseLog.bookId,
+      pageId: aiUseLog.pageId,
+      feature: aiUseLog.feature,
+      provider: aiUseLog.provider,
+      model: aiUseLog.model,
+      actorType: aiUseLog.actorType,
+      occurredAt: aiUseLog.occurredAt,
+    })
+    .from(aiUseLog)
+    .where(
+      and(
+        eq(aiUseLog.familyId, familyId),
+        sql`(${aiUseLog.childProfileId} = ${id} OR ${aiUseLog.pageId} IN ${childPages(familyId, id)})`,
+      ),
+    )
+    .orderBy(desc(aiUseLog.occurredAt));
   return {
     profile,
     books: books.map((b) => ({ ...b, pagesByChild: Number(b.pagesByChild), onlyThisChild: Boolean(b.onlyThisChild) })),
     uploads,
-    // No AI feature exists yet, so no AI use is logged (SS-82 adds the log).
-    aiUse: { built: false, entries: [] },
+    // The per-book AI-use log (SS-82).
+    aiUse: {
+      built: true,
+      entries: aiUse.map(({ actorType, ...e }) => ({ ...e, madeBy: actorType === "child" ? "child" : "grown_up" })),
+    },
   };
 }
 

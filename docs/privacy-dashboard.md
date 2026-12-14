@@ -11,7 +11,7 @@ One card per child, from `getChildDataOverview` (`packages/db/src/access/childDa
 | Profile | Nickname, age band, that the avatar is a preset picture, that the PIN is stored only as a hash, the AI level | `child_profile` (never `pin_hash`) |
 | Books | Each book the child contributes to: title, status, last change, how many pages they're credited on | `book`, `contributor`, `page` |
 | Drawings and files | Each file the child made: kind, date, whether the upload finished | `asset` (`created_by_child_profile_id`) |
-| AI help log | Empty, with a note that no AI helper exists yet | `aiUse: { built: false }`; the AI tickets (SS-82) fill it with feature, page, model and time, never content |
+| AI help log | Each AI call the child made, and each AI call on a page credited to them (by a grown-up too): which helper, who, which model, when. Never the content. In the download too | `ai_use_log` (SS-82), newest first |
 
 A section a later ticket fills in is a `PlannedSection` (`built`, `entries`): set `built: true` and load the entries in `childView`. New kinds of child data (narration, share links, gallery requests) get their own section the same way, so the dashboard keeps showing everything held.
 
@@ -27,6 +27,7 @@ Looking needs no grown-up PIN (`childData.review`, parent of the family only), a
 | Every page the child is credited on (writer or illustrator) | Books shared with others, without the child's pages; their credits regenerate from the remaining pages |
 | Books only this child worked on, with everything in them | Orders (parent data); `order_item.book_id` becomes null |
 | Every file the child made, and the files on the deleted pages and books, **including the R2 objects** | |
+| The AI-use log of the deleted pages and books, and of the child's own AI calls (cascade, SS-82) | The AI-use log of other pages, for example the parent's own |
 
 One D1 batch writes the `child_profile.deleted` audit row (IDs and counts only: pages, books, files), queues the R2 keys in `media_deletion`, and deletes the rows. Each statement selects its rows in SQL when the batch runs, so a page added between the check and the batch goes too. The request then deletes the R2 objects. If R2 fails, the rows are still gone and the keys stay queued: the nightly retention sweep deletes them (`deleted-media` rule, below). The action logs counts only (`privacy.child_deleted`, a warning when files are pending).
 

@@ -12,3 +12,4 @@ export { childSession, childSignInAttempt } from "./kidMode";
 export { grownUpUnlock, grownUpAttempt } from "./grownUpPin";
 export { mediaDeletion, withdrawalDeletion } from "./retention";
 export { aiQuotaWindow } from "./aiQuota";
+export { aiUseLog } from "./aiUse";

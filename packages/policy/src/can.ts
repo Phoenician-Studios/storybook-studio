@@ -35,6 +35,7 @@ export const childDataActions: readonly Action[] = [
   "page.reassignCredit",
   "aiQuota.consume",
   "aiAccess.read",
+  "aiUse.record",
   "asset.upload",
   "order.create",
 ];

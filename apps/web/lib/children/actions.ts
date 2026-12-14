@@ -6,6 +6,7 @@ import {
   aiLevels,
   childAvatars,
   createChildProfile,
+  defaultAiLevelFor,
   InvalidInputError,
   setChildAiLevel,
 } from "@storybook-studio/db/access";
@@ -27,7 +28,8 @@ const childForm = z.strictObject({
   avatar: z.enum(childAvatars),
   pin: z.string().regex(/^[0-9]{4}$/),
   pinConfirm: z.string(),
-  aiLevel: z.enum(aiLevels),
+  // Left out only when the age mode has a default (defaultAiLevelByMode, SS-82); the data layer refuses it otherwise.
+  aiLevel: z.enum(aiLevels).optional(),
 });
 
 const fields = ["nickname", "ageBand", "avatar", "pin", "pinConfirm", "aiLevel"] as const;
@@ -42,6 +44,9 @@ async function create(formData: FormData): Promise<Outcome> {
   const form = childForm.safeParse(Object.fromEntries(fields.map((name) => [name, formData.get(name) ?? undefined])));
   if (!form.success) return "invalid";
   if (form.data.pin !== form.data.pinConfirm) return "pin_mismatch";
+  // No level and no default for the child's age mode (product plan §10 Q2): the parent must choose.
+  const aiLevel = form.data.aiLevel ?? defaultAiLevelFor(form.data.ageBand);
+  if (aiLevel === null) return "invalid";
 
   const { db } = await getBindings();
   try {
@@ -50,7 +55,7 @@ async function create(formData: FormData): Promise<Outcome> {
       ageBand: form.data.ageBand,
       avatar: form.data.avatar,
       pin: form.data.pin,
-      aiLevel: form.data.aiLevel,
+      aiLevel,
     });
     return "created";
   } catch (error) {

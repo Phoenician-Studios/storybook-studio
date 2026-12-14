@@ -48,7 +48,13 @@ const overview = {
       profile: { id: "child-a", familyId: "fam-a", nickname: "Kid A", ageBand: "5-8", avatar: "avatar-fox", aiLevel: "light" },
       books: [{ id: "book-a", title: "Synthetic Book", mode: "kid", status: "draft", lastEditedAt: new Date(0), pagesByChild: 3, onlyThisChild: true }],
       uploads: [{ id: "asset-1", kind: "drawing", status: "ready", createdAt: new Date(0), byteSize: 8 }],
-      aiUse: { built: false, entries: [] },
+      aiUse: {
+        built: true,
+        entries: [
+          { bookId: "book-a", pageId: "page-a", feature: "story_coach", provider: "anthropic", model: "synthetic-model", madeBy: "child", occurredAt: new Date(0) },
+          { bookId: "book-a", pageId: "page-a", feature: "magic_polish", provider: "synthetic", model: "synthetic-image-model", madeBy: "grown_up", occurredAt: new Date(0) },
+        ],
+      },
     },
   ],
 };
@@ -73,7 +79,12 @@ describe("/settings/privacy", () => {
     expect(html).toContain("3 pages by Kid A");
     expect(html).toContain("Drawing");
     expect(html).toContain("AI help log");
-    expect(html).toContain("the AI helpers aren’t switched on yet");
+    // The AI-use log (SS-82): which helper, who, which model, when; never content.
+    expect(html).toContain("Story Coach");
+    expect(html).toContain("used by Kid A");
+    expect(html).toContain("Magic Polish");
+    expect(html).toContain("used by a grown-up on their page");
+    expect(html).toContain("synthetic-image-model");
     expect(html).toContain('name="childProfileId" value="child-a"');
     expect(html).toContain('name="confirmDelete"');
     // Never the PIN itself.

@@ -10,17 +10,10 @@ Flags can only take AI away. They can never raise a child above the level the pa
 
 | Piece | Where | What it does |
 |---|---|---|
-| `getAiLevelForPage(ctx, { pageId })` | `packages/db/src/access/aiAccess.ts` | Authorized as `aiAccess.read` on the page: whoever may change the page, with VPC and the family's `ai_features` consent. Returns the **lowest** level of the acting child and every child credited on the page. Returns Full only when no child is involved (an adult's own page). A missing child profile or an unknown value counts as Off |
-| `createAiAccessCheck({ readAiLevel, flags })` | `packages/ai/src/access.ts` | The `AiAccessCheck` every AI endpoint passes to `createAiClient`. Allows only when the D1 level isn't Off **and** the `ai-helpers` kill switch **and** the feature's own flag are on. It returns the D1 level unchanged. Any failure (a denial, a throw, an unknown level, no flags) refuses the call |
+| `getAiLevelForPage(ctx, { pageId })` | `packages/db/src/access/aiAccess.ts` | Authorized as `aiAccess.read` on the page: whoever may change the page, with VPC and the family's `ai_features` consent. Returns the **lowest** level of the acting child, every child credited on the page and every child contributor on the book (SS-82), and the scope D1 gives the page (family, book, acting child). Returns Full only in a book with no child in it. A missing child profile or an unknown value counts as Off |
+| `createAiAccessCheck({ readAiLevel, flags })` | `packages/ai/src/access.ts` | The `AiAccessCheck` every AI endpoint uses. Allows only when the D1 scope matches the call's context, the D1 level isn't Off **and** the `ai-helpers` kill switch **and** the feature's own flag are on. It returns the D1 level unchanged. Any failure (a denial, a throw, an unknown level, a scope mismatch, no flags) refuses the call |
 
-SS-82 builds the parent's AI-level screen and wires the access check at the boundary:
-
-```ts
-const accessCheck = createAiAccessCheck({
-  readAiLevel: (call) => getAiLevelForPage(access, { pageId: call.pageId }),
-  flags, // from createFlagEvaluatorFromEnv(env, provider)
-});
-```
+SS-82 wired it: `createServerAiClient` (`packages/ai/src/wiring.ts`) builds the access check over `getAiLevelForPage`, and `aiClientFor(actor)` (`apps/web/lib/ai/server.ts`) is the one way an endpoint gets the client. Parents set the level on `/family/children` behind the grown-up PIN.
 
 ## The flags
 
@@ -64,7 +57,7 @@ Logs carry the flag key and an error class name only, never the family ID or its
 | Piece | Status |
 |---|---|
 | `FlagProvider` interface, family keyer, evaluator, in-memory fake, browser guard | Done (SS-36) |
-| AI access check (D1 level + flags) | Done (SS-36). SS-82 wires it and builds the parent screen |
+| AI access check (D1 level + flags) | Done (SS-36) and wired with the parent screen (SS-82) |
 | LaunchDarkly adapter | **Not built.** The supported Workers SDK, `@launchdarkly/cloudflare-server-sdk`, reads flags from Workers KV that LaunchDarkly's Cloudflare integration fills. LaunchDarkly's docs say that integration is only on "select plans" (contact Sales), which appears to mean a paid plan. The Node server SDK isn't viable on Workers: it needs long-lived connections, and each isolate would count as a service connection. We enable nothing paid without the founder's decision. SS-169 tracks it. Syncing flag data into KV ourselves was rejected: LaunchDarkly doesn't document it, so it carries a terms risk |
 | LaunchDarkly project, environments, flags | Not created |
 | `FLAG_CONTEXT_SECRET`, `LAUNCHDARKLY_SDK_KEY` secrets | Not set. Use `wrangler secret put <NAME> --env <env>`. Locally, the placeholders are in `apps/web/.dev.vars.example` |

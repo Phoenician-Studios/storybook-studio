@@ -16,6 +16,11 @@ import type { AiAccessCheck, AiCallContext } from "./hooks";
 // a flag can never raise a child above what their parent chose. Any failure
 // (a lookup that throws, a level that isn't known, a flag that can't be
 // evaluated) gives the safest outcome: no AI.
+//
+// The D1 read also says where the call lands (the page's book and family,
+// and the acting child from the session). A call whose context names another
+// family, book or child is refused (SS-82), so the flags, the rate limits and
+// the AI-use log can never be keyed to someone else.
 
 /** The flag that rolls out (or switches off) each AI helper. */
 export const aiFeatureFlags: Readonly<Record<AiFeature, FlagKey>> = {
@@ -30,14 +35,32 @@ export const aiKillSwitchFlag: FlagKey = "ai-helpers";
 
 export interface AiAccessCheckDeps {
   /**
-   * Reads the AI level for the call from D1, through the policy layer. The
-   * boundary wires it to `getAiLevelForPage(access, { pageId })`; it throws
-   * when the actor may not use AI on the page.
+   * Reads the AI level for the call from D1, through the policy layer, with
+   * the scope D1 and the session give the page. The boundary wires it to
+   * `getAiLevelForPage(access, { pageId })` (see wiring.ts); it throws when
+   * the actor may not use AI on the page.
    */
-  readonly readAiLevel: (context: AiCallContext) => Promise<{ readonly aiLevel: unknown }>;
+  readonly readAiLevel: (context: AiCallContext) => Promise<AiLevelRead>;
   /** Null (no flag configuration) refuses every call. */
   readonly flags: FlagEvaluator | null;
   readonly logger?: Logger;
+}
+
+/** What the D1 read returns: the level, and where the call lands. */
+export interface AiLevelRead {
+  readonly aiLevel: unknown;
+  readonly scope?: {
+    readonly familyId: unknown;
+    readonly bookId: unknown;
+    readonly childProfileId: unknown;
+  };
+}
+
+/** True only when D1's scope is present and names the same family, book and acting child as the call. */
+function scopeMatches(read: AiLevelRead, context: AiCallContext): boolean {
+  const scope = read.scope;
+  if (scope === undefined || scope === null || typeof scope !== "object") return false;
+  return scope.familyId === context.familyId && scope.bookId === context.bookId && scope.childProfileId === context.childProfileId;
 }
 
 function isAiLevel(value: unknown): value is AiLevel {
@@ -54,11 +77,11 @@ export function createAiAccessCheck(deps: AiAccessCheckDeps): AiAccessCheck {
       const featureFlag = aiFeatureFlags[feature];
       if (featureFlag === undefined) return { allowed: false };
 
-      let level: unknown;
+      let read: AiLevelRead;
       let killSwitchOn: boolean;
       let featureOn: boolean;
       try {
-        [{ aiLevel: level }, killSwitchOn, featureOn] = await Promise.all([
+        [read, killSwitchOn, featureOn] = await Promise.all([
           deps.readAiLevel(context),
           flags.isEnabled(aiKillSwitchFlag, context.familyId),
           flags.isEnabled(featureFlag, context.familyId),
@@ -68,6 +91,12 @@ export function createAiAccessCheck(deps: AiAccessCheckDeps): AiAccessCheck {
         return { allowed: false };
       }
 
+      if (read === null || typeof read !== "object") return { allowed: false };
+      if (!scopeMatches(read, context)) {
+        log.log("warn", "ai.access_check.scope_mismatch", { feature });
+        return { allowed: false };
+      }
+      const level = read.aiLevel;
       if (!isAiLevel(level) || level === "off") return { allowed: false };
       if (killSwitchOn !== true || featureOn !== true) {
         log.log("info", "ai.access_check.flag_off", { feature });

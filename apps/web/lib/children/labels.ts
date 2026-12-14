@@ -8,9 +8,31 @@ export const ageBandLabels: Readonly<Record<AgeBand, { mode: string; ages: strin
   "9-12": { mode: "Explorer", ages: "ages 9–12" },
 };
 
-// Copy from the Settings mockup board ("AI help for each child").
-export const aiLevelLabels: Readonly<Record<AiLevel, { name: string; summary: string }>> = {
-  off: { name: "Off", summary: "Drawing, writing, read-aloud of their own words. No AI calls at all." },
-  light: { name: "Light", summary: "Story Coach questions, spelling hints, read-back, paper-drawing clean-up." },
-  full: { name: "Full", summary: "Light, plus Magic Polish, Character Keeper and the animated flipbook." },
+// Copy from the Settings mockup board ("AI help for each child"). `summary`
+// is the legend under the levels; `description` is the note shown with a
+// child's current level.
+export const aiLevelLabels: Readonly<Record<AiLevel, { name: string; summary: string; description: string }>> = {
+  off: {
+    name: "Off",
+    summary: "Drawing, writing, read-aloud of their own words. No AI calls at all.",
+    description: "AI is off. They can still draw, write, hear their own words read aloud and print books.",
+  },
+  light: {
+    name: "Light",
+    summary: "Story Coach questions, spelling hints, read-back, paper-drawing clean-up.",
+    description: "Story Coach asks questions when they’re stuck, spelling hints wait for a tap, and paper drawings get cleaned up. No illustration changes.",
+  },
+  full: {
+    name: "Full",
+    summary: "Light, plus Magic Polish, Character Keeper and the animated flipbook.",
+    description: "Everything in Light, plus Magic Polish of their drawings (original always kept), Character Keeper and the animated flipbook.",
+  },
+};
+
+/** Labels for the AI helpers in the AI-use log (SS-82). */
+export const aiFeatureLabels: Readonly<Record<string, string>> = {
+  story_coach: "Story Coach",
+  word_helper: "Spelling hints",
+  read_aloud: "Read-back",
+  magic_polish: "Magic Polish",
 };

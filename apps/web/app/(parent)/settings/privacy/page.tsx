@@ -9,7 +9,7 @@ import { checkboxClass } from "@/components/consent/VerifyFields";
 import { GrownUpPinGate } from "@/components/grownUp/GrownUpPinGate";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
-import { ageBandLabels, aiLevelLabels } from "@/lib/children/labels";
+import { ageBandLabels, aiFeatureLabels, aiLevelLabels } from "@/lib/children/labels";
 import { setSeparateConsentAction } from "@/lib/consent/actions";
 import { deleteChildProfileAction } from "@/lib/privacy/actions";
 
@@ -128,7 +128,8 @@ function ChildData({ data, unlocked }: { readonly data: ChildDataView; readonly 
             <ul className="flex flex-col gap-1">
               {aiUse.entries.map((e, i) => (
                 <li key={i} className="flex flex-wrap gap-x-3">
-                  <span className="font-bold">{e.feature}</span>
+                  <span className="font-bold">{aiFeatureLabels[e.feature] ?? e.feature}</span>
+                  <span className="text-ink-muted">{e.madeBy === "child" ? `used by ${profile.nickname}` : "used by a grown-up on their page"}</span>
                   <span className="text-ink-muted">{e.model}</span>
                   <span className="text-ink-muted">{day(e.occurredAt)}</span>
                 </li>
