@@ -75,6 +75,12 @@ describe("the retention schedule", () => {
       expect(byId.get("ai_versions")?.data).toMatch(/original drawing is always kept/);
     });
 
+    it("download ZIPs: deleted after the download, or after 24 hours (SS-166)", () => {
+      expect(byId.get("data_exports")?.keptFor).toMatch(new RegExp(`never more than ${retentionPeriods.dataExportHours} hours`));
+      expect(byId.get("data_exports")?.deletion).toMatch(new RegExp(`after ${retentionPeriods.dataExportHours} hours`));
+      expect(byId.get("data_exports")?.deletion).toMatch(/as soon as your download finishes/);
+    });
+
     it("every warning comes at least the minimum warning period before its deletion", () => {
       expect(retentionPeriods.untouchedDraftDays - retentionPeriods.untouchedDraftWarningDays).toBeGreaterThanOrEqual(minimumWarningDays);
       expect(Math.min(...retentionPeriods.inactiveAccountWarningDaysBefore)).toBeGreaterThanOrEqual(minimumWarningDays);

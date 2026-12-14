@@ -80,6 +80,23 @@ export {
   type ChildUploadView,
   type PlannedSection,
 } from "./childData";
+export {
+  ArchiveRateLimitedError,
+  ArchiveTooLargeError,
+  createChildDataArchive,
+  dataExportPathPrefix,
+  dataExportTtlMs,
+  maxArchiveBytes,
+  maxArchiveFiles,
+  maxArchivesPerDay,
+  purgeDataExports,
+  readDataExport,
+  type ArchivedFile,
+  type ChildDataArchive,
+  type ChildDataArchiveIndex,
+  type DataExportDownload,
+  type DataExportPurgeResult,
+} from "./dataExport";
 export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook, type SavedBookView } from "./books";
 export { listPages, updatePageText, type PageView, type SavedPageView } from "./pages";
 export {

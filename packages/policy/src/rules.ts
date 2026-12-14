@@ -330,4 +330,6 @@ export const rules: Rules = {
   "legalHold.clear": staffOnly,
   "legalHold.expire": retentionJobOnly,
   "legalHold.purgeRecords": retentionJobOnly,
+  // The parents' download ZIPs (SS-166): only the nightly retention job deletes leftovers.
+  "retention.purgeDataExports": retentionJobOnly,
 };

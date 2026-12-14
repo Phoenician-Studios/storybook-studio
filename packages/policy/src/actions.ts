@@ -270,6 +270,11 @@ export interface ActionResourceMap {
    * and dates, no content. The retention job only.
    */
   "legalHold.purgeRecords": DatabaseResource;
+  /**
+   * Delete the parents' download ZIPs (SS-166) that were downloaded or are
+   * 24 hours old, with their R2 objects. The retention job only.
+   */
+  "retention.purgeDataExports": DatabaseResource;
 }
 
 export type Action = keyof ActionResourceMap;
@@ -352,6 +357,7 @@ const actionList = {
   "legalHold.clear": true,
   "legalHold.expire": true,
   "legalHold.purgeRecords": true,
+  "retention.purgeDataExports": true,
 } satisfies Record<Action, true>;
 
 /** All actions, for tests and audit metadata. */

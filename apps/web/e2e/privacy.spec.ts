@@ -46,10 +46,17 @@ test("a parent reviews a child's data and deletes the profile behind the grown-u
   await page.waitForURL("**/settings/privacy?saved=1*");
   await expect(sharing.getByRole("button", { name: "Narration recording", exact: true })).toHaveAttribute("aria-pressed", "false");
 
-  // Download everything (SS-66).
+  // Download everything (SS-66): the words and lists only, as JSON.
   const download = page.waitForEvent("download");
-  await page.getByRole("link", { name: "Download your children’s data" }).click();
+  await page.getByRole("link", { name: "Download a smaller file without the drawings" }).click();
   expect((await download).suggestedFilename()).toMatch(/^storybook-studio-children-\d{4}-\d{2}-\d{2}\.json$/);
+
+  // The ZIP with the drawings and recordings (SS-166): one download through a signed URL.
+  const zip = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download everything (books, drawings, recordings)" }).click();
+  const zipFile = await zip;
+  expect(zipFile.suggestedFilename()).toMatch(/^storybook-studio-children-\d{4}-\d{2}-\d{2}\.zip$/);
+  expect(await zipFile.failure()).toBeNull();
 
   await page.getByLabel("I want to delete Pip’s profile and everything they made").check();
   await page.getByRole("button", { name: "Delete Pip’s profile" }).click();

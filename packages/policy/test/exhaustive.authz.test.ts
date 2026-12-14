@@ -571,6 +571,14 @@ const expected: { readonly [A in Action]: Row } = {
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y,
   },
+  // SS-166: new row. Only the retention job deletes leftover download ZIPs.
+  "retention.purgeDataExports": {
+    parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
+    child: "system_only", sibling: "system_only", childNoVpc: "system_only",
+    coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
+    otherParent: "system_only", otherChild: "system_only",
+    staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y,
+  },
 };
 
 describe("exhaustive authorization matrix: every action × subject", () => {

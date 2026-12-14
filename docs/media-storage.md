@@ -44,6 +44,7 @@ Keys are a prefix and a random UUID, nothing else: no family, child or book IDs,
 |---|---|
 | `raw/` | Raw uploads (photos or scans of paper drawings, kind `upload`). Deleted after processing (SS-74). The asset row gets `delete_after` = 1 day, and the bucket's lifecycle rule deletes anything under `raw/` after 1 day as a backstop |
 | `media/` | Everything else: drawings, processed images, narration, snapshots, print PDFs |
+| `export/` | A parent's download ZIP (SS-166), one `data_export` row each. Only an `export` token can name one (an asset token can't), and the download needs the parent's session and PIN too. Deleted after the download, and by the nightly `data-exports` rule within 24 hours ([privacy-dashboard.md](privacy-dashboard.md#with-the-drawings-and-recordings-the-zip-ss-166)). A bucket lifecycle rule deleting `export/` after 1 day is the recommended backstop, like `raw/`; it is not set by this repo |
 
 Deleting an `asset` row doesn't delete the R2 object by itself. A deletion queues the object's key in `media_deletion` in the same batch, deletes the object straight away, and the nightly retention sweep deletes anything left (SS-66, [privacy-dashboard.md](privacy-dashboard.md#the-media-deletion-queue)).
 
