@@ -44,6 +44,20 @@ describe("the retention schedule", () => {
     const byId = new Map(retentionSchedule.map((row) => [row.id, row]));
     const month = 365 / 12;
 
+    it("print files (SS-97): 60 days after delivery, 90 after shipping, 30 after a cancellation", () => {
+      const row = byId.get("print_files");
+      expect(row?.notEnforcedByJob).toBeUndefined();
+      expect(row?.keptFor).toMatch(/60 days after delivery/);
+      expect(row?.keptFor).toMatch(/90 days after shipping/);
+      expect(row?.keptFor).toMatch(/30 days after an order is cancelled/);
+      expect(row?.deletion).toMatch(/with the book/);
+      expect(retentionPeriods.printFileAfterDeliveryDays).toBe(60);
+      expect(retentionPeriods.printFileAfterShipDays).toBe(90);
+      expect(retentionPeriods.printFileAfterCancelDays).toBe(30);
+      // The shipping backstop never deletes sooner than the delivery period would.
+      expect(retentionPeriods.printFileAfterShipDays).toBeGreaterThanOrEqual(retentionPeriods.printFileAfterDeliveryDays);
+    });
+
     it("untouched drafts: deleted at 12 months, warned at 11", () => {
       expect(byId.get("untouched_drafts")?.keptFor).toBe("12 months");
       expect(byId.get("untouched_drafts")?.deletion).toMatch(/at 11 months/);

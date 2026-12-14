@@ -22,3 +22,4 @@ export {
 } from "./warnings";
 export { purgeIdleAiVersions } from "./aiVersions";
 export { purgeStaffAuthRecords, type StaffAuthPurgeResult } from "./staffAuth";
+export { purgeExpiredPrintFiles } from "./printFiles";

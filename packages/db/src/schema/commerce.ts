@@ -67,7 +67,13 @@ export const orderItem = sqliteTable(
   ],
 );
 
-/** A print-on-demand job for one order item, with the vendor's ID and tracking. */
+/**
+ * A print-on-demand job for one order item, with the vendor's ID and tracking.
+ * SS-97: the renderer stores the interior PDF (`pdf_asset_id`) and the cover
+ * PDF (`cover_pdf_asset_id`), book assets of kind `print_pdf`, so deleting
+ * the book deletes them. The `print-files` retention rule deletes them after
+ * `delivered_at`, `shipped_at`, or a cancellation (packages/policy retention.ts).
+ */
 export const printJob = sqliteTable(
   "print_job",
   {
@@ -79,10 +85,15 @@ export const printJob = sqliteTable(
     vendorId: text("vendor_id"),
     status: text("status", { enum: printJobStatuses }).notNull().default("queued"),
     pdfAssetId: text("pdf_asset_id").references(() => asset.id, { onDelete: "set null" }),
+    coverPdfAssetId: text("cover_pdf_asset_id").references(() => asset.id, { onDelete: "set null" }),
+    /** When both PDFs passed preflight and were stored (SS-97). */
+    renderedAt: timestamp("rendered_at"),
     carrier: text("carrier"),
     trackingNumber: text("tracking_number"),
     trackingUrl: text("tracking_url"),
     shippedAt: timestamp("shipped_at"),
+    /** When the carrier reported delivery; starts the print files' 60 days (SS-97). */
+    deliveredAt: timestamp("delivered_at"),
     ...timestamps(),
   },
   (t) => [
