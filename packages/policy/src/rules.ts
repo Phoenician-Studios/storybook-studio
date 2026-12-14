@@ -314,6 +314,12 @@ export const rules: Rules = {
   "retentionNotice.read": parentOnly(ownFamily),
   // Staff sign-in records (SS-171): only the nightly retention job.
   "retention.purgeStaffAuth": retentionJobOnly,
+  // A parent's whole-account deletion (SS-165): the parent asks with
+  // family.delete (grown-up PIN and account password); the retention job
+  // finishes a request a legal hold or a failure left pending, and later
+  // deletes what the closed account kept once its periods run out.
+  "retention.deleteAccount": retentionJobOnly,
+  "retention.purgeClosedAccount": retentionJobOnly,
 
   // Legal holds (SS-167): staff set, clear and see them; the retention job
   // ends expired ones and deletes old records. Never gated on consent: a

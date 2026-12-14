@@ -29,6 +29,7 @@ From `legalHoldTerms` in [packages/policy/src/legalHold.ts](../packages/policy/s
 
 ## When it ends
 
+- **Account deletions (SS-165).** A parent who asks to delete the whole account while the family is held gets the same generic message; the request is recorded (`account_deletion`, pending) and the `account-deletions` rule, which runs right after `legal-hold-expiry`, deletes the account the night the hold ends. A closed account on hold keeps its consent records, audit log and orders past their periods until the hold ends (`closed-accounts` skips it).
 - **Expiry.** The nightly retention sweep (`workers/jobs`, rule `legal-hold-expiry`, the first rule of the sweep) ends every hold past its expiry and writes an `expired` event. If no other hold is active, the flag goes off and the deletions the hold paused run **in the same sweep**: the withdrawal deletion at once (its 30 days have passed), the other rules as their conditions say. Rules that need a warning first (untouched drafts, inactive accounts) record the warning now and delete after the warning period, as for any family; a held family gets no warnings while held.
 - **Staff clear it** (below). Deletions resume at the next nightly sweep; the parent can delete again at once.
 - **Records.** The hold and its events are deleted **3 years** after the hold ended (`legalHoldRecordDays`), by the same rule, matching the audit-log row of the published schedule. A hold whose family row is gone (no app path deletes a held family) is ended once past its expiry, so it can't stay active forever.

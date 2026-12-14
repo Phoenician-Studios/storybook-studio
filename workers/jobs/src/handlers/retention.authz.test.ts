@@ -8,7 +8,9 @@ import type { Env, MediaR2Binding } from "../runtime";
 import { memoryLogger, retentionBody } from "../../test/helpers";
 import type { EmailSender, OutgoingEmail } from "@storybook-studio/db/access";
 import {
+  accountDeletionsRule,
   aiQuotaWindowsRule,
+  closedAccountsRule,
   createRetentionHandler,
   createRetentionWarningEmailRule,
   deletionWindowRule,
@@ -493,5 +495,133 @@ describe("retention sweep: expired legal holds (SS-167)", () => {
   it("a D1 failure fails the sweep (retry, then alert)", async () => {
     const broken = { ...env(), DB: { prepare: () => { throw new Error("synthetic D1 outage"); } } };
     await expect(createRetentionHandler([legalHoldExpiryRule])(job, { env: broken as Env, log: memoryLogger(), attempt: 1 })).rejects.toBeInstanceOf(RetentionRuleFailedError);
+  });
+});
+
+describe("retention sweep: whole-account deletions (SS-165)", () => {
+  /** A family whose parent asked to delete the account, with a child, a file in R2 and an order. */
+  async function closingFamily(n: number, opts: { held?: boolean; completedDaysAgo?: number } = {}) {
+    const fam = `fam-acct-${n}`;
+    const key = objectKey(5000 + n);
+    await exec("INSERT INTO family (id, legal_hold, created_at, updated_at) VALUES (?, ?, ?, ?)", fam, opts.held ? 1 : 0, Date.now(), Date.now());
+    await exec(
+      "INSERT INTO parent_user (id, family_id, role, name, email, email_verified, created_at, updated_at) VALUES (?, ?, 'owner', 'Synthetic Parent', ?, 1, ?, ?)",
+      `parent-acct-${n}`,
+      fam,
+      `parent-acct-${n}@example.test`,
+      Date.now(),
+      Date.now(),
+    );
+    await exec(
+      "INSERT INTO child_profile (id, family_id, nickname, age_band, avatar, pin_hash, ai_level, created_at, updated_at) VALUES (?, ?, 'Kid Acct', '5-8', 'avatar-fox', 'hash:synthetic', 'off', ?, ?)",
+      `kid-acct-${n}`,
+      fam,
+      Date.now(),
+      Date.now(),
+    );
+    await media.put(key, new Uint8Array([1]).buffer, { httpMetadata: { contentType: "image/png" }, onlyIf: { etagDoesNotMatch: "*" } });
+    await exec(
+      "INSERT INTO asset (id, family_id, kind, status, r2_key, content_type, created_by_child_profile_id, created_at) VALUES (?, ?, 'drawing', 'ready', ?, 'image/png', ?, ?)",
+      `asset-acct-${n}`,
+      fam,
+      key,
+      `kid-acct-${n}`,
+      Date.now(),
+    );
+    await exec("INSERT INTO consent_record (id, family_id, purpose, action, method, notice_version, recorded_at) VALUES (?, ?, 'vpc', 'granted', 'card_check', 'test-1', ?)", `consent-acct-${n}`, fam, Date.now());
+    const completed = opts.completedDaysAgo;
+    await exec(
+      "INSERT INTO account_deletion (id, family_id, status, requested_at, completed_at) VALUES (?, ?, ?, ?, ?)",
+      `acct-del-${n}`,
+      fam,
+      completed === undefined ? "pending" : "completed",
+      Date.now(),
+      completed === undefined ? null : Date.now() - completed * day,
+    );
+    return { fam, key };
+  }
+
+  async function rows(sql: string, ...values: unknown[]) {
+    return (await db.prepare(sql).bind(...values).all()).results;
+  }
+
+  it("runs right after the legal-hold expiry, so a request a hold paused runs the same night", () => {
+    expect(retentionRules[1]).toBe(accountDeletionsRule);
+    expect(accountDeletionsRule.enforces).toEqual(["account_deletion"]);
+    expect(closedAccountsRule.enforces).toEqual(["consent_records", "account_deletion"]);
+  });
+
+  it("allowed: finishes a pending request (rows, R2 object, parent), keeps what the schedule keeps; counts only in the logs", async () => {
+    const a = await closingFamily(1);
+    const log = memoryLogger();
+    await createRetentionHandler([accountDeletionsRule])(job, { env: env(), log, attempt: 1 });
+    expect(await rows("SELECT id FROM child_profile WHERE family_id = ?", a.fam)).toEqual([]);
+    expect(await rows("SELECT id FROM parent_user WHERE family_id = ?", a.fam)).toEqual([]);
+    expect(await media.get(a.key)).toBeNull();
+    expect(await rows("SELECT status FROM account_deletion WHERE family_id = ?", a.fam)).toEqual([{ status: "completed" }]);
+    // The consent records are kept, ending in the revocation the deletion wrote.
+    expect(await rows("SELECT action FROM consent_record WHERE family_id = ? ORDER BY recorded_at, rowid", a.fam)).toEqual([{ action: "granted" }, { action: "revoked" }]);
+    expect(JSON.stringify(log.entries)).not.toMatch(/fam-acct-1|example\.test|Kid Acct/);
+  });
+
+  it("a request on legal hold waits, with a warning; the hold expiring releases it in the same sweep", async () => {
+    const a = await closingFamily(2, { held: true });
+    await exec(
+      "INSERT INTO legal_hold (id, family_id, reason_code, set_by, set_at, expires_at) VALUES ('hold-acct-2', ?, 'litigation', 'staff-synthetic', ?, ?)",
+      a.fam,
+      Date.now() - 30 * day,
+      Date.now() + 10 * day,
+    );
+    const log = memoryLogger();
+    await createRetentionHandler([legalHoldExpiryRule, accountDeletionsRule])(job, { env: env(), log, attempt: 1 });
+    expect(await rows("SELECT id FROM child_profile WHERE family_id = ?", a.fam)).toHaveLength(1);
+    expect(log.entries.find((e) => e.event === "retention.account_deletion.held")).toMatchObject({ level: "warn", fields: { accounts: 1 } });
+
+    await exec("UPDATE legal_hold SET expires_at = ? WHERE id = 'hold-acct-2'", Date.now() - day);
+    await createRetentionHandler([legalHoldExpiryRule, accountDeletionsRule])(job, { env: env(), log: memoryLogger(), attempt: 1 });
+    expect(await rows("SELECT id FROM child_profile WHERE family_id = ?", a.fam)).toEqual([]);
+    expect(await media.get(a.key)).toBeNull();
+  });
+
+  it("cross-family: only families with a request are touched", async () => {
+    const a = await closingFamily(3);
+    const kept = await closingFamily(4, { completedDaysAgo: 1 });
+    await createRetentionHandler([accountDeletionsRule])(job, { env: env(), log: memoryLogger(), attempt: 1 });
+    expect(await rows("SELECT id FROM child_profile WHERE family_id = ?", a.fam)).toEqual([]);
+    // A completed request is never run again: the child row seeded with it stays.
+    expect(await rows("SELECT id FROM child_profile WHERE family_id = ?", kept.fam)).toHaveLength(1);
+  });
+
+  it("closed accounts: consent records and the audit log go 3 years after closing, then the empty family row", async () => {
+    const old = await closingFamily(5, { completedDaysAgo: 3 * 365 + 2 });
+    await exec("DELETE FROM child_profile WHERE family_id = ?", old.fam);
+    await exec("DELETE FROM asset WHERE family_id = ?", old.fam);
+    await exec("DELETE FROM parent_user WHERE family_id = ?", old.fam);
+    const recent = await closingFamily(6, { completedDaysAgo: 30 });
+    await createRetentionHandler([closedAccountsRule])(job, { env: env(), log: memoryLogger(), attempt: 1 });
+    expect(await rows("SELECT id FROM family WHERE id = ?", old.fam)).toEqual([]);
+    expect(await rows("SELECT id FROM consent_record WHERE family_id = ?", old.fam)).toEqual([]);
+    expect(await rows("SELECT id FROM consent_record WHERE family_id = ?", recent.fam)).toHaveLength(1);
+  });
+
+  it("denied: run as the backup job or a parent, nothing is deleted", async () => {
+    const a = await closingFamily(7);
+    const { createDatabase, resumeAccountDeletions, purgeClosedAccounts } = await import("@storybook-studio/db/access");
+    const asBackup = { db: createDatabase(db as never), actor: { kind: "system", job: "backup" } as const };
+    await expect(resumeAccountDeletions(asBackup, { bucket: media })).rejects.toMatchObject({ reason: "system_not_allowed" });
+    const asParent = { db: createDatabase(db as never), actor: { kind: "parent", parentUserId: "parent-acct-7", familyId: a.fam, grownUpPinVerified: true } as const };
+    await expect(resumeAccountDeletions(asParent, { bucket: media })).rejects.toMatchObject({ reason: "system_only" });
+    await closingFamily(8, { completedDaysAgo: 3 * 365 + 2 });
+    await expect(purgeClosedAccounts(asBackup)).rejects.toMatchObject({ reason: "system_not_allowed" });
+    expect(await rows("SELECT id FROM child_profile WHERE family_id = ?", a.fam)).toHaveLength(1);
+    // The real rules then run as the retention job (the leftovers of this describe).
+    await createRetentionHandler([accountDeletionsRule])(job, { env: env(), log: memoryLogger(), attempt: 2 });
+    expect(await rows("SELECT id FROM child_profile WHERE family_id = ?", a.fam)).toEqual([]);
+  });
+
+  it("a D1 failure fails the sweep (retry, then alert)", async () => {
+    const broken = { ...env(), DB: { prepare: () => { throw new Error("synthetic D1 outage"); } } };
+    await expect(createRetentionHandler([accountDeletionsRule])(job, { env: broken as Env, log: memoryLogger(), attempt: 1 })).rejects.toBeInstanceOf(RetentionRuleFailedError);
+    await expect(createRetentionHandler([closedAccountsRule])(job, { env: broken as Env, log: memoryLogger(), attempt: 1 })).rejects.toBeInstanceOf(RetentionRuleFailedError);
   });
 });

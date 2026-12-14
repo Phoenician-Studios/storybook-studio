@@ -168,6 +168,8 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "retention.purgeNarration": familyA,
   "retention.purgeSessions": database,
   "retention.purgeStaffAuth": database,
+  "retention.deleteAccount": familyA,
+  "retention.purgeClosedAccount": familyA,
   "retentionNotice.read": familyA,
   "legalHold.read": familyA,
   "legalHold.list": staffQueue,

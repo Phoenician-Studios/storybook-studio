@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysToMs, minimumWarningDays, retentionPeriods, retentionSchedule, staffAuthPeriods, staffRetentionSchedule } from "../src";
+import { accountDeletionGraceDays, accountDeletionKeeps, daysToMs, minimumWarningDays, retentionPeriods, retentionSchedule, staffAuthPeriods, staffRetentionSchedule } from "../src";
 
 // The written retention schedule (COPPA §312.10) shown in the direct notice
 // (SS-163). Interim periods, pending attorney review.
@@ -113,5 +113,44 @@ describe("the staff retention schedule (SS-171)", () => {
 
   it("never stores an IP address, password or code in the audit trail", () => {
     expect(staffRetentionSchedule.find((row) => row.id === "staff_sign_in_audit")?.data).toMatch(/no IP address, password or code/);
+  });
+});
+
+// SS-165: deleting the whole account. What it keeps is listed, each with its
+// period, and the plain-language row agrees with the periods the jobs read.
+describe("deleting the whole account (SS-165)", () => {
+  const byId = new Map(retentionSchedule.map((row) => [row.id, row]));
+  const year = 365;
+
+  it("runs at once: no grace period (interim, pending attorney review)", () => {
+    expect(accountDeletionGraceDays).toBe(0);
+    expect(byId.get("account_deletion")?.keptFor).toMatch(/at once/);
+  });
+
+  it("keeps consent records and the audit log 3 years, orders 7 years, matching the schedule rows", () => {
+    expect(Math.round(retentionPeriods.closedAccountRecordDays / year)).toBe(3);
+    expect(Math.round(retentionPeriods.orderRecordDays / year)).toBe(7);
+    expect(byId.get("consent_records")?.keptFor).toMatch(/3 years after/);
+    expect(byId.get("account_deletion")?.keptFor).toMatch(/3 years/);
+    expect(byId.get("account_deletion")?.keptFor).toMatch(/7 years/);
+    const keeps = new Map(accountDeletionKeeps.map((k) => [k.id, k]));
+    expect(keeps.get("consent_records")).toMatchObject({ keptFor: "3 years", period: "closedAccountRecordDays" });
+    expect(keeps.get("audit_log")).toMatchObject({ keptFor: "3 years", period: "closedAccountRecordDays" });
+    expect(keeps.get("orders")).toMatchObject({ keptFor: "7 years after the order", period: "orderRecordDays" });
+  });
+
+  it("every kept item says what, for how long and why, holds no child content, and is never indefinite", () => {
+    expect(new Set(accountDeletionKeeps.map((k) => k.id)).size).toBe(accountDeletionKeeps.length);
+    for (const k of accountDeletionKeeps) {
+      expect(k.data.trim().length, k.id).toBeGreaterThan(0);
+      expect(k.keptFor.trim().length, k.id).toBeGreaterThan(0);
+      expect(k.why.trim().length, k.id).toBeGreaterThan(0);
+      expect(`${k.keptFor} ${k.why}`, k.id).not.toMatch(/indefinite|forever|permanent/i);
+      expect(k.period === "legal_hold" || k.period in retentionPeriods, k.id).toBe(true);
+    }
+  });
+
+  it("never hints at a hold on the parent dashboard, where this list is shown", () => {
+    for (const k of accountDeletionKeeps) expect(`${k.data} ${k.keptFor} ${k.why}`, k.id).not.toMatch(/hold|report|NCMEC/i);
   });
 });

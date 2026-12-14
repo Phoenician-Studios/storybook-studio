@@ -50,6 +50,16 @@ export {
 } from "./grownUpPin";
 export { DeletionOnHoldError } from "./childDeletion";
 export {
+  deleteFamilyAccount,
+  purgeClosedAccounts,
+  resumeAccountDeletions,
+  type AccountDeletionCounts,
+  type AccountDeletionInput,
+  type AccountDeletionResult,
+  type AccountDeletionResumeResult,
+  type ClosedAccountPurgeResult,
+} from "./accountDeletion";
+export {
   purgeWithdrawnChildData,
   sendWithdrawalReminders,
   type WithdrawalPurgeResult,

@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { check, index, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { id, oneOf, timestamp } from "./columns";
 import { book } from "./book";
-import { retentionWarningKinds, retentionWarningStages, withdrawalDeletionStatuses } from "./enums";
+import { accountDeletionStatuses, retentionWarningKinds, retentionWarningStages, withdrawalDeletionStatuses } from "./enums";
 import { family } from "./family";
 
 /**
@@ -103,5 +103,37 @@ export const retentionWarning = sqliteTable(
     check("retention_warning_kind_check", oneOf(t.kind, retentionWarningKinds)),
     check("retention_warning_stage_check", oneOf(t.stage, retentionWarningStages)),
     check("retention_warning_book_check", sql`(${t.kind} = 'untouched_draft') = (${t.bookId} is not null)`),
+  ],
+);
+
+/**
+ * A parent's request to delete the whole family account (SS-165). Written,
+ * on its own, before the deletion runs, so a request survives a failure part
+ * way through or a legal hold: the nightly retention job finishes every
+ * `pending` one (`resumeAccountDeletions`). The deletion's own batch marks it
+ * `completed` last, and every statement in that batch re-checks that it is
+ * still pending and the family isn't on legal hold.
+ *
+ * Once completed, it marks the family row as a closed account: what the
+ * account keeps (packages/policy `accountDeletionKeeps`: consent records, the
+ * audit log, order records) hangs off that row until the `closed-accounts`
+ * rule deletes it, and this row with it (cascade). IDs and times only: no
+ * name, email or reason.
+ */
+export const accountDeletion = sqliteTable(
+  "account_deletion",
+  {
+    id: id(),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => family.id, { onDelete: "cascade" }),
+    status: text("status", { enum: accountDeletionStatuses }).notNull().default("pending"),
+    requestedAt: timestamp("requested_at").notNull(),
+    completedAt: timestamp("completed_at"),
+  },
+  (t) => [
+    uniqueIndex("account_deletion_one_per_family").on(t.familyId),
+    index("account_deletion_status_idx").on(t.status, t.completedAt),
+    check("account_deletion_status_check", oneOf(t.status, accountDeletionStatuses)),
   ],
 );

@@ -8,7 +8,8 @@ COPPA ([16 CFR §312.10](https://www.ecfr.gov/current/title-16/chapter-I/subchap
 
 `packages/policy/src/retention.ts` is the single source:
 
-- `retentionSchedule`: one row per kind of data, in plain language. The direct notice (`/consent`, SS-163) and the public privacy notice (`/privacy`) both render it, so what we post can't drift from what the jobs do. Changing a row changes the notice in substance: bump `directNotice.version` (`apps/web/lib/consent/notice.ts`). SS-115 added two rows (deletion requests, sign-in records): `direct-notice-2026-12-interim-4`. SS-86 added `ai_versions` (2026-12-14): `direct-notice-2026-12-interim-5`.
+- `retentionSchedule`: one row per kind of data, in plain language. The direct notice (`/consent`, SS-163) and the public privacy notice (`/privacy`) both render it, so what we post can't drift from what the jobs do. Changing a row changes the notice in substance: bump `directNotice.version` (`apps/web/lib/consent/notice.ts`). SS-115 added two rows (deletion requests, sign-in records): `direct-notice-2026-12-interim-4`. SS-86 added `ai_versions` (2026-12-14): `direct-notice-2026-12-interim-5`. SS-165 added `account_deletion` and enforces `consent_records` after an account closes: `direct-notice-2026-12-interim-7`.
+- `accountDeletionKeeps` (SS-165): what deleting the whole account keeps, each with its period and why (consent records and the audit log 3 years, orders 7 years, anything a law requires). Shown on the dashboard's delete section and `/account-deleted`; `accountDeletionGraceDays` is 0.
 - `retentionPeriods`: the numbers the jobs read. `packages/policy/test/retention.test.ts` checks that they match the wording.
 - `minimumWarningDays` (30): no warned deletion happens unless its warning was recorded at least this long before (below).
 - `notEnforcedByJob`: on a row no job enforces, the reason (no period of its own, a platform setting, data that doesn't exist yet). Not shown to parents.
@@ -21,6 +22,7 @@ The nightly retention sweep (cron `17 8 * * *`, the `retention` queue, `workers/
 
 | Rule | Row(s) | What it deletes | Data access | Action |
 |---|---|---|---|---|
+| `account-deletions` | `account_deletion` | A parent's whole-account deletion left pending by a legal hold (the night the hold ends: this rule runs right after `legal-hold-expiry`) or by a failure part way (SS-165) | `resumeAccountDeletions` | `retention.deleteAccount` |
 | `withdrawal-deletions`, `withdrawal-reminders` | `withdrawn_consent` | Child data 30 days after a consent withdrawal; day-1 and day-23 emails (SS-66) | `purgeWithdrawnChildData`, `sendWithdrawalReminders` | `childData.purgeWithdrawn`, `childData.remindWithdrawn` |
 | `retention-warnings` | `untouched_drafts`, `books_and_account` | Records the warnings (below); deletes warnings made stale by an edit or a sign-in | `recordRetentionWarnings` | `retention.warnFamily` |
 | `retention-warning-emails` | same | Sends the warnings in the outbox (fails safe without a mailer) | `sendRetentionWarningEmails` | `retention.warnFamily` |
@@ -33,11 +35,12 @@ The nightly retention sweep (cron `17 8 * * *`, the `retention` queue, `workers/
 | `staff-auth-records` | `staff_accounts`, `staff_sessions`, `staff_sign_in_audit` (the internal staff schedule, `staffRetentionSchedule`, not shown to parents) | Expired staff sessions, second-factor challenges and enrollment links; staff accounts disabled, or never enrolled, for 30 days; staff sign-in audit events older than 1 year (SS-171, [staff-auth.md](staff-auth.md#retention-and-deletion)) | `purgeStaffAuthRecords` | `retention.purgeStaffAuth` |
 | `ai-versions` | `ai_versions` | AI versions of a page's picture (SS-86) not in the book for 30 days (`aiVersionUnchosenDays`, counted from when each was made or last taken out of the book), and at once any whose page or original drawing is gone. The AI file and its R2 object; the version row goes with its file. Never the child's original | `purgeIdleAiVersions` | `retention.purgeFamilyData` |
 | `ai-quota-windows` | `ai_rate_limits` | Ended AI rate-limit windows (SS-34) | `purgeExpiredAiQuota` | `aiQuota.purgeExpired` |
+| `closed-accounts` | `consent_records`, `account_deletion` | What a deleted account kept (`accountDeletionKeeps`): consent records and the audit log 3 years after closing (`closedAccountRecordDays`), orders 7 years after each order (`orderRecordDays`), then the empty family row (SS-165) | `purgeClosedAccounts` | `retention.purgeClosedAccount` |
 | `deleted-media` | `deletion_requests` | R2 objects a deletion couldn't delete at once (SS-66) | `purgeDeletedMedia` | `media.purge` |
 | `deletion-window` | `deletion_requests` | Deletes nothing: alerts (`retention.deletion.overdue`, error) on any file queued past the 7-day target | `checkDeletionWindow` | `media.purge` |
 | backup cron (`41 9 * * *`) | `backups` | Exports older than 30 days (SS-35, [backups.md](backups.md)) | `runBackup` | `database.backup` |
 
-Rows with no rule, and why: `child_profile` (no period; deleted by the parent), `ai_use_log` (cascades with the book, page, child and family), `ai_request_logs` (AI Gateway's own setting), `print_files` (no print files until print rendering is built), `consent_records` (no clock runs until account closing exists), `service_logs` (Workers Logs' platform retention). The reasons are in `retention.ts`.
+Rows with no rule, and why: `child_profile` (no period; deleted by the parent), `ai_use_log` (cascades with the book, page, child and family), `ai_request_logs` (AI Gateway's own setting), `print_files` (no print files until print rendering is built), `service_logs` (Workers Logs' platform retention). The reasons are in `retention.ts`.
 
 ### Safe, idempotent batches
 
@@ -90,4 +93,5 @@ Deleted data can stay in the nightly D1 export and in D1 Time Travel for up to 3
 
 - **[ATTORNEY]** Every period, the 30-day warning floor, and the inactivity deletion keeping the parent account.
 - Email provider: the outbox waits for it (SS-170).
-- Print files, consent records after account closing: rules come with the features that create that data (see `notEnforcedByJob`).
+- Print files: the rule comes with print rendering (see `notEnforcedByJob`).
+- Orders of open accounts: `orderRecordDays` (7 years) is enforced only for closed accounts (`closed-accounts`); the rule for open accounts comes with checkout, which creates the first orders. **[ATTORNEY]** the 7-year period is unverified.
