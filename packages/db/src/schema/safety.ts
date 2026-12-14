@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { index, sqliteTable, text, check } from "drizzle-orm/sqlite-core";
 import { asset, book, page } from "./book";
 import { id, oneOf, timestamp } from "./columns";
@@ -49,7 +50,9 @@ export const moderationFlag = sqliteTable(
  * current state for a (family, child, purpose) is its latest row. One row
  * covers one purpose, so separate disclosures are never bundled.
  * `child_profile_id` is null when the consent covers the whole family.
- * `notice_version` records which notice the parent saw.
+ * `notice_version` records which notice the parent saw, and `method` how
+ * the parent was verified: a VPC grant always has one (CHECK below).
+ * The consent's scope is its `purpose` plus `child_profile_id`.
  */
 export const consentRecord = sqliteTable(
   "consent_record",
@@ -75,6 +78,10 @@ export const consentRecord = sqliteTable(
     check("consent_record_purpose_check", oneOf(t.purpose, consentPurposes)),
     check("consent_record_action_check", oneOf(t.action, consentActions)),
     check("consent_record_method_check", oneOf(t.method, consentMethods)),
+    check(
+      "consent_record_vpc_method_check",
+      sql`${t.purpose} <> 'vpc' OR ${t.action} <> 'granted' OR ${t.method} IS NOT NULL`,
+    ),
   ],
 );
 

@@ -15,6 +15,13 @@
       "when": 1797214329600,
       "tag": "0001_add_parent_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797217680210,
+      "tag": "0002_add_consent_local_test_method",
+      "breakpoints": true
     }
   ]
 }

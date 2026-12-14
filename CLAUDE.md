@@ -104,7 +104,7 @@ When one of these directories is created, add it to the root `workspaces` list i
 
 ## Commands
 
-Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, typecheck, tests, the schema drift check, the local D1 migration run, the restore drill, the Workers build and the Worker dry run on every PR.
+Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, typecheck, tests, the E2E tests, the schema drift check, the local D1 migration run, the restore drill, the Workers build and the Worker dry run on every PR.
 
 | Task | Command |
 |---|---|
@@ -116,7 +116,7 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, type
 | Unit tests | `npm test` (Vitest, in each workspace that has tests; today `packages/db`, `packages/policy`, `packages/book-layout`, `packages/observability` and `workers/jobs`) |
 | Authorization tests only | `npm run test:authz` (policy matrix, data-access tests on a local D1, route tests, then the coverage check). A required check on `main`; see [docs/access-review.md](docs/access-review.md) |
 | Authorization coverage check only | `npm run check:authz-coverage` (every route and data-access function has an authorization test) |
-| E2E tests | TODO: added with the first E2E flow (consent) |
+| E2E tests | `npm run test:e2e` (Playwright against `next dev` on a local D1; needs `apps/web/.dev.vars` and access to `challenges.cloudflare.com`). First flow: consent, see [docs/consent.md](docs/consent.md) |
 | Lint | `npm run lint` |
 | Typecheck | `npm run typecheck` |
 | DB: generate a migration after a schema change | `npm run db:generate` |

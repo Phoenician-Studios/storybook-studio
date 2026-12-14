@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { can, decide, type Action } from "../src";
-import { bookA, bookIn, childA, childPage, coAuthorB, familyA, parentA, parentAWithPin, scope } from "./fixtures";
+import { actions, can, childDataActions, decide, type Action } from "../src";
+import { bookA, bookIn, childA, childPage, coAuthorB, familyA, parentA, parentAWithPin, retarget, samples, scope } from "./fixtures";
 
 describe("default deny", () => {
   it("denies an action the policy doesn't know", () => {
@@ -60,5 +60,47 @@ describe("children can't buy, share publicly or message", () => {
         reason: "child_not_allowed",
       });
     }
+  });
+});
+
+describe("child data needs verifiable parental consent (SS-61)", () => {
+  const withConsents = (purposes: Parameters<typeof scope>[1]) =>
+    <R extends (typeof samples)[Action]>(resource: R): R => retarget(resource, { family: () => scope("fam-a", purposes) });
+
+  it("denies the family's own parent every child-data write until VPC is on record", () => {
+    for (const action of childDataActions) {
+      const resource = withConsents(["share_links", "gallery", "co_authors", "narration"])(samples[action]);
+      expect(decide(parentAWithPin, action, resource as never), action).toEqual({ allowed: false, reason: "consent_required" });
+    }
+  });
+
+  it("allows the same writes once VPC (and any separate consent the action needs) is granted", () => {
+    for (const action of childDataActions) {
+      const resource = withConsents(["vpc", "share_links", "gallery", "co_authors", "narration"])(samples[action]);
+      expect(decide(parentAWithPin, action, resource as never), action).toEqual({ allowed: true });
+    }
+  });
+
+  it("leaves reading, listing and deleting open to the parent, so they can review and delete after revoking", () => {
+    const revoked = withConsents([]);
+    for (const action of ["book.read", "book.list", "book.delete", "childProfile.list", "childProfile.read", "childProfile.delete", "page.read", "asset.read", "asset.delete", "consent.read", "consent.record", "family.delete"] as const) {
+      expect(decide(parentAWithPin, action, revoked(samples[action]) as never), action).toEqual({ allowed: true });
+    }
+  });
+
+  it("never turns a denial into a different one: an outsider still gets outside_family", () => {
+    const revoked = withConsents([]);
+    for (const action of childDataActions) {
+      const decision = decide({ kind: "parent", parentUserId: "parent-c", familyId: "fam-c", grownUpPinVerified: true }, action, revoked(samples[action]) as never);
+      expect(decision.allowed, action).toBe(false);
+    }
+    expect(decide({ kind: "parent", parentUserId: "parent-c", familyId: "fam-c", grownUpPinVerified: true }, "book.create", revoked(familyA))).toEqual({
+      allowed: false,
+      reason: "outside_family",
+    });
+  });
+
+  it("lists only known actions", () => {
+    for (const action of childDataActions) expect(actions).toContain(action);
   });
 });

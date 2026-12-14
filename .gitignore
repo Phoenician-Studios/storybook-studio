@@ -33,3 +33,7 @@ cloudflare-env.d.ts
 
 # Spellcheck dictionary, copied from dictionary-en at dev and build (apps/web/scripts/copy-dictionary.mjs)
 apps/web/public/dictionaries/
+
+# Playwright E2E output (apps/web/e2e)
+test-results/
+playwright-report/

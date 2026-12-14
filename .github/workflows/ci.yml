@@ -96,3 +96,36 @@ jobs:
       # deploying. Needs no Cloudflare account or token.
       - name: Check Worker bundle (wrangler dry run)
         run: npm run check:worker
+
+  # SS-61: end-to-end tests (Playwright) against `next dev` on a local D1,
+  # with synthetic data. The first flow is verifiable parental consent. The
+  # secrets are random per run and never leave the runner; Turnstile uses
+  # Cloudflare's published test keys.
+  e2e:
+    name: E2E tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Install the Playwright browser
+        run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+
+      - name: Local secrets for the run
+        working-directory: apps/web
+        run: |
+          cp .dev.vars.example .dev.vars
+          sed -i "s|^MEDIA_SIGNING_KEY=.*|MEDIA_SIGNING_KEY=$(openssl rand -base64 32)|" .dev.vars
+          sed -i "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -base64 32)|" .dev.vars
+
+      - name: E2E tests
+        run: npm run test:e2e

@@ -1,6 +1,6 @@
 # Parent sign-up and sign-in (SS-60)
 
-Parents (account owners) sign up and sign in with email and password. It runs on **Better Auth on D1** (product plan §7), with **Turnstile** on sign-up and sign-in. Children never get an account here: they sign in by picture password or PIN under a parent's session (a later ticket).
+Parents (account owners) sign up and sign in with email and password. It runs on **Better Auth on D1** (product plan §7), with **Turnstile** on sign-up and sign-in. Children never get an account here: they sign in by picture password or PIN under a parent's session (a later ticket). The next set-up step, the direct notice and verifiable parental consent, is in [consent.md](consent.md).
 
 ## What happens
 

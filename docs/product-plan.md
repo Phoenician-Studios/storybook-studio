@@ -250,3 +250,4 @@ These come after the core build work, not before it:
 3. Subscription vs. pay-per-book. This depends on the business proposal's pricing analysis.
 4. Brand name and domain.
 5. Build team: in-house vs. agency for the MVP.
+6. *(Added 2026-12-14, SS-61.)* Since SS-61 the server requires verifiable parental consent before **any** book or page is created or changed, including a book a parent writes alone, and before approving or ordering a book. This is the strict reading of "no child data before consent". Should a parent-only book work without VPC? Changing it needs a product decision and a way to keep children's data out of such books. Withdrawing consent revokes every separate consent with it; whether withdrawal should also start deletion after a grace period is open **[ATTORNEY]**.

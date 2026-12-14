@@ -9,6 +9,21 @@ export { createChildProfile, getChildProfile, listChildProfiles, type ChildProfi
 export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook } from "./books";
 export { listPages, updatePageText, type PageView } from "./pages";
 export {
+  ConsentVerificationError,
+  getConsentStatus,
+  listConsentHistory,
+  recordParentalConsent,
+  revokeParentalConsent,
+  type ConsentHistoryEntry,
+  type ConsentMethod,
+  type ConsentStatus,
+  type ParentalConsentInput,
+  type ParentalConsentView,
+  type VpcSubject,
+  type VpcVerificationResult,
+  type VpcVerifier,
+} from "./consent";
+export {
   backupDatabase,
   BackupExportError,
   backupKey,

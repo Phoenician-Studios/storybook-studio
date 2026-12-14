@@ -11,7 +11,7 @@ The shared authorization layer: `can(actor, action, resource)`. D1 has no row-le
 | `src/actions.ts` | Every action and the resource type it takes (`ActionResourceMap`) |
 | `src/relation.ts` | How an actor relates to a resource: `familyParent`, `familyChild`, `coAuthor`, `staff`, `system`, `outsider` |
 | `src/rules.ts` | One rule per action. Deny by default |
-| `src/can.ts` | `decide` (with the deny reason) and `can` (boolean). Applies the consent checks every action gets, and confines each system job to its `systemJobActions` |
+| `src/can.ts` | `decide` (with the deny reason) and `can` (boolean). Applies the consent checks every action gets, the VPC gate on `childDataActions` for every actor (SS-61), and confines each system job to its `systemJobActions` |
 | `eslint-boundary.mjs` | ESLint settings (`@storybook-studio/policy/eslint`) that stop app code importing D1, R2 bindings or Drizzle |
 | `test/exhaustive.authz.test.ts` | The exhaustive matrix: the pinned decision for every action × subject (`test/subjects.ts`: each actor in each situation, cross-family attempts included) |
 | `test/matrix.authz.test.ts`, `test/rules.authz.test.ts` | Hand-picked cases with reasons, the cross-family sweeps and rule tests |
@@ -27,6 +27,7 @@ The shared authorization layer: `can(actor, action, resource)`. D1 has no row-le
 - **A rule change shows up as failing cells** in `test/exhaustive.authz.test.ts`. Update only the cells you meant to change and say why in the PR. Never regenerate the table wholesale from the current rules: that would pin a bug.
 - **A new subject** (an actor or situation the matrix doesn't have yet, for example a school teacher) goes in `test/subjects.ts`, which adds a column to every row.
 - **Every new data-access function** in `packages/db` gets allowed, denied and cross-family tests in `packages/db/test/access/`, against the local D1.
+- **A new action that collects, changes or passes on child data** goes in `childDataActions` (`src/can.ts`), so it needs verifiable parental consent for every actor, the family's parent included.
 - Children never buy, share, publish, invite or message. The grown-up PIN (`grownUpPinVerified`) gates approving, sharing, publishing, inviting, printing and deleting the family. Keep it that way unless the plans change.
 - Deny reasons are for logs and tests. Boundaries return a generic 404/403 and never say why.
 - **CI gate.** The `Authorization tests` job in `.github/workflows/ci.yml` runs `npm run test:authz` and is a required status check on `main`. Keep the job name stable; the repository ruleset matches it. The periodic review is in `docs/access-review.md`.

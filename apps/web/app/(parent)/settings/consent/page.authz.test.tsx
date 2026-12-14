@@ -1,0 +1,88 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Route authorization test for /settings/consent (SS-61): the consent record
+// and the withdraw form, for the signed-in parent's own family only. The
+// data-access rules are tested in packages/db/test/access/consent.authz.test.ts.
+// Synthetic data only.
+
+const currentParent = vi.fn();
+const getConsentStatus = vi.fn();
+const listConsentHistory = vi.fn();
+const db = { synthetic: true };
+vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
+vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
+vi.mock("@/lib/consent/actions", () => ({ revokeParentalConsentAction: async () => undefined }));
+vi.mock("@storybook-studio/db/access", async (original) => ({
+  ...(await original<typeof import("@storybook-studio/db/access")>()),
+  getConsentStatus: (...args: unknown[]) => getConsentStatus(...args),
+  listConsentHistory: (...args: unknown[]) => listConsentHistory(...args),
+}));
+
+class Redirected extends Error {
+  constructor(readonly to: string) {
+    super(`redirect ${to}`);
+  }
+}
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Redirected(to);
+  },
+}));
+
+const { AccessDeniedError } = await import("@storybook-studio/db/access");
+const { default: Page } = await import("./page");
+
+const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
+const params = (p: { error?: string; revoked?: string } = {}) => ({ searchParams: Promise.resolve(p) });
+const granted = {
+  vpc: { method: "local_test", noticeVersion: "direct-notice-test", recordedAt: new Date(0) },
+  granted: ["vpc"],
+};
+
+beforeEach(() => {
+  currentParent.mockReset();
+  getConsentStatus.mockReset();
+  listConsentHistory.mockReset();
+  getConsentStatus.mockResolvedValue(granted);
+  listConsentHistory.mockResolvedValue([
+    { id: "c1", purpose: "vpc", action: "granted", method: "local_test", noticeVersion: "direct-notice-test", recordedAt: new Date(0) },
+  ]);
+});
+
+describe("/settings/consent", () => {
+  it("allowed: shows the parent's own consent record (method, time, notice) and the withdraw form", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(getConsentStatus).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
+    expect(listConsentHistory).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
+    expect(html).toContain("Local test check");
+    expect(html).toContain("direct-notice-test");
+    expect(html).toContain('name="confirmRevoke"');
+  });
+
+  it("with no consent, offers the notice instead of a withdraw form", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue({ vpc: null, granted: [] });
+    const html = renderToStaticMarkup(await Page(params({ revoked: "1" })));
+    expect(html).toContain('href="/consent"');
+    expect(html).not.toContain('name="confirmRevoke"');
+    expect(html).toContain("Consent withdrawn");
+  });
+
+  it("denied: anyone without a verified session goes to sign-in, without reading consent", async () => {
+    currentParent.mockResolvedValue(null);
+    await expect(Page(params())).rejects.toEqual(new Redirected("/sign-in"));
+    expect(getConsentStatus).not.toHaveBeenCalled();
+    expect(listConsentHistory).not.toHaveBeenCalled();
+  });
+
+  it("cross-family: reads only the session's family, and a policy denial renders nothing", async () => {
+    const parentB = { ...parentA, parentUserId: "parent-b", familyId: "fam-b" };
+    currentParent.mockResolvedValue(parentB);
+    await Page(params());
+    expect(listConsentHistory).toHaveBeenCalledWith({ db, actor: parentB }, "fam-b");
+    getConsentStatus.mockRejectedValue(new AccessDeniedError("outside_family"));
+    await expect(Page(params())).rejects.toBeInstanceOf(AccessDeniedError);
+  });
+});
