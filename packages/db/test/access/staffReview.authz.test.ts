@@ -22,7 +22,7 @@ import {
   type MediaContext,
   type ReviewDecisionInput,
 } from "../../src/access";
-import { asset, auditLog, book, family, moderationFlag, order, orderItem, page, printJob } from "../../src/schema";
+import { aiVersion, asset, auditLog, book, family, moderationFlag, order, orderItem, page, printJob } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, child, ids, parent, seed } from "./seed";
 
@@ -112,6 +112,7 @@ beforeEach(async () => {
   await db.delete(printJob);
   await db.delete(orderItem);
   await db.delete(order);
+  await db.delete(aiVersion);
   await db.delete(asset);
   await db.delete(auditLog);
   await db.update(family).set({ legalHold: false });
@@ -194,9 +195,51 @@ describe("viewReviewText and viewReviewPage: the flagged text and page, read liv
     await flagChildPage();
     const ref = { kind: "flag", flagId: "flag-1" } as const;
     const view = await viewReviewPage(as(staff1), ref);
-    expect(view).toEqual({ pageId: ids.childPage, position: 0, layout: "picture_top", text: "Synthetic child text", drawingAssetId: null, writerAgeBand: "5-8" });
+    expect(view).toEqual({
+      pageId: ids.childPage,
+      position: 0,
+      layout: "picture_top",
+      text: "Synthetic child text",
+      drawingAssetId: null,
+      shownAssetId: null,
+      shownIsAiVersion: false,
+      writerAgeBand: "5-8",
+    });
     expect(JSON.stringify(view)).not.toContain("Kid A");
     expect((await auditRows()).filter((r) => r.action === "staffReview.viewContext")).toHaveLength(1);
+  });
+
+  it("the page view names the picture the book shows: a chosen AI version, else the child's original (Codex, PR #45)", async () => {
+    await flagChildPage();
+    const synthetic = (id: string) => ({ id, familyId: ids.famA, bookId: ids.bookA, kind: "drawing" as const, status: "ready" as const, r2Key: `drawings/${id}`, contentType: "image/png" });
+    await db.insert(asset).values([synthetic("asset-original"), synthetic("asset-ai"), synthetic("asset-stale")]);
+    await db.update(page).set({ drawingAssetId: "asset-original" }).where(eq(page.id, ids.childPage));
+    const ref = { kind: "flag", flagId: "flag-1" } as const;
+    const version = (id: string, assetId: string, sourceAssetId: string, chosen: boolean) => ({
+      id,
+      familyId: ids.famA,
+      bookId: ids.bookA,
+      pageId: ids.childPage,
+      slot: "drawing" as const,
+      assetId,
+      sourceAssetId,
+      feature: "magic_polish" as const,
+      provider: "synthetic",
+      model: "synthetic-model",
+      generatedAt: new Date(),
+      chosenAt: chosen ? new Date() : null,
+      idleSince: new Date(),
+    });
+
+    expect(await viewReviewPage(as(staff1), ref)).toMatchObject({ drawingAssetId: "asset-original", shownAssetId: "asset-original", shownIsAiVersion: false });
+    // A chosen version made from an older original isn't what the book shows.
+    await db.insert(aiVersion).values(version("v-stale", "asset-stale", "asset-ai", true));
+    expect(await viewReviewPage(as(staff1), ref)).toMatchObject({ shownAssetId: "asset-original", shownIsAiVersion: false });
+    await db.delete(aiVersion);
+    await db.insert(aiVersion).values(version("v-chosen", "asset-ai", "asset-original", true));
+    expect(await viewReviewPage(as(staff1), ref)).toMatchObject({ drawingAssetId: "asset-original", shownAssetId: "asset-ai", shownIsAiVersion: true });
+    // Both pictures can be opened, audited.
+    await issueReviewPictureUrl(as(staff1), media(), ref, "asset-ai");
   });
 
   it("allowed: a held book's text and any of its pages; a page from another book is refused", async () => {
@@ -394,6 +437,21 @@ describe("decideReviewItem", () => {
     await expectRefused(() => decideReviewItem(as(staff1), lift), "second_reviewer_required");
     await decideReviewItem(as(staff2), lift);
     expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: null, reviewHoldBy: null, reviewHoldChildSafety: false });
+  });
+
+  it("a child-safety block on a book another reviewer already blocked makes the safety reviewer the setter (Codex, PR #45)", async () => {
+    await flagChildPage("flag-other", "profanity");
+    await flagChildPage("flag-safety", "grooming");
+    // A blocks for an unrelated reason; B then blocks the grooming flag.
+    await decideReviewItem(as(staff1), { kind: "flag", flagId: "flag-other", decision: "block", reasonCode: "policy_other" });
+    expect(await bookRow(ids.bookA)).toMatchObject({ reviewHoldBy: "staff-1", reviewHoldChildSafety: false });
+    await decideReviewItem(as(staff2), { kind: "flag", flagId: "flag-safety", decision: "block", reasonCode: "unsafe_content" });
+    expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: "blocked", reviewHoldBy: "staff-2", reviewHoldChildSafety: true });
+    const lift = { kind: "book", bookId: ids.bookA, decision: "approve", reasonCode: "fiction_in_context" } as const;
+    // B reviewed the safety flag, so B can't lift it alone; A can, as the second person.
+    await expectRefused(() => decideReviewItem(as(staff2), lift), "second_reviewer_required");
+    await decideReviewItem(as(staff1), lift);
+    expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: null });
   });
 
   it("any other block can be lifted by the reviewer who set it", async () => {

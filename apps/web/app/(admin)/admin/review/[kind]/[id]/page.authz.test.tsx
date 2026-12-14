@@ -77,9 +77,21 @@ describe("/admin/review/[kind]/[id]", () => {
     expect(withText).toContain('name="revision" value="1234"');
     expect(viewReviewText).toHaveBeenCalledWith({ db, actor: staff }, { kind: "flag", flagId: "flag-1" });
 
-    viewReviewPage.mockResolvedValue({ pageId: "page-1", position: 0, layout: "picture_top", text: "Synthetic page", drawingAssetId: "asset-1", writerAgeBand: "5-8" });
+    viewReviewPage.mockResolvedValue({
+      pageId: "page-1",
+      position: 0,
+      layout: "picture_top",
+      text: "Synthetic page",
+      drawingAssetId: "asset-1",
+      shownAssetId: "asset-ai",
+      shownIsAiVersion: true,
+      writerAgeBand: "5-8",
+    });
     const html = renderToStaticMarkup(await Page(props("flag", "flag-1", { show: "page" })));
     expect(html).toContain("writer aged 5-8");
+    // The picture the book shows first (an AI version here), then the child's original.
+    expect(html).toContain("show=picture&amp;assetId=asset-ai");
+    expect(html).toContain("an AI version");
     expect(html).toContain("show=picture&amp;assetId=asset-1");
 
     issueReviewPictureUrl.mockResolvedValue({ url: "/media/synthetic-token", expiresAt: new Date(0) });

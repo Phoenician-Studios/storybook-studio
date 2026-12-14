@@ -28,7 +28,7 @@ Nothing is copied into a flag. A reviewer opens the book's words and pages on de
 | Function | Returns |
 |---|---|
 | `viewReviewText` | The flagged field's current text (a held book: every text field). A suggestion isn't stored yet, so it shows as not stored |
-| `viewReviewPage` | The page's text, layout, drawing reference and the age band of a child writer. Only the age band: no nickname or anything else about the child (the protocol allows at most page text, nickname and age band) |
+| `viewReviewPage` | The page's text, layout, the picture the book shows (a chosen AI version made from the current original, else the child's original) and the original, and the age band of a child writer. Only the age band: no nickname or anything else about the child (the protocol allows at most page text, nickname and age band) |
 | `issueReviewPictureUrl` | A short-lived signed URL for one drawing in the book (SS-32) |
 
 ## Decisions
@@ -46,7 +46,7 @@ Child-safety categories (possible abuse disclosure, grooming, sexual content, se
 
 - never go back to the family as a change request: that could tip off an abuser;
 - can be closed as fine only after an escalation, by a reviewer other than the one who escalated it (the protocol's "second reviewer"). Any escalated flag needs that second reviewer. Blocking needs no second reviewer;
-- a block from one of them marks the book's hold as child-safety (`book.review_hold_child_safety`, with the first blocker in `review_hold_by`). Only a different reviewer can lift it, and blocking again doesn't reset that;
+- a block from one of them marks the book's hold as child-safety (`book.review_hold_child_safety`, with the first blocker in `review_hold_by`). Only a different reviewer can lift it, and blocking again doesn't reset that. A child-safety block on a book someone else already blocked for another reason makes the safety reviewer the setter;
 - if the retention backstop deletes one unreviewed, its `needs_review` hold carries the same mark: a reviewer escalates it, then a different reviewer lifts it. On a book already held for another reason, the existing hold keeps its kind but gains the mark and goes back to the job, so the same two steps apply.
 
 Escalating doesn't put the family on legal hold. Staff set a hold separately when a report is made (SS-167, [legal-hold.md](legal-hold.md)).

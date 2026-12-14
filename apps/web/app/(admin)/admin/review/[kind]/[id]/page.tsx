@@ -245,13 +245,18 @@ export default async function ReviewItemPage({
               {shown.page.writerAgeBand !== null ? ` · writer aged ${shown.page.writerAgeBand}` : ""}
             </span>
             <span className="whitespace-pre-wrap">{shown.page.text}</span>
-            {shown.page.drawingAssetId !== null ? (
-              <Link className="font-bold underline" href={`${base}?show=picture&assetId=${encodeURIComponent(shown.page.drawingAssetId)}`}>
-                Show the drawing
+            {shown.page.shownAssetId !== null ? (
+              <Link className="font-bold underline" href={`${base}?show=picture&assetId=${encodeURIComponent(shown.page.shownAssetId)}`}>
+                {shown.page.shownIsAiVersion ? "Show the picture in the book (an AI version)" : "Show the drawing in the book"}
               </Link>
             ) : (
               <span className="text-sm text-ink-muted">No drawing on this page.</span>
             )}
+            {shown.page.shownIsAiVersion && shown.page.drawingAssetId !== null ? (
+              <Link className="font-bold underline" href={`${base}?show=picture&assetId=${encodeURIComponent(shown.page.drawingAssetId)}`}>
+                Show the child’s original drawing
+              </Link>
+            ) : null}
           </div>
         ) : null}
         {shown?.kind === "picture" ? (

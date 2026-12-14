@@ -457,8 +457,15 @@ export interface ReviewPage {
   readonly position: number;
   readonly layout: string;
   readonly text: string;
-  /** The page's drawing, if any. Open it with `issueReviewPictureUrl` (audited). */
+  /** The child's original drawing, if any. Open it with `issueReviewPictureUrl` (audited). */
   readonly drawingAssetId: string | null;
+  /**
+   * The picture the book shows and prints: the AI version chosen for the
+   * page (made from its current original, SS-86), else the original.
+   */
+  readonly shownAssetId: string | null;
+  /** True when `shownAssetId` is a chosen AI version, not the child's original. */
+  readonly shownIsAiVersion: boolean;
   /**
    * The age band of the child credited as the page's writer, if a child.
    * Only the age band: no nickname or anything else about the child
@@ -491,6 +498,10 @@ export async function viewReviewPage(ctx: AccessContext, input: ReviewItemRef, o
       layout: page.layout,
       text: page.text,
       drawingAssetId: page.drawingAssetId,
+      // The chosen AI version, counted only while made from the current original (as aiVersions.ts shows it).
+      chosenAssetId: sql<string | null>`(SELECT v.asset_id FROM ai_version v
+        WHERE v.page_id = ${page.id} AND v.slot = 'drawing' AND v.chosen_at IS NOT NULL AND v.source_asset_id = ${page.drawingAssetId}
+        LIMIT 1)`,
       writerAgeBand: childProfile.ageBand,
     })
     .from(page)
@@ -499,7 +510,8 @@ export async function viewReviewPage(ctx: AccessContext, input: ReviewItemRef, o
     .where(and(eq(page.id, pageId), eq(page.bookId, bookId)));
   if (!row) throw new InvalidInputError("pageId");
   await viewAudit(ctx, me.staffId, resource.family.familyId, ref, "page", { bookId, pageId });
-  return row;
+  const { chosenAssetId, ...view } = row;
+  return { ...view, shownAssetId: chosenAssetId ?? row.drawingAssetId, shownIsAiVersion: chosenAssetId !== null };
 }
 
 /**
@@ -729,13 +741,19 @@ function secondReviewer(heldBy: string | null, staffId: string): boolean {
 /**
  * The columns a block sets on the book. An existing block keeps its first
  * blocker and its child-safety mark (a later block can add the mark, never
- * drop it), so the second-reviewer rule can't be reset by blocking again.
+ * drop it), so the second-reviewer rule can't be reset by blocking again. A
+ * block that adds the mark records its own reviewer as the setter.
  */
 function blockHold(staffId: string, now: Date, childSafety: boolean) {
   return {
     reviewHold: "blocked" as const,
     reviewHoldAt: sql`CASE WHEN ${book.reviewHold} = 'blocked' THEN ${book.reviewHoldAt} ELSE ${now.getTime()} END`,
-    reviewHoldBy: sql`CASE WHEN ${book.reviewHold} = 'blocked' THEN ${book.reviewHoldBy} ELSE ${staffId} END`,
+    // The first blocker stays, unless this block brings in the child-safety
+    // mark: then this reviewer is the one who reviewed the safety flag, and a
+    // different reviewer must lift it (Codex, PR #45).
+    reviewHoldBy: childSafety
+      ? sql`CASE WHEN ${book.reviewHold} = 'blocked' AND ${book.reviewHoldChildSafety} THEN ${book.reviewHoldBy} ELSE ${staffId} END`
+      : sql`CASE WHEN ${book.reviewHold} = 'blocked' THEN ${book.reviewHoldBy} ELSE ${staffId} END`,
     // Never dropped while a hold is on: a child-safety `needs_review` hold that is blocked stays child-safety.
     reviewHoldChildSafety: sql`(${book.reviewHoldChildSafety} OR ${childSafety ? 1 : 0})`,
   };
