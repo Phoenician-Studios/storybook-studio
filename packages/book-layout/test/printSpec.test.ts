@@ -148,3 +148,14 @@ describe("the interior plan (shared with the flipbook preview, SS-94)", () => {
     expect(long.fits).toBe(false);
   });
 });
+
+describe("spine text (SS-91)", () => {
+  it("goes on the spine only from the interim minimum width", async () => {
+    const { SPINE_TEXT_MIN_IN, spineTextFits } = await import("../src");
+    expect(spineTextFits(SPINE_TEXT_MIN_IN)).toBe(true);
+    expect(spineTextFits(SPINE_TEXT_MIN_IN - 0.001)).toBe(false);
+    // With the interim specs: a 24-page hardcover carries it, a 24-page softcover doesn't.
+    expect(spineTextFits(spineWidthIn(printSpecs.hardcover_8_5x8_5, 24))).toBe(true);
+    expect(spineTextFits(spineWidthIn(printSpecs.softcover_8x8, 24))).toBe(false);
+  });
+});

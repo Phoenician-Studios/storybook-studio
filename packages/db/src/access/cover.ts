@@ -1,7 +1,7 @@
-import { eq, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
-import { book, cover } from "../schema";
+import { book, cover, page, type pageLayouts } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
@@ -98,4 +98,49 @@ export async function updateCoverText(ctx: AccessContext, bookId: string, change
   const [row] = rows;
   if (!row) throw new Error("Cover upsert returned nothing");
   return { ...row, textCheck: { personalInfo } };
+}
+
+export interface CoverView {
+  readonly bookId: string;
+  /** The cover title as written; the book's own title until the cover is saved once. */
+  readonly title: string;
+  /**
+   * The book's own title. Print uses it when the cover title is empty
+   * (printRender.ts: `cover.title || book.title`), so the designer previews the same.
+   */
+  readonly bookTitle: string;
+  readonly backBlurb: string | null;
+  readonly dedication: string | null;
+  /**
+   * Each story page's layout, in order: the cover designer plans the printed
+   * interior from them (`planInterior`, a spread prints as two pages) for the
+   * spine width, as the print renderer does (SS-91).
+   */
+  readonly pageLayouts: readonly (typeof pageLayouts)[number][];
+}
+
+/**
+ * The cover's words and the book's page layouts, for the cover designer
+ * (SS-91). Authorized as `book.read`. Never returns the author image.
+ */
+export async function getCover(ctx: AccessContext, bookId: string): Promise<CoverView> {
+  const resource = await loadBookResource(ctx.db, bookId);
+  await authorize(ctx, "book.read", resource, { type: "book", id: bookId });
+  const [rows, bookRows, pageRows] = await ctx.db.batch([
+    ctx.db
+      .select({ title: cover.title, backBlurb: cover.backBlurb, dedication: cover.dedication })
+      .from(cover)
+      .where(eq(cover.bookId, bookId)),
+    ctx.db.select({ title: book.title }).from(book).where(eq(book.id, bookId)),
+    ctx.db.select({ layout: page.layout }).from(page).where(eq(page.bookId, bookId)).orderBy(asc(page.position)),
+  ]);
+  const row = rows[0];
+  return {
+    bookId,
+    title: row ? row.title : (bookRows[0]?.title ?? ""),
+    bookTitle: bookRows[0]?.title ?? "",
+    backBlurb: row?.backBlurb ?? null,
+    dedication: row?.dedication ?? null,
+    pageLayouts: pageRows.map((p) => p.layout),
+  };
 }

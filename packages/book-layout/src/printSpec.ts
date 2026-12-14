@@ -110,6 +110,18 @@ export function spineWidthIn(spec: PrintSpec, printedPageCount: number): number 
 }
 
 /**
+ * The narrowest spine that carries the title: below it the text is too small
+ * to read and too close to the folds to print safely. INTERIM until the
+ * vendor is chosen (SS-99, SS-44): replace with the vendor's own rule.
+ */
+export const SPINE_TEXT_MIN_IN = 0.25;
+
+/** Whether a spine this wide carries the title. The cover designer and the print renderer both ask this. */
+export function spineTextFits(spineWidth: number): boolean {
+  return spineWidth >= SPINE_TEXT_MIN_IN;
+}
+
+/**
  * The one-piece cover (back, spine, front), in inches from the top-left
  * corner of its outer edge (bleed and any hardcover wrap included).
  */
