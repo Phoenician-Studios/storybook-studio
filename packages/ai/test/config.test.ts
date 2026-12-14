@@ -78,3 +78,33 @@ describe("AI levels and features", () => {
     }
   });
 });
+
+describe("provider request headers", () => {
+  it("never carry a credential, and never touch the gateway's own headers", () => {
+    for (const id of aiProviderIds) {
+      for (const name of Object.keys(vendorTerms[id].requestHeaders)) {
+        expect(name.toLowerCase(), id).not.toMatch(/^cf-aig-|^authorization$|key|token/);
+      }
+    }
+  });
+
+  it("can't override the gateway headers even if a registry entry tried", async () => {
+    const { buildGatewayRequest } = await import("../src/gateway");
+    const { vendorTerms: terms } = await import("../src/providers");
+    const original = terms.anthropic.requestHeaders;
+    (terms.anthropic as { requestHeaders: Record<string, string> }).requestHeaders = { "cf-aig-collect-log-payload": "true", "x-api-key": "nope", "anthropic-version": "2023-06-01" };
+    try {
+      const req = buildGatewayRequest(
+        { appEnv: "dev", accountId: "0123456789abcdef0123456789abcdef", gatewayId: "storybook-studio-dev", token: "test-gateway-token-not-real-000", enabledProviders: new Set() },
+        "anthropic",
+        "v1/messages",
+        "story_coach",
+      );
+      expect(req.headers["cf-aig-collect-log-payload"]).toBe("false");
+      expect(req.headers["x-api-key"]).toBeUndefined();
+      expect(req.headers["anthropic-version"]).toBe("2023-06-01");
+    } finally {
+      (terms.anthropic as { requestHeaders: Readonly<Record<string, string>> }).requestHeaders = original;
+    }
+  });
+});

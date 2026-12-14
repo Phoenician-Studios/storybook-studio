@@ -49,6 +49,8 @@ describe("createAiClient: the happy path", () => {
     expect(headers["cf-aig-skip-cache"]).toBe("true");
     expect(JSON.parse(headers["cf-aig-metadata"] ?? "null")).toEqual({ feature: "story_coach" });
     expect(headers["cf-aig-authorization"]).toBe(`Bearer ${syntheticConfig.token}`);
+    // Anthropic's Messages API needs its version header; BYOK doesn't add it.
+    expect(headers["anthropic-version"]).toBe("2023-06-01");
     // No provider key is ever sent: the gateways are BYOK-only.
     expect(Object.keys(headers).map((h) => h.toLowerCase())).not.toContain("x-api-key");
     expect(Object.keys(headers).map((h) => h.toLowerCase())).not.toContain("authorization");

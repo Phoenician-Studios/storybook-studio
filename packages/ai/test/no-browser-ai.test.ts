@@ -50,8 +50,27 @@ function importsOf(text: string): string[] {
   return [...text.matchAll(importPattern)].map((m) => m[1] ?? "");
 }
 
+/** The file's directive prologue says "use client": skips blank lines and comments before it, without a backtracking regex. */
+function hasUseClientDirective(text: string): boolean {
+  let rest = text;
+  for (;;) {
+    rest = rest.trimStart();
+    if (rest.startsWith("//")) {
+      const end = rest.indexOf("\n");
+      if (end === -1) return false;
+      rest = rest.slice(end + 1);
+    } else if (rest.startsWith("/*")) {
+      const end = rest.indexOf("*/", 2);
+      if (end === -1) return false;
+      rest = rest.slice(end + 2);
+    } else {
+      return rest.startsWith('"use client"') || rest.startsWith("'use client'");
+    }
+  }
+}
+
 function isClientFile(path: string, text: string): boolean {
-  return path.startsWith("apps/web/components/") || /^\s*(?:\/\/[^\n]*\n\s*|\/\*[\s\S]*?\*\/\s*)*["']use client["']/.test(text);
+  return path.startsWith("apps/web/components/") || hasUseClientDirective(text);
 }
 
 describe("no AI calls from the browser", () => {
@@ -99,7 +118,10 @@ describe("no AI calls from the browser", () => {
   it("detects a client component (self-check)", () => {
     expect(isClientFile("apps/web/app/x.tsx", '"use client";\nimport { createAiClient } from "@storybook-studio/ai";')).toBe(true);
     expect(isClientFile("apps/web/app/x.tsx", "// note\n'use client'\n")).toBe(true);
+    expect(isClientFile("apps/web/app/x.tsx", "/* a\n * header */\n// more\n\n\"use client\";")).toBe(true);
     expect(isClientFile("apps/web/app/x.ts", 'import "server-only";')).toBe(false);
+    expect(isClientFile("apps/web/app/x.ts", "/* never closed")).toBe(false);
+    expect(isClientFile("apps/web/app/x.ts", "/*" + "*//*".repeat(5000))).toBe(false);
     // Built at run time so this file doesn't trip its own scan.
     const sample = ["imp", "ort { a } fr", 'om "@anthropic-ai/sdk";\nconst m = await imp', 'ort("openai");'].join("");
     expect(importsOf(sample).filter((s) => aiSdkPattern.test(s))).toEqual(["@anthropic-ai/sdk", "openai"]);

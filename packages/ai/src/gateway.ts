@@ -27,6 +27,12 @@ export function isSafeProviderPath(path: string): boolean {
   return providerPathPattern.test(path) && !path.includes("..") && !path.includes("//");
 }
 
+/** Headers a provider entry may never set: ours, and anything that carries a credential. */
+function isReservedHeader(name: string): boolean {
+  const lower = name.toLowerCase();
+  return lower.startsWith("cf-aig-") || lower === "content-type" || lower === "authorization" || lower.includes("key") || lower.includes("token");
+}
+
 export function buildGatewayRequest(
   config: AiGatewayConfig,
   provider: AiProviderId,
@@ -34,11 +40,15 @@ export function buildGatewayRequest(
   feature: AiFeature,
 ): GatewayRequest {
   if (!isSafeProviderPath(path)) throw new TypeError("unsafe provider path");
-  const segment = vendorTerms[provider].gatewaySegment;
+  const { gatewaySegment: segment, requestHeaders } = vendorTerms[provider];
   const url = `${gatewayOrigin}/v1/${config.accountId}/${config.gatewayId}/${segment}/${path}`;
+  const providerHeaders = Object.fromEntries(
+    Object.entries(requestHeaders).filter(([name]) => !isReservedHeader(name)),
+  );
   return {
     url,
     headers: {
+      ...providerHeaders,
       "content-type": "application/json",
       // Authenticated gateway: only our Workers hold this token.
       "cf-aig-authorization": `Bearer ${config.token}`,

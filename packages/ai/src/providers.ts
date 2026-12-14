@@ -23,6 +23,12 @@ export type AiProviderId = (typeof aiProviderIds)[number];
 export interface VendorTerms {
   /** The AI Gateway provider path segment (https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/<segment>/...). */
   readonly gatewaySegment: string;
+  /**
+   * Fixed headers the provider's API requires on every request (an API
+   * version, never a key: keys live in the gateway, BYOK). They can't
+   * override the gateway's own `cf-aig-*` headers.
+   */
+  readonly requestHeaders: Readonly<Record<string, string>>;
   /** What we would use it for. */
   readonly use: string;
   /** Signed terms rule out training on our inputs and outputs. */
@@ -38,6 +44,8 @@ export interface VendorTerms {
 export const vendorTerms: Readonly<Record<AiProviderId, VendorTerms>> = {
   anthropic: {
     gatewaySegment: "anthropic",
+    // Required by the Messages API; BYOK adds the key, not this.
+    requestHeaders: { "anthropic-version": "2023-06-01" },
     use: "Story Coach and word helper (Claude)",
     noTraining: false,
     minimalRetention: false,
@@ -46,6 +54,7 @@ export const vendorTerms: Readonly<Record<AiProviderId, VendorTerms>> = {
   },
   openai: {
     gatewaySegment: "openai",
+    requestHeaders: {},
     use: "Magic Polish image model (candidate, zero retention needed)",
     noTraining: false,
     minimalRetention: false,
@@ -54,6 +63,7 @@ export const vendorTerms: Readonly<Record<AiProviderId, VendorTerms>> = {
   },
   "google-vertex-ai": {
     gatewaySegment: "google-vertex-ai",
+    requestHeaders: {},
     use: "Magic Polish image model (candidate)",
     noTraining: false,
     minimalRetention: false,
@@ -62,6 +72,7 @@ export const vendorTerms: Readonly<Record<AiProviderId, VendorTerms>> = {
   },
   elevenlabs: {
     gatewaySegment: "elevenlabs",
+    requestHeaders: {},
     use: "Read-aloud text to speech (zero retention is Enterprise only)",
     noTraining: false,
     minimalRetention: false,
