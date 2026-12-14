@@ -1,8 +1,9 @@
 import { and, eq } from "drizzle-orm";
-import { asset } from "../../schema";
+import { asset, mediaDeletion } from "../../schema";
 import type { Database } from "../db";
 import { loadFamilyScope } from "../loaders";
 import { clock, type MediaContext } from "./context";
+import { purgeQueuedMedia } from "./purge";
 import { importSigningKey, verifyToken } from "./tokens";
 
 // Redeeming signed URLs (SS-32). The app's media route passes the token from
@@ -104,8 +105,17 @@ export async function writeSignedMedia(db: Database, media: MediaContext, token:
     .set({ status: "ready", byteSize: bytes.byteLength })
     .where(and(eq(asset.id, grant.aid), eq(asset.status, "pending")))
     .returning({ id: asset.id });
-  // The row was deleted (or changed) while the bytes were in flight.
-  if (updated.length === 0) return notFound("asset_not_pending");
+  if (updated.length === 0) {
+    // The row was deleted while the bytes were in flight (a parent deleted the
+    // child or the book, SS-66). Its deletion already purged the key, so this
+    // object would be left behind with no row: queue it and delete it now, and
+    // the nightly retention sweep finishes the job if R2 fails here. (Only this
+    // request can have written the object: the put above is conditional.)
+    const requestId = crypto.randomUUID();
+    await db.insert(mediaDeletion).values({ r2Key: grant.key, requestId }).onConflictDoNothing({ target: mediaDeletion.r2Key });
+    await purgeQueuedMedia(db, media.bucket, requestId);
+    return notFound("asset_not_pending");
+  }
   return { ok: true, assetId: grant.aid };
 }
 

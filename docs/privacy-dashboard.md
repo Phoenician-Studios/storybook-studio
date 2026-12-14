@@ -38,6 +38,8 @@ The dashboard shows the same separate-consent toggles as `/settings/consent` (SS
 
 `media_deletion` holds R2 keys waiting to be deleted: the key (a prefix and a random UUID), the request that queued it and when. No family, child or content. The nightly retention sweep (`workers/jobs`, 08:17 UTC) runs the `deleted-media` rule as the **retention system actor**, which the policy allows `media.purge` and nothing else. It deletes every queued object, oldest first, then its row. Any R2 or D1 error fails the rule, so the sweep retries and, after its last retry, dead-letters and alerts (`retention.rule.failed`, `job.dead_lettered`; [background-jobs.md](background-jobs.md)).
 
+An upload still in flight when its asset is deleted can write its object after the purge ran. So when an upload's final update finds its row gone, it queues its own key and deletes the object (`writeSignedMedia`); if R2 fails there, the nightly sweep deletes it.
+
 ## Timeframe
 
 | Where | Gone |
