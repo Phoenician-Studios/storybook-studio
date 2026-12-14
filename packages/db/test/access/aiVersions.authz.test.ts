@@ -52,7 +52,7 @@ function polish(overrides: Partial<NewAiVersion> = {}): NewAiVersion {
 }
 
 /** The AI client's log row for the call that made a version (it writes it before releasing the output). */
-async function logCall(actor: Actor, pageId: string, generatedAt: Date = at, feature: "magic_polish" | "read_aloud" | "story_coach" = "magic_polish") {
+async function logCall(actor: Actor, pageId: string, generatedAt: Date = at, feature: "magic_polish" | "read_aloud" | "story_coach" | "word_helper" = "magic_polish") {
   await recordAiUse(as(actor), { pageId, feature, provider: "synthetic", model: "synthetic-image-model", occurredAt: generatedAt });
 }
 
@@ -274,7 +274,7 @@ describe("chooseAiVersion and keepOriginalDrawing (one-tap undo)", () => {
   });
 });
 
-describe("getBookAiState: labels and the honest credit, from the AI-use log", () => {
+describe("getBookAiState: labels and the honest credit, from the AI-use log and the picture shown", () => {
   it("has no credit and shows originals when no helper was used", async () => {
     const state = await getBookAiState(as(actors.parentA), ids.bookA);
     expect(state.polishedWithAiHelpers).toBe(false);
@@ -288,11 +288,13 @@ describe("getBookAiState: labels and the honest credit, from the AI-use log", ()
     expect([...aiCreditFeatures].sort()).toEqual(["magic_polish", "story_coach", "word_helper"]);
   });
 
-  it("each credited helper alone turns the credit on", async () => {
-    for (const feature of aiCreditFeatures) {
+  it("Story Coach or the word helper alone, from the log, turns the credit on", async () => {
+    for (const feature of ["story_coach", "word_helper"] as const) {
       await db.delete(aiUseLog);
       await recordAiUse(as(actors.childA), { pageId: ids.childPage, feature, provider: "synthetic", model: "synthetic-model", occurredAt: at });
-      expect((await getBookAiState(as(actors.parentA), ids.bookA)).polishedWithAiHelpers, feature).toBe(true);
+      const state = await getBookAiState(as(actors.parentA), ids.bookA);
+      expect(state.polishedWithAiHelpers, feature).toBe(true);
+      expect(state.pages.find((p) => p.pageId === ids.childPage)?.usedAiHelpers, feature).toBe(true);
     }
   });
 
@@ -301,22 +303,93 @@ describe("getBookAiState: labels and the honest credit, from the AI-use log", ()
     expect((await getBookAiState(as(actors.parentA), ids.bookA)).polishedWithAiHelpers).toBe(false);
   });
 
-  it("any logged helper that shapes the book turns the credit on, per page and for the book, and undo doesn't turn it off", async () => {
-    await logCall(actors.childA, ids.childPage, at, "story_coach");
-    let state = await getBookAiState(as(actors.childA), ids.bookA);
-    expect(state.polishedWithAiHelpers).toBe(true);
-    expect(state.pages.find((p) => p.pageId === ids.childPage)?.usedAiHelpers).toBe(true);
-    expect(state.pages.find((p) => p.pageId === ids.coAuthorPage)?.usedAiHelpers).toBe(false);
+  it("a logged Magic Polish call alone doesn't turn the credit on: the child's drawing is still the picture (SS-172)", async () => {
+    await freshVersion();
+    const state = await getBookAiState(as(actors.parentA), ids.bookA);
+    expect(state.pages[0]).toMatchObject({ pageId: ids.childPage, usedAiHelpers: false, picture: { kind: "original", assetId: original } });
+    expect(state.polishedWithAiHelpers).toBe(false);
+  });
 
-    await db.delete(aiUseLog);
+  it("polish then choose the AI version gives the AI credit and label", async () => {
     const v = await freshVersion();
     await chooseAiVersion(as(actors.childA), { pageId: ids.childPage, slot: "drawing", versionId: v.id });
-    state = await getBookAiState(as(actors.childA), ids.bookA);
-    expect(state.pages[0]?.picture).toMatchObject({ kind: "ai_version", assetId: v.assetId, version: { provenance: { feature: "magic_polish" } } });
-    await keepOriginalDrawing(as(actors.childA), { pageId: ids.childPage, slot: "drawing" });
-    state = await getBookAiState(as(actors.childA), ids.bookA);
-    expect(state.pages[0]?.picture).toEqual({ kind: "original", assetId: original });
+    const state = await getBookAiState(as(actors.childA), ids.bookA);
+    expect(state.pages[0]).toMatchObject({ usedAiHelpers: true, picture: { kind: "ai_version", assetId: v.assetId } });
+    expect(state.pages[1]?.usedAiHelpers).toBe(false);
     expect(state.polishedWithAiHelpers).toBe(true);
+  });
+
+  it("polish then 'Keep my drawing' returns the credit to the child, and the AI-use log keeps the call", async () => {
+    const v = await freshVersion();
+    await chooseAiVersion(as(actors.childA), { pageId: ids.childPage, slot: "drawing", versionId: v.id });
+    await keepOriginalDrawing(as(actors.childA), { pageId: ids.childPage, slot: "drawing" });
+    const state = await getBookAiState(as(actors.childA), ids.bookA);
+    expect(state.pages[0]).toMatchObject({ usedAiHelpers: false, picture: { kind: "original", assetId: original } });
+    expect(state.polishedWithAiHelpers).toBe(false);
+    // Only the credit derivation changed: the call is still in the log, with its feature, page, model and time.
+    const log = await db.select().from(aiUseLog).where(eq(aiUseLog.pageId, ids.childPage));
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({ feature: "magic_polish", bookId: ids.bookA, model: "synthetic-image-model", occurredAt: at });
+  });
+
+  it("switching back and forth follows the picture each time", async () => {
+    const v1 = await freshVersion();
+    const v2 = await freshVersion(actors.childA, new Date(at.getTime() + 1000));
+    const credit = async () => (await getBookAiState(as(actors.childA), ids.bookA)).polishedWithAiHelpers;
+    expect(await credit()).toBe(false);
+    await chooseAiVersion(as(actors.childA), { pageId: ids.childPage, slot: "drawing", versionId: v1.id });
+    expect(await credit()).toBe(true);
+    await keepOriginalDrawing(as(actors.childA), { pageId: ids.childPage, slot: "drawing" });
+    expect(await credit()).toBe(false);
+    await chooseAiVersion(as(actors.childA), { pageId: ids.childPage, slot: "drawing", versionId: v2.id });
+    expect(await credit()).toBe(true);
+    await chooseAiVersion(as(actors.childA), { pageId: ids.childPage, slot: "drawing", versionId: v1.id });
+    expect(await credit()).toBe(true);
+    await keepOriginalDrawing(as(actors.childA), { pageId: ids.childPage, slot: "drawing" });
+    expect(await credit()).toBe(false);
+    expect(await db.select().from(aiUseLog).where(eq(aiUseLog.feature, "magic_polish"))).toHaveLength(2);
+  });
+
+  it("a chosen version made from an older drawing isn't shown, so it doesn't credit AI", async () => {
+    const v = await freshVersion();
+    await chooseAiVersion(as(actors.childA), { pageId: ids.childPage, slot: "drawing", versionId: v.id });
+    await db.update(page).set({ drawingAssetId: otherOriginal }).where(eq(page.id, ids.childPage));
+    const state = await getBookAiState(as(actors.childA), ids.bookA);
+    expect(state.pages[0]).toMatchObject({ usedAiHelpers: false, picture: { kind: "original", assetId: otherOriginal } });
+    expect(state.polishedWithAiHelpers).toBe(false);
+  });
+
+  it("mixed books: each page's credit is its own, and the book's is on when any page's is", async () => {
+    // Story Coach on the co-author page; Magic Polish tried and kept-original on the child's page.
+    await logCall(actors.childA, ids.coAuthorPage, at, "story_coach");
+    const v = await freshVersion();
+    await chooseAiVersion(as(actors.childA), { pageId: ids.childPage, slot: "drawing", versionId: v.id });
+    await keepOriginalDrawing(as(actors.childA), { pageId: ids.childPage, slot: "drawing" });
+    let state = await getBookAiState(as(actors.parentA), ids.bookA);
+    expect(state.pages.map((p) => [p.pageId, p.usedAiHelpers, p.picture.kind])).toEqual([
+      [ids.childPage, false, "original"],
+      [ids.coAuthorPage, true, "original"],
+    ]);
+    expect(state.polishedWithAiHelpers).toBe(true);
+
+    // Story Coach on the same page as a kept drawing still credits that page: only Magic Polish follows the picture.
+    await db.delete(aiUseLog).where(eq(aiUseLog.pageId, ids.coAuthorPage));
+    await logCall(actors.childA, ids.childPage, new Date(at.getTime() + 5000), "story_coach");
+    state = await getBookAiState(as(actors.parentA), ids.bookA);
+    expect(state.pages.map((p) => [p.pageId, p.usedAiHelpers])).toEqual([
+      [ids.childPage, true],
+      [ids.coAuthorPage, false],
+    ]);
+    expect(state.polishedWithAiHelpers).toBe(true);
+
+    // Polish chosen on the child's page, nothing on the other: only the polished page is credited.
+    await db.delete(aiUseLog).where(eq(aiUseLog.feature, "story_coach"));
+    await chooseAiVersion(as(actors.childA), { pageId: ids.childPage, slot: "drawing", versionId: v.id });
+    state = await getBookAiState(as(actors.parentA), ids.bookA);
+    expect(state.pages.map((p) => [p.pageId, p.usedAiHelpers, p.picture.kind])).toEqual([
+      [ids.childPage, true, "ai_version"],
+      [ids.coAuthorPage, false, "original"],
+    ]);
   });
 
   it("denies other families and malformed IDs", async () => {

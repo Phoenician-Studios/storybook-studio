@@ -2,14 +2,15 @@ import { joinNames, type Author } from "./keepsakes";
 
 /**
  * The honest credits (product plan §1 "Honest credits", §3.4): generated from
- * who made each page and from the book's AI-use log, never typed in. There is
+ * who made each page and from the book's AI use, never typed in. There is
  * deliberately no way to pass a credit's text or to switch the AI part off:
- * `polishedWithAiHelpers` comes from the AI-use log (`getBookAiState` in
- * packages/db, SS-86), and a parent changes a credit only by reassigning the
- * page. Authors appear by nickname or the family's name for a grown-up only.
+ * `polishedWithAiHelpers` comes from `getBookAiState` in packages/db (SS-86):
+ * Story Coach and word-helper use in the AI-use log, and Magic Polish only
+ * while an AI version is the picture shown (SS-172). A parent changes a
+ * credit only by reassigning the page. Authors appear by nickname or the family's name for a grown-up only.
  */
 
-/** The words added whenever the AI-use log shows a helper was used (SS-86). */
+/** The words added whenever a credited AI helper shaped the book or page (SS-86, SS-172). */
 export const aiHelpersCredit = "polished with AI helpers";
 
 function nameOf(author: Author): string {
@@ -24,7 +25,7 @@ function sameNames(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((n) => b.includes(n));
 }
 
-/** Who made the book or the page, and whether the AI-use log has a credited helper on it. */
+/** Who made the book or the page, and whether a credited AI helper shaped it (`getBookAiState`). */
 export interface CreditInput {
   readonly writers: readonly Author[];
   readonly illustrators: readonly Author[];
