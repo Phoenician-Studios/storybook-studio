@@ -1,0 +1,40 @@
+# workers/jobs/CLAUDE.md
+
+The background jobs Worker (SS-33): queue consumers for print rendering, vendor order submission, AI jobs and retention, the dead-letter alert, and the nightly retention cron. The root `CLAUDE.md` rules apply here in full. Operations (alerts, redriving, deploys) are in [docs/background-jobs.md](../../docs/background-jobs.md).
+
+## Layout
+
+| Path | What |
+|---|---|
+| `src/queues.ts` | **Single source of truth** for queue names, retries, batch sizes, DLQs and the cron schedule |
+| `src/messages.ts` | zod schemas for every queue message (IDs only, strict). `@storybook-studio/jobs/messages` for producers |
+| `src/consumer.ts` | Validates each message, runs its handler, acks or retries it with exponential backoff |
+| `src/index.ts` | Worker entry: routes a batch by queue name, and the cron to `handlers/retention-cron.ts` |
+| `src/handlers/` | One module per job type, plus `dead-letter.ts` (alerts) and `retention-cron.ts` |
+| `src/runtime.ts` | Structural types for the Workers runtime pieces used (batches, messages, producers, `Env`) |
+| `src/log.ts` | Structured JSON logs; error level is what alerts |
+| `wrangler.jsonc` | Consumers, DLQs, the cron and the retention producer, per environment (local, dev, staging, production) |
+| `authz-exempt.json` | Entry points with no data access, so no authorization test yet (see below) |
+| `test/wrangler-config.test.ts` | Fails when `wrangler.jsonc` (here and in `apps/web`) drifts from `src/queues.ts` |
+
+## Rules
+
+- **No direct D1 or R2.** Handlers call `@storybook-studio/db/access`, which goes through `can(actor, action, resource)`. The ESLint `dataAccessBoundary` blocks the schema, Drizzle and `cloudflare:workers` env here. No D1 or R2 binding exists yet; add one only with the first handler that needs data, and pass it straight to the data-access modules.
+- **Jobs have no user session.** Before a handler touches family data, the policy layer needs a system/job actor (or the job must carry and re-verify the acting parent). That is a policy decision for the ticket that adds the first data access: add the actor and its rules to `packages/policy` with matrix tests first, don't bypass `authorize()`.
+- **Authorization tests.** The coverage check (`npm run check:authz-coverage`) scans `src/index.ts` and every module in `src/handlers/`. Each needs `<name>.authz.test.ts` next to it (allowed, denied and cross-family cases) or an entry in `authz-exempt.json`. An exempt module that reaches `@storybook-studio/db` fails the check.
+- **Messages carry IDs only.** Never put story text, drawings, names, PINs, addresses or tokens in a message: load them in the handler through the data-access layer. Schemas are `z.strictObject`, so extra fields are rejected. Bump `v` and keep reading the old version when a schema changes.
+- **Validate at the boundary.** Every message is parsed with its zod schema before a handler runs. An invalid message can never succeed: it's acked and logged as `job.rejected` (error level, alerts), without its body.
+- **Re-check at run time.** A job may run hours after it was enqueued. Re-check consent, the child's AI level and the book's state in the handler, not only when enqueuing.
+- **Handlers are idempotent.** Delivery is at least once; a retry can follow a partial success. Use `jobId` to make side effects (vendor orders, deletions) safe to repeat.
+- **Never log child content or personal information.** Log IDs, counts, queue names and error class names only (`errorName()`), never `error.message` or a message body.
+- **Retention is a product feature.** The sweep must fail (and so retry and alert) when a rule fails; never swallow a deletion error. Rules come with SS-115, each with unit tests.
+- **Changing a queue:** edit `src/queues.ts`, `wrangler.jsonc` for every environment (and `apps/web/wrangler.jsonc` producers), then run `npm test`. A new queue also needs creating in Cloudflare for dev, staging and production (with its `-dlq`) before the deploy.
+
+## Commands (run from the repo root)
+
+| Task | Command |
+|---|---|
+| Tests | `npm test` (or `npm test --workspace workers/jobs`) |
+| Dry-run bundle for every environment | `npm run check:worker` |
+| Run locally (Miniflare queues, cron via `/__scheduled`) | `npx wrangler dev --test-scheduled` in `workers/jobs` |
+| Deploy | CI only (`.github/workflows/deploy.yml`), with the web app |

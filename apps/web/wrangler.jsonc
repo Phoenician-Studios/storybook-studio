@@ -3,7 +3,7 @@
 // No account_id here: it comes from the deploy environment (CLOUDFLARE_ACCOUNT_ID).
 //
 // Environments (SS-29). Each one has its own Worker, D1 database, R2 bucket
-// and queues, so test data never reaches production:
+// and job queues (SS-33), so test data never reaches production:
 //
 //   (top level)  LOCAL ONLY: `npm run preview`, `wrangler dev` and the dry run.
 //                Its D1 ID is an all-zero placeholder, so a deploy without
@@ -61,11 +61,22 @@
       "bucket_name": "storybook-studio-local-media"
     }
   ],
+  // Job producers (SS-33). Consumers, retries and dead-letter queues live in
+  // workers/jobs; names and settings: workers/jobs/src/queues.ts. The
+  // retention queue has no producer here: only the nightly cron sends to it.
   "queues": {
     "producers": [
       {
-        "binding": "JOBS",
-        "queue": "storybook-studio-local-jobs"
+        "binding": "PRINT_RENDER_QUEUE",
+        "queue": "storybook-studio-local-print-render"
+      },
+      {
+        "binding": "VENDOR_SUBMIT_QUEUE",
+        "queue": "storybook-studio-local-vendor-submit"
+      },
+      {
+        "binding": "AI_JOBS_QUEUE",
+        "queue": "storybook-studio-local-ai-jobs"
       }
     ]
   },
@@ -98,12 +109,18 @@
         }
       ],
       "queues": {
-        // Dead-letter queue storybook-studio-dev-jobs-dlq is wired to the
-        // consumer when workers/jobs is created.
         "producers": [
           {
-            "binding": "JOBS",
-            "queue": "storybook-studio-dev-jobs"
+            "binding": "PRINT_RENDER_QUEUE",
+            "queue": "storybook-studio-dev-print-render"
+          },
+          {
+            "binding": "VENDOR_SUBMIT_QUEUE",
+            "queue": "storybook-studio-dev-vendor-submit"
+          },
+          {
+            "binding": "AI_JOBS_QUEUE",
+            "queue": "storybook-studio-dev-ai-jobs"
           }
         ]
       }
@@ -136,11 +153,18 @@
         }
       ],
       "queues": {
-        // Dead-letter queue: storybook-studio-staging-jobs-dlq.
         "producers": [
           {
-            "binding": "JOBS",
-            "queue": "storybook-studio-staging-jobs"
+            "binding": "PRINT_RENDER_QUEUE",
+            "queue": "storybook-studio-staging-print-render"
+          },
+          {
+            "binding": "VENDOR_SUBMIT_QUEUE",
+            "queue": "storybook-studio-staging-vendor-submit"
+          },
+          {
+            "binding": "AI_JOBS_QUEUE",
+            "queue": "storybook-studio-staging-ai-jobs"
           }
         ]
       }
@@ -173,11 +197,18 @@
         }
       ],
       "queues": {
-        // Dead-letter queue: storybook-studio-production-jobs-dlq.
         "producers": [
           {
-            "binding": "JOBS",
-            "queue": "storybook-studio-production-jobs"
+            "binding": "PRINT_RENDER_QUEUE",
+            "queue": "storybook-studio-production-print-render"
+          },
+          {
+            "binding": "VENDOR_SUBMIT_QUEUE",
+            "queue": "storybook-studio-production-vendor-submit"
+          },
+          {
+            "binding": "AI_JOBS_QUEUE",
+            "queue": "storybook-studio-production-ai-jobs"
           }
         ]
       }

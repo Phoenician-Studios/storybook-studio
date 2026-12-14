@@ -7,6 +7,7 @@ import {
   checkRepo,
   dataAccessFunctions,
   findRouteModules,
+  findWorkerEntryModules,
   hasUseServerDirective,
   importSpecifiers,
 } from "../scripts/check-authz-coverage.mjs";
@@ -117,6 +118,43 @@ describe("authorization coverage check", () => {
     ]);
   });
 
+  it("fails a worker queue or cron handler without an authorization test", () => {
+    scaffold();
+    write("workers/jobs/package.json", "{}");
+    write("workers/jobs/wrangler.jsonc", '{ "main": "src/worker.ts" }');
+    write("workers/jobs/src/worker.ts", 'export { handle } from "./handlers/print";\n');
+    write("workers/jobs/src/handlers/print.ts", "export async function handle() {}\n");
+    write("workers/jobs/authz-exempt.json", JSON.stringify({ "src/worker.ts": "Worker entry, routes batches only" }));
+    expect(checkRepo(root).errors).toEqual([
+      expect.stringContaining("workers/jobs/src/handlers/print.ts: worker entry point without an authorization test"),
+    ]);
+  });
+
+  it("passes a worker handler with a colocated authorization test", () => {
+    scaffold();
+    write("workers/jobs/package.json", "{}");
+    write("workers/jobs/src/index.ts", "export default {};\n");
+    write("workers/jobs/src/handlers/print.ts", "export async function handle() {}\n");
+    write("workers/jobs/src/handlers/print.authz.test.ts", 'import { handle } from "./print";\nimport { it } from "vitest";\nit("denies other families", () => { void handle; });\n');
+    write("workers/jobs/authz-exempt.json", JSON.stringify({ "src/index.ts": "Worker entry, routes batches only" }));
+    expect(checkRepo(root).errors).toEqual([]);
+  });
+
+  it("fails an exempt worker handler that reaches the data layer", () => {
+    scaffold();
+    write("workers/jobs/package.json", "{}");
+    write("workers/jobs/src/index.ts", "export default {};\n");
+    write("workers/jobs/src/handlers/retention.ts", 'import { purge } from "../purge";\nexport const run = purge;\n');
+    write("workers/jobs/src/purge.ts", 'export { deleteBook as purge } from "@storybook-studio/db/access";\n');
+    write(
+      "workers/jobs/authz-exempt.json",
+      JSON.stringify({ "src/index.ts": "Worker entry, routes batches only", "src/handlers/retention.ts": "Claims to touch no data at all" }),
+    );
+    expect(checkRepo(root).errors).toEqual([
+      expect.stringContaining("workers/jobs/src/handlers/retention.ts: exempt in authz-exempt.json but reaches @storybook-studio/db (src/handlers/retention.ts -> src/purge.ts -> @storybook-studio/db/access)"),
+    ]);
+  });
+
   it("fails a data-access function no authorization test calls", () => {
     scaffold();
     write("packages/db/src/access/index.ts", 'export { getBook, deleteBook, type BookView } from "./books";\n');
@@ -161,5 +199,9 @@ describe("parsing helpers", () => {
       expect.arrayContaining(["getBook", "listPages", "createChildProfile"]),
     );
     expect(dataAccessFunctions(path.join(repoRoot, "packages", "db"))).not.toContain("createDatabase");
+    const jobs = path.join(repoRoot, "workers", "jobs");
+    expect(findWorkerEntryModules(jobs).map((f) => path.relative(jobs, f).split(path.sep).join("/"))).toEqual(
+      expect.arrayContaining(["src/index.ts", "src/handlers/dead-letter.ts", "src/handlers/retention-cron.ts"]),
+    );
   });
 });

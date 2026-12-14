@@ -10,15 +10,15 @@ Set up with Jira **SS-29**. Each environment has its own Worker, D1 database, R2
 | Worker | `storybook-studio-web-dev` | `storybook-studio-web-staging` | `storybook-studio-web-production` |
 | D1 (binding `DB`) | `storybook-studio-dev` | `storybook-studio-staging` | `storybook-studio-production` |
 | R2 (binding `MEDIA`, private) | `storybook-studio-dev-media` | `storybook-studio-staging-media` | `storybook-studio-production-media` |
-| Queue (producer binding `JOBS`) | `storybook-studio-dev-jobs` | `storybook-studio-staging-jobs` | `storybook-studio-production-jobs` |
-| Dead-letter queue | `storybook-studio-dev-jobs-dlq` | `storybook-studio-staging-jobs-dlq` | `storybook-studio-production-jobs-dlq` |
+| Jobs Worker (SS-33) | `storybook-studio-jobs-dev` | `storybook-studio-jobs-staging` | `storybook-studio-jobs-production` |
+| Job queues (SS-33), each with a `-dlq` | `storybook-studio-dev-{print-render,vendor-submit,ai-jobs,retention}` | `storybook-studio-staging-…` (same four) | `storybook-studio-production-…` (same four) |
 | `APP_ENV` var | `dev` | `staging` | `production` |
 | Deployed by | manual run of the Deploy workflow (any branch) | CI on every merge to `main` | manual run of the Deploy workflow from `main` |
 
 The top level of `wrangler.jsonc` is **local only** (`npm run preview`, `wrangler dev`, the dry run). Its D1 ID is an all-zero placeholder, so `wrangler deploy` without `--env` fails rather than creating a fourth Worker.
 
 - **Durable Objects:** a namespace belongs to the Worker that declares the class, and each environment has its own Worker, so each gets its own namespace when the first class ships (`workers/book-room`). Add the binding and the migration to every environment then.
-- **Queues:** the dead-letter queues are attached to the consumer when `workers/jobs` is created.
+- **Queues:** the four job queues, their dead-letter queues, retries and the nightly retention cron are described in [background-jobs.md](background-jobs.md) (SS-33). `workers/jobs` consumes them; `apps/web` produces to `print-render`, `vendor-submit` and `ai-jobs`. The original `storybook-studio-<env>-jobs` and `-jobs-dlq` queues from SS-29 are no longer bound to anything.
 - **Public access:** `workers_dev` and `preview_urls` are off and there are no routes yet, so no environment is reachable from the internet. Choosing a custom domain or the account's `workers.dev` subdomain is a separate decision. Production must stay closed to real families until the consent flow is reviewed and live (product plan, section 8).
 - **R2** buckets are private (no public bucket or `r2.dev` URL). Files are served through signed, short-lived URLs only; see [media-storage.md](media-storage.md) (SS-32), including the `raw/` lifecycle rule.
 
@@ -40,7 +40,7 @@ The commands CI runs, from the repo root:
 | Task | Command |
 |---|---|
 | Apply D1 migrations | `npm run db:migrate:dev`, `db:migrate:staging`, `db:migrate:production` |
-| Deploy (after `npm run build:worker`) | `npm run deploy:dev`, `deploy:staging`, `deploy:production` |
+| Deploy (after `npm run build:worker`) | `npm run deploy:dev`, `deploy:staging`, `deploy:production` (the web app, then the jobs Worker) |
 
 ## Secrets
 

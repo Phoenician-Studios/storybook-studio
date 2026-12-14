@@ -28,7 +28,7 @@ Open a Jira task in the SS project titled `Access review YYYY-QN`, copy this che
 - [ ] `npm run test:authz` passes on `main`, and its test count hasn't dropped without a reason.
 - [ ] `apps/web/authz-exempt.json` (and any other app's exemption list) only holds routes that never touch family data, and each reason is still true.
 - [ ] Every data-access function has allowed, denied and cross-family cases in `packages/db/test/access/`, not just a call. The coverage check only proves the call exists.
-- [ ] Anything that serves requests outside `apps/*` (Durable Objects, queue consumers, cron in `workers/*`) goes through `packages/db/src/access` and has authorization tests. The coverage check doesn't scan `workers/*` yet: extend `packages/policy/scripts/check-authz-coverage.mjs` when the first worker lands.
+- [ ] Anything that serves requests outside `apps/*` (Durable Objects, queue consumers, cron in `workers/*`) goes through `packages/db/src/access` and has authorization tests. The coverage check scans each worker's main module and `src/handlers/` (SS-33); check that `authz-exempt.json` entries in `workers/*` still touch no data.
 - [ ] No code outside `packages/db/src/access` queries D1, R2 or Drizzle (the ESLint boundary from `@storybook-studio/policy/eslint` is still spread into every app and worker config).
 
 ### 3. Production access

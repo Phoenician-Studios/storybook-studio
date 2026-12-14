@@ -1,0 +1,382 @@
+// Background jobs Worker (SS-33). Consumes the job queues and their
+// dead-letter queues, and runs the nightly retention cron. See
+// docs/background-jobs.md and workers/jobs/CLAUDE.md.
+//
+// Environments mirror apps/web/wrangler.jsonc (SS-29): the top level is LOCAL
+// ONLY (wrangler dev, the dry run); dev, staging and production each have
+// their own Worker and queues. Queues, consumers and triggers are not
+// inherited by environments in Wrangler, so every environment repeats them.
+//
+// Queue names, retry settings and the cron schedule must match src/queues.ts;
+// test/wrangler-config.test.ts fails the build when they drift. Every job
+// queue has a dead_letter_queue, and every DLQ is consumed here so that each
+// dead letter raises an alert (src/handlers/dead-letter.ts).
+//
+// No D1 or R2 binding yet: when a job needs data, add the binding and pass it
+// to @storybook-studio/db/access only (CLAUDE.md). No account_id here: it
+// comes from the deploy environment (CLOUDFLARE_ACCOUNT_ID).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "storybook-studio-jobs-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "APP_ENV": "local"
+  },
+  // Nightly retention sweep, 08:17 UTC (src/queues.ts retentionCron).
+  "triggers": {
+    "crons": ["17 8 * * *"]
+  },
+  "queues": {
+    "producers": [
+      {
+        "binding": "RETENTION_QUEUE",
+        "queue": "storybook-studio-local-retention"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "storybook-studio-local-print-render",
+        "max_batch_size": 1,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "retry_delay": 60,
+        "max_concurrency": 2,
+        "dead_letter_queue": "storybook-studio-local-print-render-dlq"
+      },
+      {
+        "queue": "storybook-studio-local-vendor-submit",
+        "max_batch_size": 5,
+        "max_batch_timeout": 5,
+        "max_retries": 5,
+        "retry_delay": 300,
+        "max_concurrency": 2,
+        "dead_letter_queue": "storybook-studio-local-vendor-submit-dlq"
+      },
+      {
+        "queue": "storybook-studio-local-ai-jobs",
+        "max_batch_size": 5,
+        "max_batch_timeout": 2,
+        "max_retries": 2,
+        "retry_delay": 30,
+        "max_concurrency": 5,
+        "dead_letter_queue": "storybook-studio-local-ai-jobs-dlq"
+      },
+      {
+        "queue": "storybook-studio-local-retention",
+        "max_batch_size": 1,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "retry_delay": 600,
+        "max_concurrency": 1,
+        "dead_letter_queue": "storybook-studio-local-retention-dlq"
+      },
+      {
+        "queue": "storybook-studio-local-print-render-dlq",
+        "max_batch_size": 10,
+        "max_batch_timeout": 30,
+        "max_retries": 3,
+        "retry_delay": 60,
+        "max_concurrency": 1
+      },
+      {
+        "queue": "storybook-studio-local-vendor-submit-dlq",
+        "max_batch_size": 10,
+        "max_batch_timeout": 30,
+        "max_retries": 3,
+        "retry_delay": 60,
+        "max_concurrency": 1
+      },
+      {
+        "queue": "storybook-studio-local-ai-jobs-dlq",
+        "max_batch_size": 10,
+        "max_batch_timeout": 30,
+        "max_retries": 3,
+        "retry_delay": 60,
+        "max_concurrency": 1
+      },
+      {
+        "queue": "storybook-studio-local-retention-dlq",
+        "max_batch_size": 10,
+        "max_batch_timeout": 30,
+        "max_retries": 3,
+        "retry_delay": 60,
+        "max_concurrency": 1
+      }
+    ]
+  },
+  "env": {
+    "dev": {
+      "name": "storybook-studio-jobs-dev",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": {
+        "APP_ENV": "dev"
+      },
+      "triggers": {
+        "crons": ["17 8 * * *"]
+      },
+      "queues": {
+        "producers": [
+          {
+            "binding": "RETENTION_QUEUE",
+            "queue": "storybook-studio-dev-retention"
+          }
+        ],
+        "consumers": [
+          {
+            "queue": "storybook-studio-dev-print-render",
+            "max_batch_size": 1,
+            "max_batch_timeout": 5,
+            "max_retries": 3,
+            "retry_delay": 60,
+            "max_concurrency": 2,
+            "dead_letter_queue": "storybook-studio-dev-print-render-dlq"
+          },
+          {
+            "queue": "storybook-studio-dev-vendor-submit",
+            "max_batch_size": 5,
+            "max_batch_timeout": 5,
+            "max_retries": 5,
+            "retry_delay": 300,
+            "max_concurrency": 2,
+            "dead_letter_queue": "storybook-studio-dev-vendor-submit-dlq"
+          },
+          {
+            "queue": "storybook-studio-dev-ai-jobs",
+            "max_batch_size": 5,
+            "max_batch_timeout": 2,
+            "max_retries": 2,
+            "retry_delay": 30,
+            "max_concurrency": 5,
+            "dead_letter_queue": "storybook-studio-dev-ai-jobs-dlq"
+          },
+          {
+            "queue": "storybook-studio-dev-retention",
+            "max_batch_size": 1,
+            "max_batch_timeout": 5,
+            "max_retries": 3,
+            "retry_delay": 600,
+            "max_concurrency": 1,
+            "dead_letter_queue": "storybook-studio-dev-retention-dlq"
+          },
+          {
+            "queue": "storybook-studio-dev-print-render-dlq",
+            "max_batch_size": 10,
+            "max_batch_timeout": 30,
+            "max_retries": 3,
+            "retry_delay": 60,
+            "max_concurrency": 1
+          },
+          {
+            "queue": "storybook-studio-dev-vendor-submit-dlq",
+            "max_batch_size": 10,
+            "max_batch_timeout": 30,
+            "max_retries": 3,
+            "retry_delay": 60,
+            "max_concurrency": 1
+          },
+          {
+            "queue": "storybook-studio-dev-ai-jobs-dlq",
+            "max_batch_size": 10,
+            "max_batch_timeout": 30,
+            "max_retries": 3,
+            "retry_delay": 60,
+            "max_concurrency": 1
+          },
+          {
+            "queue": "storybook-studio-dev-retention-dlq",
+            "max_batch_size": 10,
+            "max_batch_timeout": 30,
+            "max_retries": 3,
+            "retry_delay": 60,
+            "max_concurrency": 1
+          }
+        ]
+      }
+    },
+    "staging": {
+      "name": "storybook-studio-jobs-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": {
+        "APP_ENV": "staging"
+      },
+      "triggers": {
+        "crons": ["17 8 * * *"]
+      },
+      "queues": {
+        "producers": [
+          {
+            "binding": "RETENTION_QUEUE",
+            "queue": "storybook-studio-staging-retention"
+          }
+        ],
+        "consumers": [
+          {
+            "queue": "storybook-studio-staging-print-render",
+            "max_batch_size": 1,
+            "max_batch_timeout": 5,
+            "max_retries": 3,
+            "retry_delay": 60,
+            "max_concurrency": 2,
+            "dead_letter_queue": "storybook-studio-staging-print-render-dlq"
+          },
+          {
+            "queue": "storybook-studio-staging-vendor-submit",
+            "max_batch_size": 5,
+            "max_batch_timeout": 5,
+            "max_retries": 5,
+            "retry_delay": 300,
+            "max_concurrency": 2,
+            "dead_letter_queue": "storybook-studio-staging-vendor-submit-dlq"
+          },
+          {
+            "queue": "storybook-studio-staging-ai-jobs",
+            "max_batch_size": 5,
+            "max_batch_timeout": 2,
+            "max_retries": 2,
+            "retry_delay": 30,
+            "max_concurrency": 5,
+            "dead_letter_queue": "storybook-studio-staging-ai-jobs-dlq"
+          },
+          {
+            "queue": "storybook-studio-staging-retention",
+            "max_batch_size": 1,
+            "max_batch_timeout": 5,
+            "max_retries": 3,
+            "retry_delay": 600,
+            "max_concurrency": 1,
+            "dead_letter_queue": "storybook-studio-staging-retention-dlq"
+          },
+          {
+            "queue": "storybook-studio-staging-print-render-dlq",
+            "max_batch_size": 10,
+            "max_batch_timeout": 30,
+            "max_retries": 3,
+            "retry_delay": 60,
+            "max_concurrency": 1
+          },
+          {
+            "queue": "storybook-studio-staging-vendor-submit-dlq",
+            "max_batch_size": 10,
+            "max_batch_timeout": 30,
+            "max_retries": 3,
+            "retry_delay": 60,
+            "max_concurrency": 1
+          },
+          {
+            "queue": "storybook-studio-staging-ai-jobs-dlq",
+            "max_batch_size": 10,
+            "max_batch_timeout": 30,
+            "max_retries": 3,
+            "retry_delay": 60,
+            "max_concurrency": 1
+          },
+          {
+            "queue": "storybook-studio-staging-retention-dlq",
+            "max_batch_size": 10,
+            "max_batch_timeout": 30,
+            "max_retries": 3,
+            "retry_delay": 60,
+            "max_concurrency": 1
+          }
+        ]
+      }
+    },
+    "production": {
+      "name": "storybook-studio-jobs-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": {
+        "APP_ENV": "production"
+      },
+      "triggers": {
+        "crons": ["17 8 * * *"]
+      },
+      "queues": {
+        "producers": [
+          {
+            "binding": "RETENTION_QUEUE",
+            "queue": "storybook-studio-production-retention"
+          }
+        ],
+        "consumers": [
+          {
+            "queue": "storybook-studio-production-print-render",
+            "max_batch_size": 1,
+            "max_batch_timeout": 5,
+            "max_retries": 3,
+            "retry_delay": 60,
+            "max_concurrency": 2,
+            "dead_letter_queue": "storybook-studio-production-print-render-dlq"
+          },
+          {
+            "queue": "storybook-studio-production-vendor-submit",
+            "max_batch_size": 5,
+            "max_batch_timeout": 5,
+            "max_retries": 5,
+            "retry_delay": 300,
+            "max_concurrency": 2,
+            "dead_letter_queue": "storybook-studio-production-vendor-submit-dlq"
+          },
+          {
+            "queue": "storybook-studio-production-ai-jobs",
+            "max_batch_size": 5,
+            "max_batch_timeout": 2,
+            "max_retries": 2,
+            "retry_delay": 30,
+            "max_concurrency": 5,
+            "dead_letter_queue": "storybook-studio-production-ai-jobs-dlq"
+          },
+          {
+            "queue": "storybook-studio-production-retention",
+            "max_batch_size": 1,
+            "max_batch_timeout": 5,
+            "max_retries": 3,
+            "retry_delay": 600,
+            "max_concurrency": 1,
+            "dead_letter_queue": "storybook-studio-production-retention-dlq"
+          },
+          {
+            "queue": "storybook-studio-production-print-render-dlq",
+            "max_batch_size": 10,
+            "max_batch_timeout": 30,
+            "max_retries": 3,
+            "retry_delay": 60,
+            "max_concurrency": 1
+          },
+          {
+            "queue": "storybook-studio-production-vendor-submit-dlq",
+            "max_batch_size": 10,
+            "max_batch_timeout": 30,
+            "max_retries": 3,
+            "retry_delay": 60,
+            "max_concurrency": 1
+          },
+          {
+            "queue": "storybook-studio-production-ai-jobs-dlq",
+            "max_batch_size": 10,
+            "max_batch_timeout": 30,
+            "max_retries": 3,
+            "retry_delay": 60,
+            "max_concurrency": 1
+          },
+          {
+            "queue": "storybook-studio-production-retention-dlq",
+            "max_batch_size": 10,
+            "max_batch_timeout": 30,
+            "max_retries": 3,
+            "retry_delay": 60,
+            "max_concurrency": 1
+          }
+        ]
+      }
+    }
+  }
+}
