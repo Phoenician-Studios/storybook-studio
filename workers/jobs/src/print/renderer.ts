@@ -29,6 +29,12 @@ export interface RenderedPdf {
    * fails preflight rather than print a book with words missing.
    */
   readonly overflowingBoxes: number;
+  /**
+   * Pictures that failed to load or decode (a corrupt or truncated drawing),
+   * measured the same way. More than 0 means a picture would be missing from
+   * the book: the job fails preflight instead.
+   */
+  readonly failedImages: number;
 }
 
 export interface PdfRenderer {
@@ -41,6 +47,15 @@ export interface PdfRenderer {
  * it runs in the page without DOM types here. Runs after the content loaded.
  */
 export const overflowCheck = `Array.from(document.querySelectorAll("[data-fit]")).filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).length`;
+
+/** Counts `<img>` elements that didn't decode: not complete, or no natural size. Runs after the content loaded. */
+export const imageCheck = `Array.from(document.images).filter((i) => !i.complete || i.naturalWidth === 0 || i.naturalHeight === 0).length`;
+
+/** A count from the page, or "everything failed" if the page returned something else. */
+function count(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : Number.MAX_SAFE_INTEGER;
+}
 
 /** The Browser Rendering binding (Workers `Fetcher`), as @cloudflare/puppeteer takes it. */
 export type BrowserBinding = BrowserWorker;
@@ -72,7 +87,8 @@ export function createBrowserRenderer(binding: BrowserBinding): PdfRenderer {
             await page.setJavaScriptEnabled(true);
             // Measure with the theme fonts in place, not a fallback still waiting for them.
             await page.evaluate("document.fonts.ready.then(() => true)");
-            const overflowing = Number(await page.evaluate(overflowCheck));
+            const overflowing = count(await page.evaluate(overflowCheck));
+            const failedImages = count(await page.evaluate(imageCheck));
             const pdf = await page.pdf({
               width: `${doc.widthIn}in`,
               height: `${doc.heightIn}in`,
@@ -81,7 +97,7 @@ export function createBrowserRenderer(binding: BrowserBinding): PdfRenderer {
               margin: { top: 0, right: 0, bottom: 0, left: 0 },
               timeout: pageTimeoutMs,
             });
-            pdfs.push({ pdf: new Uint8Array(pdf), overflowingBoxes: Number.isFinite(overflowing) ? overflowing : Number.MAX_SAFE_INTEGER });
+            pdfs.push({ pdf: new Uint8Array(pdf), overflowingBoxes: overflowing, failedImages });
           } finally {
             await page.close().catch(() => undefined);
           }

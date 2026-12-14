@@ -23,6 +23,12 @@ export interface FakeRendererOptions {
   readonly fallbackFont?: boolean;
   /** Report this many text boxes that didn't fit, in every document (as the browser measures them). */
   readonly overflowingBoxes?: number;
+  /**
+   * Pictures that failed to decode, per document by index (0: interior, 1: cover), as the browser
+   * reports them. Otherwise, any picture whose bytes aren't a real image (no PNG or JPEG signature)
+   * counts as failed, as Chromium would find.
+   */
+  readonly failedImages?: readonly number[];
   /** Throw instead of rendering (Browser Rendering down or out of minutes). */
   readonly fail?: Error;
 }
@@ -47,6 +53,17 @@ async function drawEmbedded(pdf: PDFDocument, page: PDFPage, name: string): Prom
   dict.set(PDFName.of("FontDescriptor"), descriptor);
 }
 
+/** Inline pictures whose bytes don't start like a PNG or JPEG: what a browser would fail to decode. */
+export function undecodableImagesOf(html: string): number {
+  const sources = [...html.matchAll(/<img[^>]*src="data:image\/[a-z]+;base64,([A-Za-z0-9+/=]*)"/g)].map((m) => m[1] ?? "");
+  return sources.filter((b64) => {
+    const bytes = Buffer.from(b64, "base64");
+    const png = bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    const jpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    return !png && !jpeg;
+  }).length;
+}
+
 export function pageCountOf(html: string): number {
   return html.split('<section class="page').length - 1;
 }
@@ -59,7 +76,7 @@ export function createFakeRenderer(options: FakeRendererOptions = {}): FakeRende
       calls.push(documents);
       if (options.fail) throw options.fail;
       const out: RenderedPdf[] = [];
-      for (const doc of documents) {
+      for (const [index, doc] of documents.entries()) {
         const pdf = await PDFDocument.create();
         const font = options.unembeddedFont ? await pdf.embedFont(StandardFonts.Helvetica) : null;
         let pages = pageCountOf(doc.html);
@@ -72,7 +89,11 @@ export function createFakeRenderer(options: FakeRendererOptions = {}): FakeRende
             if (options.fallbackFont) await drawEmbedded(pdf, page, "EFGHIJ+DejaVuSans");
           }
         }
-        out.push({ pdf: await pdf.save(), overflowingBoxes: options.overflowingBoxes ?? 0 });
+        out.push({
+          pdf: await pdf.save(),
+          overflowingBoxes: options.overflowingBoxes ?? 0,
+          failedImages: options.failedImages?.[index] ?? undecodableImagesOf(doc.html),
+        });
       }
       return out;
     },

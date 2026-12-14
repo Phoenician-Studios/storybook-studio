@@ -95,9 +95,15 @@ export function createPrintRenderHandler(renderer: (env: Env) => PdfRenderer | n
     if (pdfRenderer === null) throw new PrintRendererUnavailableError("No Browser Rendering binding");
     const [interiorDoc, coverDoc] = await pdfRenderer.render([docs.interior, docs.cover]);
     if (interiorDoc === undefined || coverDoc === undefined) throw new PrintRendererUnavailableError("Renderer returned too few files");
-    // Words that don't fit their box would be cut off in print: refuse rather than drop them.
-    const overflow = [...(interiorDoc.overflowingBoxes > 0 ? ["interior_text_overflow"] : []), ...(coverDoc.overflowingBoxes > 0 ? ["cover_text_overflow"] : [])];
-    if (overflow.length > 0) return failPreflight(overflow);
+    // Words that don't fit their box would be cut off, and a picture that didn't decode would be
+    // missing: refuse rather than print a book with part of it gone.
+    const lost = [
+      ...(interiorDoc.overflowingBoxes > 0 ? ["interior_text_overflow"] : []),
+      ...(coverDoc.overflowingBoxes > 0 ? ["cover_text_overflow"] : []),
+      ...(interiorDoc.failedImages > 0 ? ["interior_image_failed"] : []),
+      ...(coverDoc.failedImages > 0 ? ["cover_image_failed"] : []),
+    ];
+    if (lost.length > 0) return failPreflight(lost);
     const interiorPdf = interiorDoc.pdf;
     const coverPdf = coverDoc.pdf;
 

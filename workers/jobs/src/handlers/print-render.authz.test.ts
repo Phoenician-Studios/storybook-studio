@@ -281,6 +281,40 @@ describe("print-render handler (SS-97)", () => {
     });
   });
 
+  // Regression (Codex review on PR #57): a corrupt or truncated drawing fails to decode in the browser,
+  // and the PDF printed with the picture missing. The job now fails instead, for the interior and the cover.
+  it("a drawing that doesn't decode fails preflight (interior_image_failed) and stores nothing", async () => {
+    const key = `media/00000000-0000-4000-a000-${String(n).padStart(12, "0")}`;
+    // Truncated: not even a PNG signature. The fake renderer, like Chromium, can't decode it.
+    await media.delete(key);
+    await media.put(key, new Uint8Array([0x89, 0x50]).buffer, { httpMetadata: { contentType: "image/png" }, onlyIf: { etagDoesNotMatch: "*" } });
+    const log = memoryLogger();
+    await createPrintRenderHandler(() => createFakeRenderer())(message(fam.printJobId), { env: env(), log, attempt: 1 });
+    expect(await statusOf(fam.printJobId)).toBe("preflight_failed");
+    expect(await printFilesOf(fam.book)).toEqual([]);
+    expect(log.entries.find((e) => e.event === "print.preflight_failed")).toMatchObject({ level: "error", fields: { failures: "interior_image_failed", alert: true } });
+  });
+
+  it("a cover picture that doesn't decode fails preflight (cover_image_failed)", async () => {
+    const coverKey = `media/00000000-0000-4000-c000-${String(n).padStart(12, "0")}`;
+    await media.put(coverKey, new Uint8Array([1, 2, 3]).buffer, { httpMetadata: { contentType: "image/png" }, onlyIf: { etagDoesNotMatch: "*" } });
+    const now = Date.now();
+    await exec(
+      "INSERT INTO asset (id, family_id, book_id, kind, status, r2_key, content_type, created_at) VALUES (?, ?, ?, 'cover_image', 'ready', ?, 'image/png', ?)",
+      `cover-img-${n}`,
+      fam.fam,
+      fam.book,
+      coverKey,
+      now,
+    );
+    await exec("INSERT INTO cover (id, book_id, title, front_image_asset_id, created_at, updated_at) VALUES (?, ?, 'Synthetic cover', ?, ?, ?)", `cover-${n}`, fam.book, `cover-img-${n}`, now, now);
+    const log = memoryLogger();
+    await createPrintRenderHandler(() => createFakeRenderer())(message(fam.printJobId), { env: env(), log, attempt: 1 });
+    expect(await statusOf(fam.printJobId)).toBe("preflight_failed");
+    expect(await printFilesOf(fam.book)).toEqual([]);
+    expect(log.entries.find((e) => e.event === "print.preflight_failed")).toMatchObject({ fields: { failures: "cover_image_failed" } });
+  });
+
   it("without the Browser Rendering binding, or when rendering fails, the job throws (retry, then the DLQ alerts) and can render later", async () => {
     expect(rendererFor(env())).toBeNull();
     await expect(handlePrintRender(message(fam.printJobId), { env: env(), log: memoryLogger(), attempt: 1 })).rejects.toBeInstanceOf(PrintRendererUnavailableError);

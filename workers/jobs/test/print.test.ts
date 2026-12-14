@@ -205,7 +205,7 @@ describe("the browser renderer's lifecycle (Browser Rendering mocked)", () => {
     vi.doUnmock("@cloudflare/puppeteer");
   });
 
-  async function withMockBrowser(pdf: () => Promise<Uint8Array>, overflowing = 0) {
+  async function withMockBrowser(pdf: () => Promise<Uint8Array>, overflowing = 0, failedImages = 0) {
     const closed = { browser: 0, pages: 0, launches: 0 };
     const requests: string[] = [];
     const steps: string[] = [];
@@ -224,8 +224,16 @@ describe("the browser renderer's lifecycle (Browser Rendering mocked)", () => {
               },
               setContent: async () => void steps.push("content"),
               evaluate: async (expression: string) => {
-                steps.push(expression.startsWith("document.fonts") ? "fonts" : "measure");
-                return expression.startsWith("document.fonts") ? true : overflowing;
+                if (expression.startsWith("document.fonts")) {
+                  steps.push("fonts");
+                  return true;
+                }
+                if (expression.includes("document.images")) {
+                  steps.push("images");
+                  return failedImages;
+                }
+                steps.push("measure");
+                return overflowing;
               },
               pdf,
               close: async () => void closed.pages++,
@@ -246,7 +254,7 @@ describe("the browser renderer's lifecycle (Browser Rendering mocked)", () => {
       { html: "<p>b</p>", widthIn: 1, heightIn: 1 },
     ]);
     expect(out).toHaveLength(2);
-    expect(out.every((o) => o.overflowingBoxes === 0)).toBe(true);
+    expect(out.every((o) => o.overflowingBoxes === 0 && o.failedImages === 0)).toBe(true);
     expect(closed).toEqual({ browser: 1, pages: 2, launches: 1 });
     // Only inline data is loaded; any other request is refused.
     expect(requests).toContain("continue data:image/png;base64,AA==");
@@ -259,7 +267,17 @@ describe("the browser renderer's lifecycle (Browser Rendering mocked)", () => {
     const { renderer, steps } = await withMockBrowser(async () => new Uint8Array([1]), 2);
     const [out] = await renderer.render([{ html: "<p>a</p>", widthIn: 1, heightIn: 1 }]);
     expect(out?.overflowingBoxes).toBe(2);
-    expect(steps).toEqual(["js false", "content", "js true", "fonts", "measure"]);
+    expect(steps).toEqual(["js false", "content", "js true", "fonts", "measure", "images"]);
+  });
+
+  // Regression (Codex review on PR #57): a corrupt drawing failed to decode, and the PDF printed without it.
+  it("reports pictures that failed to decode, for every document", async () => {
+    const { renderer } = await withMockBrowser(async () => new Uint8Array([1]), 0, 1);
+    const out = await renderer.render([
+      { html: "<p>interior</p>", widthIn: 1, heightIn: 1 },
+      { html: "<p>cover</p>", widthIn: 1, heightIn: 1 },
+    ]);
+    expect(out.map((o) => o.failedImages)).toEqual([1, 1]);
   });
 
   it("closes the browser even when a render fails", async () => {
