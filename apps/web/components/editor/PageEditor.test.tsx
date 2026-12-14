@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Editor } from "@tiptap/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadTestSpeller } from "@/lib/editor/test-speller";
@@ -322,5 +322,81 @@ describe("an AI version in the book (SS-86)", () => {
     expect(screen.getByRole("navigation", { name: "Drawing tools" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Layers" })).toBeTruthy();
     expect(screen.queryByTestId("ai-picture")).toBeNull();
+  });
+});
+
+describe("a saved page (SS-70)", () => {
+  it("opens with the page's saved words, layout and picture", async () => {
+    render(
+      <PageEditor
+        trim="hardcover_8_5x8_5"
+        speller={speller}
+        initialLayout="picture_top"
+        initialText={"Pip woke up.\n\n  The moon was gone! "}
+        savedPictureUrl="/media/synthetic-token"
+      />,
+    );
+    const editor = await editorOf();
+    expect(editor.getText({ blockSeparator: "\n" })).toBe("Pip woke up.\n\n  The moon was gone! ");
+    expect(layoutButton("Picture on top, words below").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("saved-picture").getAttribute("src")).toBe("/media/synthetic-token");
+    expect(screen.queryByText("Draw your picture here")).toBeNull();
+  });
+
+  it("reports a new layout", () => {
+    const onLayoutChange = vi.fn();
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} onLayoutChange={onLayoutChange} />);
+    fireEvent.click(layoutButton("Words only"));
+    expect(onLayoutChange).toHaveBeenCalledWith("text_only");
+  });
+});
+
+describe("saving when the child moves on (SS-70)", () => {
+  it("sends words still waiting for the pause when the editor closes, and doesn't resave the words it opened with", async () => {
+    const onSaveText = vi.fn(async () => ({ personalInfo: false }));
+    const { unmount } = render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} initialText="Pip woke up." onSaveText={onSaveText} saveDelayMs={60_000} />);
+    const editor = await editorOf();
+    expect(onSaveText).not.toHaveBeenCalled();
+    await act(async () => {
+      editor.commands.insertContent(" The end.");
+    });
+    unmount();
+    expect(onSaveText).toHaveBeenCalledTimes(1);
+    expect(onSaveText).toHaveBeenLastCalledWith(editor.getText({ blockSeparator: "\n" }));
+  });
+
+  it("sends waiting words when the tab is hidden", async () => {
+    const onSaveText = vi.fn(async () => ({ personalInfo: false }));
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} onSaveText={onSaveText} saveDelayMs={60_000} />);
+    const editor = await editorOf();
+    await act(async () => {
+      editor.commands.insertContent("Pip flew home.");
+    });
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    visibility.mockRestore();
+    expect(onSaveText).toHaveBeenLastCalledWith("Pip flew home.");
+  });
+});
+
+describe("the saved picture's preview (SS-70)", () => {
+  it("switches to a copy kept in the tab, so it still shows after a save replaces the file", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, blob: async () => new Blob(["png"], { type: "image/png" }) } as Response);
+    const created = vi.fn(() => "blob:synthetic-copy");
+    const revoked = vi.fn();
+    Object.assign(URL, { createObjectURL: created, revokeObjectURL: revoked });
+    try {
+      const { unmount } = render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} savedPictureUrl="/media/synthetic-token" />);
+      await waitFor(() => expect(screen.getByTestId("saved-picture").getAttribute("src")).toBe("blob:synthetic-copy"));
+      expect(fetchMock).toHaveBeenCalledWith("/media/synthetic-token", { credentials: "same-origin" });
+      // Leaving the picture layouts and coming back keeps the copy.
+      fireEvent.click(layoutButton("Words only"));
+      fireEvent.click(layoutButton("Picture on top, words below"));
+      expect(screen.getByTestId("saved-picture").getAttribute("src")).toBe("blob:synthetic-copy");
+      unmount();
+      expect(revoked).toHaveBeenCalledWith("blob:synthetic-copy");
+    } finally {
+      fetchMock.mockRestore();
+    }
   });
 });

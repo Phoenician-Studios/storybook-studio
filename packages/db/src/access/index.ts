@@ -99,7 +99,7 @@ export {
   type DataExportPurgeResult,
 } from "./dataExport";
 export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook, type SavedBookView } from "./books";
-export { createOutlinePages, listPages, updatePageText, type PageView, type SavedPageView } from "./pages";
+export { createOutlinePages, listPages, updatePageLayout, updatePageText, type PageView, type SavedPageView } from "./pages";
 export {
   ConsentVerificationError,
   getConsentStatus,

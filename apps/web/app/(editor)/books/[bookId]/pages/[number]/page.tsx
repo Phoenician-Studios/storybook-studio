@@ -1,0 +1,94 @@
+import { isStoryPageCount, type TrimId } from "@storybook-studio/book-layout";
+import {
+  AccessDeniedError,
+  getChildProfile,
+  getStoryPlan,
+  listPages,
+  type AccessContext,
+  type PageView,
+} from "@storybook-studio/db/access";
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import { BookPageEditor } from "@/components/editor/BookPageEditor";
+import type { EditorMode } from "@/components/editor/PageEditor";
+import { currentChild, currentParent } from "@/lib/auth";
+import { getBindings } from "@/lib/bindings";
+import { loadPagePictureView } from "@/lib/aiVersions/view";
+import { planToOutline } from "@/lib/planner/outline";
+
+export const metadata: Metadata = { title: "My book" };
+
+// Per request: it depends on the session.
+export const dynamic = "force-dynamic";
+
+/** Until a book has a print format (SS-91 and checkout), pages are laid out for the flagship hardcover. */
+const DEFAULT_TRIM: TrimId = "hardcover_8_5x8_5";
+
+// One page of a book (SS-70), by its number in the book (1-based). The actor
+// is the verified session (the kid-mode child first, else the parent). The
+// pages are read as the book (`book.read`), the picture state through
+// `loadPagePictureView` (AI versions and signed URLs, each authorized), and saving goes through the page server actions
+// (`page.update`). Someone else's book, a missing book and a page number out
+// of range all show "not found".
+export default async function BookPage({ params }: { params: Promise<{ bookId: string; number: string }> }) {
+  const { bookId, number } = await params;
+  const actor = (await currentChild()) ?? (await currentParent());
+  if (!actor) redirect("/kids");
+  const position = Number(number) - 1;
+  if (!Number.isInteger(position) || position < 0) notFound();
+
+  const { db, media } = await getBindings();
+  const ctx: AccessContext = { db, actor };
+  let pages: PageView[];
+  try {
+    pages = await listPages(ctx, bookId);
+  } catch (error) {
+    if (error instanceof AccessDeniedError) notFound();
+    throw error;
+  }
+  const page = pages.find((p) => p.position === position);
+  if (!page) notFound();
+
+  // The page's picture as the book shows it (SS-86): the child's original,
+  // and the AI version chosen for the book, if any, which the editor shows
+  // over the drawing with its label and the one-tap "Keep my drawing".
+  const picture = await loadPagePictureView(ctx, media, page.id);
+  const savedPictureUrl = picture.originalImageUrl ?? undefined;
+  const shownVersion = picture.versions.find((v) => v.id === picture.shownVersionId);
+
+  const plan = await getStoryPlan(ctx, bookId);
+  const note =
+    plan?.pageCount != null && isStoryPageCount(plan.pageCount) && plan.pageCount === pages.length
+      ? planToOutline({ structure: plan.structure, answers: plan.answers }, plan.pageCount)[position]?.note
+      : undefined;
+
+  // Layers are for Explorer mode (9 to 12) and for grown-ups (product plan §2).
+  let mode: EditorMode = "explorer";
+  if (actor.kind === "child") {
+    const profile = await getChildProfile(ctx, actor.childProfileId);
+    mode = profile.ageBand === "5-8" ? "junior" : "explorer";
+  }
+
+  return (
+    <main className="min-h-screen bg-paper-kid p-6 font-body text-ink">
+      <h1 className="sr-only">
+        Page {position + 1} of {pages.length}
+      </h1>
+      <BookPageEditor
+        trim={DEFAULT_TRIM}
+        mode={mode}
+        page={{
+          bookId,
+          pageId: page.id,
+          number: position + 1,
+          pageCount: pages.length,
+          layout: page.layout,
+          text: page.text,
+          savedPictureUrl,
+          aiPicture: shownVersion ? { imageUrl: shownVersion.imageUrl, label: shownVersion.label } : undefined,
+          note,
+        }}
+      />
+    </main>
+  );
+}

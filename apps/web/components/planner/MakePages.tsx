@@ -1,6 +1,7 @@
 "use client";
 
 import { storyPageCounts, type StoryPageCount } from "@storybook-studio/book-layout";
+import Link from "next/link";
 import { useState } from "react";
 import type { MakePagesResult } from "@/lib/planner/actions";
 import { planToOutline } from "@/lib/planner/outline";
@@ -46,14 +47,25 @@ export function MakePages({
         <h2 id="outline-h" className="font-story text-[26px] font-semibold">
           Your {made} pages are ready
         </h2>
+        <Link
+          href={`/books/${encodeURIComponent(bookId)}/pages/1`}
+          className={`inline-flex min-h-[60px] items-center self-start rounded-[18px] bg-teal px-6 text-[18px] font-bold text-white ${focus}`}
+        >
+          Start writing
+        </Link>
         <ol aria-label="Page outline" className="grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2">
           {planToOutline(plan, made).map((page) => (
-            <li key={page.position} className="flex gap-3 rounded-[16px] bg-paper p-3">
-              <span className="w-16 shrink-0 text-[15px] font-bold text-ink-muted">Page {page.position + 1}</span>
-              <span className="flex flex-col gap-1">
-                {page.startsBeat ? <span className="text-[13px] font-bold text-teal">{cardFor(page.beat).name}</span> : null}
-                <span className="text-[17px] break-words">{page.note}</span>
-              </span>
+            <li key={page.position}>
+              <Link
+                href={`/books/${encodeURIComponent(bookId)}/pages/${page.position + 1}`}
+                className={`flex min-h-12 gap-3 rounded-[16px] bg-paper p-3 text-ink no-underline ${focus}`}
+              >
+                <span className="w-16 shrink-0 text-[15px] font-bold text-ink-muted">Page {page.position + 1}</span>
+                <span className="flex flex-col gap-1">
+                  {page.startsBeat ? <span className="text-[13px] font-bold text-teal">{cardFor(page.beat).name}</span> : null}
+                  <span className="text-[17px] break-words">{page.note}</span>
+                </span>
+              </Link>
             </li>
           ))}
         </ol>

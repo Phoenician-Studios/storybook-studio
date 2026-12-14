@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addItem } from "@/lib/drawing/edit";
 import { emptyDrawing, type Drawing } from "@/lib/drawing/types";
+import type { LayoutId } from "@storybook-studio/book-layout";
 import { DRAWING_SAVE_DELAY_MS, useDrawingAutosave } from "./useDrawingAutosave";
 
 beforeEach(() => vi.useFakeTimers());
@@ -15,9 +16,12 @@ const layerId = emptyDrawing.layers[0]!.id;
 const withSun = (d: Drawing, id: string) => addItem(d, layerId, { kind: "sticker", id, sticker: "sun", x: 1, y: 1, size: 1 });
 const render = vi.fn(async (d: Drawing) => new Blob([JSON.stringify(d)], { type: "image/png" }));
 
-function setup(save: (png: Blob) => Promise<boolean>, initial: Drawing = emptyDrawing) {
-  return renderHook(({ drawing }) => useDrawingAutosave({ drawing, trim: "hardcover_8_5x8_5", layout: "picture_top", save, render }), {
-    initialProps: { drawing: initial },
+const picture = { synthetic: "saved picture" } as unknown as CanvasImageSource;
+const loadBase = vi.fn(async () => picture);
+
+function setup(save: (png: Blob) => Promise<boolean>, initial: Drawing = emptyDrawing, baseUrl?: string, load = loadBase) {
+  return renderHook(({ drawing, layout }) => useDrawingAutosave({ drawing, trim: "hardcover_8_5x8_5", layout, save, baseUrl, render, loadBase: load }), {
+    initialProps: { drawing: initial, layout: "picture_top" as LayoutId },
   });
 }
 
@@ -29,30 +33,112 @@ describe("useDrawingAutosave", () => {
     expect(save).not.toHaveBeenCalled();
     const one = withSun(emptyDrawing, "a");
     const two = withSun(one, "b");
-    hook.rerender({ drawing: one });
+    hook.rerender({ layout: "picture_top", drawing: one });
     await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS / 2));
-    hook.rerender({ drawing: two });
+    hook.rerender({ layout: "picture_top", drawing: two });
     await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
     expect(save).toHaveBeenCalledTimes(1);
-    expect(render).toHaveBeenLastCalledWith(two, "hardcover_8_5x8_5", "picture_top");
+    expect(render).toHaveBeenLastCalledWith(two, "hardcover_8_5x8_5", "picture_top", undefined);
   });
 
   it("saves an undo back to the drawing it opened with, once it was changed", async () => {
     const save = vi.fn(async () => true);
     const opened = withSun(emptyDrawing, "a");
     const hook = setup(save, opened);
-    hook.rerender({ drawing: withSun(opened, "b") });
+    hook.rerender({ layout: "picture_top", drawing: withSun(opened, "b") });
     await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
-    hook.rerender({ drawing: opened });
+    hook.rerender({ layout: "picture_top", drawing: opened });
     await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
     expect(save).toHaveBeenCalledTimes(2);
-    expect(render).toHaveBeenLastCalledWith(opened, "hardcover_8_5x8_5", "picture_top");
+    expect(render).toHaveBeenLastCalledWith(opened, "hardcover_8_5x8_5", "picture_top", undefined);
+  });
+
+  it("loads the saved picture once and draws on top of it for every save", async () => {
+    loadBase.mockClear();
+    const save = vi.fn(async () => true);
+    const hook = setup(save, emptyDrawing, "/media/token-1");
+    const one = withSun(emptyDrawing, "a");
+    hook.rerender({ layout: "picture_top", drawing: one });
+    await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
+    hook.rerender({ layout: "picture_top", drawing: withSun(one, "b") });
+    await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(loadBase).toHaveBeenCalledTimes(1);
+    expect(loadBase).toHaveBeenCalledWith("/media/token-1");
+    expect(render).toHaveBeenLastCalledWith(expect.anything(), "hardcover_8_5x8_5", "picture_top", picture);
+  });
+
+  it("saves nothing when the saved picture can't be loaded, so it's never lost", async () => {
+    const save = vi.fn(async () => true);
+    const hook = setup(save, emptyDrawing, "/media/expired", vi.fn(async () => Promise.reject(new Error("gone"))));
+    hook.rerender({ layout: "picture_top", drawing: withSun(emptyDrawing, "a") });
+    await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("sends a waiting change at once when the editor closes or the tab is hidden", async () => {
+    const save = vi.fn(async () => true);
+    const hook = setup(save);
+    const one = withSun(emptyDrawing, "a");
+    hook.rerender({ layout: "picture_top", drawing: one });
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    visibility.mockRestore();
+    expect(save).toHaveBeenCalledTimes(1);
+    const two = withSun(one, "b");
+    hook.rerender({ layout: "picture_top", drawing: two });
+    hook.unmount();
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(render).toHaveBeenLastCalledWith(two, "hardcover_8_5x8_5", "picture_top", undefined);
+  });
+
+  it("doesn't send an undone drawing when the editor closes before the pause", async () => {
+    const save = vi.fn(async () => true);
+    const hook = setup(save);
+    hook.rerender({ layout: "picture_top", drawing: withSun(emptyDrawing, "a") });
+    hook.rerender({ layout: "picture_top", drawing: emptyDrawing });
+    hook.unmount();
+    await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("saves nothing while the layout has no picture, then saves on a picture layout again", async () => {
+    const save = vi.fn(async () => true);
+    const hook = setup(save, emptyDrawing, "/media/token-1");
+    const one = withSun(emptyDrawing, "a");
+    hook.rerender({ layout: "text_only", drawing: one });
+    await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
+    expect(save).not.toHaveBeenCalled();
+    const again = setup(save, emptyDrawing, "/media/token-1");
+    again.rerender({ layout: "text_only", drawing: one });
+    again.rerender({ layout: "full_bleed", drawing: one });
+    await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(render).toHaveBeenLastCalledWith(one, "hardcover_8_5x8_5", "full_bleed", picture);
+  });
+
+  it("keeps a drawing made before switching to words only, and sends it with its picture layout when the editor closes", async () => {
+    const save = vi.fn(async () => true);
+    const hook = setup(save, emptyDrawing, "/media/token-1");
+    const one = withSun(emptyDrawing, "a");
+    hook.rerender({ layout: "picture_top", drawing: one });
+    hook.rerender({ layout: "text_only", drawing: one });
+    await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
+    expect(save).not.toHaveBeenCalled();
+    hook.unmount();
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(render).toHaveBeenLastCalledWith(one, "hardcover_8_5x8_5", "picture_top", picture);
   });
 
   it("doesn't save an empty drawing", async () => {
     const save = vi.fn(async () => true);
     const hook = setup(save, withSun(emptyDrawing, "a"));
-    hook.rerender({ drawing: emptyDrawing });
+    hook.rerender({ layout: "picture_top", drawing: emptyDrawing });
     await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
     expect(save).not.toHaveBeenCalled();
   });
@@ -62,13 +148,13 @@ describe("useDrawingAutosave", () => {
     const save = vi.fn(() => new Promise<boolean>((r) => (finish = r)));
     const hook = setup(save);
     const one = withSun(emptyDrawing, "a");
-    hook.rerender({ drawing: one });
+    hook.rerender({ layout: "picture_top", drawing: one });
     await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
     const two = withSun(one, "b");
     const three = withSun(two, "c");
-    hook.rerender({ drawing: two });
+    hook.rerender({ layout: "picture_top", drawing: two });
     await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
-    hook.rerender({ drawing: three });
+    hook.rerender({ layout: "picture_top", drawing: three });
     await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
     expect(save).toHaveBeenCalledTimes(1);
     await act(async () => {
@@ -76,6 +162,6 @@ describe("useDrawingAutosave", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(save).toHaveBeenCalledTimes(2);
-    expect(render).toHaveBeenLastCalledWith(three, "hardcover_8_5x8_5", "picture_top");
+    expect(render).toHaveBeenLastCalledWith(three, "hardcover_8_5x8_5", "picture_top", undefined);
   });
 });

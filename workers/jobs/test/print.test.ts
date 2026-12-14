@@ -1,4 +1,4 @@
-import { planInterior, printSpecs } from "@storybook-studio/book-layout";
+import { pageGeometry, planInterior, printSpecs } from "@storybook-studio/book-layout";
 import type { PrintRenderInput } from "@storybook-studio/db/access";
 import { PDFDict, PDFDocument, PDFName, StandardFonts } from "pdf-lib";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -49,6 +49,18 @@ describe("print documents from the layout module", () => {
     expect(html).toContain("Synthetic words &lt;b&gt;not markup&lt;/b&gt; &amp; more");
     expect(html).not.toContain("<b>not markup</b>");
     expect(escapeHtml(`"'<>&`)).toBe("&quot;&#39;&lt;&gt;&amp;");
+  });
+
+  it("places the child's drawing as the editor saved it: a whole page from the bleed corner, clipped by the picture box", () => {
+    const { html } = buildPrintDocuments(input({ pages: [{ layout: "picture_top", text: "x", picture: png, aiPicture: false }] })).interior;
+    const g = pageGeometry("softcover_8x8", "picture_top");
+    const pic = /<div class="box" style="([^"]*)"><img class="page-pic" alt="" src="[^"]*" style="([^"]*)">/.exec(html);
+    expect(pic?.[1]).toContain("overflow:hidden");
+    expect(pic?.[2]).toBe(`left:${-g.picture!.x}in;top:${-g.picture!.y}in;height:${g.bleedBox.height}in`);
+    // An AI version is still fitted to the box.
+    const ai = buildPrintDocuments(input({ pages: [{ layout: "picture_top", text: "x", picture: png, aiPicture: true }] })).interior.html;
+    expect(ai).toContain('<img class="pic"');
+    expect(ai).not.toContain('class="page-pic"');
   });
 
   it("labels an AI picture, and says so on the copyright page", () => {

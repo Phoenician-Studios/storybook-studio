@@ -1,0 +1,133 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Route authorization test for /books/[bookId]/pages/[number] (SS-70): the
+// actor is the verified session (the kid-mode child first, else the parent);
+// pages are read as the book (`book.read`), the drawing through a signed URL
+// (`asset.read`), the plan for the page's note (`book.read`), all tested
+// against a local D1 in packages/db. Someone else's book, a missing one and
+// a page out of range are "not found". Synthetic data only.
+
+const currentChild = vi.fn();
+const currentParent = vi.fn();
+const listPages = vi.fn();
+const getStoryPlan = vi.fn();
+const getChildProfile = vi.fn();
+const loadPagePictureView = vi.fn();
+const db = { synthetic: true };
+const media = { bucket: { synthetic: true }, signingSecret: "synthetic" };
+vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
+vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, media, appEnv: "local" }) }));
+vi.mock("@storybook-studio/db/access", async (original) => ({
+  ...(await original<typeof import("@storybook-studio/db/access")>()),
+  listPages: (...args: unknown[]) => listPages(...args),
+  getStoryPlan: (...args: unknown[]) => getStoryPlan(...args),
+  getChildProfile: (...args: unknown[]) => getChildProfile(...args),
+}));
+// The picture state (SS-86): AI versions and signed URLs, each authorized by
+// its data-access function (tested in packages/db and lib/aiVersions).
+vi.mock("@/lib/aiVersions/view", () => ({ loadPagePictureView: (...args: unknown[]) => loadPagePictureView(...args) }));
+// The editor itself is tested in components/editor; here only what the route hands it.
+vi.mock("@/components/editor/BookPageEditor", () => ({
+  BookPageEditor: (props: { page: unknown; mode: string }) => <pre data-props={JSON.stringify(props)} />,
+}));
+
+class Redirected extends Error {
+  constructor(readonly to: string) {
+    super(`redirect ${to}`);
+  }
+}
+class NotFound extends Error {}
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Redirected(to);
+  },
+  notFound: () => {
+    throw new NotFound();
+  },
+}));
+
+const { AccessDeniedError } = await import("@storybook-studio/db/access");
+const { default: Page } = await import("./page");
+
+const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } as const;
+const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
+const params = (bookId: string, number: string) => Promise.resolve({ bookId, number });
+const pages = Array.from({ length: 12 }, (_, i) => ({
+  id: `page-${i}`,
+  bookId: "book-a",
+  position: i,
+  layout: "picture_top",
+  text: i === 0 ? "Synthetic words" : "",
+  writerContributorId: null,
+  illustratorContributorId: null,
+  drawingAssetId: i === 0 ? "asset-1" : null,
+}));
+
+function propsOf(html: string) {
+  const match = /data-props="([^"]*)"/.exec(html);
+  return JSON.parse((match?.[1] ?? "{}").replaceAll("&quot;", '"').replaceAll("&amp;", "&"));
+}
+
+beforeEach(() => {
+  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView]) fn.mockReset();
+  currentChild.mockResolvedValue(null);
+  currentParent.mockResolvedValue(null);
+  listPages.mockResolvedValue(pages);
+  getStoryPlan.mockResolvedValue({ bookId: "book-a", structure: "junior_spine", answers: { hero: { kind: "typed", text: "Pip" } }, pageCount: 12, updatedAt: new Date(0) });
+  loadPagePictureView.mockImplementation(async (_ctx: unknown, _media: unknown, pageId: string) => ({
+    pageId,
+    originalImageUrl: pageId === "page-0" ? "/media/token-1" : null,
+    versions: [],
+    shownVersionId: null,
+  }));
+});
+
+describe("/books/[bookId]/pages/[number]", () => {
+  it("allowed: the kid-mode child opens page 1 of their book, read as that child, with the note, picture and Junior mode", async () => {
+    currentChild.mockResolvedValue(childA);
+    currentParent.mockResolvedValue(parentA);
+    getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "5-8" });
+    const props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    for (const fn of [listPages, getStoryPlan]) expect(fn).toHaveBeenCalledWith({ db, actor: childA }, "book-a");
+    expect(loadPagePictureView).toHaveBeenCalledWith({ db, actor: childA }, media, "page-0");
+    expect(props).toMatchObject({
+      mode: "junior",
+      page: { pageId: "page-0", number: 1, pageCount: 12, text: "Synthetic words", savedPictureUrl: "/media/token-1", note: "Meet your hero: Pip. Who are they?" },
+    });
+  });
+
+  it("allowed: a parent opens a later page, with layers and no picture yet", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "12") })));
+    expect(props).toMatchObject({ mode: "explorer", page: { pageId: "page-11", number: 12 } });
+    expect(props.page.savedPictureUrl).toBeUndefined();
+    expect(getChildProfile).not.toHaveBeenCalled();
+  });
+
+  it("opens with the AI version chosen for the book over the drawing, labeled", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const label = { text: "Polished with an AI helper", kidText: "AI helper" };
+    loadPagePictureView.mockResolvedValue({
+      pageId: "page-0",
+      originalImageUrl: "/media/original",
+      versions: [{ id: "v1", name: "Version 1", imageUrl: "/media/ai-1", inBook: true, label }],
+      shownVersionId: "v1",
+    });
+    const props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(props.page).toMatchObject({ savedPictureUrl: "/media/original", aiPicture: { imageUrl: "/media/ai-1", label } });
+  });
+
+  it("denied: signed out reads nothing", async () => {
+    await expect(Page({ params: params("book-a", "1") })).rejects.toBeInstanceOf(Redirected);
+    expect(listPages).not.toHaveBeenCalled();
+  });
+
+  it("cross-family: another family's book is not found, and so is a page out of range", async () => {
+    currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c" });
+    listPages.mockRejectedValue(new AccessDeniedError("outside_family"));
+    await expect(Page({ params: params("book-a", "1") })).rejects.toBeInstanceOf(NotFound);
+    listPages.mockResolvedValue(pages);
+    for (const n of ["0", "13", "x", "1.5"]) await expect(Page({ params: params("book-a", n) })).rejects.toBeInstanceOf(NotFound);
+  });
+});

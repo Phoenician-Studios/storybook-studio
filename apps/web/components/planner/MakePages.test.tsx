@@ -32,6 +32,8 @@ describe("MakePages", () => {
     const items = within(screen.getByRole("list", { name: "Page outline" })).getAllByRole("listitem");
     expect(items).toHaveLength(12);
     expect(items[0]?.textContent).toContain("Meet your hero: Pip. Who are they?");
+    expect(within(items[3]!).getByRole("link").getAttribute("href")).toBe("/books/book-a/pages/4");
+    expect(screen.getByRole("link", { name: "Start writing" }).getAttribute("href")).toBe("/books/book-a/pages/1");
   });
 
   it("shows the outline straight away when the pages already exist", () => {
@@ -51,5 +53,8 @@ describe("MakePages", () => {
   it("uses kid-sized targets", () => {
     render(<Kept initial={null} makePages={vi.fn()} />);
     for (const button of screen.getAllByRole("button")) expect(button.className).toMatch(/min-h-\[(60|96)px\]/);
+    cleanup();
+    render(<Kept initial={12} makePages={vi.fn()} />);
+    for (const link of screen.getAllByRole("link")) expect(link.className).toMatch(/min-h-(12|\[60px\])/);
   });
 });

@@ -118,6 +118,7 @@ html,body{background:#fff}
 .canvas{position:absolute;top:0}
 .box{position:absolute}
 .pic{object-fit:cover;width:100%;height:100%;display:block}
+.page-pic{position:absolute;width:auto;max-width:none;display:block}
 .text{position:absolute;overflow:hidden;color:${theme.pageTextColor};font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].text};font-size:${inches(PAGE_TEXT.fontSizeIn)};line-height:${PAGE_TEXT.lineHeight};white-space:pre-wrap;overflow-wrap:break-word}
 .ai{position:absolute;display:flex;align-items:center;gap:0.05in;font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].title};font-size:0.14in;background:#fff;color:${theme.pageTextColor};border:0.01in solid ${theme.pageTextColor};border-radius:0.06in;padding:0.02in 0.06in}
 .ai-icon{width:0.1in;height:0.1in;border-radius:50%;border:0.02in solid ${theme.pageTextColor};flex:none}
@@ -139,7 +140,15 @@ function storyPage(p: Extract<PlannedPage, { kind: "story" }>, input: PrintRende
   const g = p.geometry;
   const parts: string[] = [];
   if (g.picture && page.picture) {
-    parts.push(`<div class="box" style="${at(g.picture)}"><img class="pic" alt="" src="${dataUri(page.picture)}"></div>`);
+    // The child's drawing is saved as a whole page (SS-73): 300 DPI from the
+    // page's top-left bleed corner, at the page's height, at least as wide as
+    // the page. It's placed at that origin and scale, and the picture box only
+    // clips it, exactly as the editor shows it. An AI version is fitted to the
+    // box as before (its image shape isn't the page's; see SS-97 comments).
+    const img = page.aiPicture
+      ? `<img class="pic" alt="" src="${dataUri(page.picture)}">`
+      : `<img class="page-pic" alt="" src="${dataUri(page.picture)}" style="left:${inches(-g.picture.x)};top:${inches(-g.picture.y)};height:${inches(g.bleedBox.height)}">`;
+    parts.push(`<div class="box" style="${at(g.picture)};overflow:hidden">${img}</div>`);
     if (page.aiPicture) {
       // Inside the safe area of the page being printed: a spread's right half shows its second safe box,
       // so each printed half carries its own label and neither is trimmed or clipped.
