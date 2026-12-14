@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { rollDice, isDiceStep, type DiceRoll } from "@/lib/planner/idea-dice";
 import { answerLabel, cardFor, juniorCards, promptFor } from "@/lib/planner/junior-cards";
 import { promptAudio } from "@/lib/planner/prompt-audio";
 import {
@@ -18,8 +19,17 @@ import {
  * The Junior story spine: five cards, one question at a time. Nothing is
  * saved yet (plan step 2 needs child profiles), so the plan lives in this tab.
  */
-export function JuniorPlanner({ initialPlan = emptyJuniorPlan }: { initialPlan?: StoryPlan }) {
+export function JuniorPlanner({
+  initialPlan = emptyJuniorPlan,
+  roll = rollDice,
+}: {
+  initialPlan?: StoryPlan;
+  /** Tests pass a fixed roll. */
+  roll?: () => DiceRoll;
+}) {
   const [plan, setPlan] = useState<StoryPlan>(initialPlan);
+  // The last dice roll. Its ideas are prompts on the cards, never the child's answers.
+  const [dice, setDice] = useState<DiceRoll | null>(null);
   const [step, setStep] = useState<JuniorStep | "done">("hero");
   // After the child moves to another card, focus goes to its question, so
   // keyboard and screen-reader users land on (and hear) the new step.
@@ -41,6 +51,8 @@ export function JuniorPlanner({ initialPlan = emptyJuniorPlan }: { initialPlan?:
           plan={plan}
           onAnswer={(value) => setPlan((p) => answer(p, step, value))}
           focusHeading={moved}
+          diceIdea={dice && isDiceStep(step) ? dice[step] : undefined}
+          onRoll={isDiceStep(step) ? () => setDice(roll()) : undefined}
           onBack={() => go(previousStep(step) ?? step)}
           onNext={() => go(nextStepAfter(step) ?? "done")}
         />
@@ -95,10 +107,16 @@ function QuestionCard({
   onBack,
   onNext,
   focusHeading,
+  diceIdea,
+  onRoll,
 }: {
   step: JuniorStep;
   plan: StoryPlan;
   focusHeading: boolean;
+  /** An idea from the dice for this card, shown as a prompt only. */
+  diceIdea: string | undefined;
+  /** Rolls the idea dice (hero, place and problem cards only). */
+  onRoll: (() => void) | undefined;
   onAnswer: (value: Answer) => void;
   onBack: () => void;
   onNext: () => void;
@@ -131,6 +149,15 @@ function QuestionCard({
           </button>
         ) : null}
       </div>
+
+      <p aria-live="polite" className="min-h-0 text-[18px]">
+        {diceIdea ? (
+          <>
+            <span className="font-bold">Idea from the dice:</span> <span className="font-story text-[20px]">{diceIdea}</span>. Want to use it? Pick
+            a picture or write your own idea.
+          </>
+        ) : null}
+      </p>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {card.choices.map((choice) => {
@@ -178,7 +205,7 @@ function QuestionCard({
           />
         </div>
       ) : (
-        <div>
+        <div className="flex flex-wrap gap-3">
           <button
             type="button"
             onClick={() => setWriting(true)}
@@ -189,6 +216,7 @@ function QuestionCard({
             </svg>
             Write my own idea
           </button>
+          {onRoll ? <DiceButton onRoll={onRoll} /> : null}
         </div>
       )}
 
@@ -214,6 +242,25 @@ function QuestionCard({
         </button>
       </div>
     </section>
+  );
+}
+
+function DiceButton({ onRoll }: { onRoll: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onRoll}
+      className="inline-flex min-h-[60px] items-center gap-2.5 rounded-[18px] border-2 border-[#C9BBA3] bg-white px-5 text-[18px] font-bold text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal"
+    >
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <rect x="4" y="4" width="16" height="16" rx="4" />
+        <circle cx="9" cy="9" r="1.4" fill="currentColor" />
+        <circle cx="15" cy="15" r="1.4" fill="currentColor" />
+        <circle cx="15" cy="9" r="1.4" fill="currentColor" />
+        <circle cx="9" cy="15" r="1.4" fill="currentColor" />
+      </svg>
+      Idea dice
+    </button>
   );
 }
 

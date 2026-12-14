@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { juniorCards, promptFor } from "@/lib/planner/junior-cards";
 import { answer, emptyJuniorPlan, isComplete, nextUnanswered } from "@/lib/planner/story-plan";
 import { JuniorPlanner } from "./JuniorPlanner";
@@ -134,5 +134,47 @@ describe("Junior planner", () => {
       expect(button.tagName).toBe("BUTTON");
       expect(button.className).toContain("min-h-[120px]");
     }
+  });
+});
+
+describe("idea dice", () => {
+  const fixedRoll = () => ({ hero: "a shy dragon", place: "a cloud city", problem: "a lost key" });
+
+  it("shows the dice idea on the hero, place and problem cards as a prompt, not an answer", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    render(<JuniorPlanner roll={fixedRoll} />);
+    fireEvent.click(screen.getByRole("button", { name: "Idea dice" }));
+    expect(screen.getByText("a shy dragon")).toBeTruthy();
+    // Still the child's turn: nothing picked, nothing written, Next stays off.
+    expect(next()).toHaveProperty("disabled", true);
+    expect(within(screen.getByRole("list", { name: "Story spine" })).queryByText("a shy dragon")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "A robot" }));
+    fireEvent.click(next());
+    expect(screen.getByText("a cloud city")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "A busy city" }));
+    fireEvent.click(next());
+    expect(screen.getByText("a lost key")).toBeTruthy();
+    // No network call: the dice work with AI off.
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it("isn't offered on the fix and ending cards", () => {
+    render(<JuniorPlanner roll={fixedRoll} />);
+    const spine = screen.getByRole("list", { name: "Story spine" });
+    fireEvent.click(within(spine).getByText("Fix").closest("button")!);
+    expect(screen.queryByRole("button", { name: "Idea dice" })).toBeNull();
+    fireEvent.click(within(spine).getByText("Ending").closest("button")!);
+    expect(screen.queryByRole("button", { name: "Idea dice" })).toBeNull();
+  });
+
+  it("rolls again for a new idea", () => {
+    const rolls = [fixedRoll(), { hero: "a tiny knight", place: "a treehouse", problem: "a giant sneeze" }];
+    render(<JuniorPlanner roll={() => rolls.shift() ?? fixedRoll()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Idea dice" }));
+    fireEvent.click(screen.getByRole("button", { name: "Idea dice" }));
+    expect(screen.getByText("a tiny knight")).toBeTruthy();
+    expect(screen.queryByText("a shy dragon")).toBeNull();
   });
 });
