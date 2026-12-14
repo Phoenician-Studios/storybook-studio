@@ -8,7 +8,7 @@ import { childProfile, family } from "./family";
  * AI rate-limit windows (SS-34): how many units of AI help a family, or one
  * child, used in a one-minute window. IDs, times and counts only, never
  * content. Only src/access/aiQuota.ts reads or writes it. The nightly
- * retention job deletes windows older than a day (packages/policy
+ * retention job deletes every window that has ended (packages/policy
  * retention.ts, `ai_rate_limits`); deleting the family or the child deletes
  * their rows at once.
  *

@@ -97,8 +97,8 @@ export const deletedMediaRule: RetentionRule = {
 };
 
 /**
- * Delete AI rate-limit windows older than a day (SS-34): IDs and counts only,
- * useless once their minute is over. Fails on a D1 error, so it alerts.
+ * Delete every AI rate-limit window that has ended (SS-34): IDs and counts
+ * only, useless once their minute is over. Fails on a D1 error, so it alerts.
  */
 export const aiQuotaWindowsRule: RetentionRule = {
   name: "ai-quota-windows",

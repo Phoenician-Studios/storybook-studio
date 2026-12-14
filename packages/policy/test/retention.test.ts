@@ -27,11 +27,9 @@ describe("the retention schedule", () => {
     }
   });
 
-  it("keeps AI rate-limit windows at most a day, deleted nightly (SS-34)", async () => {
-    const { aiRateLimitRetentionHours } = await import("../src");
-    expect(aiRateLimitRetentionHours).toBeLessThanOrEqual(24);
+  it("keeps AI rate-limit windows only until the next nightly clean-up (SS-34)", () => {
     const row = retentionSchedule.find((r) => r.id === "ai_rate_limits");
-    expect(row?.keptFor).toBe("Up to 1 day");
+    expect(row?.keptFor).toMatch(/next nightly clean-up/);
     expect(row?.data).toMatch(/never content/);
   });
 

@@ -150,15 +150,18 @@ describe("consumeAiQuota: the limits", () => {
 });
 
 describe("purgeExpiredAiQuota: the nightly retention rule", () => {
-  it("deletes windows older than a day and keeps the rest", async () => {
-    const old = new Date(clock - 25 * 60 * minute);
+  it("deletes every window that has ended, however recent, and keeps the current one", async () => {
+    const yesterday = new Date(clock - 23 * 60 * minute);
+    const lastMinute = new Date(aiQuotaWindowStart(at()).getTime() - minute);
     await db.insert(aiQuotaWindow).values([
-      { familyId: ids.famA, scope: "family", subjectId: ids.famA, windowStart: old, units: 1 },
-      { familyId: ids.famA, childProfileId: ids.childA, scope: "child", subjectId: ids.childA, windowStart: old, units: 1 },
+      { familyId: ids.famA, scope: "family", subjectId: ids.famA, windowStart: yesterday, units: 1 },
+      { familyId: ids.famA, childProfileId: ids.childA, scope: "child", subjectId: ids.childA, windowStart: lastMinute, units: 1 },
     ]);
     await consumeAiQuota(as(actors.childA), { pageId: ids.childPage, units: 1 }, at());
     expect(await purgeExpiredAiQuota(as(retentionJob), at())).toBe(2);
-    expect((await db.select().from(aiQuotaWindow)).length).toBe(2);
+    const left = await db.select().from(aiQuotaWindow);
+    expect(left).toHaveLength(2);
+    for (const row of left) expect(row.windowStart).toEqual(aiQuotaWindowStart(at()));
   });
 
   it("is the retention job's only", async () => {

@@ -1,4 +1,3 @@
-import { aiRateLimitRetentionHours } from "@storybook-studio/policy";
 import { and, eq, lt, sql } from "drizzle-orm";
 import { aiQuotaWindow } from "../schema";
 import { authorize } from "./authorize";
@@ -89,12 +88,15 @@ export async function consumeAiQuota(
 
 /**
  * The nightly retention rule for AI rate-limit windows (SS-34): delete every
- * window older than `aiRateLimitRetentionHours`. Only the retention job may
- * run it (`aiQuota.purgeExpired`). Returns the number of windows deleted.
+ * window that has ended. The sweep runs once a night, so no window outlives
+ * the next sweep (the `ai_rate_limits` row in packages/policy retention.ts).
+ * Only the retention job may run it (`aiQuota.purgeExpired`). Returns the
+ * number of windows deleted.
  */
 export async function purgeExpiredAiQuota(ctx: AccessContext, now: Date = new Date()): Promise<number> {
   await authorize(ctx, "aiQuota.purgeExpired", { type: "database" }, { type: "ai_quota_window", id: null });
-  const cutoff = new Date(now.getTime() - aiRateLimitRetentionHours * 60 * 60 * 1000);
+  // A window that started before the current one has ended.
+  const cutoff = aiQuotaWindowStart(now);
   const deleted = await ctx.db.delete(aiQuotaWindow).where(lt(aiQuotaWindow.windowStart, cutoff)).returning({ id: aiQuotaWindow.id });
   return deleted.length;
 }

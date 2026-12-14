@@ -254,13 +254,15 @@ describe("retention sweep: AI rate-limit windows (SS-34)", () => {
       .run();
   }
 
-  it("allowed: deletes windows older than a day and keeps today's", async () => {
+  it("allowed: deletes every ended window (an hour ago included) and keeps the current one", async () => {
     await addWindow("win-old", Date.now() - 30 * hour);
-    await addWindow("win-new", Date.now() - hour);
+    await addWindow("win-hour", Date.now() - hour);
+    // The next minute's window, so the test never straddles a minute boundary.
+    await addWindow("win-new", Math.floor(Date.now() / 60_000) * 60_000 + 60_000);
     const log = memoryLogger();
     await createRetentionHandler([aiQuotaWindowsRule])(job, { env: env(), log, attempt: 1 });
     expect(await windows()).toEqual([{ id: "win-new" }]);
-    expect(log.entries.find((e) => e.event === "retention.rule.completed" && e.fields.rule === "ai-quota-windows")).toMatchObject({ fields: { deleted: 1 } });
+    expect(log.entries.find((e) => e.event === "retention.rule.completed" && e.fields.rule === "ai-quota-windows")).toMatchObject({ fields: { deleted: 2 } });
   });
 
   it("denied: run as the backup job, the purge is refused and deletes nothing", async () => {
