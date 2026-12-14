@@ -318,7 +318,15 @@ export async function purgeClosedAccounts(ctx: AccessContext, now: number = Date
   const recordsDue = (familyId: SQL) => sql`EXISTS (SELECT 1 FROM account_deletion d WHERE d.family_id = ${familyId} AND d.status = 'completed' AND d.completed_at <= ${recordsBy})`;
   const ordersDue = (familyId: SQL) => sql`EXISTS (SELECT 1 FROM orders o WHERE o.family_id = ${familyId} AND o.created_at <= ${ordersBy})`;
   const closed = sql`EXISTS (SELECT 1 FROM account_deletion d WHERE d.family_id = ${family.id} AND d.status = 'completed')`;
-  const isDue = sql`${closed} AND (${recordsDue(sql`${family.id}`)} OR ${ordersDue(sql`${family.id}`)})`;
+  // Only accounts with work left tonight, so accounts already cleared but
+  // still keeping a young order never fill the nightly limit: an order past
+  // its period, or, 3 years after closing, a consent record or audit row
+  // still there, or no order left (the empty family row goes).
+  const f = sql`${family.id}`;
+  const recordsLeft = sql`(EXISTS (SELECT 1 FROM consent_record c WHERE c.family_id = ${f})
+    OR EXISTS (SELECT 1 FROM audit_log a WHERE a.family_id = ${f})
+    OR NOT EXISTS (SELECT 1 FROM orders o WHERE o.family_id = ${f}))`;
+  const isDue = sql`${closed} AND ((${recordsDue(f)} AND ${recordsLeft}) OR ${ordersDue(f)})`;
   const [heldRow] = await ctx.db.select({ n: sql<number>`count(*)` }).from(family).where(sql`${isDue} AND ${family.legalHold}`);
   const due = await ctx.db
     .select({ id: family.id })

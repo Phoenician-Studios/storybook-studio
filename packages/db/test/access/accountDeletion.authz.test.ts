@@ -441,6 +441,30 @@ describe("purgeClosedAccounts", () => {
     expect((await db.select().from(consentRecord).where(eq(consentRecord.familyId, active.familyId))).length).toBeGreaterThan(0);
   });
 
+  it("accounts already cleared but still keeping a young order never fill the nightly limit (regression)", async () => {
+    const fam = await makeFamily("starved");
+    expect((await deleteFamilyAccount(auth, db, media(), h(fam.cookie), { password })).status).toBe("deleted");
+    const now = Date.now();
+    const closedAt = new Date(now - daysToMs(retentionPeriods.closedAccountRecordDays) - 2 * day);
+    // 200 closed accounts (the nightly limit) whose records are gone, each keeping a recent order.
+    const stuck = Array.from({ length: 200 }, (_, i) => `fam-stuck-${i}`);
+    for (let i = 0; i < stuck.length; i += 5) {
+      const chunk = stuck.slice(i, i + 5);
+      await db.insert(family).values(chunk.map((id) => ({ id })));
+      await db.insert(accountDeletion).values(chunk.map((familyId) => ({ familyId, status: "completed" as const, requestedAt: closedAt, completedAt: closedAt })));
+      await db.insert(order).values(chunk.map((familyId) => ({ familyId, status: "paid" as const })));
+    }
+    // The account under test closed 3 years ago too, so its records are due.
+    await db.update(accountDeletion).set({ completedAt: closedAt }).where(eq(accountDeletion.familyId, fam.familyId));
+    const r = await purgeClosedAccounts({ db, actor: retentionJob }, now);
+    expect(r.records).toBeGreaterThan(0);
+    expect(await db.select().from(auditLog).where(eq(auditLog.familyId, fam.familyId))).toEqual([]);
+    expect(await db.select().from(consentRecord).where(eq(consentRecord.familyId, fam.familyId))).toEqual([]);
+    // The stuck accounts keep their orders and family rows, and cost nothing.
+    expect(await purgeClosedAccounts({ db, actor: retentionJob }, now)).toEqual({ records: 0, families: 0, held: 0 });
+    expect((await db.select().from(order)).length).toBeGreaterThanOrEqual(200);
+  });
+
   it("skips a closed account on legal hold", async () => {
     const fam = await makeFamily("closed-held");
     expect((await deleteFamilyAccount(auth, db, media(), h(fam.cookie), { password })).status).toBe("deleted");
