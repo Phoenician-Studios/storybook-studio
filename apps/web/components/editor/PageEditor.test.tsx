@@ -214,3 +214,42 @@ describe("text stays inside the safe area", () => {
     expect(editor.getText()).toBe("peeked out of the cave.");
   });
 });
+
+describe("an AI version in the book (SS-86)", () => {
+  const label = { text: "AI helper", kidText: "A computer helped with this." };
+
+  it("shows nothing about AI when the page shows the child's drawing", () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    expect(screen.queryByTestId("ai-picture")).toBeNull();
+  });
+
+  it("labels the AI picture and undoes back to the drawing in one tap", () => {
+    let undone = 0;
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} aiPicture={{ imageUrl: "/media/v1-token", label, onKeepOriginal: () => undone++ }} />);
+    expect(screen.getByTestId("ai-picture")).toBeTruthy();
+    expect(screen.getByTestId("ai-helper-label").textContent).toContain("A computer helped with this.");
+    fireEvent.click(screen.getByRole("button", { name: "Use my drawing" }));
+    expect(undone).toBe(1);
+  });
+
+  it("locks every drawing control while the AI picture is shown, so the kept drawing can't change unseen (Codex, PR #43)", () => {
+    render(
+      <PageEditor trim="hardcover_8_5x8_5" mode="explorer" speller={speller} aiPicture={{ imageUrl: "/media/v1-token", label, onKeepOriginal: () => {} }} />,
+    );
+    // No tool rail, shapes or stickers panel, or layers panel to act on the hidden drawing.
+    expect(screen.queryByRole("navigation", { name: "Drawing tools" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Layers" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Undo drawing" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Redo drawing" })).toHaveProperty("disabled", true);
+    // Keyboard undo does nothing either.
+    fireEvent.keyDown(screen.getByTestId("page"), { key: "z", ctrlKey: true });
+    expect(screen.getByRole("button", { name: "Undo drawing" })).toHaveProperty("disabled", true);
+  });
+
+  it("gives the tools back once the child's drawing is shown again", () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" mode="explorer" speller={speller} />);
+    expect(screen.getByRole("navigation", { name: "Drawing tools" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Layers" })).toBeTruthy();
+    expect(screen.queryByTestId("ai-picture")).toBeNull();
+  });
+});

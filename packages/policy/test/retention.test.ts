@@ -69,6 +69,12 @@ describe("the retention schedule", () => {
       expect(byId.get("backups")?.keptFor).toBe(`${retentionPeriods.backupDays} days`);
     });
 
+    it("AI versions: the chosen one with the book, the others 30 days after they were made or taken out (SS-86)", () => {
+      expect(byId.get("ai_versions")?.keptFor).toMatch(new RegExp(`${retentionPeriods.aiVersionUnchosenDays} days after`));
+      expect(byId.get("ai_versions")?.keptFor).toMatch(/as long as the book/);
+      expect(byId.get("ai_versions")?.data).toMatch(/original drawing is always kept/);
+    });
+
     it("every warning comes at least the minimum warning period before its deletion", () => {
       expect(retentionPeriods.untouchedDraftDays - retentionPeriods.untouchedDraftWarningDays).toBeGreaterThanOrEqual(minimumWarningDays);
       expect(Math.min(...retentionPeriods.inactiveAccountWarningDaysBefore)).toBeGreaterThanOrEqual(minimumWarningDays);

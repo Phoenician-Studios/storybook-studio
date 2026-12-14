@@ -8,7 +8,7 @@ COPPA ([16 CFR §312.10](https://www.ecfr.gov/current/title-16/chapter-I/subchap
 
 `packages/policy/src/retention.ts` is the single source:
 
-- `retentionSchedule`: one row per kind of data, in plain language. The direct notice (`/consent`, SS-163) and the public privacy notice (`/privacy`) both render it, so what we post can't drift from what the jobs do. Changing a row changes the notice in substance: bump `directNotice.version` (`apps/web/lib/consent/notice.ts`). SS-115 added two rows (deletion requests, sign-in records): `direct-notice-2026-12-interim-4`.
+- `retentionSchedule`: one row per kind of data, in plain language. The direct notice (`/consent`, SS-163) and the public privacy notice (`/privacy`) both render it, so what we post can't drift from what the jobs do. Changing a row changes the notice in substance: bump `directNotice.version` (`apps/web/lib/consent/notice.ts`). SS-115 added two rows (deletion requests, sign-in records): `direct-notice-2026-12-interim-4`. SS-86 added `ai_versions` (2026-12-14): `direct-notice-2026-12-interim-5`.
 - `retentionPeriods`: the numbers the jobs read. `packages/policy/test/retention.test.ts` checks that they match the wording.
 - `minimumWarningDays` (30): no warned deletion happens unless its warning was recorded at least this long before (below).
 - `notEnforcedByJob`: on a row no job enforces, the reason (no period of its own, a platform setting, data that doesn't exist yet). Not shown to parents.
@@ -30,6 +30,7 @@ The nightly retention sweep (cron `17 8 * * *`, the `retention` queue, `workers/
 | `narration-off` | `narration` | Narration recordings of families whose `narration` consent is off (within the posted 7 days; deleted with the book by cascade otherwise) | `purgeNarrationOff` | `retention.purgeNarration` (refused while narration is on) |
 | `moderation-flags` | `moderation_flags` | Flags resolved or dismissed over 12 months ago; backstop: flags never resolved, 24 months after they were raised (nothing resolves flags until SS-110; interim, pending attorney review) | `purgeResolvedModerationFlags` | `retention.purgeFamilyData` |
 | `sign-in-records` | `sign_in_records` | Expired parent sessions (and their kid-mode sessions and grown-up unlocks), expired verification tokens, child and grown-up PIN attempts older than their 15-minute windows (SS-64, SS-65) | `purgeExpiredSessions` | `retention.purgeSessions` |
+| `ai-versions` | `ai_versions` | AI versions of a page's picture (SS-86) not in the book for 30 days (`aiVersionUnchosenDays`, counted from when each was made or last taken out of the book), and at once any whose page or original drawing is gone. The AI file and its R2 object; the version row goes with its file. Never the child's original | `purgeIdleAiVersions` | `retention.purgeFamilyData` |
 | `ai-quota-windows` | `ai_rate_limits` | Ended AI rate-limit windows (SS-34) | `purgeExpiredAiQuota` | `aiQuota.purgeExpired` |
 | `deleted-media` | `deletion_requests` | R2 objects a deletion couldn't delete at once (SS-66) | `purgeDeletedMedia` | `media.purge` |
 | `deletion-window` | `deletion_requests` | Deletes nothing: alerts (`retention.deletion.overdue`, error) on any file queued past the 7-day target | `checkDeletionWindow` | `media.purge` |

@@ -52,14 +52,19 @@ export function childPages(familyId: string, childProfileId: string): SQL {
     AND (p.writer_contributor_id IN ${mine} OR p.illustrator_contributor_id IN ${mine}))`;
 }
 
-/** Assets that go with the child: what they made, the files on their pages, and everything in books only they worked on. */
+/**
+ * Assets that go with the child: what they made, the files on their pages
+ * (the AI versions of their drawings included, SS-86), and everything in
+ * books only they worked on.
+ */
 export function childAssets(familyId: string, childProfileId: string): SQL {
   const pages = childPages(familyId, childProfileId);
   return sql`asset.family_id = ${familyId} AND (
     asset.created_by_child_profile_id = ${childProfileId}
     OR asset.book_id IN ${childOnlyBooks(familyId, childProfileId)}
     OR asset.id IN (SELECT drawing_asset_id FROM page WHERE id IN ${pages} AND drawing_asset_id IS NOT NULL)
-    OR asset.id IN (SELECT narration_asset_id FROM page WHERE id IN ${pages} AND narration_asset_id IS NOT NULL))`;
+    OR asset.id IN (SELECT narration_asset_id FROM page WHERE id IN ${pages} AND narration_asset_id IS NOT NULL)
+    OR asset.id IN (SELECT asset_id FROM ai_version WHERE page_id IN ${pages}))`;
 }
 
 export interface ChildDeletion {

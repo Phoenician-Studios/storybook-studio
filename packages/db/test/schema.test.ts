@@ -35,6 +35,7 @@ const coreTables = [
   "withdrawal_deletion",
   "ai_quota_window",
   "ai_use_log",
+  "ai_version",
   "retention_warning",
 ];
 
@@ -151,6 +152,54 @@ describe("ai_use_log (SS-82)", () => {
     // Deleting the page takes its log rows (the log is kept with the book, deleted with it).
     db.prepare("DELETE FROM page WHERE id = 'u-page'").run();
     expect(db.prepare("SELECT count(*) AS n FROM ai_use_log").get()).toEqual({ n: 0 });
+  });
+});
+
+describe("ai_version (SS-86)", () => {
+  function setup() {
+    const db = migratedDb();
+    const ids = seedFamily(db, "v");
+    const file = db.prepare("INSERT INTO asset (id, family_id, book_id, kind, status, r2_key, content_type, created_at) VALUES (?, ?, ?, 'drawing', 'ready', ?, 'image/png', ?)");
+    file.run("v-orig", ids.family, ids.book, "media/v-orig", now);
+    file.run("v-ai1", ids.family, ids.book, "media/v-ai1", now);
+    file.run("v-ai2", ids.family, ids.book, "media/v-ai2", now);
+    db.prepare("INSERT INTO page (id, book_id, position, drawing_asset_id, created_at, updated_at) VALUES ('v-page', ?, 0, 'v-orig', ?, ?)").run(ids.book, now, now);
+    const insert = db.prepare(
+      "INSERT INTO ai_version (id, family_id, book_id, page_id, slot, asset_id, source_asset_id, feature, provider, model, generated_at, chosen_at, idle_since, created_at) VALUES (?, ?, ?, 'v-page', ?, ?, 'v-orig', ?, 'synthetic', 'synthetic-model', ?, ?, ?, ?)",
+    );
+    return { db, ids, insert };
+  }
+
+  it("holds the AI file, the original it came from, provenance and the choice, never a prompt", () => {
+    const { db } = setup();
+    expect(columnsOf(db, "ai_version").sort()).toEqual(
+      ["id", "family_id", "book_id", "page_id", "slot", "asset_id", "source_asset_id", "feature", "provider", "model", "generated_at", "chosen_at", "idle_since", "created_at"].sort(),
+    );
+  });
+
+  it("takes only known slots and features, at most one chosen per page slot, and never its own original", () => {
+    const { db, ids, insert } = setup();
+    insert.run("ok1", ids.family, ids.book, "drawing", "v-ai1", "magic_polish", now, now, now, now);
+    expect(() => insert.run("two-chosen", ids.family, ids.book, "drawing", "v-ai2", "magic_polish", now, now, now, now)).toThrow(/UNIQUE/);
+    insert.run("ok2", ids.family, ids.book, "drawing", "v-ai2", "magic_polish", now, null, now, now);
+    expect(() => insert.run("bad-slot", ids.family, ids.book, "text", "v-ai2", "magic_polish", now, null, now, now)).toThrow(/CHECK|UNIQUE/);
+    expect(() => insert.run("bad-feature", ids.family, ids.book, "drawing", "v-ai2", "story_coach", now, null, now, now)).toThrow(/CHECK|UNIQUE/);
+    expect(() =>
+      db
+        .prepare("INSERT INTO ai_version (id, family_id, book_id, page_id, slot, asset_id, source_asset_id, feature, provider, model, generated_at, idle_since, created_at) VALUES ('self', ?, ?, 'v-page', 'drawing', 'v-orig', 'v-orig', 'magic_polish', 'p', 'm', ?, ?, ?)")
+        .run(ids.family, ids.book, now, now, now),
+    ).toThrow(/CHECK|UNIQUE/);
+  });
+
+  it("keeps the row (for the nightly rule) when the page or original goes, and deletes it with its own file", () => {
+    const { db, ids, insert } = setup();
+    insert.run("v1", ids.family, ids.book, "drawing", "v-ai1", "magic_polish", now, null, now, now);
+    db.prepare("DELETE FROM asset WHERE id = 'v-orig'").run();
+    expect(db.prepare("SELECT source_asset_id AS s FROM ai_version WHERE id = 'v1'").get()).toEqual({ s: null });
+    db.prepare("DELETE FROM page WHERE id = 'v-page'").run();
+    expect(db.prepare("SELECT page_id AS p FROM ai_version WHERE id = 'v1'").get()).toEqual({ p: null });
+    db.prepare("DELETE FROM asset WHERE id = 'v-ai1'").run();
+    expect(db.prepare("SELECT count(*) AS n FROM ai_version").get()).toEqual({ n: 0 });
   });
 });
 
