@@ -1,0 +1,216 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { Editor } from "@tiptap/react";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { loadTestSpeller } from "@/lib/editor/test-speller";
+import { PageEditor } from "./PageEditor";
+import { editorAttributes } from "./PageTextBox";
+
+// Synthetic story text only (CLAUDE.md: no real children's words).
+const speller = loadTestSpeller();
+
+beforeAll(() => {
+  // ProseMirror asks for layout rectangles that jsdom doesn't compute.
+  const rect = { x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({}) };
+  Range.prototype.getBoundingClientRect = () => rect as DOMRect;
+  Range.prototype.getClientRects = () => ({ length: 0, item: () => null, [Symbol.iterator]: [][Symbol.iterator] }) as unknown as DOMRectList;
+  document.elementFromPoint = () => null;
+});
+
+afterEach(cleanup);
+
+async function textbox(): Promise<HTMLElement> {
+  return screen.findByRole("textbox", { name: "Words for this page" });
+}
+
+async function editorOf(): Promise<Editor> {
+  const el = (await textbox()) as HTMLElement & { editor?: Editor };
+  if (!el.editor) throw new Error("TipTap editor not attached to its element");
+  return el.editor;
+}
+
+function layoutButton(name: string): HTMLElement {
+  return screen.getByRole("button", { name });
+}
+
+describe("browser text help is off", () => {
+  it("turns off browser spellcheck, autocorrect, autocapitalize and Grammarly", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    const el = await textbox();
+    for (const [name, value] of Object.entries(editorAttributes)) {
+      expect(el.getAttribute(name)).toBe(value);
+    }
+  });
+});
+
+describe("gentle spellcheck", () => {
+  it("underlines a misspelled word and never changes it on its own", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    const editor = await editorOf();
+    editor.commands.insertContent("Pip peeked out. My freind was there.");
+
+    await waitFor(() => expect(document.querySelector('.gentle-misspelled[data-word="freind"]')).not.toBeNull(), {
+      timeout: 3000,
+    });
+    expect(editor.getText()).toBe("Pip peeked out. My freind was there.");
+
+    // Opening the hint changes nothing either.
+    fireEvent.click(await screen.findByRole("button", { name: "Spelling hints (1)" }));
+    const dialog = await screen.findByRole("dialog", { name: "Spelling hint for freind" });
+    expect(within(dialog).getByText("friend")).toBeTruthy();
+    expect(editor.getText()).toBe("Pip peeked out. My freind was there.");
+  });
+
+  it("changes the word only when the child taps the suggestion", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    const editor = await editorOf();
+    editor.commands.insertContent("My freind was there.");
+    fireEvent.click(await screen.findByRole("button", { name: "Spelling hints (1)" }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use “friend”" }));
+
+    expect(editor.getText()).toBe("My friend was there.");
+    await waitFor(() => expect(document.querySelector(".gentle-misspelled")).toBeNull(), { timeout: 3000 });
+  });
+
+  it("offers several spellings as choices when it isn't sure", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    const editor = await editorOf();
+    editor.commands.insertContent("A litle owl.");
+    fireEvent.click(await screen.findByRole("button", { name: "Spelling hints (1)" }, { timeout: 3000 }));
+    const dialog = await screen.findByRole("dialog", { name: "Spelling hint for litle" });
+    const choices = within(dialog).getAllByRole("button", { name: /^Use / });
+    expect(choices.length).toBeGreaterThan(1);
+    expect(choices.length).toBeLessThanOrEqual(3);
+    expect(choices[0]?.textContent).toBe("Use “little”");
+    expect(editor.getText()).toBe("A litle owl.");
+  });
+
+  it("closes a hint when the text changes, so a stale hint can't edit the wrong place", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    const editor = await editorOf();
+    editor.commands.insertContent("Pip peeked out. My freind was there.");
+    fireEvent.click(await screen.findByRole("button", { name: "Spelling hints (1)" }, { timeout: 3000 }));
+    await screen.findByRole("dialog", { name: "Spelling hint for freind" });
+
+    editor.commands.deleteRange({ from: 1, to: 30 });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(editor.getText()).toBe(" there.");
+  });
+
+  it("keeps the child's word when they choose Keep mine", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    const editor = await editorOf();
+    editor.commands.insertContent("A zibble lived here.");
+    fireEvent.click(await screen.findByRole("button", { name: "Spelling hints (1)" }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep mine" }));
+
+    expect(editor.getText()).toBe("A zibble lived here.");
+    expect(document.querySelector(".gentle-misspelled")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("layouts", () => {
+  it("lets the child pick each of the four layouts", async () => {
+    render(<PageEditor trim="softcover_8x8" speller={speller} />);
+    await textbox();
+    const names = ["Picture on top, words below", "Full picture", "Words only", "Two-page spread"];
+    for (const name of names) {
+      fireEvent.click(layoutButton(name));
+      expect(layoutButton(name).getAttribute("aria-pressed")).toBe("true");
+      for (const other of names.filter((n) => n !== name)) {
+        expect(layoutButton(other).getAttribute("aria-pressed")).toBe("false");
+      }
+    }
+  });
+
+  it("shows a text box only on layouts with words, and keeps the words across layouts", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    (await editorOf()).commands.insertContent("Pip peeked out.");
+
+    fireEvent.click(layoutButton("Full picture"));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText(/Your words are kept/)).toBeTruthy();
+
+    fireEvent.click(layoutButton("Two-page spread"));
+    expect(screen.queryByRole("textbox")).toBeNull();
+
+    fireEvent.click(layoutButton("Words only"));
+    expect((await editorOf()).getText()).toBe("Pip peeked out.");
+  });
+});
+
+describe("text stays inside the safe area", () => {
+  function pretendBoxHolds(maxChars: number) {
+    // jsdom has no layout: the box is 100 px tall, and text past maxChars is taller.
+    const frame = screen.getByTestId("page-text-box");
+    const measure = screen.getByTestId("page-text-measure");
+    Object.defineProperty(frame, "clientHeight", { configurable: true, get: () => 100 });
+    Object.defineProperty(measure, "scrollHeight", {
+      configurable: true,
+      get: () => ((measure.textContent ?? "").length > maxChars ? 200 : 100),
+    });
+  }
+
+  it("refuses an edit that would overflow, keeping the text and cursor as they were", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    const editor = await editorOf();
+    pretendBoxHolds(20);
+
+    editor.commands.insertContent("Pip peeked out.");
+    const cursor = editor.state.selection.from;
+    editor.commands.insertContent(" The night was dark.");
+
+    expect(editor.getText()).toBe("Pip peeked out.");
+    expect(editor.state.selection.from).toBe(cursor);
+    expect(await screen.findByText(/This page is full/)).toBeTruthy();
+  });
+
+  it("refuses typing in the middle too, without moving anything", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    const editor = await editorOf();
+    pretendBoxHolds(20);
+    editor.commands.insertContent("Pip peeked out.");
+    editor.commands.setTextSelection(4);
+    editor.commands.insertContent("quietly very slowly ");
+
+    expect(editor.getText()).toBe("Pip peeked out.");
+    expect(editor.state.selection.from).toBe(4);
+  });
+
+  it("refuses new empty lines once the page is full", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    const editor = await editorOf();
+    editor.commands.insertContent("Pip peeked out.");
+    const measure = screen.getByTestId("page-text-measure");
+    Object.defineProperty(screen.getByTestId("page-text-box"), "clientHeight", { configurable: true, get: () => 100 });
+    // Each paragraph is a line: two lines fill the box.
+    Object.defineProperty(measure, "scrollHeight", { configurable: true, get: () => measure.childElementCount * 60 });
+    editor.commands.enter();
+    expect(editor.state.doc.childCount).toBe(1);
+  });
+
+  it("refuses a replacement that isn't longer but renders taller", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    const editor = await editorOf();
+    editor.commands.insertContent("Pip ill out.");
+    const measure = screen.getByTestId("page-text-measure");
+    Object.defineProperty(screen.getByTestId("page-text-box"), "clientHeight", { configurable: true, get: () => 100 });
+    // Wide letters (W) take more room than narrow ones (i, l): pretend each W is a line.
+    Object.defineProperty(measure, "scrollHeight", {
+      configurable: true,
+      get: () => 60 + ((measure.textContent ?? "").match(/W/g)?.length ?? 0) * 60,
+    });
+    editor.commands.insertContentAt({ from: 5, to: 8 }, "WWW");
+    expect(editor.getText()).toBe("Pip ill out.");
+  });
+
+  it("still lets the child delete words when the page is too full", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    const editor = await editorOf();
+    editor.commands.insertContent("Pip peeked out of the cave.");
+    pretendBoxHolds(10);
+    editor.commands.deleteRange({ from: 1, to: 5 });
+    expect(editor.getText()).toBe("peeked out of the cave.");
+  });
+});

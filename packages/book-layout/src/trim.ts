@@ -28,3 +28,10 @@ export const SAFE_INSET_IN = 0.5;
 export function isTrimId(value: unknown): value is TrimId {
   return typeof value === "string" && (trimIds as readonly string[]).includes(value);
 }
+
+/**
+ * Story text on a page, sized in inches so the editor, the preview and the
+ * print renderer set it the same way. About 29 pt in print, matching the
+ * Editor mockup's 27–30 px kid text on an 8.5 in page.
+ */
+export const PAGE_TEXT = { fontSizeIn: 0.4, lineHeight: 1.35 } as const;

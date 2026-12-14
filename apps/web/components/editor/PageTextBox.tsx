@@ -1,0 +1,234 @@
+"use client";
+
+import Document from "@tiptap/extension-document";
+import Paragraph from "@tiptap/extension-paragraph";
+import Text from "@tiptap/extension-text";
+import { Placeholder, UndoRedo } from "@tiptap/extensions";
+import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap/react";
+import { PAGE_TEXT, type Box } from "@storybook-studio/book-layout";
+import { useEffect, useRef, useState } from "react";
+import { FitToBox } from "@/lib/editor/fit-extension";
+import { TextMeasurer } from "@/lib/editor/text-measurer";
+import { GentleSpellcheck, misspellingsInDoc, spellcheckKey, type DocMisspelling } from "@/lib/editor/spellcheck-extension";
+import type { Speller } from "@/lib/editor/speller";
+import { wordsIn } from "@/lib/editor/spelling";
+import { WordHelper } from "./WordHelper";
+
+const SPELLCHECK_DELAY_MS = 400;
+
+/**
+ * Turns off everything in the browser that could change the child's words or
+ * send them away: built-in spellcheck (some browsers check in the cloud),
+ * autocorrect, autocapitalize, autocomplete and the Grammarly extension.
+ */
+export const editorAttributes = {
+  spellcheck: "false",
+  autocorrect: "off",
+  autocapitalize: "off",
+  autocomplete: "off",
+  "data-gramm": "false",
+  "data-gramm_editor": "false",
+  "data-enable-grammarly": "false",
+  "aria-label": "Words for this page",
+  "aria-multiline": "true",
+  role: "textbox",
+} as const;
+
+interface Hint {
+  readonly target: DocMisspelling;
+  readonly suggestions: readonly string[];
+}
+
+/**
+ * The words of one page, inside the layout's text box. Text can't grow past
+ * the box, so it always stays inside the print-safe area.
+ */
+export function PageTextBox({
+  box,
+  pxPerIn,
+  content,
+  onChange,
+  speller,
+}: {
+  /** The layout's text box, in inches from the page's bleed edge. */
+  box: Box;
+  pxPerIn: number;
+  content: JSONContent | undefined;
+  onChange: (content: JSONContent) => void;
+  speller: Speller;
+}) {
+  const [measurer] = useState(() => new TextMeasurer());
+  const frame = useRef<HTMLDivElement>(null);
+  const copy = useRef<HTMLDivElement>(null);
+  useEffect(() => measurer.attach(frame.current, copy.current), [measurer]);
+  const ignored = useRef(new Set<string>());
+  const spellerRef = useRef(speller);
+  const onChangeRef = useRef(onChange);
+  const [full, setFull] = useState(false);
+  const [flaggedCount, setFlaggedCount] = useState(0);
+  const [hint, setHint] = useState<Hint | null>(null);
+
+  useEffect(() => {
+    spellerRef.current = speller;
+    onChangeRef.current = onChange;
+  });
+
+  // A tapped word (from the editor or the "Spelling hints" button) opens the helper.
+  const [tapped, setTapped] = useState<DocMisspelling | null>(null);
+  useEffect(() => {
+    if (!tapped) return;
+    let cancelled = false;
+    void (async () => {
+      const suggestions = (await spellerRef.current?.suggest(tapped.word)) ?? [];
+      if (!cancelled) setHint({ target: tapped, suggestions });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [tapped]);
+
+  const editor = useEditor({
+    immediatelyRender: false,
+    extensions: [
+      Document,
+      Paragraph,
+      Text,
+      UndoRedo,
+      Placeholder.configure({ placeholder: "Write your story here" }),
+      GentleSpellcheck.configure({ onWordTap: setTapped }),
+      FitToBox.configure({
+        heightOf: (doc) => measurer.heightOf(doc),
+        boxHeight: () => measurer.boxHeight(),
+        onRefused: () => setFull(true),
+      }),
+    ],
+    content: content ?? "",
+    editorProps: { attributes: { ...editorAttributes, class: "story-text outline-none" } },
+    onUpdate: ({ editor: e }) => {
+      // Any edit can move or remove the word a hint points at: close it.
+      setHint(null);
+      setTapped(null);
+      setFull(!measurer.fits(e.state.doc));
+      onChangeRef.current(e.getJSON());
+    },
+  });
+
+  // Check spelling a moment after typing stops. Results only add underlines.
+  const text = useEditorText(editor);
+  useEffect(() => {
+    if (!editor) return;
+    const timer = setTimeout(async () => {
+      const unique = [...new Set(wordsIn(text).map((w) => w.word))];
+      const misspelled = await speller.misspelled(unique);
+      if (editor.isDestroyed) return;
+      const flagged = new Set(misspelled.filter((w) => !ignored.current.has(w)));
+      editor.commands.setFlaggedWords(flagged);
+      setFlaggedCount(misspellingsInDoc(editor.state.doc, flagged).length);
+    }, SPELLCHECK_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [editor, speller, text]);
+
+  // Switching to a smaller layout can leave text overflowing: say so, but keep every word.
+  useEffect(() => {
+    if (!editor) return;
+    const id = requestAnimationFrame(() => setFull(!measurer.fits(editor.state.doc)));
+    return () => cancelAnimationFrame(id);
+  }, [editor, measurer, box.width, box.height, pxPerIn]);
+
+  const closeHint = () => {
+    setHint(null);
+    setTapped(null);
+    editor?.commands.focus();
+  };
+
+  const useSuggestion = (replacement: string) => {
+    if (!editor || !hint) return;
+    const { from, to, word } = hint.target;
+    // Only replace if the word is still where it was when the child tapped it.
+    const inBounds = from >= 0 && to <= editor.state.doc.content.size && from < to;
+    if (inBounds && editor.state.doc.textBetween(from, to) === word) {
+      editor.chain().insertContentAt({ from, to }, replacement).run();
+    }
+    closeHint();
+  };
+
+  const keepWord = () => {
+    if (!editor || !hint) return;
+    ignored.current.add(hint.target.word);
+    const flagged = new Set(spellcheckKey.getState(editor.state)?.flagged);
+    flagged.delete(hint.target.word);
+    editor.commands.setFlaggedWords(flagged);
+    setFlaggedCount(misspellingsInDoc(editor.state.doc, flagged).length);
+    closeHint();
+  };
+
+  const firstFlagged = () => {
+    if (!editor) return undefined;
+    const flagged = spellcheckKey.getState(editor.state)?.flagged ?? new Set<string>();
+    return misspellingsInDoc(editor.state.doc, flagged)[0];
+  };
+
+  return (
+    <>
+      <div
+        ref={frame}
+        data-testid="page-text-box"
+        className="absolute overflow-hidden"
+        style={{
+          left: box.x * pxPerIn,
+          top: box.y * pxPerIn,
+          width: box.width * pxPerIn,
+          height: box.height * pxPerIn,
+          fontSize: PAGE_TEXT.fontSizeIn * pxPerIn,
+          lineHeight: PAGE_TEXT.lineHeight,
+        }}
+      >
+        <EditorContent editor={editor} className="h-full" />
+        {/* A hidden copy, same width and type, for measuring text before it's accepted. */}
+        <div
+          ref={copy}
+          aria-hidden="true"
+          data-testid="page-text-measure"
+          className="story-text pointer-events-none invisible absolute left-0 top-0 w-full"
+          // Same wrapping rules ProseMirror gives the editor, so both break lines alike.
+          style={{ height: "auto", whiteSpace: "break-spaces", overflowWrap: "break-word", fontVariantLigatures: "none" }}
+        />
+      </div>
+      <div className="absolute left-0 right-0 top-full mt-3 flex flex-col items-center gap-2">
+        <p aria-live="polite" className="text-[15px] font-bold text-error">
+          {full ? "This page is full. Make it shorter or pick the “Words only” layout." : ""}
+        </p>
+        {flaggedCount > 0 && !hint ? (
+          <button
+            type="button"
+            onClick={() => {
+              const target = firstFlagged();
+              if (target) setTapped(target);
+            }}
+            className="min-h-[48px] rounded-full border-2 border-line bg-white px-4 text-[15px] font-bold text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal"
+          >
+            Spelling hints ({flaggedCount})
+          </button>
+        ) : null}
+        {hint ? (
+          <WordHelper word={hint.target.word} suggestions={hint.suggestions} onUse={useSuggestion} onKeep={keepWord} />
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+/** The editor's plain text, updated on every change. */
+function useEditorText(editor: Editor | null): string {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    if (!editor) return;
+    const update = () => setText(editor.getText());
+    update();
+    editor.on("update", update);
+    return () => {
+      editor.off("update", update);
+    };
+  }, [editor]);
+  return text;
+}

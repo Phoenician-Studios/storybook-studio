@@ -30,3 +30,6 @@ cloudflare-env.d.ts
 
 # drizzle-kit drift check scratch copy (packages/db)
 .drift-check/
+
+# Spellcheck dictionary, copied from dictionary-en at dev and build (apps/web/scripts/copy-dictionary.mjs)
+apps/web/public/dictionaries/
