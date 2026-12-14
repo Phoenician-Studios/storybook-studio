@@ -1,5 +1,5 @@
 import { createServerAiClient, type AiClient } from "@storybook-studio/ai";
-import { consumeAiQuota, getAiLevelForPage, recordAiUse, type AccessContext } from "@storybook-studio/db/access";
+import { consumeAiQuota, getAiLevelForPage, recordAiModerationFlag, recordAiUse, type AccessContext } from "@storybook-studio/db/access";
 import { createFlagEvaluatorFromEnv, type FlagProvider } from "@storybook-studio/flags";
 import type { Actor } from "@storybook-studio/policy";
 import { getBindings } from "@/lib/bindings";
@@ -14,6 +14,10 @@ import { getBindings } from "@/lib/bindings";
 //     call at all;
 //   - the feature flags, which can only turn AI off;
 //   - D1's per-family and per-child quota (`consumeAiQuota`);
+//   - moderation of every output (SS-159, `createTextModerator`): a flagged
+//     text output is replaced with a safe fallback and the flag recorded for
+//     the admin review queue (`recordAiModerationFlag`); image and audio
+//     output stays withheld until its own moderation lands (SS-107);
 //   - the per-book AI-use log (`recordAiUse`), written before any output is
 //     released.
 //
@@ -22,9 +26,10 @@ import { getBindings } from "@/lib/bindings";
 // AiCallContext from that same actor and the loaded page; the access check
 // refuses a context that names another family, book or child.
 //
-// No flag provider exists until SS-169 (every flag off) and no moderator
-// until SS-83 (every output blocked), so today every call is refused or
-// withheld. That is the intended state.
+// No flag provider exists until SS-169 (every flag off) and no provider has
+// signed terms (SS-116), so today every call is refused. That is the
+// intended state. No moderation classifier is passed: none is signed, so the
+// local checks stand alone.
 
 /** The flag provider. None until the LaunchDarkly adapter lands (SS-169): every flag is off. */
 const flagProvider: FlagProvider | null = null;
@@ -35,6 +40,7 @@ export function aiDataAccessFor(access: AccessContext) {
     getAiLevelForPage: (input: { readonly pageId: string }) => getAiLevelForPage(access, input),
     consumeAiQuota: (input: { readonly pageId: string; readonly units: number }) => consumeAiQuota(access, input),
     recordAiUse: (input: Parameters<typeof recordAiUse>[1]) => recordAiUse(access, input),
+    recordAiModerationFlag: (input: Parameters<typeof recordAiModerationFlag>[1]) => recordAiModerationFlag(access, input),
   };
 }
 

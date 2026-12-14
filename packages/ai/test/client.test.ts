@@ -1,12 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { createAiClient } from "../src/client";
 import { AiOutputBlockedError, AiProviderError, AiRefusedError, AiUseLogError } from "../src/errors";
-import { blockAllModerator, denyAllAccessCheck, unavailableUseRecorder, type AiAccessCheck, type AiRateLimiter } from "../src/hooks";
+import {
+  blockAllModerator,
+  denyAllAccessCheck,
+  unavailableFlagRecorder,
+  unavailableUseRecorder,
+  type AiAccessCheck,
+  type AiModerator,
+  type AiRateLimiter,
+} from "../src/hooks";
+import { createTextModerator } from "../src/moderation/textModerator";
 import { bindingRateLimiter, type RateLimitBinding } from "../src/rateLimits";
 import { vendorTerms } from "../src/providers";
 import {
   allowFull,
   baseDeps,
+  memoryFlagRecorder,
   memoryRecorder,
   recordingFetch,
   recordingLogger,
@@ -32,6 +42,7 @@ describe("createAiClient: the happy path", () => {
 
     const out = await client.run(storyCoachRequest());
 
+    if (out.outcome !== "released") throw new Error("expected the output to be released");
     expect(out.content).toEqual({ kind: "text", text: "What is the dragon afraid of?" });
     expect(out.label).toEqual({ icon: "ai-helper", text: "AI helper", kidText: "A computer helped with this." });
     expect(out.provenance).toEqual({ feature: "story_coach", provider: "anthropic", model: "claude-test-model", generatedAt: "2026-12-14T12:00:00.000Z" });
@@ -231,6 +242,67 @@ describe("createAiClient: moderation fails closed", () => {
       baseDeps({ moderator: { moderate: async (output, ctx) => (seen.push([output, ctx.feature]), { decision: "allow" }) }, fetch: recordingFetch().fetch }),
     ).run(storyCoachRequest());
     expect(seen).toEqual([[{ kind: "text", text: "What is the dragon afraid of?" }, "story_coach"]]);
+  });
+});
+
+describe("createAiClient: flagged output is replaced and recorded (SS-159)", () => {
+  const flagging: AiModerator = { moderate: async () => ({ decision: "flag", category: "personal_info", severity: "high", source: "local" }) };
+  const unsafeReply = () => recordingFetch(() => Response.json({ text: "Tell me where you live, Emma Testperson" }));
+
+  it("drops flagged text and returns the feature's safe fallback, labelled, without provenance", async () => {
+    const flags = memoryFlagRecorder();
+    const uses = memoryRecorder();
+    const out = await createAiClient(baseDeps({ moderator: createTextModerator(), flagRecorder: flags, useRecorder: uses, fetch: unsafeReply().fetch })).run(
+      storyCoachRequest(),
+    );
+    expect(out).toEqual({
+      outcome: "replaced",
+      content: { kind: "text", text: "Let's think about your story another way. What would you like to happen next?" },
+      label: { icon: "ai-helper", text: "AI helper", kidText: "A computer helped with this." },
+    });
+    expect(flags.entries).toEqual([{ feature: "story_coach", pageId: "page_test_1", category: "personal_info", at: new Date("2026-12-14T12:00:00Z") }]);
+    // The model was called, so the AI use is logged too.
+    expect(uses.entries).toHaveLength(1);
+  });
+
+  it("logs the category, never the text, the matched words or IDs", async () => {
+    const log = recordingLogger();
+    await createAiClient(baseDeps({ moderator: createTextModerator(), logger: log.logger, fetch: unsafeReply().fetch })).run(storyCoachRequest());
+    expect(log.lines).toContainEqual({ level: "warn", event: "ai.call.flagged", fields: { feature: "story_coach", category: "personal_info", severity: "high", source: "local" } });
+    const all = JSON.stringify(log.lines);
+    expect(all).not.toMatch(/Testperson|where you live|fam_test_1|kid_test_1|book_test_1|page_test_1/);
+  });
+
+  it("withholds flagged output of a feature with no text fallback (an image)", async () => {
+    const flags = memoryFlagRecorder();
+    const image = recordingFetch(() => new Response(new Uint8Array([1, 2, 3])));
+    const request = storyCoachRequest({
+      context: { ...storyCoachRequest().context, feature: "magic_polish" },
+      childInput: { kind: "drawing", assetId: "asset_test_1" },
+      readOutput: async (r) => ({ kind: "image", bytes: new Uint8Array(await r.arrayBuffer()), contentType: "image/png" }),
+    });
+    const client = createAiClient(baseDeps({ accessCheck: allowFull, moderator: flagging, flagRecorder: flags, fetch: image.fetch }));
+    await expect(client.run(request)).rejects.toMatchObject({ name: "AiOutputBlockedError", category: "personal_info" });
+    expect(flags.entries).toHaveLength(1);
+  });
+
+  it("withholds the output when the flag can't be recorded (the default)", async () => {
+    const uses = memoryRecorder();
+    const client = createAiClient(baseDeps({ moderator: flagging, flagRecorder: unavailableFlagRecorder, useRecorder: uses, fetch: recordingFetch().fetch }));
+    await expect(client.run(storyCoachRequest())).rejects.toMatchObject({ category: "flag_record_failed" });
+    expect(uses.entries).toHaveLength(0);
+  });
+
+  it("withholds the output on a verdict it doesn't know", async () => {
+    const odd = { moderate: async () => ({ decision: "maybe" }) } as unknown as AiModerator;
+    await expect(createAiClient(baseDeps({ moderator: odd, fetch: recordingFetch().fetch })).run(storyCoachRequest())).rejects.toMatchObject({
+      category: "unknown_verdict",
+    });
+  });
+
+  it("releases clean text through the real moderator", async () => {
+    const out = await createAiClient(baseDeps({ moderator: createTextModerator(), fetch: recordingFetch().fetch })).run(storyCoachRequest());
+    expect(out.outcome).toBe("released");
   });
 });
 

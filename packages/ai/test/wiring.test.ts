@@ -25,12 +25,13 @@ async function flagsWith(on: readonly string[]): Promise<FlagEvaluator> {
 const allOn = [aiKillSwitchFlag, ...Object.values(aiFeatureFlags)];
 
 function fakeData(level: string, overrides: Partial<AiDataAccess> = {}) {
-  const calls = { level: [] as string[], quota: [] as { pageId: string; units: number }[], use: [] as unknown[] };
+  const calls = { level: [] as string[], quota: [] as { pageId: string; units: number }[], use: [] as unknown[], flags: [] as unknown[] };
   const read: AiLevelRead = { aiLevel: level, scope: { familyId: "fam_test_1", bookId: "book_test_1", childProfileId: "kid_test_1" } };
   const data: AiDataAccess = {
     getAiLevelForPage: async ({ pageId }) => (calls.level.push(pageId), read),
     consumeAiQuota: async (input) => (calls.quota.push(input), { allowed: true }),
     recordAiUse: async (input) => void calls.use.push(input),
+    recordAiModerationFlag: async (input) => void calls.flags.push(input),
     ...overrides,
   };
   return { data, calls };
@@ -101,12 +102,39 @@ describe("createServerAiClient", () => {
     await expect((await client(data, { fetch: recordingFetch().fetch })).run(storyCoachRequest())).rejects.toMatchObject({ name: "AiUseLogError" });
   });
 
-  it("blocks every output until SS-83 wires a moderator, and logs nothing then", async () => {
+  it("moderates with the real text moderator by default: clean text is released", async () => {
     const { data, calls } = fakeData("full");
-    await expect((await client(data, { moderate: false, fetch: recordingFetch().fetch })).run(storyCoachRequest())).rejects.toMatchObject({
-      category: "no_moderator_configured",
+    const out = await (await client(data, { moderate: false, fetch: recordingFetch().fetch })).run(storyCoachRequest());
+    expect(out.outcome).toBe("released");
+    expect(calls.flags).toHaveLength(0);
+    expect(calls.use).toHaveLength(1);
+  });
+
+  it("replaces flagged text with the fallback and records the flag (category, feature, page, time) in D1", async () => {
+    const { data, calls } = fakeData("full");
+    const http = recordingFetch(() => Response.json({ text: "What is your home address?" }));
+    const out = await (await client(data, { moderate: false, fetch: http.fetch })).run(storyCoachRequest());
+    expect(out.outcome).toBe("replaced");
+    expect(out.content.kind === "text" && out.content.text).not.toMatch(/address/i);
+    expect(calls.flags).toEqual([{ pageId: "page_test_1", feature: "story_coach", category: "personal_info", flaggedAt: at }]);
+    expect(calls.use).toHaveLength(1);
+  });
+
+  it("withholds the output when the flag can't be recorded", async () => {
+    const { data } = fakeData("full", { recordAiModerationFlag: async () => Promise.reject(new Error("AccessDeniedError")) });
+    const http = recordingFetch(() => Response.json({ text: "Call 555-010-0199 now" }));
+    await expect((await client(data, { moderate: false, fetch: http.fetch })).run(storyCoachRequest())).rejects.toMatchObject({
+      name: "AiOutputBlockedError",
+      category: "flag_record_failed",
     });
-    expect(calls.use).toHaveLength(0);
+  });
+
+  it("uses a passed classifier after the local checks", async () => {
+    const { data, calls } = fakeData("full");
+    const classifier = { classify: async () => ({ flagged: true as const, category: "violence" as const, severity: "high" as const }) };
+    const out = await createServerAiClient({ env, flags: await flagsWith(allOn), data, classifier, fetch: recordingFetch().fetch, now: () => at, logger: quiet, registry: signedAnthropicRegistry }).run(storyCoachRequest());
+    expect(out.outcome).toBe("replaced");
+    expect(calls.flags).toEqual([expect.objectContaining({ category: "violence" })]);
   });
 
   it("refuses everything with flags off (today, until SS-169) or without gateway config", async () => {

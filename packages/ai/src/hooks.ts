@@ -1,10 +1,11 @@
 import type { AiFeature, AiLevel } from "./features";
+import type { ModerationSeverity, TextModerationCategory } from "./moderation/categories";
 import type { AiProviderId } from "./providers";
 
 // The plug points the client calls on every request. SS-82 supplies the real
-// access check, rate limiter and AI-use log (D1, through the policy layer:
-// see wiring.ts, `createServerAiClient`); moderation comes with SS-83 and the
-// content-safety vendor. Until then the defaults below refuse or block
+// access check, rate limiter and AI-use log, and SS-159 the text moderator
+// and the moderation-flag record (D1, through the policy layer: see
+// wiring.ts, `createServerAiClient`). The defaults below refuse or block
 // everything: nothing reaches a child unchecked.
 
 /** Who the call is for. Built by the boundary from the verified session, never from client input. */
@@ -57,11 +58,37 @@ export type AiOutputContent =
 
 export type ModerationVerdict =
   | { readonly decision: "allow" }
-  | { readonly decision: "block"; /** A fixed category name, safe to log. */ readonly category: string };
+  /**
+   * The output broke the content policy. The client drops it, records the
+   * flag for the admin review queue (SS-110) and, for text, returns the safe
+   * fallback instead.
+   */
+  | {
+      readonly decision: "flag";
+      readonly category: TextModerationCategory;
+      readonly severity: ModerationSeverity;
+      /** Which step found it, safe to log. */
+      readonly source: "local" | "classifier";
+    }
+  /** The output couldn't be checked (no moderator for it, too long...): withheld. A fixed category name, safe to log. */
+  | { readonly decision: "block"; readonly category: string };
 
 /** Checks AI output before anyone sees it (product plan §6). */
 export interface AiModerator {
   moderate(output: AiOutputContent, context: AiCallContext): Promise<ModerationVerdict>;
+}
+
+/** One moderation flag for the admin review queue (SS-110): the category, feature, page and time. Never content. */
+export interface AiModerationFlagEntry {
+  readonly feature: AiFeature;
+  readonly pageId: string;
+  readonly category: TextModerationCategory;
+  readonly at: Date;
+}
+
+/** SS-159 (`d1FlagRecorder`): writes the flag to `moderation_flag` (source `ai_output`). */
+export interface AiFlagRecorder {
+  record(entry: AiModerationFlagEntry): Promise<void>;
 }
 
 /**
@@ -81,7 +108,7 @@ export const denyAllAccessCheck: AiAccessCheck = {
   authorize: async () => ({ allowed: false }),
 };
 
-/** Until a moderation vendor is wired: every output is blocked. */
+/** The fallback when no moderator is wired: every output is withheld. `createServerAiClient` wires `createTextModerator` (SS-159). */
 export const blockAllModerator: AiModerator = {
   moderate: async () => ({ decision: "block", category: "no_moderator_configured" }),
 };
@@ -93,3 +120,10 @@ export const unavailableUseRecorder: AiUseRecorder = {
   },
 };
 
+
+/** The default when no flag record is wired: a flag can't be recorded, so the call fails and nothing is shown. */
+export const unavailableFlagRecorder: AiFlagRecorder = {
+  record: async () => {
+    throw new Error("Moderation flag record not configured");
+  },
+};
