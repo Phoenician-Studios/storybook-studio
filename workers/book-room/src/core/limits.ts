@@ -6,11 +6,22 @@ import { retentionPeriods } from "@storybook-studio/policy";
 // SQLite rows written a day; 5 GB stored in all) and keep any one family from
 // using up the account's share. See docs/live-editing.md.
 
-/** Largest WebSocket message the room accepts. A typing update is a few dozen bytes; a pasted page a few KB. */
-export const maxMessageBytes = 64 * 1024;
-
 /** Largest stored document (the encoded Yjs state). Past it the room turns read-only and says so. */
 export const maxDocumentBytes = 2 * 1024 * 1024;
+
+/** Largest text (control) message: a page ID and a few fields. */
+export const maxControlBytes = 4 * 1024;
+
+/**
+ * Largest binary (sync) message. A typing update is a few dozen bytes, but a
+ * device coming back with long offline edits sends them in one sync reply,
+ * which can be as large as the document. So the cap follows the document's,
+ * and the byte budget below bounds what one socket can push.
+ */
+export const maxSyncBytes = maxDocumentBytes + 64 * 1024;
+
+/** Bytes one socket may send per window before the room closes it (4429). */
+export const maxBytesPerWindow = 2 * maxSyncBytes;
 
 /** Messages one socket may send per window before the room closes it (4429). */
 export const maxMessagesPerWindow = 300;

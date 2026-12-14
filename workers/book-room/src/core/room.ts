@@ -6,7 +6,9 @@ import {
   compactAfterUpdates,
   flushDelayMs,
   maxDocumentBytes,
-  maxMessageBytes,
+  maxBytesPerWindow,
+  maxControlBytes,
+  maxSyncBytes,
   maxMessagesPerWindow,
   maxPageTextLength,
   maxPages,
@@ -37,6 +39,8 @@ export interface ConnectionState {
   readonly pageId: string | null;
   readonly windowStart: number;
   readonly count: number;
+  /** Bytes received in the current window. */
+  readonly bytes: number;
 }
 
 export interface RoomSocket {
@@ -250,6 +254,7 @@ export class RoomCore {
       pageId: null,
       windowStart: now,
       count: 0,
+      bytes: 0,
     };
     socket.setState(state);
     this.send(socket, this.accessMessage(state));
@@ -269,15 +274,21 @@ export class RoomCore {
       socket.close(closeCodes.sessionEnded, "session");
       return;
     }
-    if (byteLength(data) > maxMessageBytes) {
+    const size = byteLength(data);
+    if (size > (typeof data === "string" ? maxControlBytes : maxSyncBytes)) {
       socket.close(closeCodes.tooLarge, "too large");
       return;
     }
     const now = this.host.now();
     const fresh = now - state.windowStart > messageWindowMs;
-    const counted: ConnectionState = { ...state, windowStart: fresh ? now : state.windowStart, count: fresh ? 1 : state.count + 1 };
+    const counted: ConnectionState = {
+      ...state,
+      windowStart: fresh ? now : state.windowStart,
+      count: fresh ? 1 : state.count + 1,
+      bytes: (fresh ? 0 : (state.bytes ?? 0)) + size,
+    };
     socket.setState(counted);
-    if (counted.count > maxMessagesPerWindow) {
+    if (counted.count > maxMessagesPerWindow || counted.bytes > maxBytesPerWindow) {
       socket.close(closeCodes.rateLimited, "rate limited");
       this.log.log("warn", "room.rate_limited");
       return;

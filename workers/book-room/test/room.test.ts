@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { encodeSync } from "../src/core/protocol";
-import { maxMessageBytes, maxMessagesPerWindow, maxSnapshots, recheckIntervalMs, snapshotIntervalMs } from "../src/core/limits";
+import { maxBytesPerWindow, maxControlBytes, maxMessagesPerWindow, maxSyncBytes, maxSnapshots, recheckIntervalMs, snapshotIntervalMs } from "../src/core/limits";
 import { maxWriteBackRetries } from "../src/core/room";
 import { accessFor, bookId, gcUpdate, childTicket, pageChild, pageParent, parentTicket, TestRoom } from "./helpers";
 
@@ -61,6 +61,26 @@ describe("concurrent editing", () => {
     expect(a.text(pageChild)).toContain("Offline words.");
     expect(a.text(pageChild)).toContain("Online words.");
     expect(b.text(pageChild)).toBe(a.text(pageChild));
+  });
+
+  it("delivers long offline edits in one reconnect, past the size of an ordinary message", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket("parent-a"), accessFor([pageChild, pageParent]));
+    const b = room.device(childTicket(), accessFor([pageChild, pageParent]));
+    a.connect();
+    b.connect();
+    await room.drain();
+    b.socket?.close(1006);
+    await room.drain();
+    // Twelve pages of 2,000 wide characters each, written offline (~70 KB as UTF-8).
+    const long = "字".repeat(2000);
+    for (let i = 0; i < 12; i++) b.type(pageChild, long);
+    const reply = Y.encodeStateAsUpdate(b.doc, Y.encodeStateVector(a.doc));
+    expect(reply.length).toBeGreaterThan(64 * 1024);
+    b.retries.shift()?.();
+    await room.drain();
+    expect(b.socket?.server.closedWith).toBeNull();
+    expect(a.text(pageChild).length).toBe(24_000);
   });
 
   it("keeps every change through a flush, a hibernation and a reload from storage", async () => {
@@ -249,9 +269,25 @@ describe("control messages and limits", () => {
     const a = room.device(parentTicket(), accessFor([pageChild]));
     a.connect();
     await room.drain();
-    a.socket?.send(new Uint8Array(maxMessageBytes + 1));
+    a.socket?.send(new Uint8Array(maxSyncBytes + 1));
     await room.drain();
     expect(a.socket?.server.closedWith).toBe(4413);
+
+    const c = room.device(parentTicket("parent-a", "session-text"), accessFor([pageChild]));
+    c.connect();
+    await room.drain();
+    c.socket?.send(JSON.stringify({ type: "presence", pageId: null, pad: "x".repeat(maxControlBytes) }));
+    await room.drain();
+    expect(c.socket?.server.closedWith).toBe(4413);
+
+    const d = room.device(parentTicket("parent-a", "session-bytes"), accessFor([pageChild]));
+    d.connect();
+    await room.drain();
+    // Well-formed sync frames full of junk: each is refused (no close), until the byte budget runs out.
+    const junk = encodeSync({ kind: "update", update: new Uint8Array(maxSyncBytes - 16) });
+    for (let i = 0; i * junk.length <= maxBytesPerWindow; i++) d.socket?.send(junk);
+    await room.drain();
+    expect(d.socket?.server.closedWith).toBe(4429);
 
     const b = room.device(parentTicket("parent-a", "session-flood"), accessFor([pageChild]));
     b.connect();

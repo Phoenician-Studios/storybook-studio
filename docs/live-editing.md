@@ -69,7 +69,8 @@ The room stays inside the Workers Free plan: Durable Objects with the SQLite bac
 
 | Limit | Value | Why |
 |---|---|---|
-| Message size | 64 KB | A pasted page is a few KB |
+| Message size | Sync messages up to the document cap (2 MB + 64 KB); control messages 4 KB | A device back from long offline editing sends everything in one sync reply |
+| Bytes per socket | 2 × the sync cap per 10 s, then closed (4429) | Bounds what one socket can push |
 | Messages per socket | 300 per 10 s, then closed (4429) | Protects the day's request budget |
 | Writes | One SQLite row per 2 s of changes; folded into the state every 50 rows | Rows written, not one per keystroke |
 | Document size | 2 MB, then read-only with a notice | Storage |
