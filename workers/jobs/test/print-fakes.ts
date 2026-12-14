@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts } from "pdf-lib";
+import { PDFDict, PDFDocument, PDFName, StandardFonts, type PDFPage } from "pdf-lib";
 import type { PdfDocument, PdfRenderer } from "../src/print/renderer";
 
 // A fake PDF renderer for CI and unit tests (SS-97): never calls Browser
@@ -13,12 +13,36 @@ export interface FakeRendererOptions {
   readonly dropLastPage?: boolean;
   /** Draw text in a standard font that isn't embedded. */
   readonly unembeddedFont?: boolean;
+  /**
+   * Embedded fonts to put on the first page, by PDF name, as Chromium names
+   * subset fonts. Defaults to the theme fonts; `[]` models a browser that
+   * fell back to other fonts (with `fallbackFont`).
+   */
+  readonly fontNames?: readonly string[];
+  /** Also embed a fallback font (as a browser without the theme fonts would). */
+  readonly fallbackFont?: boolean;
   /** Throw instead of rendering (Browser Rendering down or out of minutes). */
   readonly fail?: Error;
 }
 
 export interface FakeRenderer extends PdfRenderer {
   readonly calls: (readonly PdfDocument[])[];
+}
+
+/** The theme fonts as Chromium names its embedded subsets. */
+export const themeFontNames = ["ABCDEF+Fredoka-Medium", "BCDEFG+Fredoka-SemiBold", "CDEFGH+AtkinsonHyperlegible-Regular", "DEFGHI+AtkinsonHyperlegible-Bold"] as const;
+
+/** Draw with a font marked as embedded under `name` (a descriptor with a FontFile2 stream). */
+async function drawEmbedded(pdf: PDFDocument, page: PDFPage, name: string): Promise<void> {
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  page.drawText("Synthetic", { x: 20, y: 40, size: 12, font });
+  await font.embed();
+  const ctx = pdf.context;
+  const fontFile = ctx.register(ctx.stream(new Uint8Array([0, 1, 0, 0])));
+  const descriptor = ctx.register(ctx.obj({ Type: "FontDescriptor", FontName: name, FontFile2: fontFile }));
+  const dict = ctx.lookup(font.ref, PDFDict);
+  dict.set(PDFName.of("BaseFont"), PDFName.of(name));
+  dict.set(PDFName.of("FontDescriptor"), descriptor);
 }
 
 export function pageCountOf(html: string): number {
@@ -41,6 +65,10 @@ export function createFakeRenderer(options: FakeRendererOptions = {}): FakeRende
         for (let i = 0; i < pages; i++) {
           const page = pdf.addPage([(doc.widthIn + (options.widthErrorIn ?? 0)) * 72, doc.heightIn * 72]);
           if (font) page.drawText("Synthetic", { x: 20, y: 20, size: 12, font });
+          if (i === 0) {
+            for (const name of options.fontNames ?? themeFontNames) await drawEmbedded(pdf, page, name);
+            if (options.fallbackFont) await drawEmbedded(pdf, page, "EFGHIJ+DejaVuSans");
+          }
         }
         out.push(await pdf.save());
       }

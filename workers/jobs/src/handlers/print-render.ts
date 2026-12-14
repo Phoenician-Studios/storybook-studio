@@ -103,8 +103,9 @@ export function createPrintRenderHandler(renderer: (env: Env) => PdfRenderer | n
       heightIn: docs.interior.heightIn,
       bleedIn: spec.bleedIn,
       wrapIn: 0,
+      requiredFonts: docs.interior.requiredFonts,
     });
-    const cover = await preflight(coverPdf, { pageCount: 1, widthIn: docs.cover.widthIn, heightIn: docs.cover.heightIn, bleedIn: spec.bleedIn, wrapIn: spec.coverWrapIn });
+    const cover = await preflight(coverPdf, { pageCount: 1, widthIn: docs.cover.widthIn, heightIn: docs.cover.heightIn, bleedIn: spec.bleedIn, wrapIn: spec.coverWrapIn, requiredFonts: docs.cover.requiredFonts });
     if (!interior.ok || !cover.ok) {
       const failures = [...(interior.ok ? [] : interior.failures.map((f) => `interior_${f}`)), ...(cover.ok ? [] : cover.failures.map((f) => `cover_${f}`))];
       return failPreflight(failures);

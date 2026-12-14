@@ -53,10 +53,45 @@ describe("print documents from the layout module", () => {
 
   it("labels an AI picture, and says so on the copyright page", () => {
     const { html } = buildPrintDocuments(input()).interior;
-    expect(html.split(printAiLabel).length - 1).toBe(2); // both halves of the AI spread
+    expect(html.split("data-ai-label").length - 1).toBe(2); // both halves of the AI spread
     expect(html).toContain("Some pictures or words were polished with AI helpers.");
     const noAi = buildPrintDocuments(input({ pages: [{ layout: "picture_top", text: "x", picture: png, aiPicture: false }], usedAiHelpers: false })).interior.html;
+    expect(noAi).not.toContain("data-ai-label");
     expect(noAi).not.toContain(printAiLabel);
+  });
+
+  // Regression (Codex review on PR #57): the right half of an AI spread placed its label at the left
+  // half's coordinates, so it was clipped off the printed page. Each label must sit inside the safe
+  // area of the page it is printed on.
+  it("puts each half of an AI spread's label inside that printed page's safe area", () => {
+    const spec = printSpecs.softcover_8x8;
+    const { html } = buildPrintDocuments(input()).interior;
+    const sections = html.split('<section class="page').slice(1).filter((s) => s.includes("data-ai-label"));
+    expect(sections).toHaveLength(2);
+    for (const section of sections) {
+      const canvasLeft = Number(/class="canvas" style="left:(-?[\d.]+)in/.exec(section)?.[1]);
+      const labelLeft = Number(/data-ai-label style="left:([\d.]+)in/.exec(section)?.[1]);
+      const onPage = labelLeft + canvasLeft;
+      expect(onPage).toBeGreaterThanOrEqual(spec.bleedIn + spec.safeInsetIn - 1e-9);
+      expect(onPage).toBeLessThan(spec.bleedIn + spec.trimWidthIn - spec.safeInsetIn);
+    }
+  });
+
+  // Regression (Codex review on PR #57): print named the theme fonts without their files, so the
+  // browser fell back to system fonts. The documents now carry the editor's own font files inline.
+  it("embeds the theme fonts inline, with the weights the editor uses, and asks preflight to find them", () => {
+    const docs = buildPrintDocuments(input({ themeKey: "sunrise" })); // Fredoka titles, Atkinson text
+    for (const html of [docs.interior.html, docs.cover.html]) {
+      expect(html).toContain('@font-face{font-family:"Fredoka";font-style:normal;font-weight:600');
+      expect(html).toContain('@font-face{font-family:"Atkinson Hyperlegible";font-style:normal;font-weight:400');
+      expect(html).toContain("src:url(data:font/woff2;base64,");
+      expect(html).not.toMatch(/url\((?!data:)/);
+    }
+    expect(docs.interior.html).toMatch(/\.text\{[^}]*font-family:"Atkinson Hyperlegible"[^}]*font-weight:400/);
+    expect(docs.interior.requiredFonts).toEqual(["Fredoka", "Atkinson Hyperlegible"]);
+    expect(docs.cover.requiredFonts).toEqual(["Fredoka", "Atkinson Hyperlegible"]);
+    const noBack = buildPrintDocuments(input({ themeKey: "sunrise", cover: { ...input().cover, backBlurb: "" } }));
+    expect(noBack.cover.requiredFonts).toEqual(["Fredoka"]);
   });
 
   it("shows the spread's halves side by side: the right half starts one trim width in", () => {
@@ -113,6 +148,15 @@ describe("preflight (pdf-lib)", () => {
     const page = (await PDFDocument.load(result.pdf)).getPage(0);
     expect(page.getTrimBox().x).toBeCloseTo(54, 6);
     expect(page.getBleedBox().x).toBeCloseTo(45, 6);
+  });
+
+  it("fails a document whose theme fonts were swapped for a fallback (regression, PR #57 review)", async () => {
+    const docs = buildPrintDocuments(input());
+    const required = { ...spec, requiredFonts: docs.interior.requiredFonts };
+    const [substituted] = await createFakeRenderer({ fontNames: [], fallbackFont: true }).render([docs.interior]);
+    expect(await preflight(substituted!, required)).toEqual({ ok: false, failures: ["font_substituted"] });
+    const [themed] = await createFakeRenderer({ fallbackFont: true }).render([docs.interior]);
+    expect((await preflight(themed!, required)).ok).toBe(true); // a fallback for a stray glyph is fine
   });
 
   it("fails a wrong page count, a wrong size, an unembedded font and an unreadable file, with codes only", async () => {
@@ -207,5 +251,16 @@ describe("Browser Rendering free-plan limits (SS-97)", () => {
     expect(queueSettings["print-render"].maxBatchSize).toBe(1);
     expect(queueSettings["print-render"].maxConcurrency).toBeGreaterThanOrEqual(1);
     expect(queueSettings["print-render"].maxConcurrency).toBeLessThanOrEqual(3);
+  });
+});
+
+describe("the generated print fonts", () => {
+  it("match the @fontsource files the editor self-hosts (run scripts/generate-print-fonts.mjs after an upgrade)", async () => {
+    const { buildFontFaces } = await import("../scripts/generate-print-fonts.mjs");
+    const { printFontFaces } = await import("../src/print/fonts.generated");
+    expect(printFontFaces).toEqual(buildFontFaces());
+    expect(new Set(printFontFaces.map((f) => `${f.family} ${f.weight}`))).toEqual(
+      new Set(["Fredoka 500", "Fredoka 600", "Atkinson Hyperlegible 400", "Atkinson Hyperlegible 700"]),
+    );
   });
 });
