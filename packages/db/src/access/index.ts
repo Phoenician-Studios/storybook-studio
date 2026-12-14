@@ -290,3 +290,4 @@ export {
   type StoryPlanStructure,
   type StoryPlanView,
 } from "./storyPlans";
+export { setPageDrawing, type PageDrawingView } from "./pageDrawing";
