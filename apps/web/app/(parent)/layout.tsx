@@ -1,12 +1,19 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { currentParent } from "@/lib/auth";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// Route group for the parent (account owner) area. Sign-in, consent and the
-// policy layer are added by their own tickets; this is only the shell.
-export default function ParentLayout({ children }: { children: ReactNode }) {
+// Per request: it depends on the session cookie.
+export const dynamic = "force-dynamic";
+
+// Route group for the parent (account owner) area. Only a signed-in parent
+// with a verified email gets in (SS-60), checked on the server. Pages inside
+// still go through the policy layer for every family resource they load.
+export default async function ParentLayout({ children }: { children: ReactNode }) {
+  if (!(await currentParent())) redirect("/sign-in");
   return <div data-route-group="parent">{children}</div>;
 }

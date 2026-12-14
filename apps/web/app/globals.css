@@ -4,6 +4,19 @@
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
+
+  /* Foundations from the UI mockups (SS-7 design reference). */
+  --color-ink: #1e2740;
+  --color-ink-muted: #4a5472;
+  --color-paper: #fff9f0;
+  --color-line: #eadfcc;
+  --color-field: #d8ccb6;
+  --color-teal: #0b6e6a;
+  --color-teal-dark: #08504d;
+  --color-teal-soft: #ddf1ef;
+  --color-marigold: #f4b23e;
+  --color-error: #b8432a;
+  --color-success: #2e7d4f;
 }
 
 :root {

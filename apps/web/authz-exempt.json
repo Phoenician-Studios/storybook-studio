@@ -4,8 +4,8 @@
   "app/not-found.tsx": "Static 404 page, no data access",
   "app/(marketing)/layout.tsx": "Public marketing layout, no data access",
   "app/(marketing)/page.tsx": "Public marketing home page, no data access",
-  "app/(parent)/layout.tsx": "Parent area layout: static shell, no data access yet",
-  "app/(parent)/family/page.tsx": "Placeholder from the SS-30 scaffold, no data access yet",
+  "app/(parent)/family/page.tsx": "Placeholder bookshelf with a sign-out button, no data access yet (the (parent) layout checks the session)",
   "app/(editor)/layout.tsx": "Editor layout: static shell, no data access yet",
-  "app/(editor)/editor/page.tsx": "Placeholder from the SS-30 scaffold, no data access yet"
+  "app/(editor)/editor/page.tsx": "Placeholder from the SS-30 scaffold, no data access yet",
+  "app/(account)/layout.tsx": "Sign-up and sign-in layout: static shell, no data access"
 }

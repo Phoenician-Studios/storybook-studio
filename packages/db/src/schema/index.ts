@@ -7,3 +7,4 @@ export { family, parentUser, childProfile, address } from "./family";
 export { book, asset, contributor, storyPlan, page, cover, theme, version } from "./book";
 export { order, orderItem, printJob } from "./commerce";
 export { moderationFlag, consentRecord, auditLog } from "./safety";
+export { authSession, authAccount, authVerification } from "./auth";

@@ -11,10 +11,12 @@ The D1 (SQLite) schema, written with Drizzle ORM, its SQL migrations, and the da
 | `src/schema/family.ts` | `family`, `parent_user`, `child_profile`, `address` |
 | `src/schema/book.ts` | `book`, `asset`, `contributor`, `story_plan`, `page`, `cover`, `theme`, `version` |
 | `src/schema/commerce.ts` | `orders`, `order_item`, `print_job` |
+| `src/schema/auth.ts` | `auth_session`, `auth_account`, `auth_verification`: Better Auth's tables for parent sign-in (SS-60). Its `user` model is `parent_user` |
 | `src/schema/safety.ts` | `moderation_flag`, `consent_record`, `audit_log` |
 | `src/access/` | Data-access modules (`@storybook-studio/db/access`). Each function loads what the policy needs, calls `authorize()` and only then reads or writes |
 | `src/access/authorize.ts` | Calls `decide` from `@storybook-studio/policy`; on a denial (or a missing resource) writes an `audit_log` row and throws `AccessDeniedError` |
 | `src/access/loaders.ts` | Builds policy resources from rows: family consents (latest row per purpose), book contributors, page credits, staff-review state |
+| `src/access/auth/` | Parent sign-up and sign-in (SS-60): Better Auth on D1, Turnstile, email verification, and `getParentActor` (session to policy actor). See [docs/auth.md](../../docs/auth.md) |
 | `src/access/media/` | R2 media (SS-32): object keys, signed URL tokens, issuing URLs (after `authorize()`) and redeeming them. See [docs/media-storage.md](../../docs/media-storage.md) |
 | `src/access/backups/` | Nightly D1 export (SS-35): the export API client, storing the dump in the backups bucket and pruning after 30 days, after `authorize("database.backup")`. See [docs/backups.md](../../docs/backups.md) |
 | `scripts/order-dump.mjs`, `scripts/restore-drill.mjs` | Restore helpers: reorder an export for an empty database, and the CI restore drill (`npm run db:restore-drill`) |
@@ -25,6 +27,7 @@ The D1 (SQLite) schema, written with Drizzle ORM, its SQL migrations, and the da
 
 ## Data-access rules
 
+- **Better Auth is the one exception to "authorize first".** It runs before there is an actor (sign-up, sign-in), so it can't call `can()`. It lives only in `src/access/auth/`, touches only `parent_user`, the `auth_*` tables and the new family row at sign-up, and its tests are in `test/access/auth.authz.test.ts`. Everything else gets the actor from `getParentActor` and goes through `authorize()`.
 - **Only `src/access/` queries D1.** Route handlers, server actions, Durable Objects and queue consumers call its functions. The ESLint boundary from `@storybook-studio/policy/eslint` blocks importing `@storybook-studio/db/schema`, Drizzle or the bindings in app code.
 - **Authorize before touching the row the actor asked for.** Load the policy resource, call `authorize(ctx, action, resource, target)`, then query. Pass `null` when the resource doesn't exist so a missing row and someone else's row look the same.
 - **Return views, not rows.** Leave out secrets and anything the caller doesn't need (for example `child_profile.pin_hash`).

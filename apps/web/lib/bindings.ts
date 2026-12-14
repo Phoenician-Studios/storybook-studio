@@ -14,6 +14,14 @@ export interface Bindings {
   readonly analytics: AnalyticsDataset | undefined;
   /** APP_ENV: local, dev, staging or production. */
   readonly appEnv: string;
+  /**
+   * Raw settings for parent auth (SS-60), validated by parseParentAuthConfig:
+   * APP_ENV and APP_URL (vars), BETTER_AUTH_SECRET and TURNSTILE_SECRET_KEY
+   * (secrets). Never log these.
+   */
+  readonly authSettings: Readonly<Record<string, unknown>>;
+  /** TURNSTILE_SITE_KEY (a public var): the widget's site key, for the sign-up and sign-in pages. */
+  readonly turnstileSiteKey: string | undefined;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -30,7 +38,8 @@ function isBucket(value: unknown): value is MediaBucket {
 
 /**
  * The request's bindings: DB (D1), MEDIA (the private R2 bucket), the
- * MEDIA_SIGNING_KEY secret and ANALYTICS (Analytics Engine, SS-35). A missing secret isn't an error here: the media
+ * MEDIA_SIGNING_KEY secret, ANALYTICS (Analytics Engine, SS-35) and the
+ * parent-auth settings (SS-60). A missing secret isn't an error here: the media
  * functions then refuse to issue or serve anything (MediaNotConfiguredError).
  */
 export async function getBindings(): Promise<Bindings> {
@@ -45,5 +54,12 @@ export async function getBindings(): Promise<Bindings> {
     media: { bucket: raw.MEDIA, signingSecret },
     analytics: isDataset(raw.ANALYTICS) ? raw.ANALYTICS : undefined,
     appEnv: typeof raw.APP_ENV === "string" ? raw.APP_ENV : "local",
+    authSettings: {
+      APP_ENV: raw.APP_ENV,
+      APP_URL: raw.APP_URL,
+      BETTER_AUTH_SECRET: raw.BETTER_AUTH_SECRET,
+      TURNSTILE_SECRET_KEY: raw.TURNSTILE_SECRET_KEY,
+    },
+    turnstileSiteKey: typeof raw.TURNSTILE_SITE_KEY === "string" && raw.TURNSTILE_SITE_KEY !== "" ? raw.TURNSTILE_SITE_KEY : undefined,
   };
 }

@@ -23,6 +23,9 @@ const coreTables = [
   "moderation_flag",
   "consent_record",
   "audit_log",
+  "auth_session",
+  "auth_account",
+  "auth_verification",
 ];
 
 describe("migrations", () => {

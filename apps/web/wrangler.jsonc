@@ -51,7 +51,13 @@
     }
   },
   "vars": {
-    "APP_ENV": "local"
+    "APP_ENV": "local",
+    // Turnstile (SS-60). Locally: Cloudflare's published test site key, which
+    // always passes. Deployed environments get their widget's site key here
+    // once a hostname is chosen (docs/auth.md); until then sign-up and
+    // sign-in are unavailable there (fail closed). APP_URL comes from
+    // .dev.vars locally and is set per environment with its hostname.
+    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
   },
   "services": [
     {
