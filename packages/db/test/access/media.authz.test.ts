@@ -266,6 +266,38 @@ describe("readSignedMedia and writeSignedMedia", () => {
     expect(again).toMatchObject({ ok: false, reason: "asset_not_pending" });
   });
 
+  it("lets only one of two concurrent uploads on the same URL win", async () => {
+    const ticket = await createAssetUpload(as(actors.parentA), media(), ids.bookA, png);
+    const first = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+    const second = new Uint8Array([8, 7, 6, 5, 4, 3, 2, 1]);
+    const results = await Promise.all(
+      [first, second].map((bytes) =>
+        writeSignedMedia(db, media(), tokenOf(ticket.url), { contentType: "image/png", contentLength: 8, body: bodyOf(bytes) }),
+      ),
+    );
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.filter((r) => !r.ok)).toEqual([expect.objectContaining({ status: 404 })]);
+
+    const [row] = await db.select().from(asset).where(eq(asset.id, ticket.assetId));
+    expect(row).toMatchObject({ status: "ready", byteSize: 8 });
+    const object = await bucket.get(row?.r2Key ?? "");
+    const storedBytes = new Uint8Array(await new Response(object?.body).arrayBuffer());
+    // The stored object is the winner's, and it isn't overwritten afterwards.
+    const winner = results[0]?.ok ? first : second;
+    expect(storedBytes).toEqual(winner);
+  });
+
+  it("refuses an upload whose object already exists, leaving it untouched", async () => {
+    const ticket = await createAssetUpload(as(actors.parentA), media(), ids.bookA, png);
+    const [row] = await db.select().from(asset).where(eq(asset.id, ticket.assetId));
+    const key = row?.r2Key ?? "";
+    await bucket.put(key, new Uint8Array([9]).buffer, { httpMetadata: { contentType: "image/png" }, onlyIf: { etagDoesNotMatch: "*" } });
+    const write = await writeSignedMedia(db, media(), tokenOf(ticket.url), { contentType: "image/png", contentLength: 8, body: bodyOf(pngBytes) });
+    expect(write).toMatchObject({ ok: false, status: 404, reason: "already_uploaded" });
+    const object = await bucket.get(key);
+    expect(new Uint8Array(await new Response(object?.body).arrayBuffer())).toEqual(new Uint8Array([9]));
+  });
+
   it("enforces the declared content type and size", async () => {
     const ticket = await createAssetUpload(as(actors.parentA), media(), ids.bookA, png);
     const token = tokenOf(ticket.url);

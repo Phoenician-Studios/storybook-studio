@@ -27,7 +27,7 @@ A signed URL is a same-origin path, `/media/<token>`, served by `apps/web/app/me
 | Lifetime | 5 minutes (`signedUrlTtlMs`). Tokens that claim more than 10 minutes are refused |
 | Scope | One object, one operation (`get` or `put`) |
 | Signature | HMAC-SHA256 with the `MEDIA_SIGNING_KEY` secret (WebCrypto). No R2 S3 access key is used |
-| Uploads | `drawing` and `upload` kinds only; PNG, JPEG or WebP (no SVG); at most 15 MB; content type and size must match what was issued; each upload URL works once |
+| Uploads | `drawing` and `upload` kinds only; PNG, JPEG or WebP (no SVG); at most 15 MB; content type and size must match what was issued; each upload URL works once, even under concurrent requests (the R2 write is conditional on the object not existing yet) |
 | Consent | Checked when the upload URL is issued and again when the bytes arrive |
 | Deleted assets | Stop being served at once: every download re-reads the `asset` row |
 | Refusals | Always a plain `404` (or `413` / `415` for a bad upload). The reason is never sent to the client |

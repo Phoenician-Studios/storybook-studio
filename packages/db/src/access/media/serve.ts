@@ -60,7 +60,8 @@ export interface UploadBody {
  * the token was issued for and the body may not exceed the declared size.
  * The family must still have verifiable parental consent on record: it is
  * checked again here, not only when the URL was issued. The asset must still
- * be `pending`, so each upload URL works once.
+ * be `pending` and its object must not exist yet, so each upload URL works
+ * once, even when two requests race.
  */
 export async function writeSignedMedia(db: Database, media: MediaContext, token: string, upload: UploadBody): Promise<MediaUpload> {
   const key = await importSigningKey(media.signingSecret);
@@ -89,11 +90,22 @@ export async function writeSignedMedia(db: Database, media: MediaContext, token:
   if (bytes === null) return { ok: false, status: 413, reason: "too_large" };
   if (bytes.byteLength === 0) return { ok: false, status: 415, reason: "empty_body" };
 
-  await media.bucket.put(grant.key, bytes, { httpMetadata: { contentType: grant.ct } });
-  await db
+  // Two requests can redeem the same token at once and both see `pending`.
+  // The conditional write lets exactly one of them create the object; the
+  // other gets null and is refused, so a stored object is never overwritten.
+  const stored = await media.bucket.put(grant.key, bytes, {
+    httpMetadata: { contentType: grant.ct },
+    onlyIf: { etagDoesNotMatch: "*" },
+  });
+  if (stored === null) return notFound("already_uploaded");
+
+  const updated = await db
     .update(asset)
     .set({ status: "ready", byteSize: bytes.byteLength })
-    .where(and(eq(asset.id, grant.aid), eq(asset.status, "pending")));
+    .where(and(eq(asset.id, grant.aid), eq(asset.status, "pending")))
+    .returning({ id: asset.id });
+  // The row was deleted (or changed) while the bytes were in flight.
+  if (updated.length === 0) return notFound("asset_not_pending");
   return { ok: true, assetId: grant.aid };
 }
 

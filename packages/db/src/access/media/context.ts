@@ -5,11 +5,19 @@
 /** The subset of the Workers R2 binding the media functions use. */
 export interface MediaBucket {
   get(key: string): Promise<MediaObjectBody | null>;
+  /**
+   * With `onlyIf: { etagDoesNotMatch: "*" }` the write happens only if no
+   * object exists under the key yet; otherwise R2 returns null and leaves the
+   * existing object alone.
+   */
   put(
     key: string,
     value: ArrayBuffer,
-    options: { readonly httpMetadata: { readonly contentType: string } },
-  ): Promise<unknown>;
+    options: {
+      readonly httpMetadata: { readonly contentType: string };
+      readonly onlyIf: { readonly etagDoesNotMatch: "*" };
+    },
+  ): Promise<object | null>;
 }
 
 export interface MediaObjectBody {
