@@ -95,6 +95,11 @@ export default async function ReviewItemPage({
   const queue = await listReviewQueue(ctx);
   const flag = item.kind === "flag" ? queue.flags.find((f) => f.flagId === item.flagId) : undefined;
   const held = item.kind === "book" ? queue.heldBooks.find((b) => b.bookId === item.bookId) : undefined;
+  // Print QA (Codex, PR #45): a book can be in the queue only for its print
+  // job (a failed preflight, say). Staff can then block it; there is no
+  // hold to approve, and re-queueing a print file is the print pipeline's.
+  const printJobs = item.kind === "book" ? queue.printJobs.filter((j) => j.bookId === item.bookId) : [];
+  const printOnly = held === undefined && printJobs.length > 0;
   const base = `/admin/review/${item.kind}/${encodeURIComponent(p.data.id)}`;
 
   let shown: Shown | null = null;
@@ -120,7 +125,9 @@ export default async function ReviewItemPage({
   const liftBlocked = held !== undefined && held.childSafety && (held.heldByMe || held.awaitingEscalation);
   const decisions: readonly FlagDecision[] =
     item.kind === "book"
-      ? bookDecisions.filter((d) => (d === "approve" ? !liftBlocked : d === "escalate" ? held?.awaitingEscalation === true : true))
+      ? printOnly
+        ? bookDecisions.filter((d) => d === "block")
+        : bookDecisions.filter((d) => (d === "approve" ? !liftBlocked : d === "escalate" ? held?.awaitingEscalation === true : true))
       : flagDecisions.filter((d) => !(d === "request_change" && safetyFlag) && !(d === "approve" && textBound && shownRevision === undefined));
   const approveNote =
     item.kind === "flag" && textBound && shownRevision === undefined
@@ -178,7 +185,24 @@ export default async function ReviewItemPage({
           {held.childSafety ? " · child-safety: two reviewers needed" : ""}
         </p>
       ) : null}
-      {flag === undefined && held === undefined ? <p className="rounded-[16px] border border-line bg-white p-4">This item isn’t waiting for a decision right now.</p> : null}
+      {printJobs.length > 0 ? (
+        <ul className="flex flex-col gap-2">
+          {printJobs.map((j) => (
+            <li key={j.printJobId} className="rounded-[16px] border border-line bg-white p-4">
+              {j.reason === "preflight_failed" ? "Print file failed its checks" : "Print job on a book with an open flag or a hold"} · status {j.status} · queued{" "}
+              {when(j.queuedAt)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {printOnly ? (
+        <p className="rounded-[16px] border border-line bg-white p-4">
+          Block the book if it shouldn’t print. Fixing and re-queueing the print file happens in the print pipeline.
+        </p>
+      ) : null}
+      {flag === undefined && held === undefined && !printOnly ? (
+        <p className="rounded-[16px] border border-line bg-white p-4">This item isn’t waiting for a decision right now.</p>
+      ) : null}
 
       <section aria-labelledby="context-h" className="flex flex-col gap-3">
         <h2 id="context-h" className="text-xl font-semibold">
@@ -237,7 +261,7 @@ export default async function ReviewItemPage({
         ) : null}
       </section>
 
-      {flag !== undefined || held !== undefined ? (
+      {flag !== undefined || held !== undefined || printOnly ? (
         <section aria-labelledby="decide-h" className="flex flex-col gap-3">
           <h2 id="decide-h" className="text-xl font-semibold">
             Decide

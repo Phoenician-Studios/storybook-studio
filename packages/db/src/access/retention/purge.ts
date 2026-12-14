@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { asset, auditLog, book, childProfile, family, mediaDeletion, moderationFlag, retentionWarning } from "../../schema";
 import { authorize } from "../authorize";
 import { childDeletionStatements, notOnLegalHold } from "../childDeletion";
@@ -245,7 +245,19 @@ export async function purgeResolvedModerationFlags(ctx: AccessContext, now: numb
   let deleted = 0;
   for (const { familyId } of families) {
     await authorizePurge(ctx, familyId, "moderation_flag", null);
-    const [, removed] = await ctx.db.batch([
+    const safetyFlag = sql`EXISTS (SELECT 1 FROM moderation_flag f
+      WHERE ${unresolvedFlagOfBook(familyId, c.unresolvedFlagBy)}
+        AND f.category IN (${sql.join(childSafetyCategories.map((cat) => sql`${cat}`), sql`, `)}))`;
+    const [, , removed] = await ctx.db.batch([
+      // A book already held for another reason keeps its hold, but an
+      // unreviewed child-safety flag deleted now adds the child-safety mark
+      // and hands the hold back to the job: a reviewer escalates it and a
+      // different one lifts it (Codex, PR #45). Runs before the new holds
+      // below, which carry the mark themselves.
+      ctx.db
+        .update(book)
+        .set({ reviewHoldChildSafety: true, reviewHoldBy: retentionJobActorId })
+        .where(and(eq(book.familyId, familyId), isNotNull(book.reviewHold), eq(book.reviewHoldChildSafety, false), notOnLegalHold(familyId), safetyFlag)),
       ctx.db
         .update(book)
         .set({
@@ -253,9 +265,7 @@ export async function purgeResolvedModerationFlags(ctx: AccessContext, now: numb
           reviewHoldAt: new Date(now),
           reviewHoldBy: retentionJobActorId,
           // A child-safety flag nobody reviewed keeps the second-reviewer rule on the hold (SS-109, staffReview.ts).
-          reviewHoldChildSafety: sql`EXISTS (SELECT 1 FROM moderation_flag f
-            WHERE ${unresolvedFlagOfBook(familyId, c.unresolvedFlagBy)}
-              AND f.category IN (${sql.join(childSafetyCategories.map((cat) => sql`${cat}`), sql`, `)}))`,
+          reviewHoldChildSafety: safetyFlag,
         })
         .where(
           and(

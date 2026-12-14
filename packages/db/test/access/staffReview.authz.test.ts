@@ -505,4 +505,20 @@ describe("the retention backstop keeps a book held for review (SS-110 fix to SS-
     expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: "blocked", reviewHoldBy: "staff-1", reviewHoldChildSafety: true });
     await expectRefused(() => decideReviewItem(as(staff1), { kind: "book", bookId: ids.bookA, decision: "approve", reasonCode: "no_issue_found" }), "second_reviewer_required");
   });
+
+  it("a child-safety flag deleted unreviewed on a book already held for another reason adds the mark to that hold (Codex, PR #45)", async () => {
+    const t0 = Date.now();
+    await flagChildPage("flag-old", "grooming", new Date(t0 - 731 * day));
+    await db.update(book).set({ reviewHold: "blocked", reviewHoldAt: new Date(t0 - day), reviewHoldBy: "staff-1", reviewHoldChildSafety: false }).where(eq(book.id, ids.bookA));
+    await purgeResolvedModerationFlags(as(retentionJob), t0);
+    expect(await db.select().from(moderationFlag)).toHaveLength(0);
+    // Still blocked, now child-safety, and handed back to the job: escalate first, then someone else lifts it.
+    expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: "blocked", reviewHoldBy: "job:retention", reviewHoldChildSafety: true });
+    const lift = { kind: "book", bookId: ids.bookA, decision: "approve", reasonCode: "no_issue_found" } as const;
+    await expectRefused(() => decideReviewItem(as(staff1), lift), "second_reviewer_required");
+    await decideReviewItem(as(staff1), { kind: "book", bookId: ids.bookA, decision: "escalate", reasonCode: "possible_abuse_disclosure" });
+    await expectRefused(() => decideReviewItem(as(staff1), lift), "second_reviewer_required");
+    await decideReviewItem(as(staff2), lift);
+    expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: null });
+  });
 });

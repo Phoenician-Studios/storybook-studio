@@ -105,6 +105,20 @@ describe("/admin/review/[kind]/[id]", () => {
     expect(html).not.toContain('value="escalate"');
   });
 
+  it("print QA: a book in the queue only for a failed preflight can be blocked (Codex, PR #45)", async () => {
+    currentStaff.mockResolvedValue(staff);
+    listReviewQueue.mockResolvedValue({
+      flags: [],
+      heldBooks: [],
+      printJobs: [{ printJobId: "job-1", bookId: "book-p", status: "preflight_failed", reason: "preflight_failed", queuedAt: new Date(0) }],
+    });
+    const html = renderToStaticMarkup(await Page(props("book", "book-p")));
+    expect(html).toContain("Print file failed its checks");
+    expect(html).toContain('name="decision" value="block"');
+    expect(html).not.toContain('name="decision" value="approve"');
+    expect(html).not.toContain("isn’t waiting for a decision");
+  });
+
   it("a child-safety hold: escalate first when the job set it, and no approve for whoever set it", async () => {
     currentStaff.mockResolvedValue(staff);
     const base = { bookId: "book-b", heldSince: new Date(0), legalHold: false, childSafety: true };

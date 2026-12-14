@@ -19,7 +19,7 @@ The admin moderation and print-QA queue (product plan §2 Admin / moderator, §6
 
 - **Open flags**: AI output (SS-159, the output was dropped), story text (SS-106), and later images (SS-107). A flag shows its decision so far (`change_requested` or `escalated`), whether the current reviewer escalated it, and whether the words changed since a change request.
 - **Held books**: `needs_review` (the retention backstop deleted a flag nobody resolved, see below) or `blocked` (by a reviewer).
-- **Flagged print orders**: a print job whose file failed preflight, or an active job whose book has an open flag or a hold.
+- **Flagged print orders**: a print job whose file failed preflight, or an active job whose book has an open flag or a hold. A book in the queue only for its print job can be blocked from its item page; fixing and re-queueing a print file belongs to the print pipeline (not built yet).
 
 ## Reading the book
 
@@ -47,7 +47,7 @@ Child-safety categories (possible abuse disclosure, grooming, sexual content, se
 - never go back to the family as a change request: that could tip off an abuser;
 - can be closed as fine only after an escalation, by a reviewer other than the one who escalated it (the protocol's "second reviewer"). Any escalated flag needs that second reviewer. Blocking needs no second reviewer;
 - a block from one of them marks the book's hold as child-safety (`book.review_hold_child_safety`, with the first blocker in `review_hold_by`). Only a different reviewer can lift it, and blocking again doesn't reset that;
-- if the retention backstop deletes one unreviewed, its `needs_review` hold carries the same mark: a reviewer escalates it, then a different reviewer lifts it.
+- if the retention backstop deletes one unreviewed, its `needs_review` hold carries the same mark: a reviewer escalates it, then a different reviewer lifts it. On a book already held for another reason, the existing hold keeps its kind but gains the mark and goes back to the job, so the same two steps apply.
 
 Escalating doesn't put the family on legal hold. Staff set a hold separately when a report is made (SS-167, [legal-hold.md](legal-hold.md)).
 
