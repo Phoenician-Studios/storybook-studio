@@ -72,6 +72,18 @@ export interface MediaR2Binding {
   delete(keys: string | string[]): Promise<void>;
 }
 
+/** A book's live editing room, as the retention job calls it (the BookRoom Durable Object's RPC methods, SS-121). */
+export interface BookRoomStub {
+  wipe(): Promise<void>;
+  removePages(pageIds: readonly string[]): Promise<void>;
+}
+
+/** The BOOK_ROOM Durable Object namespace (workers/book-room), one object per book. */
+export interface BookRoomNamespace {
+  idFromName(name: string): unknown;
+  get(id: unknown): BookRoomStub;
+}
+
 /**
  * The Worker's bindings (wrangler.jsonc). DB, BACKUPS and MEDIA are passed straight
  * to @storybook-studio/db/access, never queried here (CLAUDE.md).
@@ -86,6 +98,8 @@ export interface Env {
   readonly BACKUPS: R2Binding;
   /** The environment's private media bucket (the web app's), for deleting the objects of deleted rows (SS-66). */
   readonly MEDIA: MediaR2Binding;
+  /** The live editing rooms (SS-121), for wiping deleted books' rooms. Passed to @storybook-studio/db/access/book-room. */
+  readonly BOOK_ROOM: BookRoomNamespace;
   /**
    * Workers Analytics Engine dataset for the retention sweep's per-rule counts
    * (SS-115, no IDs). Optional: local runs and tests have none.

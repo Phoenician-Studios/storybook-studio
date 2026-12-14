@@ -3,6 +3,7 @@ import type {
   AdminActor,
   AssetResource,
   BookResource,
+  BookRoomResource,
   ChildActor,
   ConsentPurpose,
   FamilyResource,
@@ -96,6 +97,14 @@ export const backupJob: SystemActor = { kind: "system", job: "backup" };
 export const retentionJob: SystemActor = { kind: "system", job: "retention" };
 export const bookAssetByChild = assetOn(bookA, { kind: "child", childProfileId: "child-a" });
 
+/** Book A's live editing room (SS-121), family not on legal hold. */
+export function roomOf(book: BookResource, familyOnLegalHold = false): BookRoomResource {
+  return { type: "bookRoom", book, familyOnLegalHold };
+}
+export const roomA = roomOf(bookA);
+/** Book A's room while family A is on legal hold (SS-167). */
+export const roomAOnHold = roomOf(bookA, true);
+
 /**
  * A sample family A resource for every action, so sweeps over `actions`
  * cover new actions automatically (adding an action without a sample is a
@@ -150,6 +159,9 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "aiVersion.choose": coAuthorPage,
   "aiVersion.keepOriginal": coAuthorPage,
   "aiVersion.read": childPage,
+  "bookRoom.join": roomA,
+  "bookRoom.edit": roomA,
+  "bookRoom.purge": database,
   "asset.read": bookAssetByChild,
   "asset.upload": bookA,
   "asset.delete": bookAssetByChild,
@@ -203,6 +215,7 @@ export function retarget<R extends Resource>(resource: R, change: Retarget): R {
     case "book":
       return bk(r) as R;
     case "page":
+    case "bookRoom":
       return { ...r, book: bk(r.book) } as R;
     case "asset": {
       const book = r.book === null ? null : bk(r.book);

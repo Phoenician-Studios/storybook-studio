@@ -1,0 +1,393 @@
+import { describe, expect, it } from "vitest";
+import * as Y from "yjs";
+import { encodeSync } from "../src/core/protocol";
+import { maxMessageBytes, maxMessagesPerWindow, maxSnapshots, recheckIntervalMs, snapshotIntervalMs } from "../src/core/limits";
+import { accessFor, bookId, childTicket, pageChild, pageParent, parentTicket, TestRoom } from "./helpers";
+
+// The live editing room (SS-121): RoomCore with its real SQLite store
+// (node:sqlite), real Yjs documents on two or more simulated devices, and a
+// wire that delivers messages only when drained, so edits made before a drain
+// are concurrent. Synthetic text and IDs only.
+
+function errorNamed(name: string, reason?: string): Error {
+  const error = new Error("synthetic") as Error & { reason?: string };
+  error.name = name;
+  if (reason !== undefined) error.reason = reason;
+  return error;
+}
+
+describe("concurrent editing", () => {
+  it("merges edits two devices make at the same time on the same page, without losing either", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket("parent-a"), accessFor([pageChild, pageParent], { [pageParent]: "Once" }));
+    const b = room.device(childTicket(), accessFor([pageChild, pageParent], { [pageParent]: "Once" }));
+    a.connect();
+    b.connect();
+    await room.drain();
+    expect(a.text(pageParent)).toBe("Once");
+    expect(b.text(pageParent)).toBe("Once");
+
+    // Both type before either hears from the other.
+    a.type(pageParent, " upon a time");
+    b.type(pageParent, " there was a fox");
+    await room.drain();
+
+    expect(a.text(pageParent)).toBe(b.text(pageParent));
+    expect(a.text(pageParent)).toContain(" upon a time");
+    expect(a.text(pageParent)).toContain(" there was a fox");
+    expect(a.text(pageParent).startsWith("Once")).toBe(true);
+  });
+
+  it("merges edits made offline when the device reconnects (take-turns editing)", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket("parent-a"), accessFor([pageChild, pageParent]));
+    const b = room.device(childTicket(), accessFor([pageChild, pageParent]));
+    a.connect();
+    b.connect();
+    await room.drain();
+
+    // B goes offline and keeps writing; A writes meanwhile.
+    b.socket?.close(1006);
+    await room.drain();
+    b.type(pageChild, "Offline words.");
+    a.type(pageChild, "Online words.");
+    await room.drain();
+    expect(a.text(pageChild)).not.toContain("Offline");
+
+    // B reconnects (its backoff timer fires): the room's step 1, B's step 2.
+    b.retries.shift()?.();
+    await room.drain();
+    expect(a.text(pageChild)).toContain("Offline words.");
+    expect(a.text(pageChild)).toContain("Online words.");
+    expect(b.text(pageChild)).toBe(a.text(pageChild));
+  });
+
+  it("keeps every change through a flush, a hibernation and a reload from storage", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild, pageParent]));
+    a.connect();
+    await room.drain();
+    a.type(pageParent, "Saved words");
+    await room.drain();
+    await room.runTimers(); // the flush
+    room.hibernate();
+    const reader = room.device(parentTicket("parent-a", "session-other"), accessFor([pageChild, pageParent]));
+    reader.connect();
+    await room.drain();
+    expect(reader.text(pageParent)).toBe("Saved words");
+  });
+
+  it("writes a burst of typing as one row, and folds rows into the state now and then", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild, pageParent]));
+    a.connect();
+    await room.drain();
+    for (const letter of "abcdefghij") a.type(pageParent, letter);
+    await room.drain();
+    await room.runTimers();
+    expect(room.store.updateCount()).toBe(1);
+    for (let i = 0; i < 60; i++) {
+      a.type(pageParent, "x");
+      await room.drain();
+      await room.runTimers();
+    }
+    expect(room.store.updateCount()).toBeLessThan(51);
+  });
+});
+
+describe("who may change what", () => {
+  it("a person who may only watch gets every change but can't send one", async () => {
+    const room = new TestRoom();
+    const writer = room.device(parentTicket(), accessFor([pageChild, pageParent]));
+    const sibling = room.device(childTicket("sibling-a"), accessFor([]));
+    writer.connect();
+    sibling.connect();
+    await room.drain();
+    expect(sibling.client.state.canEdit).toBe(false);
+
+    writer.type(pageChild, "Shared");
+    await room.drain();
+    expect(sibling.text(pageChild)).toBe("Shared");
+
+    // A misbehaving client sends a change anyway: refused, nobody gets it.
+    const rogue = new Y.Doc();
+    Y.applyUpdate(rogue, Y.encodeStateAsUpdate(sibling.doc));
+    rogue.getXmlFragment(`page:${pageChild}`).insert(0, [new Y.XmlElement("paragraph")]);
+    sibling.socket?.send(encodeSync({ kind: "update", update: Y.encodeStateAsUpdate(rogue, Y.encodeStateVector(sibling.doc)) }));
+    await room.drain();
+    expect(sibling.states.at(-1)?.notice).toBe("read_only");
+    expect(writer.doc.getXmlFragment(`page:${pageChild}`).length).toBe(1);
+  });
+
+  it("an invited co-author may change their own page but not the child's", async () => {
+    const room = new TestRoom();
+    const child = room.device(childTicket(), accessFor([pageChild, pageParent]));
+    const coAuthor = room.device(parentTicket("parent-b"), accessFor([pageParent]));
+    child.connect();
+    coAuthor.connect();
+    await room.drain();
+    expect(coAuthor.client.state.editablePageIds).toEqual([pageParent]);
+
+    coAuthor.type(pageParent, "Grown-up page");
+    await room.drain();
+    expect(child.text(pageParent)).toBe("Grown-up page");
+
+    coAuthor.type(pageChild, "Not mine");
+    await room.drain();
+    expect(child.text(pageChild)).toBe("");
+    expect(coAuthor.states.at(-1)?.notice).toBe("refused");
+  });
+
+  it("refuses a change to a root that isn't a page of the book (no hidden channel)", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild, pageParent]));
+    const b = room.device(parentTicket("parent-a", "session-b"), accessFor([pageChild, pageParent]));
+    a.connect();
+    b.connect();
+    await room.drain();
+    a.doc.getMap("notes").set("hello", "synthetic");
+    a.doc.getXmlFragment("page:not-a-page-of-this-book").insert(0, [new Y.XmlElement("paragraph")]);
+    await room.drain();
+    expect(b.doc.share.has("notes")).toBe(false);
+    expect(b.doc.share.has("page:not-a-page-of-this-book")).toBe(false);
+  });
+});
+
+describe("control messages and limits", () => {
+  it("presence: only a page of the book, shared as person IDs", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild, pageParent]));
+    const b = room.device(childTicket(), accessFor([pageChild]));
+    a.connect();
+    b.connect();
+    await room.drain();
+    b.client.setPage(pageChild);
+    await room.drain();
+    expect(a.client.state.people).toEqual(
+      expect.arrayContaining([
+        { person: { kind: "child", id: "child-a" }, pageId: pageChild },
+        { person: { kind: "parent", id: "parent-a" }, pageId: null },
+      ]),
+    );
+    // Free text dressed as a page ID: the socket is closed.
+    b.client.setPage("meet-me-at-the-park");
+    await room.drain();
+    expect(b.socket?.server.closedWith).toBe(4400);
+  });
+
+  it("closes a socket that sends JSON it doesn't know, or anything that isn't a sync message", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild]));
+    a.connect();
+    await room.drain();
+    a.socket?.send(JSON.stringify({ type: "chat", text: "synthetic" }));
+    await room.drain();
+    expect(a.socket?.server.closedWith).toBe(4400);
+
+    const b = room.device(parentTicket("parent-a", "session-awareness"), accessFor([pageChild]));
+    b.connect();
+    await room.drain();
+    b.socket?.send(new Uint8Array([1, 0])); // an awareness message
+    await room.drain();
+    expect(b.socket?.server.closedWith).toBe(4400);
+  });
+
+  it("closes a socket that sends a message over the size cap, or too many messages", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild]));
+    a.connect();
+    await room.drain();
+    a.socket?.send(new Uint8Array(maxMessageBytes + 1));
+    await room.drain();
+    expect(a.socket?.server.closedWith).toBe(4413);
+
+    const b = room.device(parentTicket("parent-a", "session-flood"), accessFor([pageChild]));
+    b.connect();
+    await room.drain();
+    for (let i = 0; i <= maxMessagesPerWindow; i++) b.socket?.send(JSON.stringify({ type: "presence", pageId: null }));
+    await room.drain();
+    expect(b.socket?.server.closedWith).toBe(4429);
+  });
+});
+
+describe("re-checking access while connected", () => {
+  it("closes the sockets whose session ended or whose access was revoked, and keeps the rest", async () => {
+    const room = new TestRoom();
+    const stays = room.device(parentTicket("parent-a", "s-stays"), accessFor([pageChild, pageParent]));
+    const signedOut = room.device(parentTicket("parent-a", "s-out"), accessFor([pageChild]));
+    const held = room.device(childTicket(), accessFor([pageChild]));
+    const gone = room.device(parentTicket("parent-a", "s-gone"), accessFor([pageChild]));
+    const broken = room.device(parentTicket("parent-a", "s-broken"), accessFor([pageChild]));
+    for (const d of [stays, signedOut, held, gone, broken]) d.connect();
+    await room.drain();
+    expect(room.alarm).toBe(room.clock.now() + recheckIntervalMs);
+
+    room.checks.set("s-out", () => {
+      throw errorNamed("BookRoomSessionEndedError");
+    });
+    room.checks.set(held.ticket.sessionId, () => {
+      throw errorNamed("AccessDeniedError", "legal_hold");
+    });
+    room.checks.set("s-gone", () => {
+      throw errorNamed("AccessDeniedError", "not_found");
+    });
+    room.checks.set("s-broken", () => {
+      throw new TypeError("d1 unavailable");
+    });
+    room.clock.t += recheckIntervalMs;
+    await room.core.alarm();
+    await room.drain();
+    expect(signedOut.socket?.server.closedWith).toBe(4401);
+    expect(held.socket?.server.closedWith).toBe(4403);
+    expect(gone.socket?.server.closedWith).toBe(4410);
+    expect(broken.socket?.server.closedWith).toBe(1011);
+    expect(stays.socket?.server.closedWith).toBeNull();
+    expect(room.alarm).toBe(room.clock.now() + recheckIntervalMs);
+    expect(JSON.stringify(room.logs)).not.toContain("synthetic");
+  });
+
+  it("updates what a person may change when it changes (a co-author's invitation narrowed)", async () => {
+    const room = new TestRoom();
+    const coAuthor = room.device(parentTicket("parent-b"), accessFor([pageChild, pageParent]));
+    coAuthor.connect();
+    await room.drain();
+    room.checks.set(coAuthor.ticket.sessionId, () => accessFor([pageParent]));
+    await room.core.alarm();
+    await room.drain();
+    expect(coAuthor.client.state.editablePageIds).toEqual([pageParent]);
+  });
+
+  it("stops the alarm once nobody is connected", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild]));
+    a.connect();
+    await room.drain();
+    a.socket?.close();
+    await room.drain();
+    expect(room.alarm).toBeNull();
+  });
+});
+
+describe("snapshots and the write-back to D1", () => {
+  it("takes a snapshot when the last person leaves and writes changed pages back as the person who changed them", async () => {
+    const room = new TestRoom();
+    const kid = room.device(childTicket(), accessFor([pageChild, pageParent], { [pageChild]: "Start" }));
+    kid.connect();
+    await room.drain();
+    kid.type(pageChild, " and more");
+    await room.drain();
+    kid.socket?.close();
+    await room.drain();
+    expect(room.store.listSnapshots()).toHaveLength(1);
+    expect(room.writeBacks).toEqual([{ ticket: childTicket(), pageId: pageChild, text: "Start and more" }]);
+  });
+
+  it("takes a snapshot at most every interval while people edit", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild, pageParent]));
+    a.connect();
+    await room.drain();
+    a.type(pageParent, "one");
+    await room.drain();
+    room.clock.t += recheckIntervalMs;
+    await room.core.alarm();
+    expect(room.store.listSnapshots()).toHaveLength(1); // the first change: none taken before
+    a.type(pageParent, " two");
+    await room.drain();
+    room.clock.t += recheckIntervalMs;
+    await room.core.alarm();
+    expect(room.store.listSnapshots()).toHaveLength(1);
+    room.clock.t += snapshotIntervalMs;
+    await room.core.alarm();
+    expect(room.store.listSnapshots()).toHaveLength(2);
+  });
+
+  it("keeps at most the retention schedule's number of snapshots, dropping the oldest", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild, pageParent]));
+    a.connect();
+    await room.drain();
+    for (let i = 0; i < maxSnapshots + 5; i++) {
+      a.type(pageParent, String(i % 10));
+      await room.drain();
+      room.clock.t += snapshotIntervalMs;
+      await room.core.snapshot();
+    }
+    const kept = room.store.listSnapshots();
+    expect(kept).toHaveLength(maxSnapshots);
+    expect(kept[0]?.id).toBe(6);
+    const oldest = room.store.readSnapshot(kept[0]?.id ?? 0);
+    expect(oldest?.getXmlFragment(`page:${pageParent}`).length).toBe(1);
+  });
+
+  it("takes D1's words when a page changed outside the room, and seeds new pages", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild, pageParent], { [pageChild]: "First" }));
+    a.connect();
+    await room.drain();
+    room.checks.set(a.ticket.sessionId, () => accessFor([pageChild, pageParent], { [pageChild]: "Changed in D1" }));
+    await room.core.alarm();
+    await room.drain();
+    expect(a.text(pageChild)).toBe("Changed in D1");
+  });
+});
+
+describe("deletion (the nightly wipe)", () => {
+  it("wipe: closes every socket and deletes everything the room stores", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild]));
+    a.connect();
+    await room.drain();
+    a.type(pageChild, "Words to delete");
+    await room.drain();
+    await room.core.wipe();
+    await room.drain();
+    expect(a.socket?.server.closedWith).toBe(4410);
+    expect(a.client.state.status).toBe("ended");
+    expect(room.wiped).toBe(1);
+    expect(room.sql.db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).all()).toEqual([]);
+  });
+
+  it("removePages: the deleted page's words leave the document, the stored state and every snapshot", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild, pageParent]));
+    a.connect();
+    await room.drain();
+    a.type(pageChild, "Secret synthetic sentence");
+    a.type(pageParent, "Kept words");
+    await room.drain();
+    await room.core.snapshot();
+    a.socket?.close();
+    await room.drain();
+    expect(room.store.listSnapshots().length).toBeGreaterThan(0);
+
+    room.hibernate();
+    await room.core.removePages([pageChild]);
+    expect(room.store.listSnapshots()).toEqual([]);
+    const stored = Buffer.concat(room.store.loadDocument().map((u) => Buffer.from(u)));
+    expect(stored.includes("Secret synthetic sentence")).toBe(false);
+    expect(stored.includes("Kept words")).toBe(true);
+    const reloaded = new Y.Doc();
+    for (const u of room.store.loadDocument()) Y.applyUpdate(reloaded, u);
+    expect(reloaded.getXmlFragment(`page:${pageChild}`).length).toBe(0);
+  });
+
+  it("removePages on a room that never stored anything writes nothing", async () => {
+    const room = new TestRoom();
+    await room.core.removePages([pageChild]);
+    expect(room.store.loadDocument()).toEqual([]);
+    expect(room.store.getMeta("book_id")).toBeNull();
+  });
+
+  it("refuses a socket for another book than the one the room holds", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild]));
+    a.connect();
+    await room.drain();
+    room.store.setMeta("book_id", `${bookId}-other`);
+    const b = room.device(parentTicket("parent-a", "s-b"), accessFor([pageChild]));
+    b.connect();
+    await room.drain();
+    expect(b.socket?.server.closedWith).toBe(4403);
+  });
+});

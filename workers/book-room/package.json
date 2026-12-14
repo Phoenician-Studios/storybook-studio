@@ -1,0 +1,36 @@
+{
+  "name": "@storybook-studio/book-room",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Live co-editing Worker: one Durable Object per book holding its Yjs document (WebSocket hibernation, SQLite storage, bounded snapshots), and the typed client the editor adopts.",
+  "type": "module",
+  "exports": {
+    "./client": "./src/client/index.ts",
+    "./protocol": "./src/core/protocol.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check:worker": "wrangler deploy --dry-run --outdir .wrangler/dry-run/local && wrangler deploy --dry-run --env dev --outdir .wrangler/dry-run/dev && wrangler deploy --dry-run --env staging --outdir .wrangler/dry-run/staging && wrangler deploy --dry-run --env production --outdir .wrangler/dry-run/production",
+    "deploy:dev": "wrangler deploy --env dev",
+    "deploy:staging": "wrangler deploy --env staging",
+    "deploy:production": "wrangler deploy --env production"
+  },
+  "dependencies": {
+    "@storybook-studio/db": "0.0.0",
+    "@storybook-studio/observability": "0.0.0",
+    "@storybook-studio/policy": "0.0.0",
+    "lib0": "^0.2.114",
+    "yjs": "^13.6.27",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
+  }
+}

@@ -1,0 +1,492 @@
+import * as Y from "yjs";
+import type { BookRoomAccess, BookRoomPage, BookRoomTicket } from "@storybook-studio/db/access/book-room";
+import { changedPages, clearPage, documentPageIds, pageText, setPageText, touchedPages } from "./document";
+import {
+  chunkBytes,
+  compactAfterUpdates,
+  flushDelayMs,
+  maxDocumentBytes,
+  maxMessageBytes,
+  maxMessagesPerWindow,
+  maxPageTextLength,
+  maxPages,
+  messageWindowMs,
+  recheckIntervalMs,
+  snapshotIntervalMs,
+} from "./limits";
+import { clientMessage, closeCodes, decodeSync, encodeSync, type PersonKey, type ServerMessage } from "./protocol";
+import type { RoomStore } from "./store";
+
+// One book's live editing room (SS-121), independent of the Workers runtime
+// so it can be tested in Node. The Durable Object (../room.ts) gives it the
+// sockets, its SQLite storage, the alarm and the data-access calls.
+//
+// Sockets use the WebSocket Hibernation API: between messages the Durable
+// Object may be evicted from memory with the sockets kept open. Everything a
+// socket needs survives in its attachment (`ConnectionState`), and the
+// document is loaded again from storage on the next message. Changes are held
+// in memory for `flushDelayMs` at most, so a hibernation never loses one.
+
+/** What the room keeps with each socket (serialized with it across hibernation). IDs and flags only. */
+export interface ConnectionState {
+  readonly ticket: BookRoomTicket;
+  readonly canEdit: boolean;
+  /** Pages this person may change. */
+  readonly editable: readonly string[];
+  /** The page this person says they have open, for presence. */
+  readonly pageId: string | null;
+  readonly windowStart: number;
+  readonly count: number;
+}
+
+export interface RoomSocket {
+  send(data: string | Uint8Array): void;
+  close(code: number, reason: string): void;
+  getState(): ConnectionState | null;
+  setState(state: ConnectionState): void;
+}
+
+/** The data-access calls the room makes (`@storybook-studio/db/access/book-room`), bound to D1. */
+export interface RoomAccess {
+  /** Throws `BookRoomSessionEndedError` or `AccessDeniedError` when the socket must close. */
+  check(ticket: BookRoomTicket): Promise<BookRoomAccess>;
+  writeBack(ticket: BookRoomTicket, pageId: string, text: string): Promise<void>;
+}
+
+export interface RoomHost {
+  /** Every open socket of the room. */
+  sockets(): RoomSocket[];
+  now(): number;
+  /** Run `fn` after `ms` (keeps the object in memory until then). */
+  later(fn: () => Promise<void>, ms: number): void;
+  setAlarm(at: number): Promise<void>;
+  deleteAlarm(): Promise<void>;
+  /** Delete everything the room stores. */
+  wipeStorage(): Promise<void>;
+}
+
+export interface RoomLogger {
+  log(level: "info" | "warn" | "error", event: string, fields?: Readonly<Record<string, string | number | boolean | null>>): void;
+}
+
+/** How the room tells a session that ended, a denial and a deleted book apart (the data-access errors). */
+export interface AccessErrorKinds {
+  isSessionEnded(error: unknown): boolean;
+  /** The policy's deny reason, or null if the error isn't a denial. */
+  denyReason(error: unknown): string | null;
+}
+
+const meta = {
+  bookId: "book_id",
+  pageIds: "page_ids",
+  lastSnapshotAt: "last_snapshot_at",
+  dirty: "dirty",
+  tooLarge: "too_large",
+} as const;
+
+function personOf(ticket: BookRoomTicket): PersonKey {
+  return ticket.actor.kind === "parent" ? { kind: "parent", id: ticket.actor.parentUserId } : { kind: "child", id: ticket.actor.childProfileId };
+}
+
+function byteLength(data: string | ArrayBuffer | Uint8Array): number {
+  return typeof data === "string" ? new TextEncoder().encode(data).length : data.byteLength;
+}
+
+export class RoomCore {
+  private doc: Y.Doc | null = null;
+  private pending: Uint8Array[] = [];
+  private flushQueued = false;
+  /** Pages changed since the last flush, and who changed them last. */
+  private editors = new Map<string, BookRoomTicket>();
+
+  constructor(
+    private readonly store: RoomStore,
+    private readonly access: RoomAccess,
+    private readonly host: RoomHost,
+    private readonly errors: AccessErrorKinds,
+    private readonly log: RoomLogger,
+  ) {}
+
+  /** The document, loaded from storage the first time it is needed after a wake-up. */
+  private ensureDoc(): Y.Doc {
+    if (this.doc !== null) return this.doc;
+    const doc = new Y.Doc({ gc: true });
+    for (const update of this.store.loadDocument()) Y.applyUpdate(doc, update, "storage");
+    doc.on("update", (update: Uint8Array, origin: unknown) => {
+      this.pending.push(update);
+      this.broadcast(encodeSync({ kind: "update", update }), origin);
+      this.queueFlush();
+    });
+    doc.on("afterTransaction", (transaction: Y.Transaction) => {
+      const sender = transaction.origin as RoomSocket | null;
+      const state = sender !== null && typeof sender === "object" && "getState" in sender ? sender.getState() : null;
+      if (state === null) return;
+      for (const pageId of changedPages(doc, transaction)) this.editors.set(pageId, state.ticket);
+    });
+    this.doc = doc;
+    return doc;
+  }
+
+  private queueFlush(): void {
+    if (this.flushQueued) return;
+    this.flushQueued = true;
+    this.host.later(async () => {
+      this.flushQueued = false;
+      await this.flush();
+    }, flushDelayMs);
+  }
+
+  private broadcast(data: string | Uint8Array, except: unknown = null): void {
+    for (const socket of this.host.sockets()) {
+      if (socket === except || socket.getState() === null) continue;
+      try {
+        socket.send(data);
+      } catch {
+        // A socket closing under us; its close event cleans up.
+      }
+    }
+  }
+
+  private send(socket: RoomSocket, message: ServerMessage): void {
+    socket.send(JSON.stringify(message));
+  }
+
+  private accessMessage(state: ConnectionState): ServerMessage {
+    return { type: "access", you: personOf(state.ticket), canEdit: state.canEdit, editablePageIds: [...state.editable] };
+  }
+
+  private presence(except: RoomSocket | null = null): void {
+    const seen = new Map<string, { person: PersonKey; pageId: string | null }>();
+    for (const socket of this.host.sockets()) {
+      if (socket === except) continue;
+      const state = socket.getState();
+      if (state === null) continue;
+      const person = personOf(state.ticket);
+      seen.set(`${person.kind}:${person.id}`, { person, pageId: state.pageId });
+    }
+    const message: ServerMessage = { type: "presence", people: [...seen.values()] };
+    const data = JSON.stringify(message);
+    for (const socket of this.host.sockets()) {
+      if (socket !== except && socket.getState() !== null) socket.send(data);
+    }
+  }
+
+  private tooLarge(): boolean {
+    return this.store.getMeta(meta.tooLarge) === "1";
+  }
+
+  /**
+   * Bring the document in line with the book's pages in D1: seed a page the
+   * room hasn't seen, take D1's words when they changed outside the room, and
+   * empty a page D1 no longer has. D1 is the source of truth.
+   */
+  private reconcile(pages: readonly BookRoomPage[]): void {
+    const doc = this.ensureDoc();
+    const known = new Map(this.store.pageSync().map((row) => [row.pageId, row]));
+    const ids = new Set(pages.slice(0, maxPages).map((p) => p.id));
+    for (const page of pages.slice(0, maxPages)) {
+      const row = known.get(page.id);
+      if (row === undefined || row.written !== page.text) {
+        if (pageText(doc, page.id) !== page.text) setPageText(doc, page.id, page.text, "d1");
+        this.store.setWritten(page.id, page.text);
+        this.editors.delete(page.id);
+      }
+    }
+    const gone = [...new Set([...documentPageIds(doc), ...known.keys()])].filter((id) => !ids.has(id));
+    for (const id of gone) {
+      clearPage(doc, id, "d1");
+      this.editors.delete(id);
+    }
+    if (gone.length > 0) this.store.deletePageSync(gone);
+    this.store.setMeta(meta.pageIds, JSON.stringify([...ids]));
+  }
+
+  private bookPageIds(): Set<string> {
+    try {
+      const parsed: unknown = JSON.parse(this.store.getMeta(meta.pageIds) ?? "[]");
+      return new Set(Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  /** A socket the web app's Worker authorized and handed over, with the access it found. */
+  async connect(socket: RoomSocket, bookId: string, ticket: BookRoomTicket, access: BookRoomAccess): Promise<void> {
+    const storedBook = this.store.getMeta(meta.bookId);
+    if (storedBook !== null && storedBook !== bookId) {
+      socket.close(closeCodes.denied, "denied");
+      this.log.log("error", "room.book_mismatch");
+      return;
+    }
+    if (storedBook === null) this.store.setMeta(meta.bookId, bookId);
+    this.reconcile(access.pages);
+    const now = this.host.now();
+    const state: ConnectionState = {
+      ticket,
+      canEdit: access.canEdit,
+      editable: access.pages.filter((p) => p.editable).map((p) => p.id),
+      pageId: null,
+      windowStart: now,
+      count: 0,
+    };
+    socket.setState(state);
+    this.send(socket, this.accessMessage(state));
+    if (this.tooLarge()) this.send(socket, { type: "notice", code: "too_large" });
+    socket.send(encodeSync({ kind: "step1", stateVector: Y.encodeStateVector(this.ensureDoc()) }));
+    this.presence();
+    await this.host.setAlarm(now + recheckIntervalMs);
+  }
+
+  async message(socket: RoomSocket, data: string | ArrayBuffer | Uint8Array): Promise<void> {
+    const state = socket.getState();
+    if (state === null) {
+      socket.close(closeCodes.sessionEnded, "session");
+      return;
+    }
+    if (byteLength(data) > maxMessageBytes) {
+      socket.close(closeCodes.tooLarge, "too large");
+      return;
+    }
+    const now = this.host.now();
+    const fresh = now - state.windowStart > messageWindowMs;
+    const counted: ConnectionState = { ...state, windowStart: fresh ? now : state.windowStart, count: fresh ? 1 : state.count + 1 };
+    socket.setState(counted);
+    if (counted.count > maxMessagesPerWindow) {
+      socket.close(closeCodes.rateLimited, "rate limited");
+      this.log.log("warn", "room.rate_limited");
+      return;
+    }
+
+    if (typeof data === "string") {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(data);
+      } catch {
+        parsed = null;
+      }
+      const result = clientMessage.safeParse(parsed);
+      if (!result.success || (result.data.pageId !== null && !this.bookPageIds().has(result.data.pageId))) {
+        socket.close(closeCodes.invalid, "invalid");
+        return;
+      }
+      socket.setState({ ...counted, pageId: result.data.pageId });
+      this.presence();
+      return;
+    }
+
+    const message = decodeSync(data instanceof Uint8Array ? data : new Uint8Array(data));
+    if (message === null) {
+      socket.close(closeCodes.invalid, "invalid");
+      return;
+    }
+    const doc = this.ensureDoc();
+    if (message.kind === "step1") {
+      let update: Uint8Array;
+      try {
+        update = Y.encodeStateAsUpdate(doc, message.stateVector);
+      } catch {
+        socket.close(closeCodes.invalid, "invalid");
+        return;
+      }
+      socket.send(encodeSync({ kind: "step2", update }));
+      return;
+    }
+    const touched = touchedPages(doc, message.update);
+    if (touched === null) {
+      this.send(socket, { type: "notice", code: "refused" });
+      this.log.log("warn", "room.update_refused", { reason: "unplaceable" });
+      return;
+    }
+    if (touched.size === 0) {
+      Y.applyUpdate(doc, message.update, socket);
+      return;
+    }
+    if (!counted.canEdit) {
+      this.send(socket, { type: "notice", code: "read_only" });
+      return;
+    }
+    const editable = new Set(counted.editable);
+    if ([...touched].some((id) => !editable.has(id))) {
+      this.send(socket, { type: "notice", code: "refused" });
+      this.log.log("warn", "room.update_refused", { reason: "page_not_editable" });
+      return;
+    }
+    if (this.tooLarge()) {
+      this.send(socket, { type: "notice", code: "too_large" });
+      return;
+    }
+    Y.applyUpdate(doc, message.update, socket);
+  }
+
+  /** A socket closed. The last one out writes everything and takes a snapshot if anything changed. */
+  async closed(socket: RoomSocket): Promise<void> {
+    const others = this.host.sockets().filter((s) => s !== socket && s.getState() !== null);
+    if (others.length > 0) {
+      this.presence(socket);
+      return;
+    }
+    await this.flush();
+    if (this.store.getMeta(meta.dirty) === "1") await this.snapshot();
+    await this.host.deleteAlarm();
+  }
+
+  /**
+   * The minute alarm while anyone is connected: re-check every socket
+   * (closing those whose access ended), write pending changes, take a due
+   * snapshot, and set the next alarm only while sockets remain.
+   */
+  async alarm(): Promise<void> {
+    let reconciled = false;
+    for (const socket of this.host.sockets()) {
+      const state = socket.getState();
+      if (state === null) continue;
+      try {
+        const access = await this.access.check(state.ticket);
+        if (!reconciled) {
+          this.reconcile(access.pages);
+          reconciled = true;
+        }
+        const next: ConnectionState = { ...state, canEdit: access.canEdit, editable: access.pages.filter((p) => p.editable).map((p) => p.id) };
+        socket.setState(next);
+        if (next.canEdit !== state.canEdit || next.editable.join() !== state.editable.join()) this.send(socket, this.accessMessage(next));
+      } catch (error) {
+        this.closeFor(socket, error);
+      }
+    }
+    await this.flush();
+    if (this.store.getMeta(meta.dirty) === "1" && this.host.now() - Number(this.store.getMeta(meta.lastSnapshotAt) ?? 0) >= snapshotIntervalMs) {
+      await this.snapshot();
+    }
+    const open = this.host.sockets().filter((s) => s.getState() !== null);
+    if (open.length > 0) await this.host.setAlarm(this.host.now() + recheckIntervalMs);
+    else await this.host.deleteAlarm();
+  }
+
+  private closeFor(socket: RoomSocket, error: unknown): void {
+    if (this.errors.isSessionEnded(error)) {
+      socket.close(closeCodes.sessionEnded, "session");
+      return;
+    }
+    const reason = this.errors.denyReason(error);
+    if (reason === "not_found") {
+      socket.close(closeCodes.gone, "gone");
+      return;
+    }
+    if (reason !== null) {
+      socket.close(closeCodes.denied, "denied");
+      return;
+    }
+    // Couldn't check (D1 unavailable): fail closed. The client reconnects, and its upgrade is checked afresh.
+    this.log.log("error", "room.recheck_failed", { error: error instanceof Error ? error.name : "unknown" });
+    socket.close(1011, "try again");
+  }
+
+  /** Write held changes to storage as one row, fold rows into the state now and then, and note the size. */
+  async flush(): Promise<void> {
+    if (this.pending.length === 0 && this.editors.size === 0) return;
+    const doc = this.ensureDoc();
+    if (this.pending.length > 0) {
+      const merged = Y.mergeUpdates(this.pending);
+      this.pending = [];
+      if (merged.length > chunkBytes || this.store.updateCount() + 1 > compactAfterUpdates) {
+        this.store.replaceState(Y.encodeStateAsUpdate(doc));
+      } else {
+        this.store.appendUpdate(merged);
+      }
+      this.store.setMeta(meta.dirty, "1");
+      const size = Y.encodeStateAsUpdate(doc).length;
+      const wasTooLarge = this.tooLarge();
+      const nowTooLarge = size > maxDocumentBytes;
+      if (nowTooLarge !== wasTooLarge) {
+        this.store.setMeta(meta.tooLarge, nowTooLarge ? "1" : "0");
+        if (nowTooLarge) {
+          this.log.log("warn", "room.too_large", { bytes: size });
+          this.broadcast(JSON.stringify({ type: "notice", code: "too_large" } satisfies ServerMessage));
+        }
+      }
+    }
+    for (const [pageId, ticket] of this.editors) this.store.setEditor(pageId, ticket);
+    this.editors.clear();
+  }
+
+  /**
+   * Take a version snapshot (the oldest past the limit goes), then write each
+   * page changed in the room back to D1 as the person who changed it, so D1
+   * stays the book the preview, print and release checks read.
+   */
+  async snapshot(): Promise<void> {
+    await this.flush();
+    const doc = this.ensureDoc();
+    const now = this.host.now();
+    this.store.addSnapshot(Y.encodeStateAsUpdate(doc), now);
+    this.store.setMeta(meta.lastSnapshotAt, String(now));
+    this.store.setMeta(meta.dirty, "0");
+    await this.writeBack();
+  }
+
+  private async writeBack(): Promise<void> {
+    const doc = this.ensureDoc();
+    const connected = this.host
+      .sockets()
+      .map((s) => s.getState())
+      .filter((s): s is ConnectionState => s !== null);
+    let failed = 0;
+    for (const row of this.store.pageSync()) {
+      if (row.editor === null) continue;
+      const text = pageText(doc, row.pageId);
+      if (text === row.written) {
+        this.store.setWritten(row.pageId, text);
+        continue;
+      }
+      if (text.length > maxPageTextLength) {
+        this.log.log("warn", "room.writeback_too_long");
+        continue;
+      }
+      const candidates = [row.editor, ...connected.filter((s) => s.editable.includes(row.pageId)).map((s) => s.ticket)];
+      let done = false;
+      for (const ticket of candidates) {
+        try {
+          await this.access.writeBack(ticket, row.pageId, text);
+          this.store.setWritten(row.pageId, text);
+          done = true;
+          break;
+        } catch {
+          // Next person who may change the page, if any.
+        }
+      }
+      if (!done) failed++;
+    }
+    if (failed > 0) this.log.log("warn", "room.writeback_failed", { pages: failed });
+  }
+
+  /** Delete everything the room holds and close every socket: the book was deleted (the nightly wipe). */
+  async wipe(): Promise<void> {
+    for (const socket of this.host.sockets()) socket.close(closeCodes.gone, "gone");
+    this.doc?.destroy();
+    this.doc = null;
+    this.pending = [];
+    this.editors.clear();
+    await this.host.wipeStorage();
+  }
+
+  /** Remove deleted pages from the document and from the version history (a child's pages, deleted with the child). */
+  async removePages(pageIds: readonly string[]): Promise<void> {
+    if (this.store.getMeta(meta.bookId) === null) return; // The room never stored anything.
+    const doc = this.ensureDoc();
+    for (const id of pageIds) {
+      clearPage(doc, id, "purge");
+      this.editors.delete(id);
+    }
+    this.pending = [];
+    this.store.replaceState(Y.encodeStateAsUpdate(doc));
+    this.store.deleteSnapshots();
+    this.store.deletePageSync(pageIds);
+    const remaining = [...this.bookPageIds()].filter((id) => !pageIds.includes(id));
+    this.store.setMeta(meta.pageIds, JSON.stringify(remaining));
+  }
+
+  /** The version history, newest last (for the editor's version history, later). */
+  snapshots(): { readonly id: number; readonly createdAt: number }[] {
+    return this.store.listSnapshots();
+  }
+}

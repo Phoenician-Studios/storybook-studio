@@ -10,6 +10,7 @@ import type { EmailSender, OutgoingEmail } from "@storybook-studio/db/access";
 import {
   accountDeletionsRule,
   aiQuotaWindowsRule,
+  bookRoomsRule,
   closedAccountsRule,
   createRetentionHandler,
   createRetentionWarningEmailRule,
@@ -62,8 +63,27 @@ function env(): Env {
     DB: db,
     BACKUPS: { put: unused, list: unused, delete: unused },
     MEDIA: media,
+    BOOK_ROOM: rooms.namespace,
   };
 }
+
+/** A fake BOOK_ROOM namespace: records which room was asked to do what. */
+const rooms = {
+  calls: [] as string[],
+  fail: false,
+  namespace: {
+    idFromName: (name: string) => name,
+    get: (id: unknown) => ({
+      wipe: async () => {
+        if (rooms.fail) throw new Error("synthetic room outage");
+        rooms.calls.push(`wipe:${String(id)}`);
+      },
+      removePages: async (pageIds: readonly string[]) => {
+        rooms.calls.push(`pages:${String(id)}:${[...pageIds].join(",")}`);
+      },
+    }),
+  },
+};
 
 async function queue(r2Key: string) {
   await media.put(r2Key, new Uint8Array([1]).buffer, { httpMetadata: { contentType: "image/png" }, onlyIf: { etagDoesNotMatch: "*" } });
@@ -682,5 +702,65 @@ describe("retention sweep: download ZIPs (SS-166)", () => {
       purgeDataExports({ db: database, actor: { kind: "parent", parentUserId: "parent-z", familyId: "fam-other", grownUpPinVerified: true } }, media),
     ).rejects.toMatchObject({ reason: "system_only" });
     expect(await zipRows()).toContainEqual({ id: "zip-5" });
+  });
+});
+
+describe("retention sweep: live editing rooms of deleted books and pages (SS-121)", () => {
+  async function bookWithPages(fam: string, book: string, held = false) {
+    await exec("INSERT INTO family (id, legal_hold, created_at, updated_at) VALUES (?, ?, 0, 0)", fam, held ? 1 : 0);
+    await exec("INSERT INTO book (id, family_id, title, mode, last_edited_at, created_at, updated_at) VALUES (?, ?, 'Synthetic room book', 'kid', 0, 0, 0)", book, fam);
+    await exec("INSERT INTO page (id, book_id, position, created_at, updated_at) VALUES (?, ?, 0, 0, 0), (?, ?, 1, 0, 0)", `${book}-p0`, book, `${book}-p1`, book);
+  }
+
+  async function outbox(): Promise<unknown[]> {
+    return (await db.prepare("SELECT book_id, page_id FROM book_room_deletion ORDER BY book_id, page_id").bind().all()).results;
+  }
+
+  it("allowed: the sweep wipes a deleted book's room and trims a deleted page, then empties the outbox", async () => {
+    rooms.calls = [];
+    await exec("DELETE FROM book_room_deletion"); // rows earlier tests' deletions queued
+    await bookWithPages("fam-room1", "book-room1");
+    await bookWithPages("fam-room2", "book-room2");
+    await exec("DELETE FROM book WHERE id = ?", "book-room1");
+    await exec("DELETE FROM page WHERE id = ?", "book-room2-p1");
+    const log = memoryLogger();
+    await createRetentionHandler([bookRoomsRule])(job, { env: env(), log, attempt: 1 });
+    expect(rooms.calls.sort()).toEqual(["pages:book-room2:book-room2-p1", "wipe:book-room1"]);
+    expect(await outbox()).toEqual([]);
+    expect(log.entries.find((e) => e.event === "retention.rule.completed" && e.fields.rule === "book-rooms")).toMatchObject({ fields: { deleted: 2 } });
+  });
+
+  it("a family on legal hold keeps its room; a room failure fails the sweep and keeps the row", async () => {
+    rooms.calls = [];
+    await bookWithPages("fam-room3", "book-room3", true);
+    await exec("DELETE FROM book WHERE id = ?", "book-room3");
+    await createRetentionHandler([bookRoomsRule])(job, { env: env(), log: memoryLogger(), attempt: 1 });
+    expect(rooms.calls).toEqual([]);
+    expect(await outbox()).toEqual([{ book_id: "book-room3", page_id: null }]);
+
+    await exec("UPDATE family SET legal_hold = 0 WHERE id = ?", "fam-room3");
+    rooms.fail = true;
+    await expect(createRetentionHandler([bookRoomsRule])(job, { env: env(), log: memoryLogger(), attempt: 1 })).rejects.toBeInstanceOf(RetentionRuleFailedError);
+    expect(await outbox()).toEqual([{ book_id: "book-room3", page_id: null }]);
+    rooms.fail = false;
+    await createRetentionHandler([bookRoomsRule])(job, { env: env(), log: memoryLogger(), attempt: 2 });
+    expect(await outbox()).toEqual([]);
+  });
+
+  it("denied: the rule's function as the backup job, or as a parent of another family, wipes nothing", async () => {
+    const { createDatabase } = await import("@storybook-studio/db/access");
+    const { purgeDeletedBookRooms } = await import("@storybook-studio/db/access/book-room");
+    const { bookRoomPurger } = await import("./retention");
+    rooms.calls = [];
+    await bookWithPages("fam-room4", "book-room4");
+    await exec("DELETE FROM book WHERE id = ?", "book-room4");
+    const database = createDatabase(db as never);
+    await exec("INSERT INTO family (id, legal_hold, created_at, updated_at) VALUES (?, 0, 0, 0)", "fam-other-room");
+    await expect(purgeDeletedBookRooms({ db: database, actor: { kind: "system", job: "backup" } }, bookRoomPurger(env()))).rejects.toMatchObject({ reason: "system_not_allowed" });
+    await expect(
+      purgeDeletedBookRooms({ db: database, actor: { kind: "parent", parentUserId: "parent-z", familyId: "fam-other-room", grownUpPinVerified: true } }, bookRoomPurger(env())),
+    ).rejects.toMatchObject({ reason: "system_only" });
+    expect(rooms.calls).toEqual([]);
+    expect(await outbox()).toEqual([{ book_id: "book-room4", page_id: null }]);
   });
 });

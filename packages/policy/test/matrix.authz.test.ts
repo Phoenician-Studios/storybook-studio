@@ -27,6 +27,9 @@ import {
   parentA,
   parentAWithPin,
   parentC,
+  roomA,
+  roomAOnHold,
+  roomOf,
   samples,
   scope,
   siblingA,
@@ -436,6 +439,26 @@ const cases: Case[] = [
   c("legalHold.purgeRecords", retentionJob, database, true, "the retention job"),
   c("legalHold.purgeRecords", admin, database, "system_only", "staff can't delete hold records"),
   c("legalHold.purgeRecords", backupJob, database, "system_not_allowed", "the backup job"),
+  // The live editing room (SS-121).
+  c("bookRoom.join", parentA, roomA, true, "parent of the family"),
+  c("bookRoom.join", siblingA, roomA, true, "a sibling reads the family bookshelf live"),
+  c("bookRoom.join", coAuthorB, roomA, true, "invited co-author"),
+  c("bookRoom.join", parentA, roomAOnHold, "legal_hold", "family on legal hold: live editing closed"),
+  c("bookRoom.join", childA, roomAOnHold, "legal_hold", "child, family on legal hold"),
+  c("bookRoom.join", parentA, roomOf(bookIn(famANoConsent)), "consent_required", "no VPC: nothing processed live"),
+  c("bookRoom.join", admin, roomOf(bookIn(famA, { underStaffReview: true })), "staff_not_allowed", "staff review the book elsewhere"),
+  c("bookRoom.join", parentC, roomA, "outside_family", "cross-family"),
+  c("bookRoom.join", childB, roomA, "outside_family", "another family's child"),
+  c("bookRoom.edit", childA, roomA, true, "contributing child"),
+  c("bookRoom.edit", coAuthorB, roomA, true, "invited co-author"),
+  c("bookRoom.edit", siblingA, roomA, "not_a_contributor", "sibling only watches"),
+  c("bookRoom.edit", childA, roomAOnHold, "legal_hold", "legal hold"),
+  c("bookRoom.edit", parentC, roomA, "outside_family", "cross-family"),
+  c("bookRoom.edit", retentionJob, roomA, "system_not_allowed", "jobs never edit"),
+  c("bookRoom.purge", retentionJob, database, true, "the retention job"),
+  c("bookRoom.purge", parentAWithPin, database, "system_only", "a parent"),
+  c("bookRoom.purge", admin, database, "system_only", "staff"),
+  c("bookRoom.purge", backupJob, database, "system_not_allowed", "the backup job"),
   c("retention.purgeDataExports", retentionJob, database, true, "the retention job"),
   c("retention.purgeDataExports", parentAWithPin, database, "system_only", "a parent, even with the PIN"),
   c("retention.purgeDataExports", admin, database, "system_only", "staff"),
@@ -499,7 +522,7 @@ describe("authorization matrix", () => {
   ];
   // Legal holds (SS-167): family-scoped but staff-only, so other families get staff_only too.
   const staffOnly: readonly Action[] = ["legalHold.read", "legalHold.set", "legalHold.clear"];
-  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions", "retention.purgeStaffAuth", "staffArea.enter", "legalHold.list", "legalHold.purgeRecords", "retention.purgeDataExports"];
+  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions", "retention.purgeStaffAuth", "staffArea.enter", "legalHold.list", "legalHold.purgeRecords", "retention.purgeDataExports", "bookRoom.purge"];
   const familyScoped = actions.filter((a) => !notFamilyScoped.includes(a) && !jobOnly.includes(a) && !staffOnly.includes(a));
 
   it.each(staffOnly)("%s: denies every parent and child, another family's included (staff_only)", (action) => {
@@ -530,7 +553,7 @@ describe("authorization matrix", () => {
       if (typeof r !== "object" || r === null) return r;
       const res = r as { type: string; book?: unknown };
       if (res.type === "book") return bookA2;
-      if ((res.type === "page" || res.type === "asset") && res.book) return { ...res, book: bookA2 };
+      if ((res.type === "page" || res.type === "asset" || res.type === "bookRoom") && res.book) return { ...res, book: bookA2 };
       return r;
     };
     const decision = decide(coAuthorB, action, retarget(sample) as never);

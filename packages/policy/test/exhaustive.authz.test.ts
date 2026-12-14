@@ -581,6 +581,30 @@ const expected: { readonly [A in Action]: Row } = {
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y,
   },
   // SS-166: new row. Only the retention job deletes leftover download ZIPs.
+  // SS-121: the live editing room. Joining follows book.read, without staff
+  // (they review through staffReview.viewContext) and with VPC for everyone
+  // (childDataActions); editing follows page.create.
+  "bookRoom.join": {
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
+    child: Y, sibling: Y, childNoVpc: "consent_required",
+    coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed",
+  },
+  "bookRoom.edit": {
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
+    child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
+    coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed",
+  },
+  "bookRoom.purge": {
+    parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
+    child: "system_only", sibling: "system_only", childNoVpc: "system_only",
+    coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
+    otherParent: "system_only", otherChild: "system_only",
+    staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y,
+  },
   "retention.purgeDataExports": {
     parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
     child: "system_only", sibling: "system_only", childNoVpc: "system_only",
@@ -615,6 +639,7 @@ describe("exhaustive authorization matrix: every action × subject", () => {
       family: true,
       childProfile: true,
       book: true,
+      bookRoom: true,
       page: true,
       asset: true,
       order: true,

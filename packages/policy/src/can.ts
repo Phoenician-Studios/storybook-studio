@@ -44,6 +44,8 @@ export const childDataActions: readonly Action[] = [
   "aiVersion.keepOriginal",
   "asset.upload",
   "order.create",
+  "bookRoom.join",
+  "bookRoom.edit",
 ];
 
 export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Action[] } = {
@@ -63,6 +65,7 @@ export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Ac
     "legalHold.expire",
     "legalHold.purgeRecords",
     "retention.purgeDataExports",
+    "bookRoom.purge",
   ],
 };
 

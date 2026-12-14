@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import * as Y from "yjs";
+import { pageText, setPageText, touchedPages } from "../src/core/document";
+import { clientMessage, decodeSync, encodeSync, pageIdOfRoot, pageRootName, serverMessage } from "../src/core/protocol";
+
+// The checks on every change sent to a room (SS-121), and the wire protocol.
+
+/** A server doc and a client doc in sync; returns the update the client's `edit` makes. */
+function setup(seed: (doc: Y.Doc) => void = () => undefined) {
+  const server = new Y.Doc();
+  seed(server);
+  const client = new Y.Doc();
+  Y.applyUpdate(client, Y.encodeStateAsUpdate(server));
+  const edit = (fn: (doc: Y.Doc) => void): Uint8Array => {
+    const before = Y.encodeStateVector(client);
+    fn(client);
+    return Y.encodeStateAsUpdate(client, before);
+  };
+  return { server, client, edit };
+}
+
+/** A raw value at a page root (a fresh pair, where the root isn't a fragment yet). */
+let rawPair: ReturnType<typeof setup> | null = null;
+const s2Raw = () => {
+  rawPair = setup();
+  return rawPair.server;
+};
+const rawEdit = () => (rawPair as ReturnType<typeof setup>).edit((doc) => doc.getArray("page:p9").insert(0, ["raw value"]));
+
+describe("touchedPages", () => {
+  it("finds the page of a new paragraph, of typing inside one, and of a deletion", () => {
+    const { server, edit } = setup((doc) => setPageText(doc, "p1", "Hello", "seed"));
+    const typed = edit((doc) => {
+      const text = (doc.getXmlFragment("page:p1").get(0) as Y.XmlElement).get(0) as Y.XmlText;
+      text.insert(5, " there");
+    });
+    expect(touchedPages(server, typed)).toEqual(new Set(["p1"]));
+    const added = edit((doc) => doc.getXmlFragment("page:p2").insert(0, [new Y.XmlElement("paragraph")]));
+    expect(touchedPages(server, added)).toEqual(new Set(["p2"]));
+    const deleted = edit((doc) => doc.getXmlFragment("page:p1").delete(0, 1));
+    expect(touchedPages(server, deleted)).toEqual(new Set(["p1"]));
+  });
+
+  it("finds every page a change spans", () => {
+    const { server, edit } = setup();
+    const both = edit((doc) =>
+      doc.transact(() => {
+        doc.getXmlFragment("page:p1").insert(0, [new Y.XmlElement("paragraph")]);
+        doc.getXmlFragment("page:p2").insert(0, [new Y.XmlElement("paragraph")]);
+      }),
+    );
+    expect(touchedPages(server, both)).toEqual(new Set(["p1", "p2"]));
+  });
+
+  it("refuses roots that aren't pages, map keys at a root, and content an editor never sends", () => {
+    const { server, edit } = setup();
+    expect(touchedPages(server, edit((doc) => doc.getMap("chat").set("hi", "synthetic")))).toBeNull();
+    expect(touchedPages(server, edit((doc) => doc.getText("free").insert(0, "synthetic")))).toBeNull();
+    expect(touchedPages(server, edit((doc) => doc.getXmlFragment("page:has spaces").insert(0, [new Y.XmlElement("p")])))).toBeNull();
+    // Nothing the editor's schema (paragraphs of text) doesn't have: no attributes, marks, raw values or other elements.
+    const attribute = edit((doc) => {
+      const paragraph = new Y.XmlElement("paragraph");
+      doc.getXmlFragment("page:p1").insert(0, [paragraph]);
+      paragraph.setAttribute("note", "synthetic");
+    });
+    expect(touchedPages(server, attribute)).toBeNull();
+    const { server: s3, edit: e3 } = setup((doc) => setPageText(doc, "p1", "Hello", "seed"));
+    const mark = e3((doc) => ((doc.getXmlFragment("page:p1").get(0) as Y.XmlElement).get(0) as Y.XmlText).format(0, 2, { note: "synthetic" }));
+    expect(touchedPages(s3, mark)).toBeNull();
+    expect(touchedPages(s3, e3((doc) => doc.getXmlFragment("page:p1").insert(0, [new Y.XmlElement("script")])))).toBeNull();
+    expect(touchedPages(s3, e3((doc) => doc.getXmlFragment("page:p1").insert(0, [new Y.XmlText("loose")])))).toBeNull();
+    expect(touchedPages(s2Raw(), rawEdit())).toBeNull();
+    const { server: s2, edit: e2 } = setup();
+    expect(touchedPages(s2, e2((doc) => doc.getArray("page:p1").insert(0, [new Y.Doc()])))).toBeNull();
+    expect(touchedPages(s2, e2((doc) => doc.getArray("page:p2").insert(0, [new Uint8Array([1, 2])])))).toBeNull();
+  });
+
+  it("refuses garbage and accepts an empty update", () => {
+    const { server } = setup();
+    expect(touchedPages(server, new Uint8Array([9, 9, 9, 9]))).toBeNull();
+    expect(touchedPages(server, Y.encodeStateAsUpdate(new Y.Doc()))).toEqual(new Set());
+  });
+});
+
+describe("page text", () => {
+  it("round-trips the words, one paragraph per line, as the editor saves them", () => {
+    const doc = new Y.Doc();
+    setPageText(doc, "p1", "First line\n\nThird line", "seed");
+    expect(pageText(doc, "p1")).toBe("First line\n\nThird line");
+    setPageText(doc, "p1", "Replaced", "seed");
+    expect(pageText(doc, "p1")).toBe("Replaced");
+    expect(pageText(doc, "missing")).toBe("");
+  });
+});
+
+describe("protocol", () => {
+  it("encodes and decodes the three sync messages", () => {
+    const payload = new Uint8Array([1, 2, 3]);
+    expect(decodeSync(encodeSync({ kind: "step1", stateVector: payload }))).toEqual({ kind: "step1", stateVector: payload });
+    expect(decodeSync(encodeSync({ kind: "step2", update: payload }))).toEqual({ kind: "step2", update: payload });
+    expect(decodeSync(encodeSync({ kind: "update", update: payload }))).toEqual({ kind: "update", update: payload });
+  });
+
+  it("rejects awareness messages, unknown steps, trailing bytes and garbage", () => {
+    expect(decodeSync(new Uint8Array([1, 0]))).toBeNull();
+    expect(decodeSync(new Uint8Array([0, 7, 0]))).toBeNull();
+    expect(decodeSync(new Uint8Array([...encodeSync({ kind: "update", update: new Uint8Array([1]) }), 5]))).toBeNull();
+    expect(decodeSync(new Uint8Array([]))).toBeNull();
+  });
+
+  it("validates control messages strictly (zod)", () => {
+    expect(clientMessage.safeParse({ type: "presence", pageId: "p-1" }).success).toBe(true);
+    expect(clientMessage.safeParse({ type: "presence", pageId: null }).success).toBe(true);
+    expect(clientMessage.safeParse({ type: "presence", pageId: "p-1", text: "hi" }).success).toBe(false);
+    expect(clientMessage.safeParse({ type: "presence", pageId: "has spaces" }).success).toBe(false);
+    expect(clientMessage.safeParse({ type: "chat", text: "hi" }).success).toBe(false);
+    expect(serverMessage.safeParse({ type: "notice", code: "read_only" }).success).toBe(true);
+    expect(serverMessage.safeParse({ type: "notice", code: "anything" }).success).toBe(false);
+  });
+
+  it("names page roots after the page ID", () => {
+    expect(pageRootName("abc-1")).toBe("page:abc-1");
+    expect(pageIdOfRoot("page:abc-1")).toBe("abc-1");
+    expect(pageIdOfRoot("notes")).toBeNull();
+    expect(pageIdOfRoot("page:")).toBeNull();
+  });
+});

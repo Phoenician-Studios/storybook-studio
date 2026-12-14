@@ -24,6 +24,7 @@ import {
   type D1Client,
   type EmailSender,
 } from "@storybook-studio/db/access";
+import { purgeDeletedBookRooms, type BookRoomPurger } from "@storybook-studio/db/access/book-room";
 import { recordRetentionMetric } from "@storybook-studio/observability";
 import type { JobContext, JobHandler } from "../consumer";
 import { emailSenderFor, mailerFor, type Mailer } from "../email";
@@ -200,6 +201,34 @@ export const dataExportsRule: RetentionRule = {
   async run(ctx) {
     const r = await purgeDataExports(accessFor(ctx), ctx.env.MEDIA);
     return { deleted: r.deleted, held: r.held };
+  },
+};
+
+/** The rooms of the BOOK_ROOM binding, one Durable Object per book (`idFromName(bookId)`). */
+export function bookRoomPurger(env: Env): BookRoomPurger {
+  const room = (bookId: string) => env.BOOK_ROOM.get(env.BOOK_ROOM.idFromName(bookId));
+  return {
+    wipe: (bookId) => room(bookId).wipe(),
+    removePages: (bookId, pageIds) => room(bookId).removePages(pageIds),
+  };
+}
+
+/**
+ * The live editing rooms of deleted books and pages (SS-121): D1 triggers
+ * queue every deleted book and page, whatever deleted it (a child, a
+ * withdrawal, an inactive account, the whole account, an untouched draft);
+ * this rule wipes the book's Durable Object storage (its Yjs document and
+ * every snapshot), or removes deleted pages from it, and empties the queue.
+ * Runs after the deletions above, so tonight's go tonight. Skips families on
+ * legal hold. Fails on any room or D1 error, so the sweep retries and alerts.
+ */
+export const bookRoomsRule: RetentionRule = {
+  name: "book-rooms",
+  enforces: ["live_editing"],
+  async run(ctx) {
+    const r = await purgeDeletedBookRooms(accessFor(ctx), bookRoomPurger(ctx.env));
+    logHeld(ctx, "book-rooms", r.held, 0);
+    return { deleted: r.wiped + r.trimmed, held: r.held };
   },
 };
 
@@ -390,6 +419,7 @@ export const retentionRules: readonly RetentionRule[] = [
   staffAuthRecordsRule,
   aiQuotaWindowsRule,
   closedAccountsRule,
+  bookRoomsRule,
   dataExportsRule,
   deletedMediaRule,
   deletionWindowRule,

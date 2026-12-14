@@ -2,7 +2,7 @@ import type { Action, ResourceFor } from "./actions";
 import type { Actor } from "./actors";
 import { allow, deny, type Decision, type DenyReason } from "./decision";
 import { isContributor, personOf, samePerson, type Relation } from "./relation";
-import type { BookResource, ConsentPurpose, FamilyScope, PersonRef } from "./resources";
+import type { BookResource, BookRoomResource, ConsentPurpose, FamilyScope, PersonRef } from "./resources";
 
 // The rules, one per action. Deny is the default everywhere: a rule allows
 // only the relations it names. Checks every action gets before its rule
@@ -120,6 +120,19 @@ function changePage(actor: Actor, book: BookResource, credits: readonly PersonRe
     return deny("co_author_not_allowed");
   }
   return allow;
+}
+
+/**
+ * The live editing room (SS-121): `base` decides who, then the family's
+ * legal hold closes it for everyone (SS-167), staff and jobs never join.
+ */
+function bookRoom(base: (actor: Actor, book: BookResource, relation: Relation) => Decision) {
+  return (actor: Actor, room: BookRoomResource, relation: Relation): Decision => {
+    if (relation === "staff") return deny("staff_not_allowed");
+    const decision = base(actor, room.book, relation);
+    if (!decision.allowed) return decision;
+    return room.familyOnLegalHold ? deny("legal_hold") : allow;
+  };
 }
 
 export const rules: Rules = {
@@ -333,4 +346,12 @@ export const rules: Rules = {
   "legalHold.purgeRecords": retentionJobOnly,
   // The parents' download ZIPs (SS-166): only the nightly retention job deletes leftovers.
   "retention.purgeDataExports": retentionJobOnly,
+
+  // The live editing room (SS-121). Joining follows reading the book (the
+  // family bookshelf, invited co-authors), editing follows working on it.
+  // The VPC gate (childDataActions) and the co-author consent apply in decide.
+  "bookRoom.join": bookRoom((_actor, book, relation) => readBook(book, relation)),
+  "bookRoom.edit": bookRoom((actor, book, relation) => contributeToBook(actor, book, relation)),
+  // Wiping deleted books' rooms: only the nightly retention job.
+  "bookRoom.purge": retentionJobOnly,
 };

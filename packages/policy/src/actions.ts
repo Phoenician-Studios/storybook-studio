@@ -1,6 +1,7 @@
 import type {
   AssetResource,
   BookResource,
+  BookRoomResource,
   ChildProfileResource,
   DatabaseResource,
   FamilyResource,
@@ -160,6 +161,29 @@ export interface ActionResourceMap {
   "aiVersion.keepOriginal": PageResource;
   /** See the page's AI versions, their labels and which one is in the book (SS-86). Whoever may read the book. */
   "aiVersion.read": PageResource;
+
+  /**
+   * Open the book's live editing room (SS-121): a WebSocket to the book's
+   * Durable Object, which holds its Yjs document and sends every change.
+   * Whoever may read the book, except staff (they review through
+   * `staffReview.viewContext`) and jobs, with VPC (the room processes the
+   * children's words live). Closed while the family is on legal hold.
+   * Checked at every upgrade and again while connected.
+   */
+  "bookRoom.join": BookRoomResource;
+  /**
+   * Send changes to the book's live document (SS-121). Whoever may work on
+   * the book's content (`page.create`'s people: the family's parents,
+   * contributing children, invited co-authors), with VPC, never on legal
+   * hold. Someone who may join but not edit only sees the changes.
+   */
+  "bookRoom.edit": BookRoomResource;
+  /**
+   * Wipe the live editing rooms (Durable Object storage: the Yjs document
+   * and its snapshots) of books and pages that were already deleted from D1
+   * (SS-121). The outbox holds book and page IDs only. The retention job only.
+   */
+  "bookRoom.purge": DatabaseResource;
 
   "asset.read": AssetResource;
   "asset.upload": BookResource;
@@ -340,6 +364,9 @@ const actionList = {
   "aiVersion.choose": true,
   "aiVersion.keepOriginal": true,
   "aiVersion.read": true,
+  "bookRoom.join": true,
+  "bookRoom.edit": true,
+  "bookRoom.purge": true,
   "asset.read": true,
   "asset.upload": true,
   "asset.delete": true,

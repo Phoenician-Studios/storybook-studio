@@ -315,14 +315,41 @@ export function checkApp(repoRoot, appRoot, options = { findModules: findRouteMo
 }
 
 /**
- * Public data-access functions: async functions re-exported from src/access/index.ts.
+ * The public data-access entry points: src/access/index.ts and every other
+ * `./access...` subpath in packages/db's package.json `exports` (for example
+ * the live editing room's, SS-121).
+ * @param {string} dbRoot
+ * @returns {string[]} absolute paths
+ */
+export function dataAccessIndexes(dbRoot) {
+  const found = new Set([path.join(dbRoot, "src", "access", "index.ts")]);
+  const manifest = path.join(dbRoot, "package.json");
+  if (existsSync(manifest)) {
+    const exportsField = JSON.parse(readFileSync(manifest, "utf8")).exports ?? {};
+    for (const [key, target] of Object.entries(exportsField)) {
+      if ((key === "./access" || key.startsWith("./access/")) && typeof target === "string") found.add(path.join(dbRoot, target));
+    }
+  }
+  return [...found].filter((file) => existsSync(file)).sort();
+}
+
+/**
+ * Public data-access functions: async functions re-exported from the data-access entry points (`dataAccessIndexes`).
  * @param {string} dbRoot
  * @returns {string[]}
  */
 export function dataAccessFunctions(dbRoot) {
-  const accessDir = path.join(dbRoot, "src", "access");
-  const index = path.join(accessDir, "index.ts");
-  if (!existsSync(index)) return [];
+  const names = [];
+  for (const index of dataAccessIndexes(dbRoot)) names.push(...indexFunctions(dbRoot, index));
+  return [...new Set(names)].sort();
+}
+
+/**
+ * @param {string} dbRoot
+ * @param {string} index
+ * @returns {string[]}
+ */
+function indexFunctions(dbRoot, index) {
   const names = [];
   for (const match of readFileSync(index, "utf8").matchAll(/export\s*\{([^}]*)\}\s*from\s*["']\.\/([^"']+)["']/g)) {
     const [, list = "", mod = ""] = match;
@@ -336,7 +363,7 @@ export function dataAccessFunctions(dbRoot) {
       if (new RegExp(`export\\s+async\\s+function\\s+${escapeRegExp(local)}\\b`).test(source)) names.push(exported);
     }
   }
-  return names.sort();
+  return names;
 }
 
 /**

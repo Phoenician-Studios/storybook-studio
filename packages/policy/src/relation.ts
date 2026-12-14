@@ -40,6 +40,7 @@ export function bookOf(resource: Resource): BookResource | null {
     case "book":
       return resource;
     case "page":
+    case "bookRoom":
       return resource.book;
     case "asset":
       return resource.book;

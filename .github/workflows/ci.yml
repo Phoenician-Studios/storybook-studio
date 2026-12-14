@@ -91,9 +91,12 @@ jobs:
       - name: Build for Cloudflare Workers
         run: npm run build:worker
 
-      # Bundles and validates the Worker + static assets config for the
-      # local config and each environment (dev, staging, production) without
-      # deploying. Needs no Cloudflare account or token.
+      # Bundles and validates each Worker's config (the web app with its
+      # static assets, the jobs Worker and, SS-121, the book-room Worker with
+      # its Durable Object class) for the local config and each environment
+      # (dev, staging, production) without deploying. Wrangler bundles the
+      # book-room Worker here; it has no separate build step. Needs no
+      # Cloudflare account or token.
       - name: Check Worker bundle (wrangler dry run)
         run: npm run check:worker
 

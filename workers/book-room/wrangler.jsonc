@@ -1,0 +1,161 @@
+// Live co-editing Worker (SS-121): hosts the BookRoom Durable Object class,
+// one object per book holding its Yjs document. See workers/book-room/CLAUDE.md
+// and docs/live-editing.md.
+//
+// Environments mirror apps/web/wrangler.jsonc (SS-29): the top level is LOCAL
+// ONLY (the dry run); dev, staging and production each have their own Worker,
+// and so their own Durable Object namespace (a namespace belongs to the Worker
+// that declares the class). Bindings and migrations are not inherited by
+// environments in Wrangler, so every environment repeats them.
+//
+// Workers Free plan: Durable Objects there need the SQLite storage backend,
+// so the class is created with `new_sqlite_classes` (never `new_classes`).
+// No Cron Triggers here (the account is near the free plan's limit of 5): the
+// nightly wipe of deleted books' rooms runs in the jobs Worker's existing
+// retention sweep, through its BOOK_ROOM binding.
+//
+// No route and workers.dev off: only the BOOK_ROOM bindings of the web app's
+// Worker (WebSocket upgrades) and the jobs Worker (the wipe) reach the room.
+// DB is the same D1 database as apps/web's in each environment (IDs read from
+// the Cloudflare API, never invented); the room uses it only through
+// @storybook-studio/db/access/book-room. No account_id here: the deploy passes it.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "storybook-studio-book-room-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Workers Logs and Issues (SS-35). Invocation logs are off, like the web
+  // app's: the forwarded upgrade's URL is the web app's. Every log line the
+  // room writes is scrubbed (packages/observability) and holds no content.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "redact_query_string": true,
+    "issues": {
+      "enabled": true
+    },
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false
+    }
+  },
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "APP_ENV": "local"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "BOOK_ROOM",
+        "class_name": "BookRoom"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["BookRoom"]
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "storybook-studio-local",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../../packages/db/migrations"
+    }
+  ],
+  "env": {
+    "dev": {
+      "name": "storybook-studio-book-room-dev",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": {
+        "APP_ENV": "dev"
+      },
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "BOOK_ROOM",
+            "class_name": "BookRoom"
+          }
+        ]
+      },
+      "migrations": [
+        {
+          "tag": "v1",
+          "new_sqlite_classes": ["BookRoom"]
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "storybook-studio-dev",
+          "database_id": "b55af0f6-27d7-4f7f-a8f3-7fd0def514e3",
+          "migrations_dir": "../../packages/db/migrations"
+        }
+      ]
+    },
+    "staging": {
+      "name": "storybook-studio-book-room-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": {
+        "APP_ENV": "staging"
+      },
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "BOOK_ROOM",
+            "class_name": "BookRoom"
+          }
+        ]
+      },
+      "migrations": [
+        {
+          "tag": "v1",
+          "new_sqlite_classes": ["BookRoom"]
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "storybook-studio-staging",
+          "database_id": "ef29a0da-2345-45dd-9eec-e07df5f99a34",
+          "migrations_dir": "../../packages/db/migrations"
+        }
+      ]
+    },
+    "production": {
+      "name": "storybook-studio-book-room-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": {
+        "APP_ENV": "production"
+      },
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "BOOK_ROOM",
+            "class_name": "BookRoom"
+          }
+        ]
+      },
+      "migrations": [
+        {
+          "tag": "v1",
+          "new_sqlite_classes": ["BookRoom"]
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "storybook-studio-production",
+          "database_id": "153a1e4b-3beb-4934-9703-3f85495fc332",
+          "migrations_dir": "../../packages/db/migrations"
+        }
+      ]
+    }
+  }
+}

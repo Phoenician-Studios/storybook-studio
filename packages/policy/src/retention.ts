@@ -102,6 +102,16 @@ export const retentionPeriods = {
    * downloaded (SS-166).
    */
   dataExportSweepHours: 1,
+  /**
+   * The live editing room of a book (SS-121) keeps at most this many version
+   * snapshots of the book's document; a new one replaces the oldest. One is
+   * taken at most every `bookRoomSnapshotMinutes` while someone edits, and
+   * when the last person leaves. INTERIM, pending attorney review: enough to
+   * undo a few weeks of a family's sessions (version history, product plan
+   * §4) without keeping every keystroke (COPPA §312.10).
+   */
+  bookRoomSnapshots: 50,
+  bookRoomSnapshotMinutes: 10,
 } as const;
 
 /**
@@ -297,6 +307,18 @@ export const retentionSchedule: readonly RetentionRow[] = [
     data: "AI versions of your child’s drawings (Magic Polish). Your child’s original drawing is always kept",
     keptFor: "The version in the book: as long as the book. The others: 30 days after they were made or taken out of the book",
     deletion: "Deleted automatically, and always with the book or the drawing they were made from",
+  },
+  {
+    // SS-121: the book's live editing room (a Durable Object): the shared
+    // working copy of the book's words while people edit together, and its
+    // version snapshots. Not a copy kept for anything else: the book's pages
+    // in D1 stay the book. The nightly sweep wipes the room of every deleted
+    // book or page (the outbox the deleting batch fills); a room also wipes
+    // itself when it finds its book gone. INTERIM, pending attorney review.
+    id: "live_editing",
+    data: "The live copy of a book’s words while you write it together, and its saved versions (so a mistake can be undone)",
+    keptFor: "As long as the book, and only the 50 most recent versions",
+    deletion: "Deleted with the book (or with the page, or the child it belongs to), within a day. Older versions are replaced automatically",
   },
   {
     id: "ai_request_logs",

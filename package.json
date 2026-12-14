@@ -16,7 +16,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "build:worker": "npm run build:worker --workspace apps/web",
-    "check:worker": "npm run check:worker --workspace apps/web && npm run check:worker --workspace workers/jobs",
+    "check:worker": "npm run check:worker --workspace apps/web && npm run check:worker --workspace workers/jobs && npm run check:worker --workspace workers/book-room",
     "preview": "npm run preview --workspace apps/web",
     "smoke:staging": "npm run smoke:staging --workspace apps/web",
     "test": "npm run test --workspaces --if-present",
@@ -32,8 +32,8 @@
     "db:migrate:dev": "npm run db:migrate:dev --workspace apps/web",
     "db:migrate:staging": "npm run db:migrate:staging --workspace apps/web",
     "db:migrate:production": "npm run db:migrate:production --workspace apps/web",
-    "deploy:dev": "npm run deploy:dev --workspace apps/web && npm run deploy:dev --workspace workers/jobs",
-    "deploy:staging": "npm run deploy:staging --workspace apps/web && npm run deploy:staging --workspace workers/jobs",
-    "deploy:production": "npm run deploy:production --workspace apps/web && npm run deploy:production --workspace workers/jobs"
+    "deploy:dev": "npm run deploy:dev --workspace workers/book-room && npm run deploy:dev --workspace apps/web && npm run deploy:dev --workspace workers/jobs",
+    "deploy:staging": "npm run deploy:staging --workspace workers/book-room && npm run deploy:staging --workspace apps/web && npm run deploy:staging --workspace workers/jobs",
+    "deploy:production": "npm run deploy:production --workspace workers/book-room && npm run deploy:production --workspace apps/web && npm run deploy:production --workspace workers/jobs"
   }
 }

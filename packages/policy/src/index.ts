@@ -47,6 +47,7 @@ export {
   familyOf,
   type AssetResource,
   type BookResource,
+  type BookRoomResource,
   type ChildProfileResource,
   type DatabaseResource,
   type ConsentPurpose,
