@@ -54,8 +54,9 @@ export interface BookResource {
   /** Everyone with a contributor row on the book, in any role. */
   readonly contributors: readonly PersonRef[];
   /**
-   * True while the book is in a staff queue (an open moderation flag or a
-   * print job). Staff may read a book only then.
+   * True while the book is in a staff queue (an open moderation flag, a
+   * review hold such as `needs_review` or `blocked`, SS-110, or an active
+   * print job). Staff may read or review a book only then.
    */
   readonly underStaffReview: boolean;
 }

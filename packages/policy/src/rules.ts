@@ -73,6 +73,13 @@ function readBook(book: BookResource, relation: Relation): Decision {
   }
 }
 
+/** Staff, on a book while it is under staff review (SS-110). Everyone else is denied. */
+function staffOnBookInReview(book: BookResource, relation: Relation): Decision {
+  if (relation === "familyParent") return deny("staff_not_allowed");
+  if (relation !== "staff") return deny(notAllowed[relation]);
+  return book.underStaffReview ? allow : deny("staff_not_allowed");
+}
+
 /** Working on a book's content: parents of the family, contributing children, invited co-authors. */
 function contributeToBook(actor: Actor, book: BookResource, relation: Relation): Decision {
   switch (relation) {
@@ -257,6 +264,12 @@ export const rules: Rules = {
 
   "staffQueue.review": (_actor, _resource, relation) =>
     relation === "staff" ? allow : deny("staff_not_allowed"),
+  // The review queue's context and decisions (SS-110): staff only, and only
+  // on a book that is in the queue (an open flag, a review hold or an active
+  // print job). Not a child-data action: a review never changes the child's
+  // work, and it must stay possible after a family withdraws consent.
+  "staffReview.viewContext": (_actor, resource, relation) => staffOnBookInReview(resource, relation),
+  "staffReview.decide": (_actor, resource, relation) => staffOnBookInReview(resource, relation),
 
   // The nightly backup (SS-35): the whole database, exported to a private
   // bucket with a retention limit. Only the backup job; no person, staff

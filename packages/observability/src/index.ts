@@ -14,3 +14,11 @@ export {
   type RecordResult,
 } from "./analytics";
 export { recordRetentionMetric, retentionMetricPoint, retentionMetricSchema, type RetentionMetric } from "./jobMetrics";
+export {
+  recordReviewMetric,
+  reviewMetricCategories,
+  reviewMetricPoint,
+  reviewMetricSchema,
+  reviewMetricSources,
+  type ReviewMetric,
+} from "./reviewMetrics";

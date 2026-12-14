@@ -161,7 +161,20 @@ export interface ActionResourceMap {
 
   "message.send": MessageResource;
 
+  /** See the staff moderation and print-QA queue (SS-110): IDs, categories and times only. Staff only. */
   "staffQueue.review": StaffQueueResource;
+  /**
+   * Read a queued book's flagged text and pages live from the book, for a
+   * review decision (SS-110). Nothing is copied into the flag; every view is
+   * audited. Staff only, and only while the book is under staff review.
+   */
+  "staffReview.viewContext": BookResource;
+  /**
+   * Decide a queued flag or a held book (SS-110): approve, block, request a
+   * change or escalate, with a reason code, audited. Staff only, and only
+   * while the book is under staff review.
+   */
+  "staffReview.decide": BookResource;
 
   /** Export the whole database to the private backup bucket (SS-35). The backup job only. */
   "database.backup": DatabaseResource;
@@ -265,6 +278,8 @@ const actionList = {
   "order.read": true,
   "message.send": true,
   "staffQueue.review": true,
+  "staffReview.viewContext": true,
+  "staffReview.decide": true,
   "database.backup": true,
   "media.purge": true,
   "aiQuota.purgeExpired": true,

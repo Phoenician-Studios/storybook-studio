@@ -1,0 +1,234 @@
+import {
+  AccessDeniedError,
+  bookDecisions,
+  childSafetyCategories,
+  flagDecisions,
+  InvalidInputError,
+  issueReviewPictureUrl,
+  listReviewQueue,
+  reviewReasonCodes,
+  viewReviewPage,
+  viewReviewText,
+  type FlagDecision,
+  type ReviewItemRef,
+  type ReviewPage,
+  type ReviewText,
+} from "@storybook-studio/db/access";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { z } from "zod";
+import { getBindings } from "@/lib/bindings";
+import { decideReviewAction } from "@/lib/staff/actions";
+import { categoryLabels, decisionLabels, fieldLabels, holdLabels, openDecisionLabels, reasonLabels, refusalLabels, sourceLabels, when } from "@/lib/staff/labels";
+import { currentStaff } from "@/lib/staff/session";
+
+export const metadata: Metadata = { title: "Review item" };
+
+// Per request: it depends on the staff session and the item.
+export const dynamic = "force-dynamic";
+
+const params = z.strictObject({ kind: z.enum(["flag", "book"]), id: z.string().min(1).max(64) });
+const query = z.object({
+  show: z.enum(["text", "page", "picture"]).optional(),
+  pageId: z.string().min(1).max(64).optional(),
+  assetId: z.string().min(1).max(64).optional(),
+  decided: z.string().optional(),
+  error: z.string().max(40).optional(),
+});
+
+const buttonClass = "min-h-[44px] rounded-[14px] bg-teal px-4 font-bold text-white";
+const linkClass = "inline-flex min-h-[44px] items-center rounded-[14px] border-2 border-ink bg-white px-4 font-bold";
+const selectClass = "min-h-[44px] rounded-[12px] border-2 border-field bg-white px-3";
+
+type Shown = { readonly kind: "text"; readonly texts: readonly ReviewText[] } | { readonly kind: "page"; readonly page: ReviewPage } | { readonly kind: "picture"; readonly url: string };
+
+function DecisionForm({ item, decision }: { readonly item: ReviewItemRef; readonly decision: FlagDecision }) {
+  const id = item.kind === "flag" ? item.flagId : item.bookId;
+  const selectId = `reason-${decision}`;
+  return (
+    <form action={decideReviewAction} className="flex flex-wrap items-end gap-3 rounded-[16px] border border-line bg-white p-4">
+      <input type="hidden" name="kind" value={item.kind} />
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="decision" value={decision} />
+      <label htmlFor={selectId} className="flex flex-col gap-1 font-bold">
+        {decisionLabels[decision]}: reason
+        <select id={selectId} name="reasonCode" required className={selectClass} defaultValue="">
+          <option value="" disabled>
+            Pick a reason
+          </option>
+          {reviewReasonCodes[decision].map((code) => (
+            <option key={code} value={code}>
+              {reasonLabels[code] ?? code}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className={buttonClass}>
+        {decisionLabels[decision]}
+      </button>
+    </form>
+  );
+}
+
+// One queue item (SS-110): what it is (IDs, category, field, times), the
+// book's words and pages on demand (each view audited by the data-access
+// layer, nothing copied into the flag), and the decision forms. A reason code
+// is required for every decision; there is no free-text note.
+export default async function ReviewItemPage({
+  params: rawParams,
+  searchParams,
+}: {
+  params: Promise<{ kind: string; id: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const staff = await currentStaff();
+  if (staff === null) notFound();
+  const p = params.safeParse(await rawParams);
+  const q = query.safeParse(await searchParams);
+  if (!p.success || !q.success) notFound();
+  const item: ReviewItemRef = p.data.kind === "flag" ? { kind: "flag", flagId: p.data.id } : { kind: "book", bookId: p.data.id };
+  const { db, media } = await getBindings();
+  const ctx = { db, actor: staff };
+
+  const queue = await listReviewQueue(ctx);
+  const flag = item.kind === "flag" ? queue.flags.find((f) => f.flagId === item.flagId) : undefined;
+  const held = item.kind === "book" ? queue.heldBooks.find((b) => b.bookId === item.bookId) : undefined;
+  const base = `/admin/review/${item.kind}/${encodeURIComponent(p.data.id)}`;
+
+  let shown: Shown | null = null;
+  let viewError = false;
+  try {
+    if (q.data.show === "text") shown = { kind: "text", texts: await viewReviewText(ctx, item) };
+    if (q.data.show === "page") shown = { kind: "page", page: await viewReviewPage(ctx, item, q.data.pageId === undefined ? {} : { pageId: q.data.pageId }) };
+    if (q.data.show === "picture" && q.data.assetId !== undefined) shown = { kind: "picture", url: (await issueReviewPictureUrl(ctx, media, item, q.data.assetId)).url };
+  } catch (error) {
+    // Someone else's or a missing item looks the same: a 404. A bad page or asset ID is a plain message.
+    if (error instanceof AccessDeniedError) notFound();
+    if (!(error instanceof InvalidInputError)) throw error;
+    viewError = true;
+  }
+
+  const decisions: readonly FlagDecision[] =
+    item.kind === "book"
+      ? bookDecisions
+      : flagDecisions.filter((d) => !(d === "request_change" && flag !== undefined && childSafetyCategories.includes(flag.category)));
+
+  return (
+    <main className="mx-auto flex max-w-4xl flex-col gap-6 p-8">
+      <Link href="/admin/review" className="font-bold underline">
+        Back to the queue
+      </Link>
+      <h1 className="text-2xl font-semibold">{item.kind === "flag" ? "Flag" : "Held book"}</h1>
+      {q.data.decided === "1" ? (
+        <p role="status" className="rounded-2xl border border-line bg-white p-4 font-bold">
+          Decision saved.
+        </p>
+      ) : null}
+      {q.data.error !== undefined ? (
+        <p role="alert" className="rounded-2xl border border-error bg-white p-4 font-bold text-error">
+          {refusalLabels[q.data.error] ?? refusalLabels.failed}
+        </p>
+      ) : null}
+
+      {flag !== undefined ? (
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 rounded-[16px] border border-line bg-white p-4">
+          <dt className="font-bold">Category</dt>
+          <dd>{categoryLabels[flag.category] ?? flag.category}</dd>
+          <dt className="font-bold">Source</dt>
+          <dd>{sourceLabels[flag.source] ?? flag.source}</dd>
+          <dt className="font-bold">Where</dt>
+          <dd>
+            {flag.field !== null ? (fieldLabels[flag.field] ?? flag.field) : "No text field"}
+            {flag.pagePosition !== null ? `, page ${flag.pagePosition + 1}` : ""}
+          </dd>
+          <dt className="font-bold">Flagged</dt>
+          <dd>{when(flag.flaggedAt)}</dd>
+          {flag.decision !== null ? (
+            <>
+              <dt className="font-bold">Status</dt>
+              <dd>
+                {openDecisionLabels[flag.decision] ?? flag.decision}
+                {flag.escalatedByMe ? " by you: someone else must close it" : ""}
+              </dd>
+            </>
+          ) : null}
+        </dl>
+      ) : null}
+      {held !== undefined ? (
+        <p className="rounded-[16px] border border-line bg-white p-4">
+          {holdLabels[held.hold] ?? held.hold}, since {when(held.heldSince)}
+        </p>
+      ) : null}
+      {flag === undefined && held === undefined ? <p className="rounded-[16px] border border-line bg-white p-4">This item isn’t waiting for a decision right now.</p> : null}
+
+      <section aria-labelledby="context-h" className="flex flex-col gap-3">
+        <h2 id="context-h" className="text-xl font-semibold">
+          The book, on demand
+        </h2>
+        <p className="text-sm text-ink-muted">Each view is read live from the book and recorded in the audit log.</p>
+        <div className="flex flex-wrap gap-3">
+          <Link className={linkClass} href={`${base}?show=text`}>
+            Show the text
+          </Link>
+          {item.kind === "flag" ? (
+            <Link className={linkClass} href={`${base}?show=page`}>
+              Show the page
+            </Link>
+          ) : null}
+        </div>
+        {viewError ? <p role="alert">That page or picture isn’t part of this book.</p> : null}
+        {shown?.kind === "text" ? (
+          <ul className="flex flex-col gap-2">
+            {shown.texts.map((t) => (
+              <li key={`${t.field}-${t.pageId ?? "book"}`} className="rounded-[16px] border border-line bg-white p-4">
+                <span className="block text-sm font-bold">
+                  {fieldLabels[t.field] ?? t.field}
+                  {t.pagePosition !== null ? `, page ${t.pagePosition + 1}` : ""}
+                </span>
+                <span className="whitespace-pre-wrap">{t.text ?? "Not stored yet: suggestions are saved by their own feature."}</span>
+                {item.kind === "book" && t.pageId !== null ? (
+                  <Link className="mt-2 block font-bold underline" href={`${base}?show=page&pageId=${encodeURIComponent(t.pageId)}`}>
+                    Show this page
+                  </Link>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {shown?.kind === "page" ? (
+          <div className="flex flex-col gap-2 rounded-[16px] border border-line bg-white p-4">
+            <span className="text-sm font-bold">
+              Page {shown.page.position + 1} · layout {shown.page.layout}
+              {shown.page.writerAgeBand !== null ? ` · writer aged ${shown.page.writerAgeBand}` : ""}
+            </span>
+            <span className="whitespace-pre-wrap">{shown.page.text}</span>
+            {shown.page.drawingAssetId !== null ? (
+              <Link className="font-bold underline" href={`${base}?show=picture&assetId=${encodeURIComponent(shown.page.drawingAssetId)}`}>
+                Show the drawing
+              </Link>
+            ) : (
+              <span className="text-sm text-ink-muted">No drawing on this page.</span>
+            )}
+          </div>
+        ) : null}
+        {shown?.kind === "picture" ? (
+          // A signed, short-lived URL for this one drawing (SS-32); plain <img>, no optimiser.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={shown.url} alt="The page’s drawing, under review" className="max-w-full rounded-[16px] border border-line bg-white" />
+        ) : null}
+      </section>
+
+      {flag !== undefined || held !== undefined ? (
+        <section aria-labelledby="decide-h" className="flex flex-col gap-3">
+          <h2 id="decide-h" className="text-xl font-semibold">
+            Decide
+          </h2>
+          {decisions.map((d) => (
+            <DecisionForm key={d} item={item} decision={d} />
+          ))}
+        </section>
+      ) : null}
+    </main>
+  );
+}

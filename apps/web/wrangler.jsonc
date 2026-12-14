@@ -86,12 +86,17 @@
       "bucket_name": "storybook-studio-local-media"
     }
   ],
-  // First-party product analytics (SS-35): Workers Analytics Engine, server side
-  // only, no IDs (packages/observability). The dataset is created on first write.
+  // First-party product analytics (SS-35) and the safety metrics (time to
+  // resolve flags, SS-110): Workers Analytics Engine, server side only, no IDs
+  // (packages/observability). Each dataset is created on first write.
   "analytics_engine_datasets": [
     {
       "binding": "ANALYTICS",
       "dataset": "storybook_studio_local_product_events"
+    },
+    {
+      "binding": "SAFETY_METRICS",
+      "dataset": "storybook_studio_local_safety_metrics"
     }
   ],
   // Job producers (SS-33). Consumers, retries and dead-letter queues live in
@@ -148,12 +153,17 @@
           "bucket_name": "storybook-studio-dev-media"
         }
       ],
-      // First-party product analytics (SS-35): Workers Analytics Engine, server side
-      // only, no IDs (packages/observability). The dataset is created on first write.
+      // First-party product analytics (SS-35) and the safety metrics (time to
+      // resolve flags, SS-110): Workers Analytics Engine, server side only, no IDs
+      // (packages/observability). Each dataset is created on first write.
       "analytics_engine_datasets": [
         {
           "binding": "ANALYTICS",
           "dataset": "storybook_studio_dev_product_events"
+        },
+        {
+          "binding": "SAFETY_METRICS",
+          "dataset": "storybook_studio_dev_safety_metrics"
         }
       ],
       "queues": {
@@ -212,12 +222,17 @@
           "bucket_name": "storybook-studio-staging-media"
         }
       ],
-      // First-party product analytics (SS-35): Workers Analytics Engine, server side
-      // only, no IDs (packages/observability). The dataset is created on first write.
+      // First-party product analytics (SS-35) and the safety metrics (time to
+      // resolve flags, SS-110): Workers Analytics Engine, server side only, no IDs
+      // (packages/observability). Each dataset is created on first write.
       "analytics_engine_datasets": [
         {
           "binding": "ANALYTICS",
           "dataset": "storybook_studio_staging_product_events"
+        },
+        {
+          "binding": "SAFETY_METRICS",
+          "dataset": "storybook_studio_staging_safety_metrics"
         }
       ],
       "queues": {
@@ -271,12 +286,17 @@
           "bucket_name": "storybook-studio-production-media"
         }
       ],
-      // First-party product analytics (SS-35): Workers Analytics Engine, server side
-      // only, no IDs (packages/observability). The dataset is created on first write.
+      // First-party product analytics (SS-35) and the safety metrics (time to
+      // resolve flags, SS-110): Workers Analytics Engine, server side only, no IDs
+      // (packages/observability). Each dataset is created on first write.
       "analytics_engine_datasets": [
         {
           "binding": "ANALYTICS",
           "dataset": "storybook_studio_production_product_events"
+        },
+        {
+          "binding": "SAFETY_METRICS",
+          "dataset": "storybook_studio_production_safety_metrics"
         }
       ],
       "queues": {

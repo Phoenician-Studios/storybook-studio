@@ -1,5 +1,5 @@
 import type { AssetResource, BookResource, ConsentPurpose, FamilyScope, PageResource, PersonRef } from "@storybook-studio/policy";
-import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { asset, book, consentRecord, contributor, moderationFlag, orderItem, page, printJob } from "../schema";
 import type { Database } from "./db";
 
@@ -48,10 +48,14 @@ function dedupe(people: readonly PersonRef[]): PersonRef[] {
 
 /**
  * An open moderation flag on the book, or on any of its pages or assets
- * (a flag can point at a page or asset without setting `book_id`), or an
- * active print job for the book.
+ * (a flag can point at a page or asset without setting `book_id`), a review
+ * hold on the book (`needs_review` or `blocked`, SS-110), or an active print
+ * job for the book.
  */
 async function isUnderStaffReview(db: Database, bookId: string): Promise<boolean> {
+  const [held] = await db.select({ id: book.id }).from(book).where(and(eq(book.id, bookId), isNotNull(book.reviewHold)));
+  if (held !== undefined) return true;
+
   const bookPages = db.select({ id: page.id }).from(page).where(eq(page.bookId, bookId));
   const bookAssets = db.select({ id: asset.id }).from(asset).where(eq(asset.bookId, bookId));
   const flag = await db

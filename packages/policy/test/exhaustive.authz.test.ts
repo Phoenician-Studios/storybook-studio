@@ -414,6 +414,23 @@ const expected: { readonly [A in Action]: Row } = {
     otherParent: "staff_not_allowed", otherChild: "staff_not_allowed",
     staff: Y, staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed",
   },
+  // SS-110: the review queue's context and decisions, staff only and only
+  // while the book is in the queue. Children and co-authors are stopped by
+  // the consent checks first when the family has none.
+  "staffReview.viewContext": {
+    parent: "staff_not_allowed", parentPin: "staff_not_allowed", parentNoVpc: "staff_not_allowed",
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed",
+  },
+  "staffReview.decide": {
+    parent: "staff_not_allowed", parentPin: "staff_not_allowed", parentNoVpc: "staff_not_allowed",
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed",
+  },
   // SS-35: only the backup job may export the database. No person, staff included.
   "database.backup": {
     parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",

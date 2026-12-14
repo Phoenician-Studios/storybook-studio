@@ -85,3 +85,17 @@ Anything that needs a person is logged at **error** level with `"alert": true`. 
 ## Retention sweep metrics (SS-115)
 
 The jobs Worker writes one data point per retention rule per night to its own Analytics Engine dataset, `storybook_studio_<env>_retention_metrics` (binding `RETENTION_METRICS`), separate from product events. Layout (`packages/observability/src/jobMetrics.ts`): index1 and blob3 the rule name, blob1 `retention.rule`, blob2 `APP_ENV`, blob4 the outcome (`completed` or `failed`); double1 deleted, double2 warned, double3 held, double4 pending. No IDs, titles or content; the rule name is the Worker's own closed set. Not consent-gated: it describes our own job across the whole database, not any family's use of the product. Queries: [retention.md](retention.md#monitoring).
+
+## Safety metrics: time to resolve flags (SS-110)
+
+Product plan §9 asks for "time to resolve flags". Each time a reviewer resolves a flag (approve or block) or clears a book's review hold, the web app writes one data point to its own Analytics Engine dataset, `storybook_studio_<env>_safety_metrics` (binding `SAFETY_METRICS`), separate from product events. Layout (`packages/observability/src/reviewMetrics.ts`): index1 and blob1 `review.resolved`, blob2 `APP_ENV`, blob3 the item (`flag` or `book_hold`), blob4 the source (or the hold), blob5 the category (`none` for a hold), blob6 the decision; double1 a count (1), double2 milliseconds from the flag being raised (or the hold set) to the decision. No IDs (flag, book, family or reviewer), titles or text; every dimension is a closed set. Not consent-gated: it measures our own review process across the service (security and integrity), not any family's use of the product. Interim, pending attorney review.
+
+Mean time to resolve by category over the last 30 days (Analytics Engine SQL API, sampling-weighted):
+
+```sql
+SELECT blob5 AS category, SUM(_sample_interval * double2) / SUM(_sample_interval) / 3600000 AS mean_hours, SUM(_sample_interval) AS resolved
+FROM storybook_studio_production_safety_metrics
+WHERE blob1 = 'review.resolved' AND timestamp > NOW() - INTERVAL '30' DAY
+GROUP BY category ORDER BY mean_hours DESC
+```
+

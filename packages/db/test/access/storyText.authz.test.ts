@@ -118,14 +118,20 @@ describe("updatePageText: the filter on save", () => {
     expect(await openTextFlags()).toHaveLength(1);
   });
 
-  it("clears a personal-information flag when a later save takes the details out", async () => {
+  it("keeps a personal-information flag open after a save takes the details out: only a reviewer clears it (SS-110)", async () => {
     await updatePageText(as(actors.childA), ids.childPage, phone);
     const saved = await updatePageText(as(actors.childA), ids.childPage, clean);
     expect(saved.textCheck.personalInfo).toBe(false);
+    expect(await openTextFlags()).toMatchObject([{ category: "personal_info", field: "page_text", status: "open", resolvedBy: null }]);
+  });
+
+  it("still clears a profanity flag when a later save takes the words out", async () => {
+    await updatePageText(as(actors.childA), ids.childPage, "The troll said a very bad word: shit.");
+    expect(await openTextFlags()).toMatchObject([{ category: "profanity" }]);
+    await updatePageText(as(actors.childA), ids.childPage, clean);
     expect(await openTextFlags()).toHaveLength(0);
     const [row] = await textFlags();
     expect(row).toMatchObject({ status: "resolved", resolvedBy: rescanResolver });
-    expect(row?.resolvedAt).toBeInstanceOf(Date);
   });
 
   it("flags a grooming phrase silently, and keeps it open for a person even after the words are removed", async () => {
@@ -244,7 +250,7 @@ describe("screenSuggestionText: suggestions", () => {
 
 describe("checkBookForRelease and approveBook: the print and publish gate", () => {
   it("clears and approves a book with nothing flagged, behind the grown-up PIN", async () => {
-    expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({ cleared: true, personalInfo: [], otherReview: false });
+    expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({ cleared: true, personalInfo: [], changesRequested: [], otherReview: false });
     expect((await approveBook(as(parentAPin), ids.bookA)).status).toBe("approved");
   });
 
@@ -252,7 +258,7 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
     // Written straight to the database, as old rows or another write path would be.
     await db.update(page).set({ text: school }).where(eq(page.id, ids.coAuthorPage));
     const check = await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve");
-    expect(check).toEqual({ cleared: false, personalInfo: [{ field: "page_text", pagePosition: 1 }], otherReview: false });
+    expect(check).toEqual({ cleared: false, personalInfo: [{ field: "page_text", pagePosition: 1 }], changesRequested: [], otherReview: false });
     expect(await openTextFlags()).toHaveLength(1);
     await expect(approveBook(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
     expect(await bookStatus(ids.bookA)).toBe("draft");
@@ -272,7 +278,7 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
       (e: unknown) => e,
     );
     expect(error).toBeInstanceOf(BookNeedsReviewError);
-    expect((error as BookNeedsReviewError).check).toEqual({ cleared: false, personalInfo: [], otherReview: true });
+    expect((error as BookNeedsReviewError).check).toEqual({ cleared: false, personalInfo: [], changesRequested: [], otherReview: true });
     expect(JSON.stringify((error as BookNeedsReviewError).check)).not.toContain("grooming");
   });
 
@@ -291,7 +297,7 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
     await db.insert(asset).values({ id: "asset-gate", familyId: ids.famA, bookId: ids.bookA, kind: "drawing", r2Key: "gate/synthetic-key", contentType: "image/png" });
     await db.insert(moderationFlag).values({ familyId: ids.famA, assetId: "asset-gate", source: "image_moderation", category: "unsafe_image" });
     try {
-      expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({ cleared: false, personalInfo: [], otherReview: true });
+      expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({ cleared: false, personalInfo: [], changesRequested: [], otherReview: true });
     } finally {
       await db.delete(moderationFlag);
       await db.delete(asset).where(eq(asset.id, "asset-gate"));
@@ -336,7 +342,7 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
   it("keeps a reviewer's dismissal for the words it reviewed, and flags again once the page is saved", async () => {
     await updatePageText(as(actors.childA), ids.childPage, school);
     await db.update(moderationFlag).set(review("dismissed"));
-    expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({ cleared: true, personalInfo: [], otherReview: false });
+    expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({ cleared: true, personalInfo: [], changesRequested: [], otherReview: false });
     expect((await approveBook(as(parentAPin), ids.bookA)).status).toBe("approved");
     expect(await openTextFlags()).toHaveLength(0);
 

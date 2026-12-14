@@ -236,6 +236,18 @@ const cases: Case[] = [
   c("staffQueue.review", childA, staffQueue, "staff_not_allowed", "child"),
   c("staffQueue.review", backupJob, staffQueue, "system_not_allowed", "a job is not staff"),
 
+  // The review queue's context and decisions (SS-110).
+  c("staffReview.viewContext", admin, bookAUnderReview, true, "staff, book in the queue"),
+  c("staffReview.viewContext", admin, bookA, "staff_not_allowed", "staff, book not in the queue"),
+  c("staffReview.viewContext", parentAWithPin, bookAUnderReview, "staff_not_allowed", "the family's own parent can't open the reviewer view"),
+  c("staffReview.viewContext", childA, bookAUnderReview, "child_not_allowed", "child"),
+  c("staffReview.decide", admin, bookAUnderReview, true, "staff, book in the queue"),
+  c("staffReview.decide", admin, bookA, "staff_not_allowed", "staff, book not in the queue"),
+  c("staffReview.decide", parentAWithPin, bookAUnderReview, "staff_not_allowed", "a parent can't clear a flag, even with the PIN"),
+  c("staffReview.decide", childA, bookAUnderReview, "child_not_allowed", "child"),
+  c("staffReview.decide", coAuthorB, bookAUnderReview, "co_author_not_allowed", "co-author"),
+  c("staffReview.decide", retentionJob, bookAUnderReview, "system_not_allowed", "no job decides a review"),
+
   // The privacy dashboard (SS-66).
   c("childData.review", parentA, familyA, true, "parent, no PIN needed to look"),
   c("childData.review", childA, familyA, "child_not_allowed", "a child"),

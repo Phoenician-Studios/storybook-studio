@@ -16,6 +16,7 @@ import {
   bookStatuses,
   contributorRoles,
   pageLayouts,
+  reviewHolds,
   storyPageCounts,
 } from "./enums";
 import { childProfile, family, parentUser } from "./family";
@@ -41,6 +42,15 @@ export const book = sqliteTable(
      * changes with every page save and status change, so it can't say that.
      */
     titleUpdatedAt: timestamp("title_updated_at"),
+    /**
+     * A staff review hold (SS-110), apart from open flags: `needs_review` (set
+     * by the retention backstop when it deletes a flag nobody resolved) or
+     * `blocked` (set by a reviewer). The release gate refuses while it is set;
+     * only a reviewer clears it. No content.
+     */
+    reviewHold: text("review_hold", { enum: reviewHolds }),
+    /** When the review hold was set, for the time-to-resolve metric. */
+    reviewHoldAt: timestamp("review_hold_at"),
     lastEditedAt: timestamp("last_edited_at")
       .notNull()
       .$defaultFn(() => new Date()),
@@ -51,6 +61,7 @@ export const book = sqliteTable(
     index("book_status_last_edited_idx").on(t.status, t.lastEditedAt),
     check("book_mode_check", oneOf(t.mode, bookModes)),
     check("book_status_check", oneOf(t.status, bookStatuses)),
+    check("book_review_hold_check", oneOf(t.reviewHold, reviewHolds)),
   ],
 );
 

@@ -1,0 +1,425 @@
+import type { Actor, SystemActor } from "@storybook-studio/policy";
+import { and, eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  AccessDeniedError,
+  approveBook,
+  BookNeedsReviewError,
+  checkBookForRelease,
+  decideReviewItem,
+  InvalidInputError,
+  issueReviewPictureUrl,
+  listReviewQueue,
+  purgeResolvedModerationFlags,
+  ReviewNotAllowedError,
+  staffResolver,
+  updatePageText,
+  viewReviewPage,
+  viewReviewText,
+  type AccessContext,
+  type Database,
+  type MediaBucket,
+  type MediaContext,
+  type ReviewDecisionInput,
+} from "../../src/access";
+import { asset, auditLog, book, family, moderationFlag, order, orderItem, page, printJob } from "../../src/schema";
+import { localD1 } from "./d1";
+import { actors, child, ids, parent, seed } from "./seed";
+
+// The staff review queue (SS-110), against a local D1: staff list open flags,
+// held books and flagged print orders (IDs, categories and times only), read
+// the flagged text and page live from the book (every view audited), and
+// approve, block, request a change or escalate with a reason code (audited).
+// Parents, children, other families and jobs are denied. The retention
+// backstop leaves a `needs_review` hold that only a reviewer clears.
+//
+// Synthetic data only: 555-01xx phone numbers, made-up names.
+
+let db: Database;
+let bucket: MediaBucket;
+let dispose: () => Promise<void>;
+const as = (actor: Actor): AccessContext => ({ db, actor });
+const staff1: Actor = { kind: "admin", staffId: "staff-1" };
+const staff2: Actor = { kind: "admin", staffId: "staff-2" };
+const retentionJob: SystemActor = { kind: "system", job: "retention" };
+const parentAPin = parent(ids.parentA, ids.famA, true);
+const parentCPin = parent(ids.parentC, ids.famC, true);
+const childB = child(ids.childB, ids.famB, ids.parentB);
+
+const phone = "Pip called 555-010-0199 to say hi.";
+const clean = "Pip peeked out of the cave. The night was so dark.";
+const day = 86_400_000;
+
+const secret = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+const media = (): MediaContext => ({ bucket, signingSecret: secret });
+
+const auditRows = () => db.select().from(auditLog);
+const auditCount = async () => (await auditRows()).length;
+const flagRow = async (id: string) => (await db.select().from(moderationFlag).where(eq(moderationFlag.id, id)))[0];
+const bookRow = async (id: string) => (await db.select().from(book).where(eq(book.id, id)))[0];
+
+async function expectDenied(run: () => Promise<unknown>, reason: string) {
+  const before = await auditCount();
+  const error = await run().then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(AccessDeniedError);
+  expect((error as AccessDeniedError).reason).toBe(reason);
+  // The denial is audited; nothing else is written.
+  expect(await auditCount()).toBe(before + 1);
+}
+
+async function expectRefused(run: () => Promise<unknown>, reason: string) {
+  const error = await run().then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(ReviewNotAllowedError);
+  expect((error as ReviewNotAllowedError).reason).toBe(reason);
+}
+
+/** A text-filter flag on the child's page, as a save would write it. */
+async function flagChildPage(id = "flag-1", category: "personal_info" | "grooming" | "profanity" = "personal_info", createdAt = new Date(Date.now() - 1000)) {
+  await db.insert(moderationFlag).values({
+    id,
+    familyId: ids.famA,
+    bookId: ids.bookA,
+    pageId: ids.childPage,
+    source: "text_filter",
+    category,
+    field: "page_text",
+    createdAt,
+  });
+}
+
+const approve = (flagId = "flag-1"): ReviewDecisionInput => ({ kind: "flag", flagId, decision: "approve", reasonCode: "no_issue_found" });
+
+beforeAll(async () => {
+  ({ db, bucket, dispose } = await localD1());
+  await seed(db);
+}, 60_000);
+
+afterAll(async () => {
+  await dispose();
+});
+
+beforeEach(async () => {
+  await db.delete(moderationFlag);
+  await db.delete(printJob);
+  await db.delete(orderItem);
+  await db.delete(order);
+  await db.delete(asset);
+  await db.delete(auditLog);
+  await db.update(family).set({ legalHold: false });
+  await db.update(page).set({ text: "Synthetic child text", textUpdatedAt: null, drawingAssetId: null });
+  await db.update(book).set({ status: "draft", reviewHold: null, reviewHoldAt: null });
+});
+
+describe("listReviewQueue", () => {
+  it("allowed: staff see open flags, held books and flagged print orders, with IDs, categories and times only; the view is audited", async () => {
+    await updatePageText(as(actors.childA), ids.childPage, phone);
+    await db.update(book).set({ reviewHold: "needs_review", reviewHoldAt: new Date() }).where(eq(book.id, ids.bookA2));
+    await db.insert(order).values({ id: "order-1", familyId: ids.famA, placedByParentUserId: ids.parentA });
+    await db.insert(orderItem).values([
+      { id: "item-1", orderId: "order-1", bookId: ids.bookA, product: "softcover_8x8", unitPriceCents: 1000 },
+      { id: "item-2", orderId: "order-1", bookId: ids.bookA2, product: "softcover_8x8", unitPriceCents: 1000 },
+    ]);
+    await db.insert(printJob).values([
+      { id: "job-flagged", orderItemId: "item-1", vendor: "synthetic", status: "queued" },
+      { id: "job-preflight", orderItemId: "item-2", vendor: "synthetic", status: "preflight_failed" },
+    ]);
+
+    const queue = await listReviewQueue(as(staff1));
+    expect(queue.flags).toMatchObject([
+      { bookId: ids.bookA, source: "text_filter", category: "personal_info", field: "page_text", pagePosition: 0, decision: null, legalHold: false },
+    ]);
+    expect(queue.heldBooks).toMatchObject([{ bookId: ids.bookA2, hold: "needs_review" }]);
+    expect(queue.printJobs.map((j) => [j.printJobId, j.reason]).sort()).toEqual([
+      ["job-flagged", "book_held"],
+      ["job-preflight", "preflight_failed"],
+    ]);
+    // Never the book's words.
+    expect(JSON.stringify(queue)).not.toContain("555");
+    expect(JSON.stringify(queue)).not.toContain("Synthetic Book");
+    expect(await auditRows()).toMatchObject([{ actorType: "staff", actorId: "staff-1", action: "staffQueue.view" }]);
+  });
+
+  it("puts child-safety categories first", async () => {
+    await flagChildPage("flag-old", "profanity", new Date(Date.now() - 5000));
+    await flagChildPage("flag-safety", "grooming", new Date(Date.now() - 1000));
+    const queue = await listReviewQueue(as(staff1));
+    expect(queue.flags.map((f) => f.flagId)).toEqual(["flag-safety", "flag-old"]);
+  });
+
+  it("denied: the family's parent (with the PIN), a child, another family's parent and child, and the jobs", async () => {
+    await flagChildPage();
+    await expectDenied(() => listReviewQueue(as(parentAPin)), "staff_not_allowed");
+    await expectDenied(() => listReviewQueue(as(actors.childA)), "staff_not_allowed");
+    await expectDenied(() => listReviewQueue(as(parentCPin)), "staff_not_allowed");
+    await expectDenied(() => listReviewQueue(as(childB)), "staff_not_allowed");
+    await expectDenied(() => listReviewQueue(as(retentionJob)), "system_not_allowed");
+  });
+});
+
+describe("viewReviewText and viewReviewPage: the flagged text and page, read live", () => {
+  it("allowed: staff read the field's current text, not a copy; every view is audited", async () => {
+    await updatePageText(as(actors.childA), ids.childPage, phone);
+    const [flag] = await db.select().from(moderationFlag);
+    const ref = { kind: "flag", flagId: flag!.id } as const;
+
+    expect(await viewReviewText(as(staff1), ref)).toEqual([{ field: "page_text", pageId: ids.childPage, pagePosition: 0, text: phone }]);
+    // The family changes the words: the reviewer sees the new ones (the flag stays open: personal info).
+    await updatePageText(as(actors.childA), ids.childPage, clean);
+    expect(await viewReviewText(as(staff1), ref)).toMatchObject([{ text: clean }]);
+
+    const views = (await auditRows()).filter((r) => r.action === "staffReview.viewContext");
+    expect(views).toHaveLength(2);
+    expect(views[0]).toMatchObject({ actorType: "staff", actorId: "staff-1", familyId: ids.famA, resourceType: "moderation_flag", resourceId: flag!.id });
+    for (const row of await auditRows()) expect(JSON.stringify(row)).not.toContain("Pip");
+  });
+
+  it("allowed: the page on demand, with its drawing reference and the writer's age band only", async () => {
+    await flagChildPage();
+    const ref = { kind: "flag", flagId: "flag-1" } as const;
+    const view = await viewReviewPage(as(staff1), ref);
+    expect(view).toEqual({ pageId: ids.childPage, position: 0, layout: "picture_top", text: "Synthetic child text", drawingAssetId: null, writerAgeBand: "5-8" });
+    expect(JSON.stringify(view)).not.toContain("Kid A");
+    expect((await auditRows()).filter((r) => r.action === "staffReview.viewContext")).toHaveLength(1);
+  });
+
+  it("allowed: a held book's text and any of its pages; a page from another book is refused", async () => {
+    await db.update(book).set({ reviewHold: "needs_review", reviewHoldAt: new Date() }).where(eq(book.id, ids.bookA));
+    const ref = { kind: "book", bookId: ids.bookA } as const;
+    const texts = await viewReviewText(as(staff1), ref);
+    expect(texts.map((t) => t.field)).toEqual(["book_title", "page_text", "page_text"]);
+    expect(await viewReviewPage(as(staff1), ref, { pageId: ids.coAuthorPage })).toMatchObject({ position: 1, writerAgeBand: null });
+    await expect(viewReviewPage(as(staff1), { kind: "book", bookId: ids.bookA2 }, { pageId: ids.childPage })).rejects.toBeInstanceOf(AccessDeniedError);
+    await db.update(book).set({ reviewHold: "needs_review" }).where(eq(book.id, ids.bookA2));
+    await expect(viewReviewPage(as(staff1), { kind: "book", bookId: ids.bookA2 }, { pageId: ids.childPage })).rejects.toBeInstanceOf(InvalidInputError);
+  });
+
+  it("allowed: a drawing on the queued book through a short-lived URL, audited; an asset of another book is refused", async () => {
+    await flagChildPage();
+    await db.insert(asset).values([
+      { id: "asset-a", familyId: ids.famA, bookId: ids.bookA, kind: "drawing", status: "ready", r2Key: "drawings/synthetic-a", contentType: "image/png" },
+      { id: "asset-a2", familyId: ids.famA, bookId: ids.bookA2, kind: "drawing", status: "ready", r2Key: "drawings/synthetic-a2", contentType: "image/png" },
+    ]);
+    const ref = { kind: "flag", flagId: "flag-1" } as const;
+    const url = await issueReviewPictureUrl(as(staff1), media(), ref, "asset-a");
+    expect(url.url).toMatch(/^\/media\//);
+    expect((await auditRows()).filter((r) => r.action === "staffReview.viewContext")).toMatchObject([{ metadata: { view: "picture", assetId: "asset-a" } }]);
+    await expect(issueReviewPictureUrl(as(staff1), media(), ref, "asset-a2")).rejects.toBeInstanceOf(InvalidInputError);
+  });
+
+  it("denied: staff on a book that isn't under review, the family's parent, a child, another family, a job and a missing flag", async () => {
+    const bookRef = { kind: "book", bookId: ids.bookA2 } as const;
+    await expectDenied(() => viewReviewText(as(staff1), bookRef), "staff_not_allowed");
+    await flagChildPage();
+    const ref = { kind: "flag", flagId: "flag-1" } as const;
+    await expectDenied(() => viewReviewText(as(parentAPin), ref), "staff_not_allowed");
+    await expectDenied(() => viewReviewPage(as(actors.childA), ref), "child_not_allowed");
+    await expectDenied(() => viewReviewText(as(actors.coAuthorB), ref), "co_author_not_allowed");
+    await expectDenied(() => viewReviewText(as(parentCPin), ref), "outside_family");
+    await expectDenied(() => viewReviewPage(as(childB), ref), "outside_family");
+    await expectDenied(() => viewReviewText(as(retentionJob), ref), "system_not_allowed");
+    await expectDenied(() => viewReviewText(as(staff1), { kind: "flag", flagId: "no-such-flag" }), "not_found");
+    // No view row was written for any of them.
+    expect((await auditRows()).filter((r) => r.action === "staffReview.viewContext")).toHaveLength(0);
+  });
+
+  it("refuses malformed input", async () => {
+    await expect(viewReviewText(as(staff1), { kind: "flag", flagId: "" })).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(viewReviewText(as(staff1), { kind: "page", flagId: "x" } as never)).rejects.toBeInstanceOf(InvalidInputError);
+  });
+});
+
+describe("decideReviewItem", () => {
+  it("approve: resolves the flag as the reviewer, clears the release gate, audits the reason code and reports the time to resolve", async () => {
+    await flagChildPage("flag-1", "personal_info", new Date(Date.now() - 60_000));
+    expect((await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).cleared).toBe(false);
+
+    const outcome = await decideReviewItem(as(staff1), approve());
+    expect(outcome.resolved).toMatchObject({ item: "flag", source: "text_filter", category: "personal_info", decision: "approve" });
+    expect(outcome.resolved!.msToResolve).toBeGreaterThanOrEqual(60_000);
+    expect(await flagRow("flag-1")).toMatchObject({ status: "resolved", decision: "approved", resolvedBy: staffResolver("staff-1") });
+
+    const [audit] = (await auditRows()).filter((r) => r.action === "staffReview.approve");
+    expect(audit).toMatchObject({
+      actorType: "staff",
+      actorId: "staff-1",
+      familyId: ids.famA,
+      resourceType: "moderation_flag",
+      resourceId: "flag-1",
+      metadata: { reasonCode: "no_issue_found", bookId: ids.bookA, source: "text_filter", category: "personal_info" },
+    });
+    expect(audit!.occurredAt).toBeInstanceOf(Date);
+    expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toMatchObject({ cleared: true });
+  });
+
+  it("block: resolves the flag and holds the book, sending an approved book back to review; only a reviewer approving the book lets it through", async () => {
+    await flagChildPage();
+    await db.update(book).set({ status: "approved" }).where(eq(book.id, ids.bookA));
+    expect(await decideReviewItem(as(staff1), { kind: "flag", flagId: "flag-1", decision: "block", reasonCode: "personal_info_present" })).toMatchObject({
+      resolved: { decision: "block" },
+    });
+    expect(await bookRow(ids.bookA)).toMatchObject({ status: "review", reviewHold: "blocked" });
+    expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({
+      cleared: false,
+      personalInfo: [],
+      changesRequested: [],
+      otherReview: true,
+    });
+    await expect(approveBook(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
+    // The parent can't clear it, even with the PIN.
+    await expectDenied(() => decideReviewItem(as(parentAPin), { kind: "book", bookId: ids.bookA, decision: "approve", reasonCode: "no_issue_found" }), "staff_not_allowed");
+
+    expect(await decideReviewItem(as(staff2), { kind: "book", bookId: ids.bookA, decision: "approve", reasonCode: "no_issue_found" })).toMatchObject({
+      resolved: { item: "book_hold", source: "blocked", decision: "approve" },
+    });
+    expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: null });
+    expect((await approveBook(as(parentAPin), ids.bookA)).status).toBe("approved");
+    expect((await auditRows()).map((r) => r.action).filter((a) => a.startsWith("staffReview."))).toEqual(["staffReview.block", "staffReview.approve"]);
+  });
+
+  it("request change: keeps the flag open and tells the family where to look (field and page only)", async () => {
+    await db.insert(moderationFlag).values({ id: "flag-fan", familyId: ids.famA, bookId: ids.bookA, pageId: ids.coAuthorPage, source: "staff", category: "fan_art" });
+    expect(await decideReviewItem(as(staff1), { kind: "flag", flagId: "flag-fan", decision: "request_change", reasonCode: "replace_third_party_ip" })).toEqual({
+      resolved: null,
+    });
+    expect(await flagRow("flag-fan")).toMatchObject({ status: "open", decision: "change_requested" });
+    expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({
+      cleared: false,
+      personalInfo: [],
+      changesRequested: [{ field: null, pagePosition: 1 }],
+      otherReview: false,
+    });
+    const queue = await listReviewQueue(as(staff1));
+    expect(queue.flags).toMatchObject([{ flagId: "flag-fan", decision: "change_requested", changedSinceDecision: false }]);
+  });
+
+  it("a request change shows as ready to look at again once the field's words change", async () => {
+    await flagChildPage("flag-1", "personal_info");
+    await decideReviewItem(as(staff1), { kind: "flag", flagId: "flag-1", decision: "request_change", reasonCode: "remove_personal_info" });
+    await new Promise((r) => setTimeout(r, 5));
+    await updatePageText(as(actors.childA), ids.childPage, clean);
+    const queue = await listReviewQueue(as(staff1));
+    expect(queue.flags).toMatchObject([{ flagId: "flag-1", decision: "change_requested", changedSinceDecision: true }]);
+    // Still held until a reviewer approves: the parent can't clear personal information.
+    expect((await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).cleared).toBe(false);
+    await decideReviewItem(as(staff1), { kind: "flag", flagId: "flag-1", decision: "approve", reasonCode: "personal_info_removed" });
+    expect((await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).cleared).toBe(true);
+  });
+
+  it("child safety: never a change request, and closing as fine needs a second reviewer after an escalation", async () => {
+    await flagChildPage("flag-1", "grooming");
+    await expectRefused(() => decideReviewItem(as(staff1), { kind: "flag", flagId: "flag-1", decision: "request_change", reasonCode: "change_language" }), "not_for_this_category");
+    await expectRefused(() => decideReviewItem(as(staff1), { kind: "flag", flagId: "flag-1", decision: "approve", reasonCode: "fiction_in_context" }), "second_reviewer_required");
+
+    await decideReviewItem(as(staff1), { kind: "flag", flagId: "flag-1", decision: "escalate", reasonCode: "possible_abuse_disclosure" });
+    expect(await flagRow("flag-1")).toMatchObject({ status: "open", decision: "escalated", escalatedBy: "staff-1" });
+    await expectRefused(() => decideReviewItem(as(staff1), { kind: "flag", flagId: "flag-1", decision: "escalate", reasonCode: "second_opinion" }), "already_escalated");
+    // The person who escalated can't close it themselves.
+    await expectRefused(() => decideReviewItem(as(staff1), { kind: "flag", flagId: "flag-1", decision: "approve", reasonCode: "fiction_in_context" }), "second_reviewer_required");
+    expect((await listReviewQueue(as(staff1))).flags).toMatchObject([{ flagId: "flag-1", escalatedByMe: true }]);
+    expect((await listReviewQueue(as(staff2))).flags).toMatchObject([{ flagId: "flag-1", escalatedByMe: false }]);
+
+    await decideReviewItem(as(staff2), { kind: "flag", flagId: "flag-1", decision: "approve", reasonCode: "fiction_in_context" });
+    expect(await flagRow("flag-1")).toMatchObject({ status: "resolved", decision: "approved", resolvedBy: staffResolver("staff-2") });
+    // Blocking needs no second reviewer: it is the safe direction.
+    await flagChildPage("flag-2", "grooming");
+    await decideReviewItem(as(staff1), { kind: "flag", flagId: "flag-2", decision: "block", reasonCode: "unsafe_content" });
+    expect(await flagRow("flag-2")).toMatchObject({ decision: "blocked" });
+  });
+
+  it("refuses a decision on a flag that is no longer open, a book with no hold, and an unknown reason code", async () => {
+    await flagChildPage();
+    await decideReviewItem(as(staff1), approve());
+    await db.update(book).set({ reviewHold: null }).where(eq(book.id, ids.bookA));
+    // The book is no longer under review, so staff are denied outright.
+    await expectDenied(() => decideReviewItem(as(staff1), approve()), "staff_not_allowed");
+
+    await flagChildPage("flag-2");
+    await db.update(moderationFlag).set({ status: "dismissed" }).where(eq(moderationFlag.id, "flag-2"));
+    await flagChildPage("flag-3");
+    await expectRefused(() => decideReviewItem(as(staff1), approve("flag-2")), "not_open");
+    await expectRefused(() => decideReviewItem(as(staff1), { kind: "book", bookId: ids.bookA, decision: "approve", reasonCode: "no_issue_found" }), "not_held");
+    await expect(decideReviewItem(as(staff1), { kind: "flag", flagId: "flag-3", decision: "approve", reasonCode: "unsafe_content" } as never)).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(decideReviewItem(as(staff1), { kind: "book", bookId: ids.bookA, decision: "escalate", reasonCode: "second_opinion" } as never)).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(decideReviewItem(as(staff1), { ...approve("flag-3"), note: "free text" } as never)).rejects.toBeInstanceOf(InvalidInputError);
+  });
+
+  it("denied: the family's parent (with the PIN), a child, a co-author, another family, a job and staff on a book not under review", async () => {
+    await flagChildPage();
+    await expectDenied(() => decideReviewItem(as(parentAPin), approve()), "staff_not_allowed");
+    await expectDenied(() => decideReviewItem(as(actors.childA), approve()), "child_not_allowed");
+    await expectDenied(() => decideReviewItem(as(actors.coAuthorB), approve()), "co_author_not_allowed");
+    await expectDenied(() => decideReviewItem(as(parentCPin), approve()), "outside_family");
+    await expectDenied(() => decideReviewItem(as(childB), approve()), "outside_family");
+    await expectDenied(() => decideReviewItem(as(retentionJob), approve()), "system_not_allowed");
+    await expectDenied(() => decideReviewItem(as(staff1), { kind: "book", bookId: ids.bookA2, decision: "block", reasonCode: "policy_other" }), "staff_not_allowed");
+    expect(await flagRow("flag-1")).toMatchObject({ status: "open", decision: null });
+  });
+});
+
+describe("the retention backstop keeps a book held for review (SS-110 fix to SS-115)", () => {
+  it("end to end: a never-resolved flag deleted at 24 months leaves a needs_review hold that only a reviewer clears", async () => {
+    const t0 = Date.now();
+    await updatePageText(as(actors.childA), ids.childPage, phone);
+    await db.update(moderationFlag).set({ createdAt: new Date(t0 - 731 * day) });
+    await updatePageText(as(actors.childA), ids.childPage, clean);
+    expect((await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).cleared).toBe(false);
+
+    expect(await purgeResolvedModerationFlags(as(retentionJob), t0)).toMatchObject({ deleted: 1 });
+    expect(await db.select().from(moderationFlag)).toHaveLength(0);
+    expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: "needs_review" });
+
+    // Still held: the parent can't approve, share or publish it, even with the PIN.
+    expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({
+      cleared: false,
+      personalInfo: [],
+      changesRequested: [],
+      otherReview: true,
+    });
+    await expect(approveBook(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
+    await expectDenied(() => decideReviewItem(as(parentAPin), { kind: "book", bookId: ids.bookA, decision: "approve", reasonCode: "no_issue_found" }), "staff_not_allowed");
+
+    // A reviewer finds it in the queue, reads the book and clears the hold.
+    expect((await listReviewQueue(as(staff1))).heldBooks).toMatchObject([{ bookId: ids.bookA, hold: "needs_review" }]);
+    expect(await viewReviewText(as(staff1), { kind: "book", bookId: ids.bookA })).toContainEqual({ field: "page_text", pageId: ids.childPage, pagePosition: 0, text: clean });
+    const outcome = await decideReviewItem(as(staff1), { kind: "book", bookId: ids.bookA, decision: "approve", reasonCode: "personal_info_removed" });
+    expect(outcome.resolved).toMatchObject({ item: "book_hold", source: "needs_review", category: null });
+    expect((await approveBook(as(parentAPin), ids.bookA)).status).toBe("approved");
+  });
+
+  it("a dropped AI output's flag leaves no hold, a later night doesn't hold again, and a legal hold keeps the flag and sets nothing", async () => {
+    const t0 = Date.now();
+    await db.insert(moderationFlag).values({
+      id: "flag-ai",
+      familyId: ids.famA,
+      bookId: ids.bookA,
+      pageId: ids.childPage,
+      source: "ai_output",
+      category: "violence",
+      aiFeature: "story_coach",
+      createdAt: new Date(t0 - 731 * day),
+    });
+    expect(await purgeResolvedModerationFlags(as(retentionJob), t0)).toMatchObject({ deleted: 1 });
+    expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: null });
+
+    await flagChildPage("flag-old", "profanity", new Date(t0 - 731 * day));
+    await db.update(family).set({ legalHold: true }).where(eq(family.id, ids.famA));
+    expect(await purgeResolvedModerationFlags(as(retentionJob), t0)).toMatchObject({ deleted: 0, held: 1 });
+    expect(await flagRow("flag-old")).toBeDefined();
+    expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: null });
+  });
+
+  it("doesn't change an existing blocked hold into needs_review", async () => {
+    const t0 = Date.now();
+    await flagChildPage("flag-old", "profanity", new Date(t0 - 731 * day));
+    await db.update(book).set({ reviewHold: "blocked", reviewHoldAt: new Date(t0 - day) }).where(eq(book.id, ids.bookA));
+    await purgeResolvedModerationFlags(as(retentionJob), t0);
+    expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: "blocked" });
+    expect(await db.select().from(moderationFlag).where(and(eq(moderationFlag.id, "flag-old")))).toHaveLength(0);
+  });
+});
