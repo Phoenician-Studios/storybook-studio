@@ -121,6 +121,15 @@ export interface ActionResourceMap {
    */
   "aiModeration.flag": PageResource;
   /**
+   * Record a moderation flag on the book's own story text (SS-106): page
+   * text, the title, cover text, the dedication or a suggestion. The flag
+   * holds the category, the field, the page (if any) and the time, never the
+   * text. Written by the data-access layer when a save, or the release gate
+   * before print or publish, finds something with the local text checks (no
+   * vendor). Whoever works on the book's content, with VPC.
+   */
+  "storyText.flag": BookResource;
+  /**
    * Store an AI version of the page's picture (SS-86): a released, labelled
    * Magic Polish output (SS-83), next to the child's original, which it never
    * replaces. Never chosen on save. Whoever may change the page, with VPC and
@@ -243,6 +252,7 @@ const actionList = {
   "aiAccess.read": true,
   "aiUse.record": true,
   "aiModeration.flag": true,
+  "storyText.flag": true,
   "aiVersion.save": true,
   "aiVersion.choose": true,
   "aiVersion.keepOriginal": true,

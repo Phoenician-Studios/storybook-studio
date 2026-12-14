@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Editor } from "@tiptap/react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadTestSpeller } from "@/lib/editor/test-speller";
 import { PageEditor } from "./PageEditor";
 import { editorAttributes } from "./PageTextBox";
@@ -212,6 +212,77 @@ describe("text stays inside the safe area", () => {
     pretendBoxHolds(10);
     editor.commands.deleteRange({ from: 1, to: 5 });
     expect(editor.getText()).toBe("peeked out of the cave.");
+  });
+});
+
+describe("the story-text filter prompt (SS-106)", () => {
+  it("saves the words as written and shows the gentle prompt when the server finds personal information", async () => {
+    const onSaveText = vi.fn(async (text: string) => ({ personalInfo: text.includes("555") }));
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} onSaveText={onSaveText} saveDelayMs={10} />);
+    const editor = await editorOf();
+    editor.commands.insertContent("Pip called 555-010-0199.");
+
+    expect(await screen.findByRole("status", { name: "Keep it private" })).toBeTruthy();
+    expect(onSaveText).toHaveBeenLastCalledWith("Pip called 555-010-0199.");
+    // The child's words are never changed or hidden.
+    expect(editor.getText()).toBe("Pip called 555-010-0199.");
+
+    // Dismissed, it stays away while the details are still there...
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    editor.commands.insertContent(" Hi!");
+    await waitFor(() => expect(onSaveText).toHaveBeenLastCalledWith("Pip called 555-010-0199. Hi!"));
+    expect(screen.queryByRole("status", { name: "Keep it private" })).toBeNull();
+
+    // ...and comes back only after a clean save and a new finding.
+    editor.commands.setContent("<p>Pip flew home.</p>", { emitUpdate: true });
+    await waitFor(() => expect(onSaveText).toHaveBeenLastCalledWith("Pip flew home."));
+    editor.commands.insertContent(" Call 555-010-0188.");
+    expect(await screen.findByRole("status", { name: "Keep it private" })).toBeTruthy();
+  });
+
+  it("shows nothing when the server finds no personal information, or without a save hook", async () => {
+    const onSaveText = vi.fn(async () => ({ personalInfo: false }));
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} onSaveText={onSaveText} saveDelayMs={10} />);
+    (await editorOf()).commands.insertContent("Pip peeked out.");
+    await waitFor(() => expect(onSaveText).toHaveBeenCalled());
+    expect(screen.queryByRole("status", { name: "Keep it private" })).toBeNull();
+  });
+
+  // Codex P2 (round 3) on 139e689: overlapping autosaves could land out of order.
+  it("saves one at a time, sending only the newest words once a slow save finishes", async () => {
+    let running = 0;
+    let maxRunning = 0;
+    const resolvers: (() => void)[] = [];
+    const onSaveText = vi.fn((text: string) => {
+      void text;
+      running += 1;
+      maxRunning = Math.max(maxRunning, running);
+      return new Promise<{ personalInfo: boolean }>((resolve) => {
+        resolvers.push(() => {
+          running -= 1;
+          resolve({ personalInfo: false });
+        });
+      });
+    });
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} onSaveText={onSaveText} saveDelayMs={10} />);
+    const editor = await editorOf();
+    editor.commands.insertContent("Pip");
+    await waitFor(() => expect(onSaveText).toHaveBeenCalledTimes(1));
+
+    // Two more edits while the first save is still in flight.
+    editor.commands.insertContent(" flew");
+    await new Promise((r) => setTimeout(r, 40));
+    editor.commands.insertContent(" home.");
+    await new Promise((r) => setTimeout(r, 40));
+    expect(onSaveText).toHaveBeenCalledTimes(1);
+
+    resolvers.shift()?.();
+    await waitFor(() => expect(onSaveText).toHaveBeenCalledTimes(2));
+    expect(onSaveText).toHaveBeenLastCalledWith("Pip flew home.");
+    resolvers.shift()?.();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(onSaveText).toHaveBeenCalledTimes(2);
+    expect(maxRunning).toBe(1);
   });
 });
 

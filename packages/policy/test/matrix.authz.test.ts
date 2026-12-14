@@ -293,6 +293,16 @@ const cases: Case[] = [
   c("aiModeration.flag", admin, childPage, "staff_not_allowed", "staff"),
   c("aiModeration.flag", retentionJob, childPage, "system_not_allowed", "the retention job"),
   c("aiModeration.flag", childA, { ...childPage, book: { ...bookA, family: scope("fam-a", ["vpc"]) } }, "consent_required", "no ai_features consent"),
+  c("storyText.flag", childA, bookA, true, "flag on the contributing child's own story text"),
+  c("storyText.flag", parentA, bookA, true, "the family's parent saves or approves"),
+  c("storyText.flag", coAuthorB, bookA, true, "an invited co-author's page text or suggestion"),
+  c("storyText.flag", siblingA, bookA, "not_a_contributor", "non-contributing child"),
+  c("storyText.flag", coAuthorB, bookA2, "outside_family", "co-author not invited to this book"),
+  c("storyText.flag", childB, bookA, "outside_family", "cross-family child"),
+  c("storyText.flag", parentC, bookA, "outside_family", "cross-family parent"),
+  c("storyText.flag", admin, bookA, "staff_not_allowed", "staff"),
+  c("storyText.flag", retentionJob, bookA, "system_not_allowed", "the retention job"),
+  c("storyText.flag", parentA, { ...bookA, family: famANoConsent }, "consent_required", "no VPC"),
   // AI versions of the picture (SS-86): saving and choosing need VPC and
   // ai_features; undo needs only VPC, so it works after AI is turned off.
   c("aiVersion.save", childA, childPage, true, "Magic Polish output saved next to the child's original"),

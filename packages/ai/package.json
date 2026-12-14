@@ -15,6 +15,7 @@
   "dependencies": {
     "@storybook-studio/flags": "0.0.0",
     "@storybook-studio/observability": "0.0.0",
+    "@storybook-studio/text-scan": "0.0.0",
     "zod": "^4.6.6"
   },
   "devDependencies": {

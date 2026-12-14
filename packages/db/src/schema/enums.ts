@@ -96,6 +96,20 @@ export const moderationCategories = [
 export const moderationStatuses = ["open", "resolved", "dismissed"] as const;
 
 /**
+ * Which piece of a book's own story text a text-filter flag (source
+ * `text_filter`, SS-106) is about. The flag names the field and points at the
+ * book (and the page, for page text and suggestions); it never copies the text.
+ */
+export const moderationFields = [
+  "page_text",
+  "book_title",
+  "cover_title",
+  "back_blurb",
+  "dedication",
+  "suggestion",
+] as const;
+
+/**
  * What a consent record covers. `vpc` is verifiable parental consent for the
  * service itself. Every other value is a separate, non-integral disclosure
  * with its own toggle (CLAUDE.md: don't bundle them). Which AI processing
