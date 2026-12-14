@@ -13,6 +13,7 @@ export {
   createChildProfile,
   getChildProfile,
   listChildProfiles,
+  setChildAiLevel,
   type AgeBand,
   type AiLevel,
   type ChildAvatar,
@@ -27,6 +28,23 @@ export {
   type ChildSignInResult,
   type KidModeProfile,
 } from "./kidMode";
+export {
+  exitKidMode,
+  getGrownUpPinStatus,
+  grownUpPinPattern,
+  grownUpUnlockTtlMs,
+  grownUpWindowMs,
+  isWeakGrownUpPin,
+  lockGrownUpGate,
+  maxGrownUpAttempts,
+  setGrownUpPin,
+  unlockGrownUpGate,
+  type ExitKidModeResult,
+  type GrownUpPinStatus,
+  type GrownUpUnlockResult,
+  type NewGrownUpPin,
+  type SetGrownUpPinResult,
+} from "./grownUpPin";
 export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook } from "./books";
 export { listPages, updatePageText, type PageView } from "./pages";
 export {

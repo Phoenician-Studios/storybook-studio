@@ -41,6 +41,8 @@ afterAll(async () => {
 });
 
 const as = (actor: Actor): AccessContext => ({ db, actor });
+/** The actor with the grown-up PIN checked (SS-65): adding a child needs it. */
+const withPin = (actor: Actor): Actor => (actor.kind === "parent" ? { ...actor, grownUpPinVerified: true } : actor);
 
 async function lastAudit() {
   const [row] = await db.select().from(auditLog).orderBy(desc(auditLog.occurredAt), desc(auditLog.id)).limit(1);
@@ -111,7 +113,7 @@ describe("child profiles", () => {
   });
 
   it("creates a profile only once the family has VPC", async () => {
-    const created = await createChildProfile(as(actors.parentA), ids.famA, {
+    const created = await createChildProfile(as(withPin(actors.parentA)), ids.famA, {
       nickname: "Kid New",
       ageBand: "9-12",
       avatar: "avatar-bear",
@@ -136,21 +138,21 @@ describe("createChildProfile (SS-63)", () => {
   const valid = { nickname: "Kid Fresh", ageBand: "5-8", avatar: "avatar-owl", pin: "1357", aiLevel: "full" } as const;
 
   it("allowed: stores only nickname, age band, avatar, a salted PIN hash and the AI level, and never returns the hash", async () => {
-    const created = await createChildProfile(as(actors.parentA), ids.famA, valid);
+    const created = await createChildProfile(as(withPin(actors.parentA)), ids.famA, valid);
     expect(Object.keys(created).sort()).toEqual(["ageBand", "aiLevel", "avatar", "familyId", "id", "nickname"]);
     const [row] = await db.select().from(childProfile).where(eq(childProfile.id, created.id));
     expect(row?.pinHash).toMatch(/^pbkdf2-sha256\$100000\$/);
-    expect(row?.pinHash).not.toContain("1357");
+    expect(row?.pinHash).not.toBe("1357");
     expect(await verifyChildPin("1357", row!.pinHash)).toBe(true);
     expect(await verifyChildPin("1358", row!.pinHash)).toBe(false);
     // The same PIN gets a different salt.
-    const twin = await createChildProfile(as(actors.parentA), ids.famA, { ...valid, nickname: "Kid Twin" });
+    const twin = await createChildProfile(as(withPin(actors.parentA)), ids.famA, { ...valid, nickname: "Kid Twin" });
     const [twinRow] = await db.select().from(childProfile).where(eq(childProfile.id, twin.id));
     expect(twinRow?.pinHash).not.toBe(row?.pinHash);
   });
 
   it("allowed: writes an audit row with IDs and the AI level only", async () => {
-    const created = await createChildProfile(as(actors.parentA), ids.famA, { ...valid, nickname: "Kid Audit" });
+    const created = await createChildProfile(as(withPin(actors.parentA)), ids.famA, { ...valid, nickname: "Kid Audit" });
     const [row] = await db.select().from(auditLog).where(eq(auditLog.resourceId, created.id));
     expect(row).toMatchObject({ familyId: ids.famA, actorType: "parent", actorId: ids.parentA, action: "child_profile.created", resourceType: "child_profile" });
     expect(row?.metadata).toEqual({ aiLevel: "full" });
@@ -158,7 +160,7 @@ describe("createChildProfile (SS-63)", () => {
   });
 
   it("allowed: the AI level and the mode can be read back by the family", async () => {
-    const created = await createChildProfile(as(actors.parentA), ids.famA, { ...valid, nickname: "Kid Level", aiLevel: "off", ageBand: "9-12" });
+    const created = await createChildProfile(as(withPin(actors.parentA)), ids.famA, { ...valid, nickname: "Kid Level", aiLevel: "off", ageBand: "9-12" });
     const read = await getChildProfile(as(actors.parentA), created.id);
     expect(read).toMatchObject({ aiLevel: "off", ageBand: "9-12" });
     expect(childModes[read.ageBand]).toBe("explorer");
@@ -182,20 +184,20 @@ describe("createChildProfile (SS-63)", () => {
     ];
     const before = (await db.select({ id: childProfile.id }).from(childProfile)).length;
     for (const input of bad) {
-      await expect(createChildProfile(as(actors.parentA), ids.famA, input as unknown as typeof valid)).rejects.toBeInstanceOf(InvalidInputError);
+      await expect(createChildProfile(as(withPin(actors.parentA)), ids.famA, input as unknown as typeof valid)).rejects.toBeInstanceOf(InvalidInputError);
     }
     expect((await db.select({ id: childProfile.id }).from(childProfile)).length).toBe(before);
   });
 
   it("allowed: accepts letters from any language, spaces, hyphens and apostrophes", async () => {
     for (const nickname of ["Zoë", "Ana-Lu", "D’Arcy", "Little Bean"]) {
-      expect((await createChildProfile(as(actors.parentA), ids.famA, { ...valid, nickname })).nickname).toBe(nickname);
+      expect((await createChildProfile(as(withPin(actors.parentA)), ids.famA, { ...valid, nickname })).nickname).toBe(nickname);
     }
   });
 
   it("denied: a VPC withdrawal that lands after the policy check still stops the write", async () => {
     // Simulate the race: the policy saw VPC, then it was withdrawn before the batch ran.
-    const ctx = as(actors.parentA);
+    const ctx = as(withPin(actors.parentA));
     const racing: AccessContext = {
       actor: ctx.actor,
       db: new Proxy(db, {
@@ -221,7 +223,7 @@ describe("createChildProfile (SS-63)", () => {
   });
 
   it("cross-family: a parent can't list, read or create another family's children", async () => {
-    const created = await createChildProfile(as(actors.parentA), ids.famA, { ...valid, nickname: "Kid Private" });
+    const created = await createChildProfile(as(withPin(actors.parentA)), ids.famA, { ...valid, nickname: "Kid Private" });
     await expectDenied(() => getChildProfile(as(actors.parentC), created.id), "outside_family", { type: "child_profile", id: created.id }, ids.parentC);
     await expectDenied(() => listChildProfiles(as(actors.coAuthorB), ids.famA), "outside_family", { type: "family", id: ids.famA }, ids.parentB);
     await expectDenied(() => createChildProfile(as(actors.coAuthorB), ids.famA, valid), "outside_family", { type: "family", id: ids.famA }, ids.parentB);

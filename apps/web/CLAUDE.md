@@ -24,6 +24,7 @@ The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Work
 | `components/consent/` | The notice, the verification fields and the separate-consent toggles (SS-62) |
 | `app/(parent)/family/children/`, `lib/children/`, `components/children/` | Child profiles (SS-63): the list and add form, the server action, labels and the preset avatars. See [docs/child-profiles.md](../../docs/child-profiles.md) |
 | `lib/kids/`, `components/kids/` | Kid mode (SS-64): the server actions (start kid mode, child sign-in, all done), the picture password (one picture per PIN digit) and the picture pad. See [docs/child-profiles.md](../../docs/child-profiles.md) |
+| `app/(parent)/settings/grown-up-pin/`, `app/(kids)/kids/grown-up/`, `lib/grownUp/`, `components/grownUp/` | The grown-up PIN (SS-65): set or change it with the password, leave kid mode with it, the server actions, the allowed return paths, and `GrownUpPinGate`, the approval gate later tickets reuse (print, sharing). See [docs/auth.md](../../docs/auth.md#grown-up-pin-ss-65) |
 | `e2e/`, `playwright.config.ts` | E2E tests (Playwright, `npm run test:e2e`) against `next dev` on a local D1 |
 | `lib/log.ts` | `serverLog`: scrubbed structured logs for server code (SS-35). See [docs/observability.md](../../docs/observability.md) |
 | `app/media/[token]/route.ts` | Signed, short-lived media URLs (SS-32): serves and accepts R2 objects for a valid token only. See [docs/media-storage.md](../../docs/media-storage.md) |

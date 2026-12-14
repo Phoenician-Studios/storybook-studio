@@ -29,6 +29,8 @@ const coreTables = [
   "auth_verification",
   "child_session",
   "child_sign_in_attempt",
+  "grown_up_unlock",
+  "grown_up_attempt",
 ];
 
 describe("migrations", () => {

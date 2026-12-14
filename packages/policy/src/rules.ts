@@ -100,20 +100,31 @@ export const rules: Rules = {
   "family.update": parentOnly(ownFamily),
   "family.delete": parentOnly(ownFamily, { pin: true }),
   "consent.read": parentOnly(ownFamily),
-  "consent.record": parentOnly(ownFamily),
+  // Changing consent (giving or withdrawing VPC, any toggle on or off) is
+  // behind the grown-up PIN (SS-65), so a child on a signed-in device can't.
+  // A forgotten PIN is replaced with the account password, so withdrawal is
+  // never blocked for the parent.
+  "consent.record": parentOnly(ownFamily, { pin: true }),
   // A separate consent can't stand without VPC, so it can only be turned on after it (SS-62).
-  "consent.grantSeparate": parentOnly(ownFamily, { consents: ["vpc"] }),
+  "consent.grantSeparate": parentOnly(ownFamily, { pin: true, consents: ["vpc"] }),
   "address.read": parentOnly(ownFamily),
   "address.manage": parentOnly(ownFamily),
   // The family's activity log (IDs only), for the family's parents and for staff support.
+  // The parent's own grown-up PIN (SS-65). Setting it also needs the account
+  // password and checking it is rate-limited; both in the data-access layer.
+  "grownUpPin.set": parentOnly(ownFamily),
+  "grownUpPin.unlock": parentOnly(ownFamily),
   "auditLog.read": (_actor, _resource, relation) => {
     if (relation === "familyParent" || relation === "staff") return allow;
     return deny(notAllowed[relation]);
   },
 
   "childProfile.list": parentOnly(ownFamily),
-  // No child profile before verifiable parental consent (CLAUDE.md).
-  "childProfile.create": parentOnly(ownFamily, { consents: ["vpc"] }),
+  // No child profile before verifiable parental consent (CLAUDE.md). Behind
+  // the grown-up PIN too (SS-65): it sets the child's AI level, and the
+  // check that a child PIN differs from the grown-up PIN must not become a
+  // way to guess the grown-up PIN.
+  "childProfile.create": parentOnly(ownFamily, { pin: true, consents: ["vpc"] }),
   "childProfile.read": (actor, resource, relation) => {
     if (relation === "familyParent") return allow;
     if (relation === "familyChild") {
@@ -128,6 +139,9 @@ export const rules: Rules = {
   "childProfile.delete": parentOnly(ownFamily),
   // A child signs in only under a parent session of their own family, and only after VPC (SS-64).
   "childProfile.signIn": parentOnly(ownFamily, { consents: ["vpc"] }),
+  // The parent's AI setting, not data about the child, so it stays open after
+  // a withdrawal (to turn AI off); AI calls themselves need VPC and ai_features.
+  "childProfile.setAiLevel": parentOnly(ownFamily, { pin: true }),
 
   "book.list": (_actor, _resource, relation) =>
     relation === "familyParent" || relation === "familyChild" ? allow : deny(notAllowed[relation]),

@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { giveConsent, signUpAndVerify } from "./helpers";
+import { giveConsent, grownUpPin, signUpAndVerify } from "./helpers";
 
 // E2E: child sign-in by picture password under the parent session (SS-64).
 // A parent adds a child, turns kid mode on, and the child taps the 4
 // pictures for their PIN. While kid mode is on, the parent area is closed on
-// this device; "I'm a grown-up" signs the parent out. Synthetic data only.
+// this device; "I'm a grown-up" asks for the grown-up PIN (SS-65). Synthetic
+// data only.
 
 const pin = "2468"; // Tree, Fish, Star, Apple
 
@@ -64,11 +65,19 @@ test("a child signs in with their pictures, and can't reach the parent area", as
   await page.goto("/family");
   await page.waitForURL("**/kids");
 
-  // The grown-up signs out to leave kid mode.
-  await page.getByRole("button", { name: "I’m a grown-up" }).click();
-  await page.waitForURL("**/sign-in");
+  // The grown-up leaves kid mode with the grown-up PIN (SS-65). A child's PIN doesn't work.
+  await page.getByRole("link", { name: "I’m a grown-up" }).click();
+  await page.waitForURL("**/kids/grown-up");
+  await page.getByLabel("Grown-up PIN", { exact: true }).fill(pin);
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await page.waitForURL("**/kids/grown-up?error=wrong_pin");
+  await expect(page.getByRole("alert").filter({ hasText: "That isn’t the grown-up PIN." })).toBeVisible();
+  await page.getByLabel("Grown-up PIN", { exact: true }).fill(grownUpPin);
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await page.waitForURL("**/family");
+  await expect(page.getByRole("button", { name: "Start kid mode" })).toBeVisible();
   await page.goto("/kids");
-  await expect(page.getByRole("heading", { name: "Ask a grown-up to sign in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hand this device to your child" })).toBeVisible();
 });
 
 test("kid sign-in needs a parent session on the device", async ({ page }) => {

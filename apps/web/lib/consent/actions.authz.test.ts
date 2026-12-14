@@ -113,6 +113,12 @@ describe("grantParentalConsent", () => {
     recordParentalConsent.mockRejectedValue(new AccessDeniedError("outside_family"));
     await expect(grantParentalConsent(form(validGrant))).rejects.toEqual(new Redirected("/consent?error=failed"));
   });
+
+  it("denied: without the grown-up PIN, asks for it (SS-65)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    recordParentalConsent.mockRejectedValue(new AccessDeniedError("grown_up_pin_required"));
+    await expect(grantParentalConsent(form(validGrant))).rejects.toEqual(new Redirected("/consent?error=pin"));
+  });
 });
 
 describe("revokeParentalConsentAction", () => {
@@ -146,6 +152,12 @@ describe("revokeParentalConsentAction", () => {
     currentParent.mockResolvedValue(parentA);
     revokeParentalConsent.mockRejectedValue(new AccessDeniedError("child_not_allowed"));
     await expect(revokeParentalConsentAction(form({ confirmRevoke: "yes" }))).rejects.toEqual(new Redirected("/settings/consent?error=failed"));
+  });
+
+  it("denied: without the grown-up PIN, asks for it (SS-65)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    revokeParentalConsent.mockRejectedValue(new AccessDeniedError("grown_up_pin_required"));
+    await expect(revokeParentalConsentAction(form({ confirmRevoke: "yes" }))).rejects.toEqual(new Redirected("/settings/consent?error=pin"));
   });
 });
 
@@ -207,6 +219,10 @@ describe("setSeparateConsentAction (SS-62)", () => {
     setSeparateConsent.mockRejectedValueOnce(new AccessDeniedError("outside_family"));
     await expect(setSeparateConsentAction(form({ purpose: "narration", value: "on" }))).rejects.toEqual(
       new Redirected("/settings/consent?toggleError=failed#privacy"),
+    );
+    setSeparateConsent.mockRejectedValueOnce(new AccessDeniedError("grown_up_pin_required"));
+    await expect(setSeparateConsentAction(form({ purpose: "narration", value: "off" }))).rejects.toEqual(
+      new Redirected("/settings/consent?toggleError=pin#privacy"),
     );
   });
 });

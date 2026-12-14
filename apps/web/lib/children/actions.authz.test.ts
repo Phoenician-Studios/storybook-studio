@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const currentParent = vi.fn();
 const getBindings = vi.fn();
 const createChildProfile = vi.fn();
+const setChildAiLevel = vi.fn();
 const log = vi.fn();
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: () => getBindings() }));
@@ -14,6 +15,7 @@ vi.mock("@/lib/log", () => ({ serverLog: { log: (...args: unknown[]) => log(...a
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   createChildProfile: (...args: unknown[]) => createChildProfile(...args),
+  setChildAiLevel: (...args: unknown[]) => setChildAiLevel(...args),
 }));
 
 class Redirected extends Error {
@@ -28,7 +30,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const { AccessDeniedError, InvalidInputError } = await import("@storybook-studio/db/access");
-const { createChildProfileAction } = await import("./actions");
+const { createChildProfileAction, setChildAiLevelAction } = await import("./actions");
 
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
 const db = { synthetic: true };
@@ -45,6 +47,7 @@ beforeEach(() => {
   currentParent.mockReset();
   getBindings.mockReset();
   createChildProfile.mockReset();
+  setChildAiLevel.mockReset();
   log.mockReset();
   getBindings.mockResolvedValue({ db, appEnv: "local" });
   createChildProfile.mockResolvedValue({ id: "child-new" });
@@ -126,5 +129,55 @@ describe("createChildProfileAction", () => {
     createChildProfile.mockRejectedValue(new AccessDeniedError("consent_required"));
     await expect(createChildProfileAction(form(valid))).rejects.toBeInstanceOf(Redirected);
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/Kid New|2468/);
+  });
+});
+
+describe("createChildProfileAction and the grown-up PIN (SS-65)", () => {
+  it("denied: without the grown-up PIN, asks for it", async () => {
+    currentParent.mockResolvedValue(parentA);
+    createChildProfile.mockRejectedValue(new AccessDeniedError("grown_up_pin_required"));
+    await expect(createChildProfileAction(form(valid))).rejects.toEqual(new Redirected("/family/children?error=pin#add"));
+  });
+
+  it("refuses a child PIN that is the grown-up PIN", async () => {
+    currentParent.mockResolvedValue(parentA);
+    createChildProfile.mockRejectedValue(new InvalidInputError("pinMatchesGrownUpPin"));
+    await expect(createChildProfileAction(form(valid))).rejects.toEqual(new Redirected("/family/children?error=pin_conflict#add"));
+  });
+});
+
+describe("setChildAiLevelAction (SS-65)", () => {
+  it("allowed: changes one child's level, in the session's family", async () => {
+    const withPin = { ...parentA, grownUpPinVerified: true };
+    currentParent.mockResolvedValue(withPin);
+    setChildAiLevel.mockResolvedValue({ id: "child-a", aiLevel: "light" });
+    await expect(setChildAiLevelAction(form({ childProfileId: "child-a", aiLevel: "light" }))).rejects.toEqual(
+      new Redirected("/family/children?aiSaved=1#ai"),
+    );
+    expect(setChildAiLevel).toHaveBeenCalledWith({ db, actor: withPin }, "child-a", "light");
+  });
+
+  it("denied: without the grown-up PIN, asks for it; no session goes to sign-in; bad levels never reach the data layer", async () => {
+    currentParent.mockResolvedValue(parentA);
+    setChildAiLevel.mockRejectedValue(new AccessDeniedError("grown_up_pin_required"));
+    await expect(setChildAiLevelAction(form({ childProfileId: "child-a", aiLevel: "full" }))).rejects.toEqual(
+      new Redirected("/family/children?aiError=pin#ai"),
+    );
+    setChildAiLevel.mockClear();
+    await expect(setChildAiLevelAction(form({ childProfileId: "child-a", aiLevel: "max" }))).rejects.toEqual(
+      new Redirected("/family/children?aiError=invalid#ai"),
+    );
+    expect(setChildAiLevel).not.toHaveBeenCalled();
+    currentParent.mockResolvedValue(null);
+    await expect(setChildAiLevelAction(form({ childProfileId: "child-a", aiLevel: "full" }))).rejects.toEqual(new Redirected("/sign-in"));
+  });
+
+  it("cross-family: another family's child is refused by the policy and shown as a generic error", async () => {
+    currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c", grownUpPinVerified: true });
+    setChildAiLevel.mockRejectedValue(new AccessDeniedError("outside_family"));
+    await expect(setChildAiLevelAction(form({ childProfileId: "child-a", aiLevel: "full", familyId: "fam-a" }))).rejects.toEqual(
+      new Redirected("/family/children?aiError=failed#ai"),
+    );
+    expect(setChildAiLevel).toHaveBeenCalledWith({ db, actor: expect.objectContaining({ familyId: "fam-c" }) }, "child-a", "full");
   });
 });

@@ -2,8 +2,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 
-// Shared E2E steps: parent sign-up with email verification (SS-60) and VPC
-// with the local test verifier (SS-61). Synthetic data only.
+// Shared E2E steps: parent sign-up with email verification (SS-60), the
+// grown-up PIN (SS-65) and VPC with the local test verifier (SS-61).
+// Synthetic data only.
+
+export const password = "synthetic-password-1234";
+export const grownUpPin = "3917";
 
 const outboxDir = join(__dirname, "..", ".dev-outbox");
 
@@ -27,7 +31,7 @@ export async function signUpAndVerify(page: Page, email: string) {
   await page.goto("/sign-up");
   await page.getByLabel("Your name").fill("E2E Parent");
   await page.getByLabel("Your email").fill(email);
-  await page.getByLabel("Password").fill("synthetic-password-1234");
+  await page.getByLabel("Password").fill(password);
   // Cloudflare's Turnstile test site key passes on its own; wait for its token.
   await expect(page.locator('input[name="cf-turnstile-response"]')).toHaveValue(/.+/, { timeout: 60_000 });
   await page.getByRole("button", { name: "Create my account" }).click();
@@ -39,9 +43,37 @@ export async function signUpAndVerify(page: Page, email: string) {
   await page.waitForURL("**/family**");
 }
 
-/** Give VPC with the local test verifier, starting from the family page. */
+/** Set (or change) the grown-up PIN with the account password. Opens the approval gate on this device. */
+export async function setGrownUpPin(page: Page, pin = grownUpPin) {
+  await page.goto("/settings/grown-up-pin");
+  await page.getByLabel("Your account password").fill(password);
+  await page.getByLabel(/^(New PIN|PIN)$/).fill(pin);
+  await page.getByLabel("Type it again").fill(pin);
+  await page.getByRole("button", { name: "Save PIN" }).click();
+  await page.waitForURL(/\/(family|settings\/grown-up-pin\?saved=1)$/);
+}
+
+/**
+ * Enter the grown-up PIN at the approval gate on the current page. A page can
+ * show more than one gate (one per gated control); they all open the same
+ * gate, so the first one does.
+ */
+export async function unlockGate(page: Page, pin = grownUpPin) {
+  await page.getByLabel("Grown-up PIN", { exact: true }).first().fill(pin);
+  await page.getByRole("button", { name: "Unlock", exact: true }).first().click();
+}
+
+/** Give VPC with the local test verifier, setting the grown-up PIN first if needed (SS-65). */
 export async function giveConsent(page: Page) {
   await page.goto("/consent");
+  if ((await page.getByRole("link", { name: "Set your grown-up PIN" }).count()) > 0) {
+    await setGrownUpPin(page);
+    await page.goto("/consent");
+  }
+  if ((await page.getByRole("heading", { name: "Enter your grown-up PIN" }).count()) > 0) {
+    await unlockGate(page);
+    await page.waitForURL("**/consent");
+  }
   await page.getByLabel("Mark me as verified for local testing").check();
   await page.getByLabel(/I have read the notice above/).check();
   await page.getByRole("button", { name: "Give consent" }).click();

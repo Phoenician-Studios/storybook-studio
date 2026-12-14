@@ -36,6 +36,13 @@
       "when": 1797221531865,
       "tag": "0004_add_kid_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797226113478,
+      "tag": "0005_add_grown_up_pin",
+      "breakpoints": true
     }
   ]
 }

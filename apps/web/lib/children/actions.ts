@@ -1,6 +1,14 @@
 "use server";
 
-import { AccessDeniedError, ageBands, aiLevels, childAvatars, createChildProfile, InvalidInputError } from "@storybook-studio/db/access";
+import {
+  AccessDeniedError,
+  ageBands,
+  aiLevels,
+  childAvatars,
+  createChildProfile,
+  InvalidInputError,
+  setChildAiLevel,
+} from "@storybook-studio/db/access";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { currentParent } from "@/lib/auth";
@@ -24,7 +32,7 @@ const childForm = z.strictObject({
 
 const fields = ["nickname", "ageBand", "avatar", "pin", "pinConfirm", "aiLevel"] as const;
 
-type Outcome = "created" | "invalid" | "pin_mismatch" | "vpc" | "failed" | "signed_out";
+type Outcome = "created" | "invalid" | "pin_mismatch" | "pin_conflict" | "pin" | "vpc" | "failed" | "signed_out";
 
 async function create(formData: FormData): Promise<Outcome> {
   const parent = await currentParent();
@@ -48,9 +56,12 @@ async function create(formData: FormData): Promise<Outcome> {
   } catch (error) {
     if (error instanceof AccessDeniedError) {
       serverLog.log("warn", "child_profile.create_refused", { error: errorName(error), reason: error.reason });
+      // Adding a child needs the grown-up PIN (SS-65); the gate may have closed meanwhile.
+      if (error.reason === "grown_up_pin_required") return "pin";
       return error.reason === "consent_required" ? "vpc" : "failed";
     }
-    if (error instanceof InvalidInputError) return "invalid";
+    // A child's PIN can't be the grown-up PIN (SS-65).
+    if (error instanceof InvalidInputError) return error.field === "pinMatchesGrownUpPin" ? "pin_conflict" : "invalid";
     throw error;
   }
 }
@@ -62,4 +73,40 @@ export async function createChildProfileAction(formData: FormData): Promise<void
   if (outcome === "signed_out") redirect("/sign-in");
   if (outcome === "created") redirect("/family/children?added=1");
   redirect(`/family/children?error=${outcome}#add`);
+}
+
+// Changing a child's AI level (SS-65): the child's ID and the new level only.
+// The data-access layer checks the policy, which needs the grown-up PIN.
+const aiLevelForm = z.strictObject({ childProfileId: z.string().min(1).max(64), aiLevel: z.enum(aiLevels) });
+
+type AiLevelOutcome = "saved" | "invalid" | "pin" | "failed" | "signed_out";
+
+async function changeAiLevel(formData: FormData): Promise<AiLevelOutcome> {
+  const parent = await currentParent();
+  if (!parent) return "signed_out";
+  const form = aiLevelForm.safeParse({
+    childProfileId: formData.get("childProfileId") ?? undefined,
+    aiLevel: formData.get("aiLevel") ?? undefined,
+  });
+  if (!form.success) return "invalid";
+  const { db } = await getBindings();
+  try {
+    await setChildAiLevel({ db, actor: parent }, form.data.childProfileId, form.data.aiLevel);
+    return "saved";
+  } catch (error) {
+    if (error instanceof AccessDeniedError) {
+      serverLog.log("warn", "child_profile.ai_level_refused", { error: errorName(error), reason: error.reason });
+      return error.reason === "grown_up_pin_required" ? "pin" : "failed";
+    }
+    if (error instanceof InvalidInputError) return "invalid";
+    throw error;
+  }
+}
+
+/** Change one of the signed-in parent's children's AI level, behind the grown-up PIN. */
+export async function setChildAiLevelAction(formData: FormData): Promise<void> {
+  const outcome = await changeAiLevel(formData);
+  if (outcome === "signed_out") redirect("/sign-in");
+  if (outcome === "saved") redirect("/family/children?aiSaved=1#ai");
+  redirect(`/family/children?aiError=${outcome}#ai`);
 }

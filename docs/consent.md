@@ -29,6 +29,7 @@ Every grant and revocation also writes an `audit_log` row (`consent.granted` / `
 ## Where it is enforced
 
 - **Policy** (`packages/policy/src/can.ts`): `childDataActions` lists every action that collects, changes or passes on child data (creating or changing a child profile, books, pages and credits, uploads, approval, sharing, gallery, invites and orders). Each one needs `vpc` on the resource's family **for every actor, the family's parent included**. Children and co-authors need `vpc` for every action at all. Reading, listing and deleting stay open to the family's parent, so they can review and delete at any time.
+- **Grown-up PIN** (SS-65): giving or withdrawing VPC and turning any toggle on or off (`consent.record`, `consent.grantSeparate`) need the parent approval gate open on the session. The screens show the PIN gate in place of the controls until it is. A forgotten PIN is replaced with the account password, so withdrawal is never blocked. Interim, pending attorney review **[ATTORNEY]**. See [auth.md](auth.md#grown-up-pin-ss-65).
 - **Data access** (`packages/db/src/access/consent/`): the policy reads the latest row per purpose on every request, so a grant or revocation takes effect at once. Media URLs re-check `vpc` when redeemed (SS-32).
 
 ## Separate-consent toggles (SS-62)

@@ -26,6 +26,18 @@ export interface ActionResourceMap {
   "address.read": FamilyResource;
   "address.manage": FamilyResource;
   "auditLog.read": FamilyResource;
+  /**
+   * Set or change the parent's own grown-up PIN (SS-65). The data-access
+   * layer also checks the account password; the PIN itself isn't needed, so
+   * a forgotten PIN can always be replaced.
+   */
+  "grownUpPin.set": FamilyResource;
+  /**
+   * Check the grown-up PIN to open the parent approval gate on this session,
+   * or to leave kid mode (SS-65). Acted by the parent session the device
+   * holds, also while it is in kid mode, never by a child.
+   */
+  "grownUpPin.unlock": FamilyResource;
 
   "childProfile.list": FamilyResource;
   "childProfile.create": FamilyResource;
@@ -38,6 +50,8 @@ export interface ActionResourceMap {
    * never by a child: a signed-in child can't switch to a sibling.
    */
   "childProfile.signIn": ChildProfileResource;
+  /** Change a child's AI level (Off / Light / Full) after creation (SS-65). Behind the grown-up PIN. */
+  "childProfile.setAiLevel": ChildProfileResource;
 
   "book.list": FamilyResource;
   "book.create": FamilyResource;
@@ -87,12 +101,15 @@ const actionList = {
   "address.read": true,
   "address.manage": true,
   "auditLog.read": true,
+  "grownUpPin.set": true,
+  "grownUpPin.unlock": true,
   "childProfile.list": true,
   "childProfile.create": true,
   "childProfile.read": true,
   "childProfile.update": true,
   "childProfile.delete": true,
   "childProfile.signIn": true,
+  "childProfile.setAiLevel": true,
   "book.list": true,
   "book.create": true,
   "book.read": true,

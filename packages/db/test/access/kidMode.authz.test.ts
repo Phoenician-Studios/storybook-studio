@@ -120,7 +120,7 @@ const h = (cookie: string) => new Headers({ cookie });
 async function familyWithChild(email: string, nickname = "Kid Synth") {
   const p = await verifiedParent(email);
   await grant(db, p.familyId, ["vpc"], p.parentUserId);
-  const child = await createChildProfile({ db, actor: parent(p.parentUserId, p.familyId) }, p.familyId, {
+  const child = await createChildProfile({ db, actor: parent(p.parentUserId, p.familyId, true) }, p.familyId, {
     nickname,
     ageBand: "5-8",
     avatar: "avatar-fox",
@@ -222,8 +222,13 @@ describe("signInChild", () => {
 
     const audit = await db.select().from(auditLog).where(eq(auditLog.action, "child_session.started"));
     expect(audit.filter((r) => r.resourceId === fam.childId)).toHaveLength(1);
-    expect(JSON.stringify(await db.select().from(auditLog))).not.toContain("2468");
-    expect(JSON.stringify(await db.select().from(childSession))).not.toContain("2468");
+    // No column holds the PIN. Compare whole values and the metadata, not a substring of the
+    // whole table: random UUIDs and millisecond timestamps can contain "2468" by chance.
+    const values = (rows: readonly object[]) => rows.flatMap((row) => Object.values(row).map((v) => (v instanceof Date ? v.getTime() : v)));
+    const audits = await db.select().from(auditLog);
+    expect(values(audits)).not.toContain("2468");
+    expect(JSON.stringify(audits.map((a) => a.metadata))).not.toContain("2468");
+    expect(values(await db.select().from(childSession))).not.toContain("2468");
 
     // The child reads only their own profile through the policy layer.
     const child = await getChildActor(auth, db, h(fam.cookie));

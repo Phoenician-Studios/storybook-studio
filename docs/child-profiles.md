@@ -1,6 +1,6 @@
 # Child profiles
 
-A child profile is a child creator under a parent's family account (product plan §2). This page covers creating one (SS-63) and signing in with the PIN or picture password (SS-64). Grown-up PIN unlock comes with its own ticket, AI-level enforcement with SS-82, and the parent's review and delete screen with SS-66.
+A child profile is a child creator under a parent's family account (product plan §2). This page covers creating one (SS-63) and signing in with the PIN or picture password (SS-64). Leaving kid mode and changing a child's AI level use the grown-up PIN (SS-65, [auth.md](auth.md#grown-up-pin-ss-65)), AI-level enforcement comes with SS-82, and the parent's review and delete screen with SS-66.
 
 ## What a profile holds
 
@@ -10,7 +10,7 @@ A child profile is a child creator under a parent's family account (product plan
 | `age_band` | `5-8` or `9-12` | Sets the mode: **Junior** (5–8) or **Explorer** (9–12). Product plan §1. |
 | `avatar` | A preset avatar key, for example `avatar-owl` | One of `childAvatars` in `packages/db/src/access/childProfiles.ts`. Never a photo or an upload. |
 | `pin_hash` | The hash of the child's 4-digit PIN | PBKDF2-SHA256, 100,000 iterations, a random 16-byte salt (`packages/db/src/access/childPin.ts`). The PIN is hashed in the data-access layer and is never stored, returned or logged. |
-| `ai_level` | `off`, `light` or `full` | The parent's setting, not data about the child. Chosen at creation, with nothing pre-selected. The column defaults to `off`. SS-82 enforces it on every AI endpoint. |
+| `ai_level` | `off`, `light` or `full` | The parent's setting, not data about the child. Chosen at creation, with nothing pre-selected. The column defaults to `off`. Changed later on `/family/children` behind the grown-up PIN (`setChildAiLevel`, SS-65). SS-82 enforces it on every AI endpoint. |
 
 Nothing else: no email, password, birthday, surname, school, photo or location (CLAUDE.md, product plan §6). `packages/db/test/schema.test.ts` fails if a column is added.
 
@@ -19,8 +19,8 @@ Nothing else: no email, password, birthday, surname, school, photo or location (
 - **Screen:** `/family/children` (`apps/web/app/(parent)/family/children/page.tsx`) lists the family's children with their mode and AI level, and has the add form. Without VPC it shows no form, only a link to the consent step.
 - **Server action:** `createChildProfileAction` (`apps/web/lib/children/actions.ts`) takes the actor and family from the verified session, never from the form. It reads only the known fields and validates them with zod.
 - **Data access:** `createChildProfile` (`packages/db/src/access/childProfiles.ts`):
-  1. `authorize("childProfile.create")`: parent-only, own family, and VPC on record (`childDataActions`).
-  2. Validates every field again and hashes the PIN.
+  1. `authorize("childProfile.create")`: parent-only, own family, VPC on record (`childDataActions`) and the grown-up PIN entered (SS-65).
+  2. Validates every field again (the PIN must differ from the family's grown-up PIN, SS-65) and hashes the PIN.
   3. Inserts the profile and an `audit_log` row (`child_profile.created`, IDs and the AI level only) in one batch. Each insert re-checks VPC in SQL when the batch runs, so a withdrawal that lands after step 1 still stops the write.
 
 ## Signing in (SS-64)
@@ -35,9 +35,9 @@ Children have no email, password or account of their own. They sign in under the
 | 4. The server checks it | `authorize("childProfile.signIn")` with the parent session as the actor (own family, VPC), the rate limit, then `verifyChildPin`. On success the child is signed in on this session and an `audit_log` row (`child_session.started`, IDs only) is written | `signInChild` |
 | 5. The child uses the app | `currentChild()` gives the child actor; every read and write goes through the policy, which never lets a child manage the family, buy, share, publish, invite or message | `/kids/home` |
 | 6. "All done" | Back to the picker. Kid mode stays on | `switchChildAction`, `endChildSession` |
-| 7. "I'm a grown-up" | Signs the parent out. Deleting the session deletes the kid-mode row; the parent signs in again to get back to their settings | `SignOutButton` |
+| 7. "I'm a grown-up" | Asks for the grown-up PIN (SS-65). The right PIN ends kid mode on this device and opens the approval gate; wrong PINs are rate-limited with a lockout. Signing out (then the password) always works too | `/kids/grown-up`, `exitKidMode` |
 
-Kid mode is per session (per device): the parent's other devices stay signed in as the parent. Until the grown-up PIN lands (its own ticket), leaving kid mode means signing in again with the account password.
+Kid mode is per session (per device): the parent's other devices stay signed in as the parent. Parents start kid mode only once they have a grown-up PIN, so they can leave it again.
 
 ### Rate limit
 

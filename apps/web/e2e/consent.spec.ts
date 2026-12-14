@@ -1,14 +1,20 @@
 import { expect, test } from "@playwright/test";
-import { signUpAndVerify } from "./helpers";
+import { setGrownUpPin, signUpAndVerify } from "./helpers";
 
 // E2E: verifiable parental consent (SS-61). A new parent signs up, verifies
 // their email, reads the direct notice, gives consent with the local test
 // verifier, sees the consent record, turns a separate-consent toggle on
-// (SS-62) and withdraws consent. Synthetic data only.
+// (SS-62) and withdraws consent. Changing consent needs the grown-up PIN
+// (SS-65), set first. Synthetic data only.
 
 test("a parent reads the notice, gives consent, sees the record and withdraws it", async ({ page }) => {
   const email = `e2e-${crypto.randomUUID()}@example.test`;
   await signUpAndVerify(page, email);
+
+  // First the grown-up PIN (set-up step 2), then the notice.
+  await expect(page.getByRole("heading", { name: "Next: set your grown-up PIN" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Next: verify you’re a parent" })).toHaveCount(0);
+  await setGrownUpPin(page);
 
   // Before consent: the family area points to the notice.
   await expect(page.getByRole("heading", { name: "Next: verify you’re a parent" })).toBeVisible();

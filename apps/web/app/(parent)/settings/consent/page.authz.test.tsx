@@ -7,14 +7,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Synthetic data only.
 
 const currentParent = vi.fn();
+const getGrownUpPinStatus = vi.fn();
 const getConsentStatus = vi.fn();
 const listConsentHistory = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
 vi.mock("@/lib/consent/actions", () => ({ revokeParentalConsentAction: async () => undefined, setSeparateConsentAction: async () => undefined }));
+vi.mock("@/lib/grownUp/actions", () => ({ unlockGrownUpAction: async () => undefined }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
+  getGrownUpPinStatus: (...args: unknown[]) => getGrownUpPinStatus(...args),
   getConsentStatus: (...args: unknown[]) => getConsentStatus(...args),
   listConsentHistory: (...args: unknown[]) => listConsentHistory(...args),
 }));
@@ -34,7 +37,7 @@ const { AccessDeniedError } = await import("@storybook-studio/db/access");
 const { default: Page } = await import("./page");
 
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
-const params = (p: { error?: string; revoked?: string; saved?: string; toggleError?: string } = {}) => ({ searchParams: Promise.resolve(p) });
+const params = (p: { error?: string; revoked?: string; saved?: string; toggleError?: string; pinError?: string } = {}) => ({ searchParams: Promise.resolve(p) });
 const granted = {
   vpc: { method: "local_test", noticeVersion: "direct-notice-test", recordedAt: new Date(0) },
   granted: ["vpc"],
@@ -42,6 +45,9 @@ const granted = {
 
 beforeEach(() => {
   currentParent.mockReset();
+  getGrownUpPinStatus.mockReset();
+  // The grown-up PIN is set and the gate is open, unless a test says otherwise (SS-65).
+  getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: true });
   getConsentStatus.mockReset();
   listConsentHistory.mockReset();
   getConsentStatus.mockResolvedValue(granted);
@@ -89,6 +95,21 @@ describe("/settings/consent", () => {
     expect(html).not.toContain('aria-pressed="true"');
     expect(html).toContain("disabled");
     expect(html).toContain("Give parental consent first.");
+  });
+
+  it("denied: without the grown-up PIN the toggles are locked and there is no withdraw form, only the PIN gate (SS-65)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue({ ...granted, granted: ["vpc", "narration"] });
+    getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: false });
+    const html = renderToStaticMarkup(await Page(params({ pinError: "locked" })));
+    expect(html).toContain("Enter your grown-up PIN");
+    expect(html).toContain('name="next" value="/settings/consent"');
+    expect(html).toContain("Too many tries");
+    expect(html).not.toContain('name="confirmRevoke"');
+    const { separateConsentToggles } = await import("@storybook-studio/policy");
+    expect(html.match(/disabled=""/g)?.length).toBe(separateConsentToggles.length);
+    // The record itself stays readable.
+    expect(html).toContain("Local test check");
   });
 
   it("with no consent, offers the notice instead of a withdraw form", async () => {

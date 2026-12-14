@@ -1,10 +1,11 @@
-import { getConsentStatus, listConsentHistory } from "@storybook-studio/db/access";
+import { getConsentStatus, getGrownUpPinStatus, listConsentHistory } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isSeparateConsentPurpose, separateConsentToggles, type SeparateConsentPurpose } from "@storybook-studio/policy";
 import { SeparateConsentToggles } from "@/components/consent/SeparateConsentToggles";
 import { checkboxClass } from "@/components/consent/VerifyFields";
+import { GrownUpPinGate } from "@/components/grownUp/GrownUpPinGate";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { revokeParentalConsentAction, setSeparateConsentAction } from "@/lib/consent/actions";
@@ -24,12 +25,14 @@ const purposeLabels: Record<string, string> = {
 const errors: Record<string, string> = {
   confirm: "Tick the box to confirm you want to withdraw consent.",
   failed: "We couldn’t withdraw your consent. Please try again.",
+  pin: "Enter your grown-up PIN first.",
 };
 
 const toggleErrors: Record<string, string> = {
   failed: "We couldn’t save that change. Please try again.",
   invalid: "We couldn’t save that change. Please try again.",
   vpc: "Give parental consent first. These options unlock once you have.",
+  pin: "Enter your grown-up PIN first.",
 };
 
 const date = (value: Date) => value.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -41,17 +44,18 @@ const date = (value: Date) => value.toLocaleString("en-US", { dateStyle: "medium
 export default async function ConsentSettingsPage({
   searchParams,
 }: {
-  readonly searchParams: Promise<{ error?: string; revoked?: string; saved?: string; toggleError?: string }>;
+  readonly searchParams: Promise<{ error?: string; revoked?: string; saved?: string; toggleError?: string; pinError?: string }>;
 }) {
   const parent = await currentParent();
   if (!parent) redirect("/sign-in");
   const { db } = await getBindings();
   const ctx = { db, actor: parent };
-  const [status, history] = await Promise.all([
+  const [status, history, pin] = await Promise.all([
     getConsentStatus(ctx, parent.familyId),
     listConsentHistory(ctx, parent.familyId),
+    getGrownUpPinStatus(ctx, parent.familyId),
   ]);
-  const { error, revoked, saved, toggleError } = await searchParams;
+  const { error, revoked, saved, toggleError, pinError } = await searchParams;
   const toggleMessage = toggleError ? (toggleErrors[toggleError] ?? null) : null;
   const granted = new Set<SeparateConsentPurpose>(status.granted.filter(isSeparateConsentPurpose));
   const message = error ? (errors[error] ?? null) : null;
@@ -97,6 +101,10 @@ export default async function ConsentSettingsPage({
         )}
       </section>
 
+      {!pin.unlocked ? (
+        <GrownUpPinGate status={pin} next="/settings/consent" purpose="change your consent choices" error={pinError} />
+      ) : null}
+
       <section id="privacy" aria-labelledby="privacy-h" className="flex flex-col gap-1 rounded-[20px] border border-line bg-white p-6">
         <h2 id="privacy-h" className="text-[22px] font-semibold">
           Privacy and sharing
@@ -115,7 +123,12 @@ export default async function ConsentSettingsPage({
         <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
           {toggleMessage ?? ""}
         </p>
-        <SeparateConsentToggles granted={granted} vpcGiven={status.vpc !== null} action={setSeparateConsentAction} />
+        <SeparateConsentToggles
+          granted={granted}
+          vpcGiven={status.vpc !== null}
+          locked={!pin.unlocked}
+          action={setSeparateConsentAction}
+        />
       </section>
 
       {status.vpc ? (
@@ -128,21 +141,25 @@ export default async function ConsentSettingsPage({
             straight away. Everything under Privacy and sharing is turned off too. Their books stay
             here for you to see, download or delete.
           </p>
-          <form action={revokeParentalConsentAction} className="flex flex-col gap-3">
-            <label className="flex min-h-12 items-start gap-3 font-bold">
-              <input type="checkbox" name="confirmRevoke" value="yes" required className={checkboxClass} />
-              I want to withdraw my consent
-            </label>
-            <p role="alert" aria-live="assertive" className="min-h-6 font-bold text-error">
-              {message ?? ""}
-            </p>
-            <button
-              type="submit"
-              className="min-h-12 self-start rounded-2xl bg-[#B3261E] px-5 font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
-            >
-              Withdraw consent
-            </button>
-          </form>
+{pin.unlocked ? (
+                      <form action={revokeParentalConsentAction} className="flex flex-col gap-3">
+              <label className="flex min-h-12 items-start gap-3 font-bold">
+                <input type="checkbox" name="confirmRevoke" value="yes" required className={checkboxClass} />
+                I want to withdraw my consent
+              </label>
+              <p role="alert" aria-live="assertive" className="min-h-6 font-bold text-error">
+                {message ?? ""}
+              </p>
+              <button
+                type="submit"
+                className="min-h-12 self-start rounded-2xl bg-[#B3261E] px-5 font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+              >
+                Withdraw consent
+              </button>
+            </form>
+          ) : (
+            <p className="font-bold">Enter your grown-up PIN above to withdraw consent.</p>
+          )}
         </section>
       ) : null}
 

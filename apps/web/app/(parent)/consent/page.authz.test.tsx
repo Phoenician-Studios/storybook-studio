@@ -8,13 +8,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // packages/db/test/access/consent.authz.test.ts. Synthetic data only.
 
 const currentParent = vi.fn();
+const getGrownUpPinStatus = vi.fn();
 const getConsentStatus = vi.fn();
 const getBindings = vi.fn();
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: () => getBindings() }));
 vi.mock("@/lib/consent/actions", () => ({ grantParentalConsent: async () => undefined }));
+vi.mock("@/lib/grownUp/actions", () => ({ unlockGrownUpAction: async () => undefined }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
+  getGrownUpPinStatus: (...args: unknown[]) => getGrownUpPinStatus(...args),
   getConsentStatus: (...args: unknown[]) => getConsentStatus(...args),
 }));
 
@@ -39,6 +42,9 @@ const db = { synthetic: true };
 
 beforeEach(() => {
   currentParent.mockReset();
+  getGrownUpPinStatus.mockReset();
+  // The grown-up PIN is set and the gate is open, unless a test says otherwise (SS-65).
+  getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: true });
   getConsentStatus.mockReset();
   getBindings.mockReset();
   getBindings.mockResolvedValue({ db, appEnv: "local" });
@@ -46,6 +52,24 @@ beforeEach(() => {
 });
 
 describe("/consent", () => {
+  it("denied: without the grown-up PIN the consent form is replaced by the PIN gate (SS-65)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: false });
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html).toContain(directNotice.title);
+    expect(html).not.toContain('name="confirmParent"');
+    expect(html).toContain('name="next" value="/consent"');
+    expect(getGrownUpPinStatus).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
+  });
+
+  it("a parent without a grown-up PIN (made before SS-65) is sent to set one first", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getGrownUpPinStatus.mockResolvedValue({ isSet: false, unlocked: false });
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html).toContain('href="/settings/grown-up-pin?next=%2Fconsent"');
+    expect(html).not.toContain('name="confirmParent"');
+  });
+
   it("allowed: shows the direct notice before the consent form, for the parent's own family", async () => {
     currentParent.mockResolvedValue(parentA);
     const html = renderToStaticMarkup(await Page(params()));
