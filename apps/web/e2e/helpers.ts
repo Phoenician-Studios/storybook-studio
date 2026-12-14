@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
@@ -34,8 +35,7 @@ function verificationLink(email: string): string | null {
  * limit itself is unchanged and tested in packages/db.
  */
 function nextClientAddress(): string {
-  const [net, host] = crypto.getRandomValues(new Uint8Array(2));
-  return `${(net ?? 0) % 2 === 0 ? "198.51.100" : "203.0.113"}.${((host ?? 0) % 254) + 1}`;
+  return `${randomInt(2) === 0 ? "198.51.100" : "203.0.113"}.${randomInt(1, 255)}`;
 }
 
 export async function signUpAndVerify(page: Page, email: string) {
