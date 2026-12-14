@@ -1,59 +1,144 @@
 "use client";
 
-import { BLEED_IN, pageGeometry, type LayoutId, type TrimId } from "@storybook-studio/book-layout";
+import { BLEED_IN, pageGeometry, type Box, type LayoutId, type TrimId } from "@storybook-studio/book-layout";
 import type { JSONContent } from "@tiptap/react";
 import { useState } from "react";
+import { addItem, addLayer, canAddLayer, findItem, removeItem, setLayerVisible, updatePlaced, itemCount } from "@/lib/drawing/edit";
 import { canRedo, canUndo, commit, redo, startHistory, undo, type History } from "@/lib/drawing/history";
-import { emptyDrawing, type BrushTool } from "@/lib/drawing/types";
+import {
+  emptyDrawing,
+  type Drawing,
+  type PlacedItem,
+  type ShapeKind,
+  type StickerKind,
+  type Tool,
+} from "@/lib/drawing/types";
 import type { Speller } from "@/lib/editor/speller";
 import { browserSpeller } from "@/lib/editor/worker-speller";
 import { DrawingCanvas } from "./DrawingCanvas";
+import { LayersPanel } from "./LayersPanel";
 import { LayoutPicker } from "./LayoutPicker";
 import { PageTextBox } from "./PageTextBox";
+import { PlacePanel } from "./PlacePanel";
 import { crayonColors, ToolRail } from "./ToolRail";
 
 const SINGLE_PAGE_WIDTH_PX = 640;
 const SPREAD_WIDTH_PX = 1000;
+/** New shapes and stickers start this wide, in inches. */
+const PLACED_SIZE_IN = 1.5;
+/** How far one arrow press moves a shape or sticker, in inches. */
+const NUDGE_IN = 0.25;
+const MIN_SIZE_IN = 0.4;
+const MAX_SIZE_IN = 6;
+
+/** Junior (5–8) or Explorer (9–12). Comes from the child profile once SS-63 lands. */
+export type EditorMode = "junior" | "explorer";
 
 /**
- * One page of the book: its layout and its words. Nothing is saved yet:
- * saving pages waits for child profiles and consent (Wave 2 of the plan), so
- * the words live only in this browser tab.
+ * One page of the book: its layout, its words and its picture. Nothing is
+ * saved yet: saving pages waits for child profiles and consent (Wave 2 of the
+ * plan), so everything lives only in this browser tab.
  */
 export function PageEditor({
   trim,
   initialLayout = "picture_top",
+  mode = "junior",
   speller: providedSpeller,
 }: {
   trim: TrimId;
   initialLayout?: LayoutId;
+  /** Layers are for Explorer mode only. */
+  mode?: EditorMode;
   /** Tests pass a speller; the app uses the dictionary in a web worker. */
   speller?: Speller;
 }) {
   const [layout, setLayout] = useState<LayoutId>(initialLayout);
   const [content, setContent] = useState<JSONContent | undefined>(undefined);
   const [history, setHistory] = useState<History>(() => startHistory(emptyDrawing));
-  const [tool, setTool] = useState<BrushTool>("crayon");
+  const [tool, setTool] = useState<Tool>("crayon");
   const [color, setColor] = useState<string>(crayonColors[0].value);
+  const [shape, setShape] = useState<ShapeKind>("circle");
+  const [sticker, setSticker] = useState<StickerKind>("sun");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [activeLayerId, setActiveLayerId] = useState<string>(emptyDrawing.layers[0]?.id ?? "");
   const drawing = history.present;
   const speller = providedSpeller ?? browserSpeller;
 
   const geometry = pageGeometry(trim, layout);
   const trimWidthIn = geometry.trimBox.width;
   const pxPerIn = (geometry.pageCount === 2 ? SPREAD_WIDTH_PX : SINGLE_PAGE_WIDTH_PX) / trimWidthIn;
+  const picture = geometry.picture;
+  // Undo can remove the selected item or the active layer: fall back gracefully.
+  const selectedItem = selectedId ? findItem(drawing, selectedId) : undefined;
+  const selected: PlacedItem | undefined = selectedItem && selectedItem.kind !== "stroke" ? selectedItem : undefined;
+  const activeLayer = drawing.layers.find((l) => l.id === activeLayerId) ?? drawing.layers.at(-1);
+  const layerId = activeLayer?.id ?? "";
+
+  const change = (edit: (d: Drawing) => Drawing) => setHistory((h) => commit(h, edit(h.present)));
+  // Nothing can be drawn or added on a hidden layer: it wouldn't show, or print.
+  const layerHidden = activeLayer ? !activeLayer.visible : false;
+  const placedOnLayer = (activeLayer?.items ?? []).filter((i): i is PlacedItem => i.kind !== "stroke");
+
+  const place = (at: { x: number; y: number }, kind: { shape: ShapeKind } | { sticker: StickerKind }) => {
+    if (layerHidden) return;
+    const id = crypto.randomUUID();
+    const item: PlacedItem =
+      "shape" in kind
+        ? { kind: "shape", id, shape: kind.shape, color, x: at.x, y: at.y, size: PLACED_SIZE_IN }
+        : { kind: "sticker", id, sticker: kind.sticker, x: at.x, y: at.y, size: PLACED_SIZE_IN };
+    change((d) => addItem(d, layerId, item));
+    setSelectedId(id);
+  };
+  const placeCurrent = (at: { x: number; y: number }) =>
+    place(at, tool === "shapes" ? { shape } : { sticker });
+
+  const nudge = (dx: number, dy: number) => {
+    if (!selected || !picture) return;
+    const to = clampToBox({ x: selected.x + dx * NUDGE_IN, y: selected.y + dy * NUDGE_IN }, picture);
+    change((d) => updatePlaced(d, selected.id, to));
+  };
+  const resize = (factor: number) => {
+    if (!selected) return;
+    const size = Math.min(MAX_SIZE_IN, Math.max(MIN_SIZE_IN, selected.size * factor));
+    change((d) => updatePlaced(d, selected.id, { size }));
+  };
 
   return (
     <div
       className="flex flex-wrap items-start gap-6"
       onKeyDown={(e) => {
-        // Drawing undo: Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z, except in the text box (it has its own undo).
-        if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z") return;
-        if ((e.target as HTMLElement).closest("[contenteditable=true]")) return;
-        e.preventDefault();
-        setHistory((h) => (e.shiftKey ? redo(h) : undo(h)));
+        if ((e.target as HTMLElement).closest("[contenteditable=true], input, textarea")) return;
+        // Drawing undo: Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (the text box has its own).
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+          e.preventDefault();
+          setHistory((h) => (e.shiftKey ? redo(h) : undo(h)));
+          return;
+        }
+        // Arrow keys move the selected shape or sticker.
+        const arrows: Record<string, [number, number]> = {
+          ArrowLeft: [-1, 0],
+          ArrowRight: [1, 0],
+          ArrowUp: [0, -1],
+          ArrowDown: [0, 1],
+        };
+        const step = arrows[e.key];
+        if (step && selected && (e.target as HTMLElement).dataset.testid === "drawing-canvas") {
+          e.preventDefault();
+          nudge(step[0], step[1]);
+        }
       }}
     >
-      {geometry.picture ? <ToolRail tool={tool} color={color} onToolChange={setTool} onColorChange={setColor} /> : null}
+      {picture ? (
+        <ToolRail
+          tool={tool}
+          color={color}
+          onToolChange={(t) => {
+            setTool(t);
+            if (t !== "shapes" && t !== "stickers") setSelectedId(null);
+          }}
+          onColorChange={setColor}
+        />
+      ) : null}
       <div className="flex flex-col items-center gap-3 pb-40">
         <div className="flex items-center gap-2">
           <span className="rounded-full bg-white px-3 py-1.5 text-[14px] font-bold text-ink-muted">
@@ -92,27 +177,33 @@ export function PageEditor({
         >
           <div className="absolute inset-0 overflow-hidden rounded-[6px]">
             <div className="absolute" style={{ left: -BLEED_IN * pxPerIn, top: -BLEED_IN * pxPerIn }}>
-              {geometry.picture ? (
+              {picture ? (
                 <>
                   <div
                     data-testid="picture-area"
                     className="absolute grid place-items-center bg-paper-kid text-[16px] font-bold text-ink-muted"
                     style={{
-                      left: geometry.picture.x * pxPerIn,
-                      top: geometry.picture.y * pxPerIn,
-                      width: geometry.picture.width * pxPerIn,
-                      height: geometry.picture.height * pxPerIn,
+                      left: picture.x * pxPerIn,
+                      top: picture.y * pxPerIn,
+                      width: picture.width * pxPerIn,
+                      height: picture.height * pxPerIn,
                     }}
                   >
-                    {drawing.strokes.length === 0 ? "Draw your picture here" : null}
+                    {itemCount(drawing) === 0 ? "Draw your picture here" : null}
                   </div>
                   <DrawingCanvas
-                    box={geometry.picture}
+                    box={picture}
                     pxPerIn={pxPerIn}
                     drawing={drawing}
+                    activeLayerId={layerId}
                     tool={tool}
                     color={color}
-                    onStroke={(stroke) => setHistory((h) => commit(h, { strokes: [...h.present.strokes, stroke] }))}
+                    selectedId={selected?.id ?? null}
+                    disabled={layerHidden}
+                    onStroke={(stroke) => change((d) => addItem(d, layerId, stroke))}
+                    onPlace={placeCurrent}
+                    onSelect={setSelectedId}
+                    onMove={(id, to) => change((d) => updatePlaced(d, id, clampToBox(to, picture)))}
                   />
                 </>
               ) : null}
@@ -125,6 +216,11 @@ export function PageEditor({
               ) : null}
             </div>
           </div>
+          {layerHidden && picture ? (
+            <p role="status" className="absolute left-0 right-0 top-2 z-10 mx-auto w-fit rounded-full bg-white px-4 py-2 text-[15px] font-bold text-error shadow">
+              {activeLayer?.name} is hidden. Show it to draw on it.
+            </p>
+          ) : null}
           {geometry.text ? (
             // Covers the page so the text box sits by bleed-edge coordinates; only the text box takes clicks.
             <div className="pointer-events-none absolute" style={{ left: -BLEED_IN * pxPerIn, top: -BLEED_IN * pxPerIn, right: 0, bottom: 0 }}>
@@ -146,11 +242,69 @@ export function PageEditor({
           )}
         </div>
       </div>
-      <aside className="w-[320px] rounded-[20px] bg-white p-[18px]">
-        <LayoutPicker value={layout} onChange={setLayout} />
-      </aside>
+      <div className="flex flex-col gap-4">
+        <aside className="w-[320px] rounded-[20px] bg-white p-[18px]">
+          <LayoutPicker value={layout} onChange={setLayout} />
+        </aside>
+        {picture && (tool === "shapes" || tool === "stickers") ? (
+          <PlacePanel
+            tool={tool}
+            shape={shape}
+            sticker={sticker}
+            selected={selected}
+            placed={placedOnLayer}
+            onSelect={setSelectedId}
+            onPickShape={(k) => {
+              setShape(k);
+              place(centerOf(picture), { shape: k });
+            }}
+            onPickSticker={(k) => {
+              setSticker(k);
+              place(centerOf(picture), { sticker: k });
+            }}
+            onNudge={nudge}
+            onResize={resize}
+            onRemove={() => {
+              if (!selected) return;
+              change((d) => removeItem(d, selected.id));
+              setSelectedId(null);
+            }}
+            onDone={() => setSelectedId(null)}
+          />
+        ) : null}
+        {picture && mode === "explorer" ? (
+          <LayersPanel
+            drawing={drawing}
+            activeLayerId={layerId}
+            canAdd={canAddLayer(drawing)}
+            onSelect={(id) => {
+              setActiveLayerId(id);
+              setSelectedId(null);
+            }}
+            onToggle={(id, visible) => change((d) => setLayerVisible(d, id, visible))}
+            onAdd={() => {
+              const id = crypto.randomUUID();
+              change((d) => addLayer(d, id));
+              setActiveLayerId(id);
+              setSelectedId(null);
+            }}
+          />
+        ) : null}
+      </div>
     </div>
   );
+}
+
+function centerOf(box: Box): { x: number; y: number } {
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** Keeps a shape or sticker's center inside the picture, so it can't be lost off the page. */
+function clampToBox(at: { x: number; y: number }, box: Box): { x: number; y: number } {
+  return {
+    x: Math.min(box.x + box.width, Math.max(box.x, at.x)),
+    y: Math.min(box.y + box.height, Math.max(box.y, at.y)),
+  };
 }
 
 function layoutName(layout: LayoutId): string {

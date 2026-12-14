@@ -1,105 +1,140 @@
 "use client";
 
 import type { Box } from "@storybook-studio/book-layout";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { brushWidths, pressureFrom } from "@/lib/drawing/brushes";
-import { renderDrawing, renderStroke } from "@/lib/drawing/render";
-import type { BrushTool, Drawing, Point, Stroke } from "@/lib/drawing/types";
+import { itemCount } from "@/lib/drawing/edit";
+import { renderItem, renderLayer, renderStroke } from "@/lib/drawing/render";
+import type { Drawing, Layer, PlacedItem, Point, Stroke, Tool } from "@/lib/drawing/types";
 
 /**
  * The drawing surface over the layout's picture box. Finger, mouse and
  * stylus all use Pointer Events; a pen's pressure changes the line width.
- * Two canvases: the drawing so far, and the stroke being drawn on top.
+ * One canvas per layer (so the eraser only cuts its own layer), plus one on
+ * top for the stroke being drawn and the selected shape or sticker.
  */
 export function DrawingCanvas({
   box,
   pxPerIn,
   drawing,
+  activeLayerId,
   tool,
   color,
+  selectedId,
+  disabled = false,
   onStroke,
+  onPlace,
+  onSelect,
+  onMove,
 }: {
   /** The layout's picture box, in inches from the page's bleed edge. */
   box: Box;
   pxPerIn: number;
   drawing: Drawing;
-  tool: BrushTool;
+  activeLayerId: string;
+  tool: Tool;
   color: string;
+  selectedId: string | null;
+  /** True while the active layer is hidden: nothing can be drawn or placed on it. */
+  disabled?: boolean;
   onStroke: (stroke: Stroke) => void;
+  /** A tap with the shapes or stickers tool on an empty spot: place one there. */
+  onPlace: (at: { x: number; y: number }) => void;
+  onSelect: (itemId: string | null) => void;
+  /** A shape or sticker dragged to a new spot. */
+  onMove: (itemId: string, to: { x: number; y: number }) => void;
 }) {
-  const base = useRef<HTMLCanvasElement>(null);
   const live = useRef<HTMLCanvasElement>(null);
   const points = useRef<Point[] | null>(null);
   const strokeId = useRef("");
-  // One stroke at a time: other fingers are ignored until the first one lifts.
+  const drag = useRef<{ item: PlacedItem; dx: number; dy: number; x: number; y: number } | null>(null);
+  // One stroke or drag at a time: other fingers are ignored until the first one lifts.
   const activePointer = useRef<number | null>(null);
+  // Previews drawn inside the active layer, so they sit at its depth: the eraser
+  // (it cuts into its layer), strokes under other artwork, and dragged items.
+  const [preview, setPreview] = useState<{ stroke?: Stroke; moved?: PlacedItem } | null>(null);
   const width = box.width * pxPerIn;
   const height = box.height * pxPerIn;
+  const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+  const scale = pxPerIn * dpr;
+  const isBrush = tool !== "shapes" && tool !== "stickers";
+  const activeLayer = drawing.layers.find((l) => l.id === activeLayerId);
+  const artworkAbove = hasArtworkAbove(drawing, activeLayerId);
+  const selected = activeLayer?.items.find((i): i is PlacedItem => i.id === selectedId && i.kind !== "stroke");
 
-  // Redraw the committed drawing whenever it changes (new stroke, undo, redo).
+  // The selection outline sits on the live canvas.
   useEffect(() => {
-    paint(base.current, drawing, box, pxPerIn);
-  }, [drawing, box, pxPerIn]);
+    paintLive(live.current, box, scale, selected ?? null, null);
+  }, [selected, box, scale]);
 
-  const pointAt = (e: React.PointerEvent<HTMLCanvasElement>): Point => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return {
-      x: box.x + (e.clientX - rect.left) / pxPerIn,
-      y: box.y + (e.clientY - rect.top) / pxPerIn,
-      pressure: pressureFrom(e),
-    };
+  const pagePoint = (clientX: number, clientY: number, target: HTMLElement) => {
+    const rect = target.getBoundingClientRect();
+    return { x: box.x + (clientX - rect.left) / pxPerIn, y: box.y + (clientY - rect.top) / pxPerIn };
   };
 
   const current = (): Stroke | null =>
-    points.current
-      ? { id: strokeId.current, tool, color, width: brushWidths[tool], points: points.current }
+    points.current && isBrush
+      ? { kind: "stroke", id: strokeId.current, tool, color, width: brushWidths[tool], points: points.current }
       : null;
 
   const drawLive = () => {
     const stroke = current();
     if (!stroke) return;
-    if (tool === "eraser") {
-      // The eraser has to cut into the drawing itself, so redraw it with the eraser stroke.
-      paint(base.current, { strokes: [...drawing.strokes, stroke] }, box, pxPerIn);
+    if (stroke.tool === "eraser" || artworkAbove) {
+      setPreview({ stroke: { ...stroke, points: [...stroke.points] } });
       return;
     }
-    const prepared = prepare(live.current, box, pxPerIn);
-    if (prepared) renderStroke(prepared.ctx, stroke, prepared.scale);
+    paintLive(live.current, box, scale, null, stroke);
   };
 
-  const finish = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const end = (e: React.PointerEvent<HTMLCanvasElement>, cancelled: boolean) => {
     if (e.pointerId !== activePointer.current) return;
     activePointer.current = null;
+    if (drag.current) {
+      const { item, x, y } = drag.current;
+      drag.current = null;
+      setPreview(null);
+      if (!cancelled && (x !== item.x || y !== item.y)) onMove(item.id, { x, y });
+      else paintLive(live.current, box, scale, item, null);
+      return;
+    }
     const stroke = current();
     points.current = null;
-    clear(live.current);
-    if (stroke) onStroke(stroke);
+    setPreview(null);
+    paintLive(live.current, box, scale, selected ?? null, null);
+    if (stroke && !cancelled) onStroke(stroke);
   };
 
-  const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   const canvasProps = {
     width: Math.round(width * dpr),
     height: Math.round(height * dpr),
     style: { width, height },
-    className: "absolute left-0 top-0",
   };
 
   return (
     <div className="absolute" style={{ left: box.x * pxPerIn, top: box.y * pxPerIn, width, height }}>
-      <canvas ref={base} {...canvasProps} aria-hidden="true" />
+      {drawing.layers.map((layer) => (
+        <LayerCanvas
+          key={layer.id}
+          layer={layer.id === activeLayerId && preview ? withPreview(layer, preview) : layer}
+          box={box}
+          scale={scale}
+          {...canvasProps}
+        />
+      ))}
       <canvas
         ref={live}
         {...canvasProps}
         role="img"
-        aria-label={`Drawing area: draw with your finger, a pen or the mouse. ${drawing.strokes.length} ${drawing.strokes.length === 1 ? "mark" : "marks"} so far.`}
+        aria-label={`Drawing area: draw with your finger, a pen or the mouse. ${countLabel(itemCount(drawing))} so far.`}
         data-testid="drawing-canvas"
-        className={`${canvasProps.className} cursor-crosshair touch-none outline-none`}
+        className={`absolute left-0 top-0 touch-none outline-none ${isBrush ? "cursor-crosshair" : "cursor-pointer"}`}
         tabIndex={-1}
         onPointerDown={(e) => {
           if (e.button !== 0 && e.pointerType === "mouse") return;
-          if (activePointer.current !== null) return;
+          if (disabled || activePointer.current !== null) return;
           activePointer.current = e.pointerId;
-          // Focus the canvas so Ctrl/Cmd+Z reaches the drawing's undo, not the page.
+          // Focus the canvas so Ctrl/Cmd+Z and arrow keys reach the drawing, not the page.
           e.currentTarget.focus({ preventScroll: true });
           try {
             // Keep the stroke going if the finger slides off the canvas.
@@ -107,61 +142,121 @@ export function DrawingCanvas({
           } catch {
             // Some pointers can't be captured; drawing still works without it.
           }
+          const at = pagePoint(e.clientX, e.clientY, e.currentTarget);
+          if (!isBrush) {
+            const hit = activeLayer ? topPlacedAt(activeLayer, at) : undefined;
+            if (hit) {
+              onSelect(hit.id);
+              drag.current = { item: hit, dx: at.x - hit.x, dy: at.y - hit.y, x: hit.x, y: hit.y };
+            } else {
+              activePointer.current = null;
+              onPlace(at);
+            }
+            return;
+          }
+          onSelect(null);
           strokeId.current = crypto.randomUUID();
-          points.current = [pointAt(e)];
+          points.current = [{ ...at, pressure: pressureFrom(e) }];
           drawLive();
         }}
         onPointerMove={(e) => {
-          if (!points.current || e.pointerId !== activePointer.current) return;
+          if (e.pointerId !== activePointer.current) return;
+          if (drag.current) {
+            const at = pagePoint(e.clientX, e.clientY, e.currentTarget);
+            drag.current = { ...drag.current, x: at.x - drag.current.dx, y: at.y - drag.current.dy };
+            const moved = { ...drag.current.item, x: drag.current.x, y: drag.current.y };
+            // Move the item itself (in its layer), and its outline with it.
+            setPreview({ moved });
+            paintLive(live.current, box, scale, moved, null);
+            return;
+          }
+          if (!points.current) return;
           const events = e.nativeEvent.getCoalescedEvents?.() ?? [];
-          if (events.length > 0) {
-            const rect = e.currentTarget.getBoundingClientRect();
-            for (const ev of events) {
-              points.current.push({
-                x: box.x + (ev.clientX - rect.left) / pxPerIn,
-                y: box.y + (ev.clientY - rect.top) / pxPerIn,
-                pressure: pressureFrom(ev),
-              });
-            }
-          } else {
-            points.current.push(pointAt(e));
+          for (const ev of events.length > 0 ? events : [e.nativeEvent]) {
+            points.current.push({ ...pagePoint(ev.clientX, ev.clientY, e.currentTarget), pressure: pressureFrom(ev) });
           }
           drawLive();
         }}
-        onPointerUp={finish}
-        onPointerCancel={finish}
+        onPointerUp={(e) => end(e, false)}
+        onPointerCancel={(e) => end(e, true)}
       />
     </div>
   );
 }
 
-function prepare(canvas: HTMLCanvasElement | null, box: Box, pxPerIn: number) {
-  const ctx = canvas?.getContext("2d");
-  if (!canvas || !ctx) return null;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  return withView(ctx, canvas, box, pxPerIn);
+function LayerCanvas({
+  layer,
+  box,
+  scale,
+  ...canvasProps
+}: {
+  layer: Layer;
+  box: Box;
+  scale: number;
+  width: number;
+  height: number;
+  style: { width: number; height: number };
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = ref.current?.getContext("2d");
+    if (!ref.current || !ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, ref.current.width, ref.current.height);
+    renderLayer(ctx, layer, { pxPerIn: scale, origin: { x: box.x, y: box.y } });
+  }, [layer, box, scale]);
+  return <canvas ref={ref} {...canvasProps} aria-hidden="true" className="absolute left-0 top-0" />;
 }
 
-/** Sets the page-inch transform. `scale` is canvas pixels per inch, device pixel ratio included. */
-function withView(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, box: Box, pxPerIn: number) {
-  const scale = (canvas.width / (box.width * pxPerIn)) * pxPerIn;
+/** Whether any visible layer above this one has artwork. If so, a stroke must preview inside its own layer. */
+export function hasArtworkAbove(drawing: Drawing, layerId: string): boolean {
+  const index = drawing.layers.findIndex((l) => l.id === layerId);
+  return drawing.layers.slice(index + 1).some((l) => l.visible && l.items.length > 0);
+}
+
+/** A layer with the live preview applied: a moved item in its new spot, or the stroke being drawn on top. */
+export function withPreview(layer: Layer, preview: { stroke?: Stroke; moved?: PlacedItem }): Layer {
+  const { stroke, moved } = preview;
+  const items = moved ? layer.items.map((i) => (i.id === moved.id ? moved : i)) : layer.items;
+  return { ...layer, items: stroke ? [...items, stroke] : items };
+}
+
+/** The topmost shape or sticker under a point, on one layer. */
+export function topPlacedAt(layer: Layer, at: { x: number; y: number }): PlacedItem | undefined {
+  for (let i = layer.items.length - 1; i >= 0; i--) {
+    const item = layer.items[i];
+    if (!item || item.kind === "stroke") continue;
+    if (Math.abs(at.x - item.x) <= item.size / 2 && Math.abs(at.y - item.y) <= item.size / 2) return item;
+  }
+  return undefined;
+}
+
+/** Live layer: the stroke being drawn, a dragged item, and the selection outline. */
+function paintLive(
+  canvas: HTMLCanvasElement | null,
+  box: Box,
+  scale: number,
+  outline: PlacedItem | null,
+  draw: Stroke | PlacedItem | null,
+) {
+  const ctx = canvas?.getContext("2d");
+  if (!canvas || !ctx) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(scale, 0, 0, scale, -box.x * scale, -box.y * scale);
-  return { ctx, scale };
+  if (draw?.kind === "stroke") renderStroke(ctx, draw, scale);
+  else if (draw) renderItem(ctx, draw, scale);
+  if (outline) {
+    ctx.save();
+    ctx.strokeStyle = "#0B6E6A";
+    ctx.lineWidth = 3 / scale;
+    ctx.setLineDash([8 / scale, 6 / scale]);
+    const half = outline.size / 2 + 0.05;
+    ctx.strokeRect(outline.x - half, outline.y - half, half * 2, half * 2);
+    ctx.restore();
+  }
 }
 
-function paint(canvas: HTMLCanvasElement | null, drawing: Drawing, box: Box, pxPerIn: number) {
-  const ctx = canvas?.getContext("2d");
-  if (!canvas || !ctx) return;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const scale = (canvas.width / (box.width * pxPerIn)) * pxPerIn;
-  renderDrawing(ctx, drawing, { pxPerIn: scale, origin: { x: box.x, y: box.y } });
-}
-
-function clear(canvas: HTMLCanvasElement | null) {
-  const ctx = canvas?.getContext("2d");
-  if (!canvas || !ctx) return;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+function countLabel(n: number): string {
+  return `${n} ${n === 1 ? "mark" : "marks"}`;
 }
