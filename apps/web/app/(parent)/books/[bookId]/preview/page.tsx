@@ -1,0 +1,103 @@
+import { AccessDeniedError, checkBookForRelease, getBook, getGrownUpPinStatus, type ReleaseCheck } from "@storybook-studio/db/access";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { GrownUpPinGate } from "@/components/grownUp/GrownUpPinGate";
+import { keepErrors, PersonalInfoNotices } from "@/components/preview/PersonalInfoNotices";
+import { currentParent } from "@/lib/auth";
+import { getBindings } from "@/lib/bindings";
+import { bookPreviewPathFor } from "@/lib/grownUp/paths";
+
+export const metadata: Metadata = { title: "Print checks" };
+
+// Per request: it depends on the session and the book.
+export const dynamic = "force-dynamic";
+
+// A book's print checks for the parent (SS-173; Preview board 9, "Print
+// checks"; the full preview, cover and approval are SS-94). Behind the
+// grown-up PIN: the checks are the private-print release check
+// (`checkBookForRelease` as `book.approve`), which re-scans the book's words
+// on the server. A personal-info notice offers "Keep it" for the printed copy
+// only. The actor is the verified parent session; someone else's book and a
+// missing one both show "not found".
+export default async function BookPreviewPage({
+  params,
+  searchParams,
+}: {
+  readonly params: Promise<{ bookId: string }>;
+  readonly searchParams: Promise<{ kept?: string; keepError?: string; pinError?: string }>;
+}) {
+  const { bookId } = await params;
+  const parent = await currentParent();
+  if (!parent) redirect("/sign-in");
+  const here = bookPreviewPathFor(bookId);
+  if (here === null) notFound();
+  const { db } = await getBindings();
+  const ctx = { db, actor: parent };
+
+  let title: string;
+  try {
+    title = (await getBook(ctx, bookId)).title;
+  } catch (error) {
+    if (error instanceof AccessDeniedError) notFound();
+    throw error;
+  }
+  const pin = await getGrownUpPinStatus(ctx, parent.familyId);
+  const { kept, keepError, pinError } = await searchParams;
+
+  let check: ReleaseCheck | null = null;
+  if (pin.unlocked && parent.grownUpPinVerified) {
+    try {
+      check = await checkBookForRelease(ctx, bookId, "book.approve");
+    } catch (error) {
+      // The gate closed in between: ask for the PIN again.
+      if (!(error instanceof AccessDeniedError)) throw error;
+      if (error.reason !== "grown_up_pin_required") notFound();
+    }
+  }
+  const message = keepError ? (keepErrors[keepError] ?? keepErrors.failed ?? null) : null;
+
+  return (
+    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
+      <div className="flex flex-col gap-1.5">
+        <Link href="/family" className="self-start font-bold text-teal">
+          Back to your family
+        </Link>
+        <h1 className="text-[32px] font-semibold">Print checks</h1>
+        <p className="leading-relaxed text-ink-muted">{title}</p>
+      </div>
+
+      {kept ? (
+        <p role="status" className="rounded-2xl border border-line bg-white p-4 leading-relaxed">
+          Kept for your printed copy.
+        </p>
+      ) : null}
+      <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
+        {message ?? ""}
+      </p>
+
+      {check === null ? (
+        <GrownUpPinGate status={pin} next={here} purpose="see this book’s print checks" error={pinError} id="preview-pin" />
+      ) : (
+        <section aria-labelledby="checks-h" className="flex flex-col gap-4 rounded-[20px] border border-line bg-white p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="checks-h" className="text-[22px] font-semibold">
+              Things to look at
+            </h2>
+            <span className="text-sm font-bold text-ink-muted">
+              {check.cleared ? "Ready for a grown-up to approve for print" : "Not ready to print yet"}
+            </span>
+          </div>
+          {check.personalInfo.length === 0 && check.changesRequested.length === 0 && !check.otherReview ? (
+            <p className="leading-relaxed">Nothing to look at in the words.</p>
+          ) : null}
+          <PersonalInfoNotices bookId={bookId} spots={check.personalInfo} />
+          {check.changesRequested.length > 0 ? (
+            <p className="leading-relaxed">Our team asked for a change in this book. Have a look at the pages they named.</p>
+          ) : null}
+          {check.otherReview ? <p className="leading-relaxed">Part of this book is being checked by our team. We’ll let you know when it’s ready.</p> : null}
+        </section>
+      )}
+    </main>
+  );
+}

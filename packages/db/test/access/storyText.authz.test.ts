@@ -19,6 +19,7 @@ import { flagStatements, scanStoryText, type StoryTextTarget } from "../../src/a
 import { asset, auditLog, book, cover, moderationFlag, page } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, ids, parent, revoke, seed } from "./seed";
+import { expectNoText } from "./noContent";
 
 // Story-text filters and the release gate (SS-106), against a local D1: the
 // filter runs on page text, titles, cover text, dedications and suggestions
@@ -64,7 +65,7 @@ beforeAll(async () => {
   ({ db, dispose } = await localD1());
   await seed(db);
   await grant(db, ids.famA, ["share_links"], ids.parentA);
-}, 60_000);
+});
 
 afterAll(async () => {
   await dispose();
@@ -108,8 +109,10 @@ describe("updatePageText: the filter on save", () => {
       aiFeature: null,
       status: "open",
     });
-    // IDs, category, field and time only: no column holds the text or the match.
-    for (const value of Object.values(rows[0]!)) expect(String(value)).not.toContain("555");
+    // IDs, category, field and time only: no column holds the text or the match. Every
+    // text-bearing value is checked; random UUIDs and timestamps are skipped, since they
+    // can contain "555" by chance (SS-175).
+    expectNoText(rows[0], ["555", "0199", "Pip called"]);
   });
 
   it("keeps one open flag per field and category, however often the page is saved", async () => {
@@ -250,7 +253,7 @@ describe("screenSuggestionText: suggestions", () => {
 
 describe("checkBookForRelease and approveBook: the print and publish gate", () => {
   it("clears and approves a book with nothing flagged, behind the grown-up PIN", async () => {
-    expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({ cleared: true, personalInfo: [], changesRequested: [], otherReview: false });
+    expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({ kind: "private_print", cleared: true, personalInfo: [], changesRequested: [], otherReview: false });
     expect((await approveBook(as(parentAPin), ids.bookA)).status).toBe("approved");
   });
 
@@ -258,7 +261,7 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
     // Written straight to the database, as old rows or another write path would be.
     await db.update(page).set({ text: school }).where(eq(page.id, ids.coAuthorPage));
     const check = await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve");
-    expect(check).toEqual({ cleared: false, personalInfo: [{ field: "page_text", pagePosition: 1 }], changesRequested: [], otherReview: false });
+    expect(check).toEqual({ kind: "private_print", cleared: false, personalInfo: [{ field: "page_text", pagePosition: 1, pageId: ids.coAuthorPage, revision: 0, keptForPrivatePrint: false, keepable: true }], changesRequested: [], otherReview: false });
     expect(await openTextFlags()).toHaveLength(1);
     await expect(approveBook(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
     expect(await bookStatus(ids.bookA)).toBe("draft");
@@ -267,7 +270,7 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
   it("re-scans the cover and dedication too", async () => {
     await db.insert(cover).values({ bookId: ids.bookA, title: "Pip", dedication: "For Emma Testperson" });
     const check = await checkBookForRelease(as(parentAPin), ids.bookA, "book.createShareLink");
-    expect(check.personalInfo).toEqual([{ field: "dedication", pagePosition: null }]);
+    expect(check.personalInfo).toEqual([{ field: "dedication", pagePosition: null, pageId: null, revision: 0, keptForPrivatePrint: false, keepable: true }]);
   });
 
   it("tells the parent only that other flags need a check, never which category", async () => {
@@ -278,7 +281,7 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
       (e: unknown) => e,
     );
     expect(error).toBeInstanceOf(BookNeedsReviewError);
-    expect((error as BookNeedsReviewError).check).toEqual({ cleared: false, personalInfo: [], changesRequested: [], otherReview: true });
+    expect((error as BookNeedsReviewError).check).toEqual({ kind: "private_print", cleared: false, personalInfo: [], changesRequested: [], otherReview: true });
     expect(JSON.stringify((error as BookNeedsReviewError).check)).not.toContain("grooming");
   });
 
@@ -297,7 +300,7 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
     await db.insert(asset).values({ id: "asset-gate", familyId: ids.famA, bookId: ids.bookA, kind: "drawing", r2Key: "gate/synthetic-key", contentType: "image/png" });
     await db.insert(moderationFlag).values({ familyId: ids.famA, assetId: "asset-gate", source: "image_moderation", category: "unsafe_image" });
     try {
-      expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({ cleared: false, personalInfo: [], changesRequested: [], otherReview: true });
+      expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({ kind: "private_print", cleared: false, personalInfo: [], changesRequested: [], otherReview: true });
     } finally {
       await db.delete(moderationFlag);
       await db.delete(asset).where(eq(asset.id, "asset-gate"));
@@ -342,7 +345,7 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
   it("keeps a reviewer's dismissal for the words it reviewed, and flags again once the page is saved", async () => {
     await updatePageText(as(actors.childA), ids.childPage, school);
     await db.update(moderationFlag).set(review("dismissed"));
-    expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({ cleared: true, personalInfo: [], changesRequested: [], otherReview: false });
+    expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({ kind: "private_print", cleared: true, personalInfo: [], changesRequested: [], otherReview: false });
     expect((await approveBook(as(parentAPin), ids.bookA)).status).toBe("approved");
     expect(await openTextFlags()).toHaveLength(0);
 

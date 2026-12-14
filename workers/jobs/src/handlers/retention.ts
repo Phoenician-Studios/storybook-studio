@@ -16,6 +16,7 @@ import {
   purgeUntouchedDrafts,
   purgeWithdrawnChildData,
   purgeClosedAccounts,
+  purgeDataExports,
   recordRetentionWarnings,
   resumeAccountDeletions,
   sendRetentionWarningEmails,
@@ -183,6 +184,22 @@ export const deletedMediaRule: RetentionRule = {
   enforces: ["deletion_requests"],
   async run(ctx) {
     return { deleted: await purgeDeletedMedia(accessFor(ctx), ctx.env.MEDIA) };
+  },
+};
+
+/**
+ * Delete the parents' download ZIPs (SS-166) that were downloaded or are 24
+ * hours old, object and row: normally the download deletes its ZIP at once,
+ * so this catches a download that never finished or a delete that failed.
+ * Skips families on legal hold (counted as held). Fails on any R2 or D1
+ * error, so the sweep retries and alerts.
+ */
+export const dataExportsRule: RetentionRule = {
+  name: "data-exports",
+  enforces: ["data_exports"],
+  async run(ctx) {
+    const r = await purgeDataExports(accessFor(ctx), ctx.env.MEDIA);
+    return { deleted: r.deleted, held: r.held };
   },
 };
 
@@ -373,6 +390,7 @@ export const retentionRules: readonly RetentionRule[] = [
   staffAuthRecordsRule,
   aiQuotaWindowsRule,
   closedAccountsRule,
+  dataExportsRule,
   deletedMediaRule,
   deletionWindowRule,
 ];

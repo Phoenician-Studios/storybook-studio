@@ -63,6 +63,20 @@ After the deletion the parent lands on `/account-deleted` (public and static): w
 
 "Download your children’s data" (`/settings/privacy/export`, a route handler) returns a JSON file from `exportChildData`: each child's profile (never the PIN hash), their books with the words of the pages they're credited on and each book's story plan (SS-67), the list of their files and the AI-use log. Drawings themselves aren't in the file; it lists them by kind and date. It needs the grown-up PIN (`childData.export`) and works without VPC, so it works during the 30 days after a withdrawal. Each download writes a `child_data.exported` audit row (counts only). The response is never cached.
 
+### With the drawings and recordings: the ZIP (SS-166)
+
+"Download everything (books, drawings, recordings)" is a plain form post to `/settings/privacy/export/archive` (same origin only; not a server action, so the browser saves the file itself). `createChildDataArchive` (`packages/db/src/access/dataExport/`):
+
+1. Authorizes `childData.export` (own family, grown-up PIN, open without VPC like the JSON), refuses after 10 ZIPs in 24 hours (`ArchiveRateLimitedError`), and builds the JSON export.
+2. Picks each child's **drawings and narration recordings**: the ready `drawing` and `narration` files they made, or that sit on pages credited to them. Not included: raw photo uploads (deleted after processing), cover and author pictures, AI versions (the original drawing always is), files of other families.
+3. Checks the limits before writing anything: at most 300 files and 250 MiB (`ArchiveTooLargeError`; the dashboard points to the JSON and to us). The limits keep one request within a Worker's memory, CPU and subrequest budget.
+4. Replaces the family's previous ZIP, writes the `data_export` row, then streams the ZIP into R2 under `export/<uuid>`: entries are stored (drawings and recordings are compressed already), one R2 object read at a time, never the whole archive in memory. The ZIP's exact length is computed from the sizes in D1 first, so R2 takes the stream through a `FixedLengthStream`; an object that's missing or a different size fails the ZIP and nothing is kept.
+5. Writes a `child_data.archived` audit row (counts and bytes only) and returns a signed URL (`op: "export"`, 5 minutes) to `/settings/privacy/export/archive/<token>`.
+
+Inside the ZIP: `README.txt`, `children.json` (the JSON export plus `archive.files`: which file is which child's, on which book and page) and `<n>-<nickname>/drawings/…`, `<n>-<nickname>/recordings/…`.
+
+The download (`readDataExport`) needs the token **and** the family's signed-in parent with the grown-up PIN, so a leaked link is useless on its own; another family gets the same 404. Once every byte has been sent, the ZIP's row and object are deleted (`finishDataExport`). A download cut short keeps it for another try. Whatever is left, a ZIP downloaded or expired (23 hours after it was made), the `data-exports` rule deletes: it runs every hour as well as in the nightly sweep, so no ZIP outlives the posted 24 hours (retention schedule row `data_exports`). A deletion of the family's data that lands while a ZIP is still being written is caught after the upload: its object is queued and deleted (`ArchiveInterruptedError`). Deleting a child, a withdrawal deletion, an inactive-account deletion or the whole account deletes the family's ZIP in the same batch. A family on legal hold keeps its ZIP until the hold ends, like every other deletion. **Interim, pending attorney review**: the 24 hours, the limits, and whether a legal hold should keep the parent's temporary copy.
+
 ## Legal hold
 
 `family.legal_hold` (set and cleared by staff with the legal-hold CLI, SS-167; no screen yet; see [legal-hold.md](legal-hold.md)) pauses every deletion of the family's data, for the SS-108 and SS-109 cases where a law requires us to keep evidence (18 U.S.C. §2258A(h): a reported provider preserves the report's contents for a year). While it is set:

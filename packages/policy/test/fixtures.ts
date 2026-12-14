@@ -145,6 +145,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "aiUse.record": coAuthorPage,
   "aiModeration.flag": coAuthorPage,
   "storyText.flag": bookA,
+  "storyText.keepForPrivatePrint": bookA,
   "aiVersion.save": coAuthorPage,
   "aiVersion.choose": coAuthorPage,
   "aiVersion.keepOriginal": coAuthorPage,
@@ -177,6 +178,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "legalHold.clear": familyA,
   "legalHold.expire": familyA,
   "legalHold.purgeRecords": database,
+  "retention.purgeDataExports": database,
 };
 
 export interface Retarget {

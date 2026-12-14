@@ -35,6 +35,7 @@ const coreTables = [
   "media_deletion",
   "withdrawal_deletion",
   "account_deletion",
+  "data_export",
   "ai_quota_window",
   "ai_use_log",
   "ai_version",

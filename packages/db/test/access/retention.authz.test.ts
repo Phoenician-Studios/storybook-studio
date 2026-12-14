@@ -111,7 +111,7 @@ function outbox(): EmailSender & { readonly sent: OutgoingEmail[] } {
 // A fresh database per test, so one test's families never count in another's.
 beforeEach(async () => {
   ({ db, bucket, dispose } = await localD1());
-}, 60_000);
+});
 
 afterEach(async () => {
   await dispose();

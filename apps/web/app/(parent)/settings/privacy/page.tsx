@@ -37,6 +37,14 @@ const accountErrors: Record<string, string> = {
   held: "We can’t delete this right now. Please contact us and we’ll help.",
 };
 
+// The download ZIP (SS-166).
+const exportErrors: Record<string, string> = {
+  pin: "Enter your grown-up PIN first.",
+  too_large: "There’s too much to fit in one download. Download the words and lists below, and contact us for the drawings and recordings.",
+  rate_limited: "You’ve made a lot of downloads today. Please try again tomorrow.",
+  failed: "We couldn’t make your download. Please try again.",
+};
+
 const toggleErrors: Record<string, string> = {
   failed: "We couldn’t save that change. Please try again.",
   invalid: "We couldn’t save that change. Please try again.",
@@ -196,7 +204,15 @@ function ChildData({ data, unlocked }: { readonly data: ChildDataView; readonly 
 export default async function PrivacyPage({
   searchParams,
 }: {
-  readonly searchParams: Promise<{ deleted?: string; error?: string; saved?: string; toggleError?: string; pinError?: string; accountError?: string }>;
+  readonly searchParams: Promise<{
+    deleted?: string;
+    error?: string;
+    saved?: string;
+    toggleError?: string;
+    pinError?: string;
+    accountError?: string;
+    exportError?: string;
+  }>;
 }) {
   const parent = await currentParent();
   if (!parent) redirect("/sign-in");
@@ -207,7 +223,8 @@ export default async function PrivacyPage({
     getConsentStatus(ctx, parent.familyId),
     getGrownUpPinStatus(ctx, parent.familyId),
   ]);
-  const { deleted, error, saved, toggleError, pinError, accountError } = await searchParams;
+  const { deleted, error, saved, toggleError, pinError, accountError, exportError } = await searchParams;
+  const exportMessage = exportError ? (exportErrors[exportError] ?? exportErrors.failed ?? null) : null;
   const accountMessage = accountError ? (accountErrors[accountError] ?? accountErrors.failed ?? null) : null;
   const message = error ? (errors[error] ?? errors.failed ?? null) : null;
   const toggleMessage = toggleError ? (toggleErrors[toggleError] ?? null) : null;
@@ -252,7 +269,7 @@ export default async function PrivacyPage({
       </p>
 
       {!pin.unlocked ? (
-        <GrownUpPinGate status={pin} next="/settings/privacy" purpose="delete your children’s data or the account, or change what we share" error={pinError} />
+        <GrownUpPinGate status={pin} next="/settings/privacy" purpose="download or delete your children’s data or the account, or change what we share" error={pinError} />
       ) : null}
 
       {overview.children.length === 0 ? (
@@ -288,22 +305,40 @@ export default async function PrivacyPage({
         </Link>
       </section>
 
-      <section aria-labelledby="download-h" className="flex flex-col gap-2 rounded-[20px] border border-line bg-white p-6">
+      <section id="download" aria-labelledby="download-h" className="flex flex-col gap-3 rounded-[20px] border border-line bg-white p-6">
         <h2 id="download-h" className="text-[22px] font-semibold">
           Download everything
         </h2>
         <p className="leading-relaxed text-ink-muted">
-          A file with each child’s profile, the words of their pages and a list of their drawings and files. Keep it, or
-          take it elsewhere.
+          A ZIP file with each child’s profile, the words of their pages, and their drawings and narration recordings.
+          Keep it, or take it elsewhere. We delete our copy as soon as your download finishes, and always within 24
+          hours.
+        </p>
+        <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
+          {exportMessage ?? ""}
         </p>
         {pin.unlocked ? (
-          <a
-            href="/settings/privacy/export"
-            download
-            className="inline-flex min-h-12 items-center gap-2 self-start rounded-2xl border-2 border-ink px-4 font-bold text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
-          >
-            Download your children’s data
-          </a>
+          <div className="flex flex-col gap-3">
+            {/* A plain form post (not a server action): the browser follows the redirect and saves the file. */}
+            <form action="/settings/privacy/export/archive" method="post">
+              <button
+                type="submit"
+                className="inline-flex min-h-12 items-center gap-2 rounded-2xl border-2 border-ink px-4 font-bold text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+                </svg>
+                Download everything (books, drawings, recordings)
+              </button>
+            </form>
+            <p className="text-sm leading-relaxed text-ink-muted">
+              It can take a minute to put together. Only the words and lists?{" "}
+              <a href="/settings/privacy/export" download className="font-bold text-teal">
+                Download a smaller file without the drawings
+              </a>
+              .
+            </p>
+          </div>
         ) : (
           <p className="font-bold">Enter your grown-up PIN above to download.</p>
         )}

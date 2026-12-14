@@ -59,7 +59,7 @@ const staff = () => createStaffAuth(db, config());
 
 beforeAll(async () => {
   ({ db, dispose } = await localD1());
-}, 60_000);
+});
 
 afterAll(async () => {
   await dispose();

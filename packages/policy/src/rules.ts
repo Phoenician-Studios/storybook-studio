@@ -219,6 +219,7 @@ export const rules: Rules = {
   // content, as page.create. Co-authors included, since their own page text
   // and suggestions are scanned too. VPC (childDataActions) is checked in decide.
   "storyText.flag": (actor, resource, relation) => contributeToBook(actor, resource, relation),
+  "storyText.keepForPrivatePrint": parentOnly(ownFamily, { pin: true }),
   // AI versions of the page's picture (SS-86): saving, choosing and undoing
   // change the page; VPC (childDataActions) applies to all three, and
   // ai_features (disclosures.ts) to saving and choosing, never to undo.
@@ -330,4 +331,6 @@ export const rules: Rules = {
   "legalHold.clear": staffOnly,
   "legalHold.expire": retentionJobOnly,
   "legalHold.purgeRecords": retentionJobOnly,
+  // The parents' download ZIPs (SS-166): only the nightly retention job deletes leftovers.
+  "retention.purgeDataExports": retentionJobOnly,
 };
