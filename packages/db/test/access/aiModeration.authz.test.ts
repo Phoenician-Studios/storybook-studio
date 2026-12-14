@@ -64,9 +64,9 @@ describe("recordAiModerationFlag: allowed", () => {
       resolvedAt: null,
       createdAt: at,
     });
-    // No content: no column could hold the output or the child's words.
+    // No content: no column could hold the output or the child's words (the keep columns, SS-173, hold an ID, a time and a revision number).
     expect(Object.keys(rows[0]!).sort()).toEqual(
-      ["aiFeature", "assetId", "bookId", "category", "createdAt", "decidedAt", "decision", "escalatedAt", "escalatedBy", "familyId", "field", "id", "pageId", "resolvedAt", "resolvedBy", "source", "status"].sort(),
+      ["aiFeature", "assetId", "bookId", "category", "createdAt", "decidedAt", "decision", "escalatedAt", "escalatedBy", "familyId", "field", "id", "keptForPrintAt", "keptForPrintBy", "keptForPrintRevision", "pageId", "resolvedAt", "resolvedBy", "source", "status"].sort(),
     );
   });
 

@@ -1,6 +1,6 @@
 import type { BookResource } from "@storybook-studio/policy";
 import { atLeast, scanText, type ModerationSeverity, type TextModerationCategory } from "@storybook-studio/text-scan";
-import { and, eq, inArray, isNull, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, notInArray, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { book, moderationFields, moderationFlag, page } from "../schema";
 import { authorize } from "./authorize";
@@ -8,6 +8,7 @@ import type { AccessContext } from "./context";
 import type { Database } from "./db";
 import { InvalidInputError } from "./errors";
 import { loadBookResource } from "./loaders";
+import { parentKeepableCategories } from "./reviewRules";
 
 // Story-text filters (SS-106): the local text checks from SS-159
 // (@storybook-studio/text-scan: personal information and the maintained word
@@ -192,11 +193,30 @@ export function flagStatements(
     // insert().select() lists every column in schema order (schema/safety.ts).
     return db.insert(moderationFlag).select(sql`
       SELECT ${crypto.randomUUID()}, ${target.familyId}, ${target.bookId}, ${target.pageId}, NULL,
-        'text_filter', ${category}, NULL, ${target.field}, 'open', NULL, ${at}, NULL, NULL, NULL, NULL, NULL
+        'text_filter', ${category}, NULL, ${target.field}, 'open', NULL, ${at}, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
       WHERE NOT EXISTS (
         SELECT 1 FROM moderation_flag WHERE ${and(sameTarget(target), eq(moderationFlag.category, category))}
       ) AND ${current} ${keepReview}`);
   });
+  // A parent's keep for a private print (SS-173) holds only for the words
+  // they kept: once the field's words change, the keep lapses and the flag
+  // counts again everywhere (re-raised). Runs after the save in the batch, so
+  // it sees the field's new revision.
+  const lapse =
+    basis.kind === "stored"
+      ? [
+          db
+            .update(moderationFlag)
+            .set({ keptForPrintBy: null, keptForPrintAt: null, keptForPrintRevision: null })
+            .where(
+              and(
+                sameTarget(target),
+                isNotNull(moderationFlag.keptForPrintRevision),
+                sql`${moderationFlag.keptForPrintRevision} IS NOT ${fieldChangedAt(target)}`,
+              ),
+            ),
+        ]
+      : [];
   const cleared = selfClearingCategories.filter((c) => !found.has(c));
   const resolve =
     cleared.length === 0
@@ -207,8 +227,16 @@ export function flagStatements(
             .set({ status: "resolved", resolvedBy: rescanResolver, resolvedAt: now })
             .where(and(sameTarget(target), inArray(moderationFlag.category, cleared), current)),
         ];
+  // An open flag on the field after this batch, that a parent's keep doesn't
+  // cover, sends an approved book back to `review`, so a print order can't
+  // use an approval given before it. On stored text this also covers a keep
+  // that lapsed with clean words (Codex, PR #53): personal information never
+  // clears itself, so the flag holds the book again. A finding a reviewer
+  // already decided isn't open, so it doesn't undo an approval. A flag the
+  // parent kept for a private print doesn't either (SS-173): "approved" is
+  // the private-print approval, and public releases re-check flags themselves.
   const unapprove =
-    found.size === 0
+    found.size === 0 && basis.kind !== "stored"
       ? []
       : [
           db
@@ -219,13 +247,14 @@ export function flagStatements(
                 eq(book.id, target.bookId),
                 eq(book.status, "approved"),
                 current,
-                // Only when a flag for this field is open after the inserts: a
-                // finding a reviewer already decided doesn't undo an approval.
-                sql`EXISTS (SELECT 1 FROM moderation_flag WHERE ${and(sameTarget(target), inArray(moderationFlag.category, [...found]))})`,
+                sql`EXISTS (SELECT 1 FROM moderation_flag WHERE ${and(
+                  sameTarget(target),
+                  basis.kind === "stored" ? undefined : inArray(moderationFlag.category, [...found]),
+                )} AND NOT ${keptForPrivatePrint})`,
               ),
             ),
         ];
-  return [...statements, ...resolve, ...unapprove];
+  return [...statements, ...lapse, ...resolve, ...unapprove];
 }
 
 /**
@@ -294,3 +323,32 @@ export function openBookFlagsWhere(bookId: string | SQL): SQL {
       OR ${moderationFlag.assetId} IN (SELECT id FROM asset WHERE book_id = ${bookId}))`,
   ) as SQL;
 }
+
+/**
+ * The current revision of a flag's own field (its text timestamp in ms, 0 if
+ * never changed), or NULL for a field that isn't stored (a suggestion) or a
+ * flag on no field. For SQL on `moderation_flag` rows. Internal.
+ */
+export const flagFieldRevision = sql<number | null>`CASE ${moderationFlag.field}
+  WHEN 'page_text' THEN (SELECT coalesce(text_updated_at, 0) FROM page rp WHERE rp.id = ${moderationFlag.pageId})
+  WHEN 'book_title' THEN (SELECT coalesce(title_updated_at, 0) FROM book rb WHERE rb.id = ${moderationFlag.bookId})
+  WHEN 'cover_title' THEN (SELECT coalesce(title_updated_at, 0) FROM cover rc WHERE rc.book_id = ${moderationFlag.bookId})
+  WHEN 'back_blurb' THEN (SELECT coalesce(back_blurb_updated_at, 0) FROM cover rc WHERE rc.book_id = ${moderationFlag.bookId})
+  WHEN 'dedication' THEN (SELECT coalesce(dedication_updated_at, 0) FROM cover rc WHERE rc.book_id = ${moderationFlag.bookId})
+  ELSE NULL END`;
+
+/**
+ * True for a `moderation_flag` row whose parent keep still lets it through
+ * for a private print (SS-173). The SQL form of `parentKeepCounts` in
+ * reviewRules.ts (the table-driven test in staffReview.authz.test.ts checks
+ * they agree), so it holds under concurrent writes. Internal.
+ */
+export const keptForPrivatePrint = sql`(
+  ${moderationFlag.source} = 'text_filter'
+  AND ${moderationFlag.category} IN ${sql.raw(`(${parentKeepableCategories.map((c) => `'${c}'`).join(", ")})`)}
+  AND ${moderationFlag.field} IS NOT NULL AND ${moderationFlag.field} <> 'suggestion'
+  AND ${moderationFlag.decision} IS NULL AND ${moderationFlag.escalatedBy} IS NULL
+  AND ${moderationFlag.keptForPrintRevision} IS NOT NULL
+  AND ${moderationFlag.keptForPrintRevision} = ${flagFieldRevision}
+  AND NOT EXISTS (SELECT 1 FROM book hb WHERE hb.id = ${moderationFlag.bookId} AND hb.review_hold IS NOT NULL)
+)`;

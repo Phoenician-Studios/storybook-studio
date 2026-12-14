@@ -325,6 +325,16 @@ const cases: Case[] = [
   c("storyText.flag", admin, bookA, "staff_not_allowed", "staff"),
   c("storyText.flag", retentionJob, bookA, "system_not_allowed", "the retention job"),
   c("storyText.flag", parentA, { ...bookA, family: famANoConsent }, "consent_required", "no VPC"),
+  // Keeping a personal-info flag for a private print (SS-173): the family's
+  // parent behind the grown-up PIN only. Which flags lives in reviewRules.ts.
+  c("storyText.keepForPrivatePrint", parentAWithPin, bookA, true, "parent with grown-up PIN"),
+  c("storyText.keepForPrivatePrint", parentA, bookA, "grown_up_pin_required", "approval gate"),
+  c("storyText.keepForPrivatePrint", childA, bookA, "child_not_allowed", "child"),
+  c("storyText.keepForPrivatePrint", coAuthorB, bookA, "co_author_not_allowed", "co-author"),
+  c("storyText.keepForPrivatePrint", parentC, bookA, "outside_family", "cross-family parent"),
+  c("storyText.keepForPrivatePrint", childB, bookA, "outside_family", "cross-family child"),
+  c("storyText.keepForPrivatePrint", admin, bookA, "staff_not_allowed", "staff"),
+  c("storyText.keepForPrivatePrint", retentionJob, bookA, "system_not_allowed", "the retention job"),
   // AI versions of the picture (SS-86): saving and choosing need VPC and
   // ai_features; undo needs only VPC, so it works after AI is turned off.
   c("aiVersion.save", childA, childPage, true, "Magic Polish output saved next to the child's original"),
@@ -426,6 +436,10 @@ const cases: Case[] = [
   c("legalHold.purgeRecords", retentionJob, database, true, "the retention job"),
   c("legalHold.purgeRecords", admin, database, "system_only", "staff can't delete hold records"),
   c("legalHold.purgeRecords", backupJob, database, "system_not_allowed", "the backup job"),
+  c("retention.purgeDataExports", retentionJob, database, true, "the retention job"),
+  c("retention.purgeDataExports", parentAWithPin, database, "system_only", "a parent, even with the PIN"),
+  c("retention.purgeDataExports", admin, database, "system_only", "staff"),
+  c("retention.purgeDataExports", backupJob, database, "system_not_allowed", "the backup job"),
 
   // The nightly database backup (SS-35): the backup job only.
   c("database.backup", backupJob, database, true, "the nightly backup job"),
@@ -485,7 +499,7 @@ describe("authorization matrix", () => {
   ];
   // Legal holds (SS-167): family-scoped but staff-only, so other families get staff_only too.
   const staffOnly: readonly Action[] = ["legalHold.read", "legalHold.set", "legalHold.clear"];
-  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions", "retention.purgeStaffAuth", "staffArea.enter", "legalHold.list", "legalHold.purgeRecords"];
+  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions", "retention.purgeStaffAuth", "staffArea.enter", "legalHold.list", "legalHold.purgeRecords", "retention.purgeDataExports"];
   const familyScoped = actions.filter((a) => !notFamilyScoped.includes(a) && !jobOnly.includes(a) && !staffOnly.includes(a));
 
   it.each(staffOnly)("%s: denies every parent and child, another family's included (staff_only)", (action) => {

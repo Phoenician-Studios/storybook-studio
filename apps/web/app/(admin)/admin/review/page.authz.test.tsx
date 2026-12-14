@@ -42,6 +42,7 @@ const queue = {
       decision: "escalated",
       escalatedByMe: true,
       changedSinceDecision: false,
+      keptForPrivatePrint: false,
       legalHold: false,
     },
   ],

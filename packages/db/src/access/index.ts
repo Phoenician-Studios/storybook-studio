@@ -80,6 +80,24 @@ export {
   type ChildUploadView,
   type PlannedSection,
 } from "./childData";
+export {
+  ArchiveInterruptedError,
+  ArchiveRateLimitedError,
+  ArchiveTooLargeError,
+  createChildDataArchive,
+  dataExportPathPrefix,
+  dataExportTtlMs,
+  maxArchiveBytes,
+  maxArchiveFiles,
+  maxArchivesPerDay,
+  purgeDataExports,
+  readDataExport,
+  type ArchivedFile,
+  type ChildDataArchive,
+  type ChildDataArchiveIndex,
+  type DataExportDownload,
+  type DataExportPurgeResult,
+} from "./dataExport";
 export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook, type SavedBookView } from "./books";
 export { createOutlinePages, listPages, updatePageText, type PageView, type SavedPageView } from "./pages";
 export {
@@ -236,11 +254,14 @@ export {
   approveBook,
   BookNeedsReviewError,
   checkBookForRelease,
+  releaseKindOf,
   type ChangeRequestSpot,
   type PersonalInfoSpot,
   type ReleaseAction,
   type ReleaseCheck,
+  type ReleaseKind,
 } from "./releaseGate";
+export { keepForPrivatePrint, KeepNotAllowedError, type KeepForPrivatePrintInput, type KeepOutcome } from "./keepForPrivatePrint";
 export { moderationFields } from "../schema/enums";
 export {
   bookDecisions,

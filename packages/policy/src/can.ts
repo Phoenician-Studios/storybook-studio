@@ -38,6 +38,7 @@ export const childDataActions: readonly Action[] = [
   "aiUse.record",
   "aiModeration.flag",
   "storyText.flag",
+  "storyText.keepForPrivatePrint",
   "aiVersion.save",
   "aiVersion.choose",
   "aiVersion.keepOriginal",
@@ -61,6 +62,7 @@ export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Ac
     "retention.purgeClosedAccount",
     "legalHold.expire",
     "legalHold.purgeRecords",
+    "retention.purgeDataExports",
   ],
 };
 

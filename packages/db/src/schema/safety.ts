@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, sqliteTable, text, check } from "drizzle-orm/sqlite-core";
+import { check, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { asset, book, page } from "./book";
 import { id, oneOf, timestamp } from "./columns";
 import {
@@ -53,6 +53,19 @@ export const moderationFlag = sqliteTable(
     escalatedAt: timestamp("escalated_at"),
     /** When the reviewer's latest decision was made (SS-110). */
     decidedAt: timestamp("decided_at"),
+    /**
+     * The parent who kept a personal-information flag for a private print
+     * (SS-173), else null. The flag stays open: it still holds share links,
+     * the gallery and any public copy, and stays in the staff queue.
+     */
+    keptForPrintBy: text("kept_for_print_by"),
+    keptForPrintAt: timestamp("kept_for_print_at"),
+    /**
+     * The field revision (its text timestamp, ms; 0 if never changed) the
+     * parent kept. The keep counts only while the field is still at it: new
+     * or edited words raise the flag again.
+     */
+    keptForPrintRevision: integer("kept_for_print_revision"),
   },
   (t) => [
     index("moderation_flag_status_idx").on(t.status, t.createdAt),

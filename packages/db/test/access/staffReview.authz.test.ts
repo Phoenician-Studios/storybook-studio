@@ -9,6 +9,8 @@ import {
   decideReviewItem,
   InvalidInputError,
   issueReviewPictureUrl,
+  keepForPrivatePrint,
+  KeepNotAllowedError,
   listReviewQueue,
   purgeResolvedModerationFlags,
   ReviewNotAllowedError,
@@ -30,13 +32,15 @@ import {
   flagProvenance,
   holdProvenance,
   jobReviewer,
+  parentKeepCounts,
+  parentKeepRefusal,
   provenanceAfterBackstop,
   provenanceAfterBlock,
   type HoldState,
 } from "../../src/access/reviewRules";
 import { localD1 } from "./d1";
-import { actors, child, ids, parent, seed } from "./seed";
 import { expectNoText } from "./noContent";
+import { actors, child, grant, ids, parent, seed } from "./seed";
 
 // The staff review queue (SS-110), against a local D1: staff list open flags,
 // held books and flagged print orders (IDs, categories and times only), read
@@ -343,6 +347,7 @@ describe("decideReviewItem", () => {
     });
     expect(await bookRow(ids.bookA)).toMatchObject({ status: "review", reviewHold: "blocked" });
     expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({
+      kind: "private_print",
       cleared: false,
       personalInfo: [],
       changesRequested: [],
@@ -370,6 +375,7 @@ describe("decideReviewItem", () => {
     });
     expect(await flagRow("flag-fan")).toMatchObject({ status: "open", decision: "change_requested" });
     expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({
+      kind: "private_print",
       cleared: false,
       personalInfo: [],
       changesRequested: [{ field: null, pagePosition: 1 }],
@@ -582,6 +588,7 @@ describe("the retention backstop keeps a book held for review (SS-110 fix to SS-
 
     // Still held: the parent can't approve, share or publish it, even with the PIN.
     expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({
+      kind: "private_print",
       cleared: false,
       personalInfo: [],
       changesRequested: [],
@@ -833,3 +840,121 @@ describe("the second-reviewer rule, table-driven: every path agrees with reviewR
   );
 });
 
+// The parent's narrow path (SS-173) against every provenance: keeping a flag
+// for a private print, and what a stored keep does at the release gate, must
+// agree with parentKeepRefusal and parentKeepCounts in reviewRules.ts. The
+// parent never reaches a staff path, and a keep never changes what a
+// reviewer may do.
+describe("the parent keep rule, table-driven: every path agrees with reviewRules.ts", () => {
+  type Category = "personal_info" | "profanity" | "grooming" | "self_harm";
+  type ParentFlagCase = {
+    readonly name: string;
+    readonly category: Category;
+    readonly decision: "escalated" | "change_requested" | null;
+    readonly escalatedBy: string | null;
+  };
+  const decisions = [
+    { decision: null, escalatedBy: null },
+    { decision: "escalated", escalatedBy: "staff-1" },
+    { decision: "change_requested", escalatedBy: null },
+  ] as const;
+  const flagCases: ParentFlagCase[] = (["personal_info", "profanity", "grooming", "self_harm"] as const).flatMap((category) =>
+    decisions.map((d) => ({ name: `${category}, ${d.decision ?? "undecided"}`, category, ...d })),
+  );
+  const holdCases: (HoldState | null)[] = [
+    null,
+    { hold: "blocked", heldBy: "staff-2", twoReviewers: false },
+    { hold: "blocked", heldBy: "staff-2", twoReviewers: true },
+    { hold: "needs_review", heldBy: jobReviewer, twoReviewers: false },
+    { hold: "needs_review", heldBy: jobReviewer, twoReviewers: true },
+  ];
+  const holdName = (h: HoldState | null) => (h === null ? "no hold" : `${h.hold} by ${h.heldBy}${h.twoReviewers ? ", two reviewers" : ""}`);
+  const cases = flagCases.flatMap((f) => holdCases.map((h) => [f.name, holdName(h), f, h] as const));
+  // Share links and the gallery are separate consents (SS-62): granted here, so only the flags decide.
+  beforeAll(async () => {
+    await grant(db, ids.famA, ["share_links", "gallery"], ids.parentA);
+  });
+  const asFlag = (f: ParentFlagCase) => ({ source: "text_filter", field: "page_text", category: f.category, decision: f.decision, escalatedBy: f.escalatedBy });
+
+  async function setUp(f: ParentFlagCase, h: HoldState | null, kept: boolean) {
+    await flagChildPage("flag-p", f.category);
+    await db
+      .update(moderationFlag)
+      .set({
+        decision: f.decision,
+        escalatedBy: f.escalatedBy,
+        escalatedAt: f.escalatedBy === null ? null : new Date(),
+        // A keep stored earlier, at the field's current revision (0: the seed's text).
+        ...(kept ? { keptForPrintBy: ids.parentA, keptForPrintAt: new Date(), keptForPrintRevision: 0 } : {}),
+      })
+      .where(eq(moderationFlag.id, "flag-p"));
+    await db
+      .update(book)
+      .set(h === null ? { reviewHold: null, reviewHoldBy: null, reviewHoldTwoReviewers: false } : { reviewHold: h.hold, reviewHoldAt: new Date(), reviewHoldBy: h.heldBy, reviewHoldTwoReviewers: h.twoReviewers })
+      .where(eq(book.id, ids.bookA));
+  }
+
+  it.each(cases)("the parent keeping a flag (%s) on a book with %s", async (_f, _h, f, h) => {
+    await setUp(f, h, false);
+    const want = parentKeepRefusal(asFlag(f), h);
+    const got = await keepForPrivatePrint(as(parentAPin), { bookId: ids.bookA, field: "page_text", pageId: ids.childPage, revision: 0 }).then(
+      () => null,
+      (e: unknown) => {
+        if (e instanceof KeepNotAllowedError) return e.reason;
+        throw e;
+      },
+    );
+    // Only personal-info flags are looked up: any other category has nothing to keep.
+    expect(got).toBe(f.category === "personal_info" ? want : "no_flag");
+    if (f.category !== "personal_info") expect(want).not.toBeNull();
+    expect((await flagRow("flag-p"))?.keptForPrintBy).toBe(got === null ? ids.parentA : null);
+  });
+
+  it.each(cases)("a stored keep on a flag (%s) on a book with %s, at the release gate", async (_f, _h, f, h) => {
+    await setUp(f, h, true);
+    const counts = parentKeepCounts(asFlag(f), h, { keptRevision: 0, currentRevision: 0 });
+    // The gate re-scans first, and the seed's words hold no profanity, so a
+    // profanity flag clears by itself (SS-106), keep or not.
+    const selfClears = f.category === "profanity";
+    // Private print: only this flag (and the hold) can hold the book.
+    const print = await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve");
+    expect(print.cleared).toBe((counts || selfClears) && h === null);
+    const approved = await approveBook(as(parentAPin), ids.bookA).then(
+      () => true,
+      (e: unknown) => {
+        if (e instanceof BookNeedsReviewError) return false;
+        throw e;
+      },
+    );
+    expect(approved).toBe((counts || selfClears) && h === null);
+    if (f.category === "personal_info") expect(print.personalInfo[0]?.keptForPrivatePrint).toBe(counts);
+    // Public releases: a keep never counts.
+    for (const action of ["book.createShareLink", "book.publishToGallery"] as const) {
+      expect((await checkBookForRelease(as(parentAPin), ids.bookA, action)).cleared, action).toBe(selfClears && h === null);
+    }
+  });
+
+  it.each(flagCases.filter((f) => f.decision !== "change_requested").map((f) => [f.name, f] as const))(
+    "a keep doesn't change who may approve a flag (%s)",
+    async (_f, f) => {
+      await setUp(f, null, true);
+      const want = clearRefusal(flagProvenance(f), "staff-2");
+      const got = await decideReviewItem(as(staff2), approve("flag-p")).then(
+        () => null,
+        (e: unknown) => {
+          if (e instanceof ReviewNotAllowedError) return e.reason;
+          throw e;
+        },
+      );
+      expect(got).toBe(want);
+    },
+  );
+
+  it("the parent never reaches a staff path, PIN or not", async () => {
+    await flagChildPage("flag-p", "personal_info");
+    for (const actor of [parentAPin, actors.parentA]) {
+      await expectDenied(() => decideReviewItem(as(actor), approve("flag-p")), "staff_not_allowed");
+      await expectDenied(() => decideReviewItem(as(actor), { kind: "book", bookId: ids.bookA, decision: "approve", reasonCode: "no_issue_found", revisions: {} }), "staff_not_allowed");
+    }
+  });
+});

@@ -12,7 +12,8 @@ export interface MediaBucket {
    */
   put(
     key: string,
-    value: ArrayBuffer,
+    /** A stream only with a known length (Workers' FixedLengthStream), as for the download ZIP (SS-166). */
+    value: ArrayBuffer | ReadableStream<Uint8Array>,
     options: {
       readonly httpMetadata: { readonly contentType: string };
       readonly onlyIf: { readonly etagDoesNotMatch: "*" };

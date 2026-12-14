@@ -1,11 +1,21 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, not, sql, type SQL } from "drizzle-orm";
 import { book, cover, moderationFlag, page } from "../schema";
 import { authorize } from "./authorize";
 import { getBook, type BookView } from "./books";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
 import { loadBookResource } from "./loaders";
-import { authorizeFlagging, flagStatements, openBookFlagsWhere, scanStoryText, type StoryTextField, type StoryTextTarget } from "./storyText";
+import { parentKeepRefusal } from "./reviewRules";
+import {
+  authorizeFlagging,
+  flagFieldRevision,
+  flagStatements,
+  keptForPrivatePrint,
+  openBookFlagsWhere,
+  scanStoryText,
+  type StoryTextField,
+  type StoryTextTarget,
+} from "./storyText";
 
 // The release gate (SS-106): before a book is approved for print, shared or
 // published, every piece of its story text is scanned again, and the book
@@ -13,7 +23,9 @@ import { authorizeFlagging, flagStatements, openBookFlagsWhere, scanStoryText, t
 // admin review queue (SS-110) resolves flags, and the gate then lets it
 // through. Profanity flags also clear when the words are taken out
 // (storyText.ts); personal-information flags only a reviewer clears
-// (SS-110). A review hold on the book (`needs_review` from the retention
+// (SS-110), except that the parent may keep one for a private print
+// (SS-173, keepForPrivatePrint.ts): `book.approve` is the private-print
+// release and lets a kept flag through; share links and the gallery never do. A review hold on the book (`needs_review` from the retention
 // backstop, `blocked` by a reviewer) holds it too, until a reviewer clears it.
 //
 // `approveBook` is the parent approval gate (book.approve, grown-up PIN).
@@ -24,11 +36,40 @@ import { authorizeFlagging, flagStatements, openBookFlagsWhere, scanStoryText, t
 
 export type ReleaseAction = "book.approve" | "book.createShareLink" | "book.publishToGallery";
 
+/**
+ * What a release makes (SS-173). `book.approve` approves the book for a
+ * private print: the copy shipped to the family. Share links and the gallery
+ * are public. A parent's keep on a personal-information flag counts only for
+ * `private_print`; checkout prints only an approved book, so it is covered.
+ */
+export type ReleaseKind = "private_print" | "public";
+
+export function releaseKindOf(action: ReleaseAction): ReleaseKind {
+  return action === "book.approve" ? "private_print" : "public";
+}
+
+/** The open flags that hold a release of this kind. Internal. */
+function holdingFlagsWhere(bookId: string, kind: ReleaseKind): SQL {
+  return kind === "private_print" ? (and(openBookFlagsWhere(bookId), not(keptForPrivatePrint)) as SQL) : openBookFlagsWhere(bookId);
+}
+
 /** Where personal information was found, for the parent's review list. Never the text. */
 export interface PersonalInfoSpot {
   readonly field: StoryTextField;
   /** The page's position (0-based) for page text and suggestions, else null. */
   readonly pagePosition: number | null;
+  /** The page, for page text and suggestions, else null. With `field`, what a keep names. */
+  readonly pageId: string | null;
+  /**
+   * The field's text revision (ms, 0 if never changed), or null for a
+   * suggestion. A keep carries it, so it applies only to the words the
+   * parent looked at.
+   */
+  readonly revision: number | null;
+  /** The parent kept it for a private print, for these words (SS-173). Never counts for public releases. */
+  readonly keptForPrivatePrint: boolean;
+  /** The parent may keep it for a private print now (reviewRules.ts `parentKeepRefusal`). */
+  readonly keepable: boolean;
 }
 
 /** Where a reviewer asked for a change (SS-110), for the parent's review list. Never the text or the category. */
@@ -39,7 +80,13 @@ export interface ChangeRequestSpot {
 }
 
 export interface ReleaseCheck {
-  /** True when nothing holds the book: it may be approved, shared or published. */
+  /** What this check was for (SS-173). */
+  readonly kind: ReleaseKind;
+  /**
+   * True when nothing holds the book for this kind of release. For a private
+   * print, a personal-information flag the parent kept doesn't hold it; for
+   * share links and the gallery it always does.
+   */
   readonly cleared: boolean;
   /**
    * Open personal-information flags, so the parent can look at those pages.
@@ -104,10 +151,10 @@ export async function checkBookForRelease(ctx: AccessContext, bookId: string, ac
   const [first, ...rest] = statements;
   if (first !== undefined) await ctx.db.batch([first, ...rest]);
 
-  return openFlagsCheck(ctx, bookId);
+  return openFlagsCheck(ctx, bookId, releaseKindOf(action));
 }
 
-async function openFlagsCheck(ctx: AccessContext, bookId: string): Promise<ReleaseCheck> {
+async function openFlagsCheck(ctx: AccessContext, bookId: string, kind: ReleaseKind): Promise<ReleaseCheck> {
   const [open, [held]] = await ctx.db.batch([
     ctx.db
       .select({
@@ -116,10 +163,13 @@ async function openFlagsCheck(ctx: AccessContext, bookId: string): Promise<Relea
         field: moderationFlag.field,
         pageId: moderationFlag.pageId,
         decision: moderationFlag.decision,
+        escalatedBy: moderationFlag.escalatedBy,
+        revision: flagFieldRevision,
+        kept: sql<number>`${keptForPrivatePrint}`,
       })
       .from(moderationFlag)
       .where(openBookFlagsWhere(bookId)),
-    ctx.db.select({ hold: book.reviewHold }).from(book).where(eq(book.id, bookId)),
+    ctx.db.select({ hold: book.reviewHold, heldBy: book.reviewHoldBy, twoReviewers: book.reviewHoldTwoReviewers }).from(book).where(eq(book.id, bookId)),
   ]);
   const onHold = held?.hold !== null && held?.hold !== undefined;
 
@@ -132,10 +182,22 @@ async function openFlagsCheck(ctx: AccessContext, bookId: string): Promise<Relea
       : (await ctx.db.select({ id: page.id, position: page.position }).from(page).where(inArray(page.id, pageIds))).map((p) => [p.id, p.position]),
   );
   const positionOf = (pageId: string | null) => (pageId === null ? null : (positions.get(pageId) ?? null));
-  const personalInfo = spots.map((s) => ({ field: s.field as StoryTextField, pagePosition: positionOf(s.pageId) }));
+  const hold = held?.hold ? { hold: held.hold, heldBy: held.heldBy, twoReviewers: held.twoReviewers } : null;
+  const personalInfo = spots.map(
+    (s): PersonalInfoSpot => ({
+      field: s.field as StoryTextField,
+      pagePosition: positionOf(s.pageId),
+      pageId: s.pageId,
+      revision: s.revision ?? null,
+      keptForPrivatePrint: Boolean(s.kept),
+      keepable: parentKeepRefusal(s, hold) === null && s.revision !== null,
+    }),
+  );
   const changesRequested = requested.map((r) => ({ field: r.field, pagePosition: positionOf(r.pageId) }));
   const otherReview = onHold || open.length > spots.length + requested.length;
-  return { cleared: open.length === 0 && !onHold, personalInfo, changesRequested, otherReview };
+  // A private print isn't held by a flag the parent kept (SS-173).
+  const holding = kind === "private_print" ? open.filter((f) => !f.kept) : open;
+  return { kind, cleared: holding.length === 0 && !onHold, personalInfo, changesRequested, otherReview };
 }
 
 const approvableStatuses = ["draft", "review", "approved"] as const;
@@ -159,14 +221,16 @@ export async function approveBook(ctx: AccessContext, bookId: string): Promise<B
         inArray(book.status, approvableStatuses),
         // A review hold (SS-110) set in between still holds it.
         isNull(book.reviewHold),
-        sql`NOT EXISTS (SELECT 1 FROM ${moderationFlag} WHERE ${openBookFlagsWhere(bookId)})`,
+        // Approving is the private-print release: a flag the parent kept for
+        // these words doesn't hold it (SS-173), re-checked here in SQL.
+        sql`NOT EXISTS (SELECT 1 FROM ${moderationFlag} WHERE ${holdingFlagsWhere(bookId, "private_print")})`,
       ),
     )
     .returning({ id: book.id });
   if (updated.length === 0) {
     const current = await getBook(ctx, bookId);
     if (!approvableStatuses.some((s) => s === current.status)) throw new InvalidInputError("status");
-    throw new BookNeedsReviewError(await openFlagsCheck(ctx, bookId));
+    throw new BookNeedsReviewError(await openFlagsCheck(ctx, bookId, "private_print"));
   }
   return getBook(ctx, bookId);
 }

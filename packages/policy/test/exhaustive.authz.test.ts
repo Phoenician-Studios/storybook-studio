@@ -313,6 +313,15 @@ const expected: { readonly [A in Action]: Row } = {
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed",
   },
+  // Keeping a personal-info flag for a private print (SS-173): as book.approve,
+  // the family's parent behind the grown-up PIN, never a child or staff.
+  "storyText.keepForPrivatePrint": {
+    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed",
+  },
   // AI versions of the page's picture (SS-86). Saving and choosing: as
   // aiUse.record (VPC and ai_features). Undo: as page.update (VPC only, never
   // ai_features). Reading: as page.read.
@@ -571,6 +580,14 @@ const expected: { readonly [A in Action]: Row } = {
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y,
   },
+  // SS-166: new row. Only the retention job deletes leftover download ZIPs.
+  "retention.purgeDataExports": {
+    parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
+    child: "system_only", sibling: "system_only", childNoVpc: "system_only",
+    coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
+    otherParent: "system_only", otherChild: "system_only",
+    staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y,
+  },
 };
 
 describe("exhaustive authorization matrix: every action × subject", () => {
@@ -635,6 +652,7 @@ describe("exhaustive authorization matrix: every action × subject", () => {
       "book.inviteCoAuthor",
       "message.send",
       "book.approve",
+      "storyText.keepForPrivatePrint",
       "family.delete",
     ];
     for (const action of parentOnly) {
@@ -650,6 +668,7 @@ describe("exhaustive authorization matrix: every action × subject", () => {
       "childProfile.create",
       "childProfile.setAiLevel",
       "book.approve",
+      "storyText.keepForPrivatePrint",
       "book.createShareLink",
       "book.publishToGallery",
       "book.inviteCoAuthor",

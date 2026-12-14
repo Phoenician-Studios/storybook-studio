@@ -1,13 +1,14 @@
 import { runJobBatch, type JobHandlers } from "./consumer";
 import { handleAiJob } from "./handlers/ai-jobs";
 import { handleBackupCron } from "./handlers/backup-cron";
+import { handleDataExportCron } from "./handlers/data-export-cron";
 import { handleDeadLetters } from "./handlers/dead-letter";
 import { handlePrintRender } from "./handlers/print-render";
 import { handleRetention } from "./handlers/retention";
 import { handleCron } from "./handlers/retention-cron";
 import { handleVendorSubmit } from "./handlers/vendor-submit";
 import { consoleLogger, type Logger } from "./log";
-import { backupCron, parseQueueName } from "./queues";
+import { backupCron, dataExportCron, parseQueueName } from "./queues";
 import type { CronEvent, Env, QueueBatch } from "./runtime";
 
 // Background jobs Worker (SS-33): consumes the print-render, vendor-submit,
@@ -54,6 +55,7 @@ export default {
   },
   async scheduled(event: CronEvent, env: Env): Promise<void> {
     if (event.cron === backupCron) return handleBackupCron(event, env, consoleLogger);
+    if (event.cron === dataExportCron) return handleDataExportCron(event, env, consoleLogger);
     // The retention cron; anything else is logged and thrown as cron.unknown.
     await handleCron(event, env, consoleLogger);
   },
