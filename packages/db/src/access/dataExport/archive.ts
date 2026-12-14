@@ -143,8 +143,10 @@ async function childFiles(ctx: AccessContext, familyId: string, childProfileId: 
       and(
         eq(asset.familyId, familyId),
         eq(asset.status, "ready"),
-        // The children's own drawings and recordings only.
+        // The children's own drawings and recordings only: never an AI version of a drawing
+        // (SS-86 stores it as a `drawing` asset, credited to the child who asked for it).
         sql`${asset.kind} IN ('drawing', 'narration')`,
+        sql`${asset.id} NOT IN (SELECT asset_id FROM ai_version)`,
         sql`(${asset.createdByChildProfileId} = ${childProfileId}
           OR ${asset.id} IN (SELECT drawing_asset_id FROM page WHERE id IN ${pages} AND drawing_asset_id IS NOT NULL)
           OR ${asset.id} IN (SELECT narration_asset_id FROM page WHERE id IN ${pages} AND narration_asset_id IS NOT NULL))`,

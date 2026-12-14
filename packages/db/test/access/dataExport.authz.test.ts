@@ -20,7 +20,7 @@ import {
   type MediaBucket,
   type MediaContext,
 } from "../../src/access";
-import { asset, auditLog, book, childProfile, contributor, dataExport, family, mediaDeletion, page, parentUser } from "../../src/schema";
+import { aiVersion, asset, auditLog, book, childProfile, contributor, dataExport, family, mediaDeletion, page, parentUser } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, parent, seed } from "./seed";
 
@@ -65,6 +65,7 @@ const objects = {
   parentDrawing: { key: key(5), bytes: bytesOf(5, 10), type: "image/png" },
   rawUpload: { key: key(6), bytes: bytesOf(6, 10), type: "image/png" },
   cover: { key: key(7), bytes: bytesOf(7, 10), type: "image/png" },
+  aiVersion: { key: key(9), bytes: bytesOf(9, 20), type: "image/png" },
 };
 
 async function putObject(r2Key: string, bytes: Uint8Array, contentType: string) {
@@ -106,12 +107,28 @@ async function seedFamilyX() {
     a("ax-cover", objects.cover, { kind: "cover_image", createdByParentUserId: parentX.parentUserId }),
     { id: "ax-pending", familyId: famX, bookId: bookX, kind: "drawing" as const, status: "pending" as const, r2Key: key(8), contentType: "image/png", byteSize: 10, createdByChildProfileId: kidX1 },
   ]);
+  // An AI version (SS-86) of Kid X1's first drawing: a ready `drawing` asset credited to the child. Never in the ZIP.
+  await db.insert(asset).values(a("ax-ai", objects.aiVersion, { createdByChildProfileId: kidX1 }));
   await db.insert(page).values([
     { id: "px-0", bookId: bookX, position: 0, text: "Synthetic", writerContributorId: "cx-1", drawingAssetId: "ax-1" },
     { id: "px-1", bookId: bookX, position: 1, text: "Synthetic", writerContributorId: "cx-1", drawingAssetId: "ax-2", narrationAssetId: "ax-n" },
     { id: "px-2", bookId: bookX, position: 2, text: "Synthetic", writerContributorId: "cx-2", drawingAssetId: "ax-k2" },
     { id: "px-3", bookId: bookX, position: 3, text: "Synthetic", writerContributorId: "cx-p", drawingAssetId: "ax-p" },
   ]);
+  await db.insert(aiVersion).values({
+    id: "aiv-x1",
+    familyId: famX,
+    bookId: bookX,
+    pageId: "px-0",
+    slot: "drawing",
+    assetId: "ax-ai",
+    sourceAssetId: "ax-1",
+    feature: "magic_polish",
+    provider: "synthetic",
+    model: "synthetic-model",
+    generatedAt: new Date(),
+    idleSince: new Date(),
+  });
   for (const o of Object.values(objects)) await putObject(o.key, o.bytes, o.type);
 }
 
@@ -229,6 +246,9 @@ describe("createChildDataArchive (childData.export, grown-up PIN)", () => {
     // No object key, no other family's or the parent's own file.
     expect(JSON.stringify(index)).not.toContain("media/");
     expect(JSON.stringify(index.archive)).not.toContain("ax-p");
+    // AI versions stay out, however they are stored (SS-166 review).
+    expect(JSON.stringify(index.archive)).not.toContain("ax-ai");
+    expect([...files.values()].some((f) => f.byteLength === objects.aiVersion.bytes.byteLength)).toBe(false);
 
     const audits = await db.select({ action: auditLog.action, metadata: auditLog.metadata }).from(auditLog).where(eq(auditLog.familyId, famX));
     expect(audits.map((a) => a.action)).toEqual(expect.arrayContaining(["child_data.exported", "child_data.archived"]));
