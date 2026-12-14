@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "694c9e4b-e1d7-41bb-8677-c61cfb9fa5d8",
+  "id": "51de07e9-f96a-4bcc-a837-45d5025bf3c7",
   "prevId": "4e2891b8-cd39-410a-a6c3-94d898841226",
   "tables": {
     "address": {
@@ -3038,6 +3038,13 @@
         "done_notice_at": {
           "name": "done_notice_at",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "media_request_id": {
+          "name": "media_request_id",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

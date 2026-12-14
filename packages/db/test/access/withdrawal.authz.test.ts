@@ -7,6 +7,7 @@ import {
   deleteChildProfile,
   exportChildData,
   getChildDataOverview,
+  purgeDeletedMedia,
   purgeWithdrawnChildData,
   recordParentalConsent,
   revokeParentalConsent,
@@ -208,6 +209,29 @@ describe("purgeWithdrawnChildData", () => {
     expect(mail.sent.find((m) => m.to === "parent-w7@example.test")?.subject).toMatch(/We’ve deleted/);
     await purgeWithdrawnChildData(as(retentionJob), { bucket }, row.deleteAfter.getTime() + day);
     expect(await db.select().from(withdrawalDeletion).where(eq(withdrawalDeletion.familyId, w.fam))).toHaveLength(1);
+  });
+
+  it("if R2 fails, the deletion completes but the done email waits until the files are really gone", async () => {
+    const w = await familyWithChild(15);
+    await revokeParentalConsent(as(w.par), w.fam);
+    const due = (await scheduleRow(w.fam))!.deleteAfter.getTime();
+    const failing: MediaBucket = { get: (k) => bucket.get(k), put: (...a) => bucket.put(...a), delete: () => Promise.reject(new Error("synthetic R2 outage")) };
+    const result = await purgeWithdrawnChildData(as(retentionJob), { bucket: failing }, due);
+    expect(result.filesPending).toBeGreaterThanOrEqual(1);
+    expect(await scheduleRow(w.fam)).toMatchObject({ status: "completed", mediaRequestId: expect.any(String) });
+    expect(await bucket.get(w.key)).not.toBeNull();
+
+    const mail = outbox();
+    const mine = () => mail.sent.filter((m) => m.to === "parent-w15@example.test");
+    await sendWithdrawalReminders(as(retentionJob), mail, due + day);
+    expect(mine()).toHaveLength(0);
+    expect(await scheduleRow(w.fam)).toMatchObject({ doneNoticeAt: null });
+
+    // The nightly media purge removes the files; then the done email goes out.
+    await purgeDeletedMedia(as(retentionJob), bucket);
+    expect(await bucket.get(w.key)).toBeNull();
+    await sendWithdrawalReminders(as(retentionJob), mail, due + day);
+    expect(mine().map((m) => m.subject)).toEqual([expect.stringMatching(/We’ve deleted/)]);
   });
 
   it("a family on legal hold is kept and stays scheduled", async () => {

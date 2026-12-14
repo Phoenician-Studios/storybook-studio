@@ -9,6 +9,7 @@ CREATE TABLE `withdrawal_deletion` (
 	`cancelled_at` integer,
 	`completed_at` integer,
 	`done_notice_at` integer,
+	`media_request_id` text,
 	FOREIGN KEY (`family_id`) REFERENCES `family`(`id`) ON UPDATE no action ON DELETE cascade,
 	CONSTRAINT "withdrawal_deletion_status_check" CHECK("withdrawal_deletion"."status" in ('scheduled', 'cancelled', 'completed'))
 );

@@ -50,6 +50,12 @@ export const withdrawalDeletion = sqliteTable(
     completedAt: timestamp("completed_at"),
     /** When the parent was told the deletion is done. */
     doneNoticeAt: timestamp("done_notice_at"),
+    /**
+     * The `media_deletion.request_id` of the R2 keys the deletion queued. The
+     * "done" email waits until none of them is left in the queue, so a parent
+     * is never told it's done while drawings are still in storage.
+     */
+    mediaRequestId: text("media_request_id"),
   },
   (t) => [
     uniqueIndex("withdrawal_deletion_one_scheduled").on(t.familyId).where(sql`${t.status} = 'scheduled'`),
