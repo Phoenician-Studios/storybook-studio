@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   AccessDeniedError,
   InvalidInputError,
+  aiCreditFeatures,
   chooseAiVersion,
   deleteChildProfile,
   getBookAiState,
@@ -281,6 +282,18 @@ describe("getBookAiState: labels and the honest credit, from the AI-use log", ()
       [ids.childPage, false, "original"],
       [ids.coAuthorPage, false, "original"],
     ]);
+  });
+
+  it("the credited helpers are exactly Story Coach, the word helper and Magic Polish", () => {
+    expect([...aiCreditFeatures].sort()).toEqual(["magic_polish", "story_coach", "word_helper"]);
+  });
+
+  it("each credited helper alone turns the credit on", async () => {
+    for (const feature of aiCreditFeatures) {
+      await db.delete(aiUseLog);
+      await recordAiUse(as(actors.childA), { pageId: ids.childPage, feature, provider: "synthetic", model: "synthetic-model", occurredAt: at });
+      expect((await getBookAiState(as(actors.parentA), ids.bookA)).polishedWithAiHelpers, feature).toBe(true);
+    }
   });
 
   it("read-aloud alone doesn't make the book 'polished with AI helpers'", async () => {

@@ -180,7 +180,7 @@ export {
   type PageAiVersions,
   type ShownPicture,
 } from "./aiVersions";
-export { aiUseFeatures, moderationCategories } from "../schema/enums";
+export { aiCreditFeatures, aiUseFeatures, moderationCategories } from "../schema/enums";
 export {
   checkDeletionWindow,
   keepDraft,

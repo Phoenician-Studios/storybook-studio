@@ -1,6 +1,6 @@
-import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { aiUseLog, aiVersion, aiVersionFeatures, aiVersionSlots, asset, book, page } from "../schema";
+import { aiCreditFeatures, aiUseLog, aiVersion, aiVersionFeatures, aiVersionSlots, asset, book, page } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
@@ -374,13 +374,10 @@ export async function keepOriginalDrawing(ctx: AccessContext, input: { readonly 
   return readPageVersions(ctx, pageId, slot);
 }
 
-/** Helpers that never count toward the credit on their own: read-aloud doesn't change the book and has its own "Computer voice" label. */
-const notCredited = ["read_aloud"] as const;
-
 export interface PageAiState {
   readonly pageId: string;
   readonly position: number;
-  /** The AI-use log has a credited helper on this page: its page credit says "polished with AI helpers". */
+  /** The AI-use log has a credited helper (`aiCreditFeatures`) on this page: its page credit says "polished with AI helpers". */
   readonly usedAiHelpers: boolean;
   /** What the page's picture shows. An AI version gets the "AI helper" label in the editor, preview, flipbook and print. */
   readonly picture: ShownPicture;
@@ -418,7 +415,7 @@ export async function getBookAiState(ctx: AccessContext, bookId: string): Promis
   const used = await ctx.db
     .selectDistinct({ pageId: aiUseLog.pageId })
     .from(aiUseLog)
-    .where(and(eq(aiUseLog.bookId, id.data), sql`${aiUseLog.feature} NOT IN (${sql.join(notCredited.map((f) => sql`${f}`), sql`, `)})`));
+    .where(and(eq(aiUseLog.bookId, id.data), inArray(aiUseLog.feature, [...aiCreditFeatures])));
   const usedPages = new Set(used.map((r) => r.pageId));
   const pageIds = pages.map((p) => p.id);
   const chosen =
