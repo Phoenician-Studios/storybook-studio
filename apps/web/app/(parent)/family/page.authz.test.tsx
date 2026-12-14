@@ -7,13 +7,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Synthetic data only.
 
 const currentParent = vi.fn();
+const getGrownUpPinStatus = vi.fn();
 const getConsentStatus = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
 vi.mock("@/components/account/SignOutButton", () => ({ SignOutButton: () => null }));
+vi.mock("@/lib/grownUp/actions", () => ({ unlockGrownUpAction: async () => undefined }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
+  getGrownUpPinStatus: (...args: unknown[]) => getGrownUpPinStatus(...args),
   getConsentStatus: (...args: unknown[]) => getConsentStatus(...args),
 }));
 
@@ -36,10 +39,24 @@ const params = (consent?: string) => ({ searchParams: Promise.resolve(consent ? 
 
 beforeEach(() => {
   currentParent.mockReset();
+  getGrownUpPinStatus.mockReset();
+  // The grown-up PIN is set and the gate is open, unless a test says otherwise (SS-65).
+  getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: true });
   getConsentStatus.mockReset();
 });
 
 describe("/family", () => {
+  it("a parent without a grown-up PIN is asked to set one first, before consent and kid mode (SS-65)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getGrownUpPinStatus.mockResolvedValue({ isSet: false, unlocked: false });
+    getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "n", recordedAt: new Date(0) }, granted: ["vpc"] });
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(getGrownUpPinStatus).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
+    expect(html).toContain("Next: set your grown-up PIN");
+    expect(html).toContain('href="/settings/grown-up-pin"');
+    expect(html).not.toContain("Start kid mode");
+  });
+
   it("allowed: a family without consent is pointed to the notice and consent step", async () => {
     currentParent.mockResolvedValue(parentA);
     getConsentStatus.mockResolvedValue({ vpc: null, granted: [] });

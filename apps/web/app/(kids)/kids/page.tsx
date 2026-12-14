@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { SignOutButton } from "@/components/account/SignOutButton";
 import { ChildAvatar } from "@/components/children/ChildAvatar";
+import { KidHeader as Header, lockIcon } from "@/components/kids/KidHeader";
 import { PicturePad } from "@/components/kids/PicturePad";
 import { currentKidMode, kidModeProfiles } from "@/lib/auth";
 import { startKidModeAction } from "@/lib/kids/actions";
@@ -21,30 +21,12 @@ const errors: Record<string, string> = {
   failed: "Something went wrong. Ask a grown-up to help.",
 };
 
-const lockIcon = (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-    <rect x="5" y="10" width="14" height="10" rx="2" />
-    <path d="M8 10V7a4 4 0 018 0v3" />
-  </svg>
-);
-
-function Header() {
-  return (
-    <header className="flex items-center gap-4 px-4 py-5 sm:px-8">
-      <svg width="44" height="44" viewBox="0 0 36 36" aria-hidden="true">
-        <rect x="3" y="6" width="30" height="24" rx="5" fill="#0B6E6A" />
-        <path d="M18 9v19M7 11c4-1 8 0 11 2 3-2 7-3 11-2" stroke="#FFF9F0" strokeWidth="2.2" fill="none" strokeLinecap="round" />
-        <circle cx="27" cy="7" r="4" fill="#F4B23E" />
-      </svg>
-      <span className="font-story text-2xl font-semibold">Storybook Studio</span>
-    </header>
-  );
-}
 
 // Kid sign-in (SS-64), from the Kid sign-in board: pick who you are, then tap
 // your secret pictures. Only on a device with an active parent session, and
 // only once the grown-up has turned kid mode on, which locks the parent area
-// on this device until they sign in again. All checked on the server.
+// on this device until they enter the grown-up PIN (SS-65) or sign out. All
+// checked on the server.
 export default async function KidsPage({
   searchParams,
 }: {
@@ -76,7 +58,7 @@ export default async function KidsPage({
           <h1 className="font-story text-[32px] font-semibold">Hand this device to your child</h1>
           <p className="leading-relaxed">
             Your child picks their avatar and taps their 4 secret pictures (their PIN). While kid mode is on, your settings,
-            orders and sharing are locked on this device. To get back to them, tap “I’m a grown-up” and sign in again.
+            orders and sharing are locked on this device. To get back to them, tap “I’m a grown-up” and enter your grown-up PIN.
           </p>
           <form action={startKidModeAction}>
             <button type="submit" className={`min-h-14 rounded-2xl bg-teal px-5 text-lg font-bold text-white ${focus}`}>
@@ -128,13 +110,14 @@ export default async function KidsPage({
             </ul>
           )}
           <div className="flex flex-col gap-1">
-            <SignOutButton
-              label="I’m a grown-up"
-              busyLabel="Locking…"
-              icon={lockIcon}
-              className="inline-flex min-h-[52px] items-center gap-2.5 self-start rounded-2xl border-2 border-sand bg-paper px-4 text-[17px] font-bold text-ink"
-            />
-            <p className="text-sm text-ink-muted">Grown-ups: this signs you out, so sign in again to get to your settings.</p>
+            <Link
+              href="/kids/grown-up"
+              className={`inline-flex min-h-[52px] items-center gap-2.5 self-start rounded-2xl border-2 border-sand bg-paper px-4 text-[17px] font-bold text-ink ${focus}`}
+            >
+              {lockIcon}
+              I’m a grown-up
+            </Link>
+            <p className="text-sm text-ink-muted">Grown-ups: enter your grown-up PIN to get back to your settings.</p>
           </div>
         </section>
 

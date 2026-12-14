@@ -118,6 +118,8 @@ describe("child session limits (SS-64)", () => {
     "consent.read",
     "consent.record",
     "consent.grantSeparate",
+    "grownUpPin.set",
+    "grownUpPin.unlock",
     "address.read",
     "address.manage",
     "auditLog.read",

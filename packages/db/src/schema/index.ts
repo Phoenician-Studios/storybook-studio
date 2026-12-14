@@ -9,3 +9,4 @@ export { order, orderItem, printJob } from "./commerce";
 export { moderationFlag, consentRecord, auditLog } from "./safety";
 export { authSession, authAccount, authVerification } from "./auth";
 export { childSession, childSignInAttempt } from "./kidMode";
+export { grownUpUnlock, grownUpAttempt } from "./grownUpPin";

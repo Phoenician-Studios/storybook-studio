@@ -14,6 +14,24 @@ Parents (account owners) sign up and sign in with email and password. It runs on
 | Every request | `currentParent()` (`apps/web/lib/auth.ts`) turns the session cookie into a policy actor. It returns null unless the session is valid **and** the email is verified. The family ID comes from the database, never from the request. |
 | Parent area (`/family`, ...) | The `(parent)` layout sends anyone without a verified session to `/sign-in`. Pages still check the policy layer for every family resource. |
 
+## Grown-up PIN (SS-65)
+
+A separate 4-digit PIN for the **parent approval gate** (product plan §3.5, §7), so the account password never has to be typed on a shared tablet. Code: `packages/db/src/access/grownUpPin.ts`; screens: `/settings/grown-up-pin`, the reusable `GrownUpPinGate` (`apps/web/components/grownUp/`) and `/kids/grown-up`.
+
+| What | How |
+|---|---|
+| Set-up | Step 2 of family set-up, before consent: `/family` asks for it until it is set. Parents who signed up before SS-65 see the same prompt, and every gated screen sends them to set one first |
+| Setting or changing it | Needs the **account password** (checked by Better Auth's server-only `verifyPassword`), never the old PIN, so a forgotten PIN is always replaced this way |
+| Rules | Exactly 4 digits; not one digit repeated or a run (1111, 1234, 9876); **different from every child PIN in the family**, and a new child PIN must differ from it |
+| Storage | PBKDF2-SHA256 hash in `parent_user.grown_up_pin_hash` (as child PINs). The PIN and password are never stored, returned or logged |
+| The gate | A right PIN opens the gate on **this session only**, for 10 minutes (`grown_up_unlock`, `grownUpUnlockTtlMs`). While it is open, `getParentActor` sets `grownUpPinVerified`. It closes when it expires, on "Lock now", when kid mode starts, when the session ends, and on the parent's other sessions when the PIN is changed |
+| What it gates | In the policy (`packages/policy`, `pin: true`): changing consent (giving or withdrawing VPC, any toggle on or off), changing a child's AI level, approving print, sharing, publishing, inviting a co-author, ordering and deleting the family. Later tickets reuse `GrownUpPinGate` and the policy flag |
+| Kid mode | "I'm a grown-up" asks for the PIN (`exitKidMode`), ends kid mode and opens the gate. Signing out still works and needs the password to come back |
+| Rate limit and lockout | At most **5 wrong PINs per parent in 15 minutes** (across devices), and separately 5 wrong passwords when setting it. Each attempt is recorded before it is checked. Over the limit nothing is checked and the parent is locked out until the window passes; one `grown_up_pin.locked_out` audit row is written. Setting a new PIN with the password ends a PIN lockout |
+| Audit | `grown_up_pin.set`, `grown_up_pin.changed`, `grown_up_gate.unlocked`, `kid_mode.ended`, `grown_up_pin.locked_out`, `child_profile.ai_level_changed`: IDs only |
+
+Why withdrawal also needs the PIN: COPPA lets a parent withdraw consent at any time, and §312.6(a) asks the operator to make sure the person asking is the parent. The PIN is that check on a shared device, and it never blocks the parent, because the account password replaces a forgotten PIN at any time. Interim, pending attorney review (see the PR for SS-65).
+
 ## Sessions and cookies
 
 - The session cookie is **HTTP-only**, **SameSite=Lax**, host-only (no `Domain`) and, outside local development, **Secure** with the `__Secure-` prefix.
@@ -31,7 +49,10 @@ Parents (account owners) sign up and sign in with email and password. It runs on
 | `auth_account` | The password hash (Better Auth's scrypt) | With the parent |
 | `auth_session` | Session token and expiry | On sign-out, and with the parent |
 | `auth_verification` | One-time verification tokens | When used, and with the parent |
-| `child_session` | Kid mode on one session: which child is signed in (IDs and times only, SS-64) | With the session (sign-out), the family; a deleted child sets it back to the picker |
+| `child_session` | Kid mode on one session: which child is signed in (IDs and times only, SS-64) | With the session (sign-out, or leaving kid mode with the grown-up PIN), the family; a deleted child sets it back to the picker |
+| `parent_user.grown_up_pin_hash` | The grown-up PIN's hash (SS-65) | Replaced when the PIN changes; with the parent |
+| `grown_up_unlock` | The approval gate open on one session: IDs and an expiry (SS-65) | On lock, kid mode, a PIN change, with the session and the parent |
+| `grown_up_attempt` | Parent ID, kind (`pin` or `password`) and time of each attempt. No PIN, password, IP or device data | On a right answer, once older than 15 minutes (pruned on every attempt), and with the parent |
 
 Open: a retention job to delete expired sessions, expired verification rows and accounts never verified (see the PR for SS-60).
 

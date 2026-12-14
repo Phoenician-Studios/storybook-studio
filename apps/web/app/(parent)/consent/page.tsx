@@ -1,4 +1,4 @@
-import { getConsentStatus } from "@storybook-studio/db/access";
+import { getConsentStatus, getGrownUpPinStatus } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -7,6 +7,7 @@ import { PrimaryButton } from "@/components/account/fields";
 import { SetupSteps } from "@/components/account/SetupSteps";
 import { DirectNotice } from "@/components/consent/DirectNotice";
 import { checkboxClass, VerifyFields } from "@/components/consent/VerifyFields";
+import { GrownUpPinGate } from "@/components/grownUp/GrownUpPinGate";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { grantParentalConsent } from "@/lib/consent/actions";
@@ -22,25 +23,31 @@ const errors: Record<string, string> = {
   notice: "Please read the notice and tick the box to say you agree.",
   verify: "We couldn’t verify you. Please try again.",
   unavailable: "Parent verification isn’t available yet.",
+  pin: "Enter your grown-up PIN first.",
   failed: "We couldn’t record your consent. Please try again.",
 };
 
-// Step 2 of family set-up (SS-61): the direct notice, then verifiable
-// parental consent. The (parent) layout lets in only a verified parent; the
+// Step 3 of family set-up (SS-61): the direct notice, then verifiable
+// parental consent, behind the grown-up PIN (SS-65). The (parent) layout lets in only a verified parent; the
 // consent record is read through the policy layer for the parent's own family.
-export default async function ConsentPage({ searchParams }: { readonly searchParams: Promise<{ error?: string }> }) {
+export default async function ConsentPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<{ error?: string; pinError?: string }>;
+}) {
   const parent = await currentParent();
   if (!parent) redirect("/sign-in");
   const { db, appEnv } = await getBindings();
-  const status = await getConsentStatus({ db, actor: parent }, parent.familyId);
+  const ctx = { db, actor: parent };
+  const [status, pin] = await Promise.all([getConsentStatus(ctx, parent.familyId), getGrownUpPinStatus(ctx, parent.familyId)]);
   const verifier = vpcVerifierFor(appEnv);
-  const { error } = await searchParams;
+  const { error, pinError } = await searchParams;
   const message = error ? (errors[error] ?? null) : null;
   const current = status.vpc !== null && status.vpc.noticeVersion === directNotice.version;
 
   return (
     <AccountShell>
-      <SetupSteps current={2} />
+      <SetupSteps current={3} />
       <div className="flex min-w-0 flex-[999_1_480px] flex-col gap-5">
         <div className="flex flex-col gap-1.5">
           <h1 className="text-[34px] font-semibold">Verify you’re a parent</h1>
@@ -73,7 +80,9 @@ export default async function ConsentPage({ searchParams }: { readonly searchPar
               </p>
             ) : null}
             <DirectNotice notice={directNotice} headingId="notice-h" />
-            {verifier ? (
+            {verifier && !pin.unlocked ? (
+              <GrownUpPinGate status={pin} next="/consent" purpose="give your consent" error={pinError} />
+            ) : verifier ? (
               <form action={grantParentalConsent} className="flex flex-col gap-4 rounded-[20px] border-2 border-teal bg-white p-6">
                 <input type="hidden" name="noticeVersion" value={directNotice.version} />
                 <VerifyFields method={verifier.method} />

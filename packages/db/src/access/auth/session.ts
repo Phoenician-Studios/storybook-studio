@@ -1,6 +1,6 @@
 import type { ChildActor, ParentActor } from "@storybook-studio/policy";
-import { and, eq, isNotNull } from "drizzle-orm";
-import { childSession, parentUser } from "../../schema";
+import { and, eq, gt, isNotNull } from "drizzle-orm";
+import { childSession, grownUpUnlock, parentUser } from "../../schema";
 import type { Database } from "../db";
 import { loadFamilyScope } from "../loaders";
 import type { ParentAuth } from "./parentAuth";
@@ -37,7 +37,12 @@ export async function resolveSession(auth: ParentAuth, db: Database, headers: He
   const session = await auth.api.getSession({ headers, query: { disableRefresh: true } });
   if (!session) return null;
   const [row] = await db
-    .select({ id: parentUser.id, familyId: parentUser.familyId, emailVerified: parentUser.emailVerified })
+    .select({
+      id: parentUser.id,
+      familyId: parentUser.familyId,
+      emailVerified: parentUser.emailVerified,
+      grownUpPinHash: parentUser.grownUpPinHash,
+    })
     .from(parentUser)
     .where(eq(parentUser.id, session.user.id));
   if (!row || !row.emailVerified) return null;
@@ -50,9 +55,25 @@ export async function resolveSession(auth: ParentAuth, db: Database, headers: He
   // locked), where "I'm a grown-up" is always reachable.
   const childProfileId =
     kid?.childProfileId && (await loadFamilyScope(db, row.familyId)).consents.has("vpc") ? kid.childProfileId : null;
+  // The parent approval gate (SS-65): open while this session has an unexpired
+  // unlock from the grown-up PIN (grownUpPin.ts). Never while in kid mode.
+  const [unlock] =
+    row.grownUpPinHash !== null && !kid
+      ? await db
+          .select({ id: grownUpUnlock.id })
+          .from(grownUpUnlock)
+          .where(
+            and(
+              eq(grownUpUnlock.authSessionId, session.session.id),
+              eq(grownUpUnlock.parentUserId, row.id),
+              eq(grownUpUnlock.familyId, row.familyId),
+              gt(grownUpUnlock.expiresAt, new Date()),
+            ),
+          )
+      : [];
   return {
     sessionId: session.session.id,
-    parent: { kind: "parent", parentUserId: row.id, familyId: row.familyId, grownUpPinVerified: false },
+    parent: { kind: "parent", parentUserId: row.id, familyId: row.familyId, grownUpPinVerified: unlock !== undefined },
     kidMode: kid ? { id: kid.id, childProfileId } : null,
   };
 }
@@ -63,8 +84,9 @@ export async function resolveSession(auth: ParentAuth, db: Database, headers: He
  * Null when there is no verified session (see `resolveSession`), and while
  * the session is in kid mode (SS-64): a device handed to a child has no
  * parent actor at all, so parent settings, checkout and sharing are closed on
- * it until the grown-up signs in again. `grownUpPinVerified` is always false
- * here: the grown-up PIN gate is a separate, later check.
+ * it until the grown-up leaves kid mode with the grown-up PIN (SS-65).
+ * `grownUpPinVerified` is true only while this session has an unexpired
+ * unlock from the grown-up PIN (`unlockGrownUpGate`).
  */
 export async function getParentActor(auth: ParentAuth, db: Database, headers: Headers): Promise<ParentActor | null> {
   const session = await resolveSession(auth, db, headers);
@@ -117,17 +139,21 @@ export async function getKidModeState(auth: ParentAuth, db: Database, headers: H
  * the caller's own family. No child is signed in yet. Returns false when there
  * is no verified, unlocked parent session.
  *
- * Kid mode ends only when the parent signs out (the auth_session row and this
- * row with it), so a child can't turn it off.
+ * Kid mode ends when the parent signs out (the auth_session row and this row
+ * with it) or leaves it with the grown-up PIN (`exitKidMode`), so a child
+ * can't turn it off. Starting it closes this session's approval gate.
  */
 export async function startKidMode(auth: ParentAuth, db: Database, headers: Headers): Promise<boolean> {
   const session = await resolveSession(auth, db, headers);
   if (!session) return false;
   if (session.kidMode) return true;
-  await db
-    .insert(childSession)
-    .values({ authSessionId: session.sessionId, familyId: session.parent.familyId })
-    .onConflictDoNothing({ target: childSession.authSessionId });
+  await db.batch([
+    db.delete(grownUpUnlock).where(eq(grownUpUnlock.authSessionId, session.sessionId)),
+    db
+      .insert(childSession)
+      .values({ authSessionId: session.sessionId, familyId: session.parent.familyId })
+      .onConflictDoNothing({ target: childSession.authSessionId }),
+  ]);
   return true;
 }
 

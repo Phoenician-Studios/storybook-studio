@@ -44,7 +44,7 @@ function verificationFields(formData: FormData): Record<string, string> {
   return fields;
 }
 
-type GrantOutcome = "recorded" | "notice" | "unavailable" | "verify" | "failed";
+type GrantOutcome = "recorded" | "notice" | "unavailable" | "verify" | "pin" | "failed";
 
 async function grant(formData: FormData): Promise<GrantOutcome | "signed_out"> {
   const parent = await currentParent();
@@ -69,7 +69,8 @@ async function grant(formData: FormData): Promise<GrantOutcome | "signed_out"> {
     if (error instanceof ConsentVerificationError) return "verify";
     if (error instanceof AccessDeniedError || error instanceof InvalidInputError) {
       serverLog.log("warn", "consent.grant_refused", { error: errorName(error) });
-      return "failed";
+      // Changing consent needs the grown-up PIN (SS-65); the gate may have closed meanwhile.
+      return error instanceof AccessDeniedError && error.reason === "grown_up_pin_required" ? "pin" : "failed";
     }
     throw error;
   }
@@ -84,7 +85,7 @@ export async function grantParentalConsent(formData: FormData): Promise<void> {
   redirect(`/consent?error=${outcome}`);
 }
 
-async function revoke(formData: FormData): Promise<"revoked" | "confirm" | "failed" | "signed_out"> {
+async function revoke(formData: FormData): Promise<"revoked" | "confirm" | "pin" | "failed" | "signed_out"> {
   const parent = await currentParent();
   if (!parent) return "signed_out";
   if (!revokeForm.safeParse({ confirmRevoke: formData.get("confirmRevoke") }).success) return "confirm";
@@ -95,8 +96,8 @@ async function revoke(formData: FormData): Promise<"revoked" | "confirm" | "fail
     return "revoked";
   } catch (error) {
     if (error instanceof AccessDeniedError) {
-      serverLog.log("warn", "consent.revoke_refused", { error: errorName(error) });
-      return "failed";
+      serverLog.log("warn", "consent.revoke_refused", { error: errorName(error), reason: error.reason });
+      return error.reason === "grown_up_pin_required" ? "pin" : "failed";
     }
     throw error;
   }
@@ -110,7 +111,7 @@ export async function revokeParentalConsentAction(formData: FormData): Promise<v
   redirect(`/settings/consent?error=${outcome}`);
 }
 
-type ToggleOutcome = "saved" | "invalid" | "vpc" | "failed" | "signed_out";
+type ToggleOutcome = "saved" | "invalid" | "vpc" | "pin" | "failed" | "signed_out";
 
 async function toggle(formData: FormData): Promise<ToggleOutcome> {
   const parent = await currentParent();
@@ -130,6 +131,7 @@ async function toggle(formData: FormData): Promise<ToggleOutcome> {
   } catch (error) {
     if (error instanceof AccessDeniedError) {
       serverLog.log("warn", "consent.toggle_refused", { error: errorName(error), reason: error.reason });
+      if (error.reason === "grown_up_pin_required") return "pin";
       return error.reason === "consent_required" ? "vpc" : "failed";
     }
     if (error instanceof InvalidInputError) return "invalid";

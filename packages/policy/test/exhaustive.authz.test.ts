@@ -47,14 +47,14 @@ const expected: { readonly [A in Action]: Row } = {
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed",
   },
   "consent.record": {
-    parent: Y, parentPin: Y, parentNoVpc: Y,
+    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: Y,
     child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed",
   },
   "consent.grantSeparate": {
-    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
+    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
     child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
@@ -68,6 +68,20 @@ const expected: { readonly [A in Action]: Row } = {
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed",
   },
   "address.manage": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed",
+  },
+  "grownUpPin.set": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed",
+  },
+  "grownUpPin.unlock": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
     child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
@@ -118,6 +132,13 @@ const expected: { readonly [A in Action]: Row } = {
   },
   "childProfile.signIn": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed",
+  },
+  "childProfile.setAiLevel": {
+    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: Y,
     child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
@@ -371,8 +392,11 @@ describe("exhaustive authorization matrix: every action × subject", () => {
     }
   });
 
-  it("puts approving, sharing, publishing, inviting, printing and deleting the family behind the grown-up PIN", () => {
+  it("puts approving, sharing, publishing, inviting, printing, deleting the family, changing consent and changing AI levels behind the grown-up PIN", () => {
     const gated: Action[] = [
+      "consent.record",
+      "consent.grantSeparate",
+      "childProfile.setAiLevel",
       "book.approve",
       "book.createShareLink",
       "book.publishToGallery",

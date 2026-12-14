@@ -1,3 +1,4 @@
+import type { ParentActor } from "@storybook-studio/policy";
 import { and, desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -33,7 +34,7 @@ let dispose: () => Promise<void>;
 // A family of its own for the revocation tests, so they don't change the
 // shared seed's consents.
 const famR = "fam-r";
-const parentR = parent("parent-r", famR);
+const parentR = parent("parent-r", famR, true);
 const childR = child("child-r", famR, "parent-r");
 const bookR = "book-r";
 
@@ -41,17 +42,20 @@ const bookR = "book-r";
 // VPC only and a book with an invited co-author (parent C); famT has no
 // consent at all.
 const famS = "fam-s";
-const parentS = parent("parent-s", famS);
+const parentS = parent("parent-s", famS, true);
 const childS = child("child-s", famS, "parent-s");
 const bookS = "book-s";
 const famT = "fam-t";
-const parentT = parent("parent-t", famT);
+const parentT = parent("parent-t", famT, true);
 // Two families for the race tests: a toggle change and a VPC withdrawal
 // interleaving between one request's checks and its write.
 const famU = "fam-u";
-const parentU = parent("parent-u", famU);
+const parentU = parent("parent-u", famU, true);
 const famV = "fam-v";
-const parentV = parent("parent-v", famV);
+const parentV = parent("parent-v", famV, true);
+
+/** The same parent with the grown-up PIN checked: changing consent needs it (SS-65). */
+const withPin = (actor: ParentActor): ParentActor => ({ ...actor, grownUpPinVerified: true });
 
 /**
  * A database whose next batch first lets `other` run to completion, as if a
@@ -196,7 +200,7 @@ describe("recordParentalConsent", () => {
 
   it("refuses a malformed notice version", async () => {
     const error = await rejection(() =>
-      recordParentalConsent(as(actors.parentN), ids.famNoConsent, { verifier: verifier(true), submission: {}, noticeVersion: "Not A Version!" }),
+      recordParentalConsent(as(withPin(actors.parentN)), ids.famNoConsent, { verifier: verifier(true), submission: {}, noticeVersion: "Not A Version!" }),
     );
     expect(error).toBeInstanceOf(InvalidInputError);
     expect(await consentRows(ids.famNoConsent)).toEqual([]);
@@ -204,7 +208,7 @@ describe("recordParentalConsent", () => {
 
   it("records nothing when the verifier doesn't confirm the parent", async () => {
     const error = await rejection(() =>
-      recordParentalConsent(as(actors.parentN), ids.famNoConsent, { verifier: verifier(false), submission: {}, noticeVersion: "notice-1" }),
+      recordParentalConsent(as(withPin(actors.parentN)), ids.famNoConsent, { verifier: verifier(false), submission: {}, noticeVersion: "notice-1" }),
     );
     expect(error).toBeInstanceOf(ConsentVerificationError);
     expect(await consentRows(ids.famNoConsent)).toEqual([]);
@@ -214,7 +218,7 @@ describe("recordParentalConsent", () => {
   it("allowed: records VPC with the verifier's method, the notice version and the time, and audits it", async () => {
     const check = verifier(true);
     const before = Date.now();
-    const status = await recordParentalConsent(as(actors.parentN), ids.famNoConsent, {
+    const status = await recordParentalConsent(as(withPin(actors.parentN)), ids.famNoConsent, {
       verifier: check,
       submission: { synthetic: true },
       noticeVersion: "notice-1",
@@ -253,7 +257,7 @@ describe("recordParentalConsent", () => {
 
   it("writes nothing new when the family already consented under the same notice", async () => {
     const check = verifier(true);
-    await recordParentalConsent(as(actors.parentN), ids.famNoConsent, { verifier: check, submission: {}, noticeVersion: "notice-1" });
+    await recordParentalConsent(as(withPin(actors.parentN)), ids.famNoConsent, { verifier: check, submission: {}, noticeVersion: "notice-1" });
     expect(check.verify).not.toHaveBeenCalled();
     expect(await consentRows(ids.famNoConsent)).toHaveLength(1);
   });
@@ -263,6 +267,25 @@ describe("recordParentalConsent", () => {
       db.insert(consentRecord).values({ familyId: ids.famNoConsent, purpose: "vpc", action: "granted", noticeVersion: "notice-1" }),
     );
     expect(error).toBeInstanceOf(Error);
+  });
+});
+
+describe("changing consent needs the grown-up PIN (SS-65)", () => {
+  it("denied: without the PIN the parent can't give, withdraw or toggle consent, and nothing is written", async () => {
+    const before = (await consentRows(famR)).length;
+    const noPin = { ...parentR, grownUpPinVerified: false };
+    await expectDenied(
+      () => recordParentalConsent(as(actors.parentN), ids.famNoConsent, { verifier: verifier(true), submission: {}, noticeVersion: "notice-1" }),
+      "grown_up_pin_required",
+    );
+    await expectDenied(() => revokeParentalConsent(as(noPin), famR), "grown_up_pin_required");
+    await expectDenied(() => setSeparateConsent(as(noPin), famR, { purpose: "gallery", granted: true, noticeVersion: "notice-1" }), "grown_up_pin_required");
+    await expectDenied(() => setSeparateConsent(as(noPin), famR, { purpose: "narration", granted: false, noticeVersion: "notice-1" }), "grown_up_pin_required");
+    expect((await consentRows(famR)).length).toBe(before);
+  });
+
+  it("cross-family: a PIN checked in another family opens nothing here", async () => {
+    await expectDenied(() => revokeParentalConsent(as(withPin(actors.parentC)), famR), "outside_family");
   });
 });
 

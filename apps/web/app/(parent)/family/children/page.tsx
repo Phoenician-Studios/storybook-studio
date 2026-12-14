@@ -1,11 +1,12 @@
-import { ageBands, aiLevels, childAvatars, getConsentStatus, listChildProfiles } from "@storybook-studio/db/access";
+import { ageBands, aiLevels, childAvatars, getConsentStatus, getGrownUpPinStatus, listChildProfiles } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { avatarArt, ChildAvatar } from "@/components/children/ChildAvatar";
+import { GrownUpPinGate } from "@/components/grownUp/GrownUpPinGate";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
-import { createChildProfileAction } from "@/lib/children/actions";
+import { createChildProfileAction, setChildAiLevelAction } from "@/lib/children/actions";
 import { ageBandLabels, aiLevelLabels } from "@/lib/children/labels";
 
 export const metadata: Metadata = { title: "Your children" };
@@ -16,8 +17,15 @@ export const dynamic = "force-dynamic";
 const errors: Record<string, string> = {
   invalid: "Check the details: a first name or nickname (letters only), an age group, an avatar, a 4-digit PIN and an AI level.",
   pin_mismatch: "The two PINs don’t match. Please type the same 4 digits twice.",
+  pin_conflict: "That’s your grown-up PIN. Pick a different PIN for your child.",
   vpc: "Give parental consent first. You can add children once you have.",
   failed: "We couldn’t add that profile. Please try again.",
+};
+
+const aiErrors: Record<string, string> = {
+  pin: "Enter your grown-up PIN first.",
+  invalid: "Pick Off, Light or Full.",
+  failed: "We couldn’t change that. Please try again.",
 };
 
 const focus = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold";
@@ -32,17 +40,19 @@ const radio = "h-5 w-5 flex-none accent-teal";
 export default async function ChildrenPage({
   searchParams,
 }: {
-  readonly searchParams: Promise<{ added?: string; error?: string }>;
+  readonly searchParams: Promise<{ added?: string; error?: string; aiSaved?: string; aiError?: string; pinError?: string }>;
 }) {
   const parent = await currentParent();
   if (!parent) redirect("/sign-in");
   const { db } = await getBindings();
   const ctx = { db, actor: parent };
-  const [status, children] = await Promise.all([
+  const [status, children, pin] = await Promise.all([
     getConsentStatus(ctx, parent.familyId),
     listChildProfiles(ctx, parent.familyId),
+    getGrownUpPinStatus(ctx, parent.familyId),
   ]);
-  const { added, error } = await searchParams;
+  const { added, error, aiSaved, aiError, pinError } = await searchParams;
+  const aiMessage = aiError ? (aiErrors[aiError] ?? aiErrors.failed) : null;
   const message = error ? (errors[error] ?? errors.failed) : null;
 
   return (
@@ -83,6 +93,59 @@ export default async function ChildrenPage({
           </ul>
         )}
       </section>
+
+      {children.length > 0 ? (
+        <section id="ai" aria-labelledby="ai-h" className="flex flex-col gap-4 rounded-[20px] border border-line bg-white p-6">
+          <div className="flex flex-col gap-1.5">
+            <h2 id="ai-h" className="text-[22px] font-semibold">
+              AI help for each child
+            </h2>
+            <p className="leading-relaxed text-ink-muted">
+              AI only ever works from your child’s own drawings and words. Changing a level needs your grown-up PIN.
+            </p>
+          </div>
+          <p role="status" aria-live="polite" className="font-bold text-success empty:hidden">
+            {aiSaved && !aiMessage ? "Saved." : ""}
+          </p>
+          <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
+            {aiMessage ?? ""}
+          </p>
+          {pin.unlocked ? (
+            <ul className="flex flex-col gap-3">
+              {children.map((child) => (
+                <li key={child.id} className="rounded-2xl border border-line p-4">
+                  <form action={setChildAiLevelAction} className="flex flex-col gap-3">
+                    <input type="hidden" name="childProfileId" value={child.id} />
+                    <fieldset className="flex flex-col gap-2">
+                      <legend className="mb-1 font-bold">AI level for {child.nickname}</legend>
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        {aiLevels.map((level) => (
+                          <label key={level} className={choice}>
+                            <input
+                              type="radio"
+                              name="aiLevel"
+                              value={level}
+                              defaultChecked={child.aiLevel === level}
+                              required
+                              className={radio}
+                            />
+                            <span className="font-bold">{aiLevelLabels[level].name}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                    <button type="submit" className={`min-h-12 self-start rounded-2xl bg-teal px-5 font-bold text-white ${focus}`}>
+                      Save AI level for {child.nickname}
+                    </button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <GrownUpPinGate status={pin} next="/family/children" purpose="change AI levels" error={pinError} />
+          )}
+        </section>
+      ) : null}
 
       {status.vpc ? (
         <section id="add" aria-labelledby="add-h" className="flex flex-col gap-4 rounded-[20px] border border-line bg-white p-6">

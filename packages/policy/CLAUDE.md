@@ -30,7 +30,7 @@ The shared authorization layer: `can(actor, action, resource)`. D1 has no row-le
 - **A new subject** (an actor or situation the matrix doesn't have yet, for example a school teacher) goes in `test/subjects.ts`, which adds a column to every row.
 - **Every new data-access function** in `packages/db` gets allowed, denied and cross-family tests in `packages/db/test/access/`, against the local D1.
 - **A new action that collects, changes or passes on child data** goes in `childDataActions` (`src/can.ts`), so it needs verifiable parental consent for every actor, the family's parent included.
-- Children never buy, share, publish, invite or message. The grown-up PIN (`grownUpPinVerified`) gates approving, sharing, publishing, inviting, printing and deleting the family. Keep it that way unless the plans change.
+- Children never buy, share, publish, invite or message. The grown-up PIN (`grownUpPinVerified`, SS-65) gates approving, sharing, publishing, inviting, printing, deleting the family, changing consent (`consent.record`, `consent.grantSeparate`) and changing a child's AI level (`childProfile.setAiLevel`). Keep it that way unless the plans change. The session layer sets `grownUpPinVerified` (see `packages/db/src/access/grownUpPin.ts`).
 - Deny reasons are for logs and tests. Boundaries return a generic 404/403 and never say why.
 - **CI gate.** The `Authorization tests` job in `.github/workflows/ci.yml` runs `npm run test:authz` and is a required status check on `main`. Keep the job name stable; the repository ruleset matches it. The periodic review is in `docs/access-review.md`.
 - Any workspace that serves requests (apps/web now, `workers/*` later) spreads `dataAccessBoundary` into its ESLint config.

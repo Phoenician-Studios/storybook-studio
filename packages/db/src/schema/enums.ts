@@ -119,3 +119,10 @@ export const consentMethods = [
 ] as const;
 
 export const actorTypes = ["parent", "child", "staff", "system"] as const;
+
+/**
+ * What a grown-up PIN check attempt was (SS-65), for its rate limit: a PIN
+ * entered at the approval gate or to leave kid mode, or the account password
+ * entered to set or change the PIN.
+ */
+export const grownUpAttemptKinds = ["pin", "password"] as const;

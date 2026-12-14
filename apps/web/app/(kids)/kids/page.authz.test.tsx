@@ -43,6 +43,8 @@ describe("/kids", () => {
     expect(html).toContain("Hi Kid Ess!");
     expect(html).toContain('name="childProfileId" value="sibling-a"');
     expect(html).toContain("I’m a grown-up");
+    // SS-65: "I'm a grown-up" asks for the grown-up PIN instead of signing out.
+    expect(html).toContain('href="/kids/grown-up"');
     // Every picture button is a big target with a name, not reading alone.
     expect(html.match(/aria-label="(Sun|Tree|Heart|Fish|Moon|Star|Boat|Apple|Flower|Cloud), \d"/g)).toHaveLength(10);
     expect(html.match(/min-h-24 min-w-24/g)).toHaveLength(10);

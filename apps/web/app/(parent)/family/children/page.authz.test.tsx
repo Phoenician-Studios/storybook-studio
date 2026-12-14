@@ -7,14 +7,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Synthetic data only.
 
 const currentParent = vi.fn();
+const getGrownUpPinStatus = vi.fn();
 const getConsentStatus = vi.fn();
 const listChildProfiles = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
-vi.mock("@/lib/children/actions", () => ({ createChildProfileAction: async () => undefined }));
+vi.mock("@/lib/children/actions", () => ({ createChildProfileAction: async () => undefined, setChildAiLevelAction: async () => undefined }));
+vi.mock("@/lib/grownUp/actions", () => ({ unlockGrownUpAction: async () => undefined }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
+  getGrownUpPinStatus: (...args: unknown[]) => getGrownUpPinStatus(...args),
   getConsentStatus: (...args: unknown[]) => getConsentStatus(...args),
   listChildProfiles: (...args: unknown[]) => listChildProfiles(...args),
 }));
@@ -40,6 +43,9 @@ const kidA = { id: "child-a", familyId: "fam-a", nickname: "Kid A", ageBand: "5-
 
 beforeEach(() => {
   currentParent.mockReset();
+  getGrownUpPinStatus.mockReset();
+  // The grown-up PIN is set and the gate is open, unless a test says otherwise (SS-65).
+  getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: true });
   getConsentStatus.mockReset();
   listChildProfiles.mockReset();
 });
@@ -55,12 +61,48 @@ describe("/family/children", () => {
     expect(html).toContain("Junior");
     expect(html).toMatch(/AI help:.*Light/);
     expect(html).toContain('name="nickname"');
-    for (const level of ["off", "light", "full"]) expect(html).toContain(`name="aiLevel" value="${level}"`);
-    // No AI level is pre-selected: the parent chooses one.
-    expect(html).not.toMatch(/name="aiLevel"[^>]*checked/);
+    const addForm = html.slice(html.indexOf('id="add"'));
+    for (const level of ["off", "light", "full"]) expect(addForm).toContain(`name="aiLevel" value="${level}"`);
+    // No AI level is pre-selected on the add form: the parent chooses one.
+    expect(addForm).not.toMatch(/name="aiLevel"[^>]*checked/);
     // Only the minimal fields: nothing that asks for an email, birthday, surname or photo.
     expect(html).not.toMatch(/type="(email|date|file)"/);
     expect(html).not.toMatch(/name="(email|birthday|surname|photo)"/);
+  });
+
+  it("with the grown-up PIN entered, offers to change each child's AI level, showing the current one (SS-65)", async () => {
+    currentParent.mockResolvedValue({ ...parentA, grownUpPinVerified: true });
+    getConsentStatus.mockResolvedValue(withVpc);
+    listChildProfiles.mockResolvedValue([kidA]);
+    const html = renderToStaticMarkup(await Page(params({ aiSaved: "1" })));
+    const ai = html.slice(html.indexOf('id="ai"'), html.indexOf('id="add"'));
+    expect(ai).toContain('name="childProfileId" value="child-a"');
+    expect(ai).toContain(`checked="" value="light"`);
+    expect(ai).toContain("Saved.");
+    expect(ai).not.toContain("Enter your grown-up PIN");
+  });
+
+  it("denied: without the grown-up PIN, the AI levels are behind the PIN gate, with no way to change them", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue(withVpc);
+    listChildProfiles.mockResolvedValue([kidA]);
+    getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: false });
+    const html = renderToStaticMarkup(await Page(params({ pinError: "wrong_pin" })));
+    const ai = html.slice(html.indexOf('id="ai"'), html.indexOf('id="add"'));
+    expect(ai).toContain("Enter your grown-up PIN");
+    expect(ai).toContain('name="next" value="/family/children"');
+    expect(ai).toContain("isn’t your grown-up PIN");
+    expect(ai).not.toContain('name="childProfileId"');
+  });
+
+  it("a parent without a grown-up PIN is sent to set one first", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue(withVpc);
+    listChildProfiles.mockResolvedValue([kidA]);
+    getGrownUpPinStatus.mockResolvedValue({ isSet: false, unlocked: false });
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html).toContain('href="/settings/grown-up-pin?next=%2Ffamily%2Fchildren"');
+    expect(html).not.toContain('name="childProfileId"');
   });
 
   it("denied: a family without consent gets no form, only the way to consent", async () => {

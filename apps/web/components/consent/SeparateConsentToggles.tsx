@@ -11,10 +11,12 @@ export interface SeparateConsentTogglesProps {
   readonly granted: ReadonlySet<SeparateConsentPurpose>;
   /** Separate consents need VPC first. Without it every toggle is off and locked. */
   readonly vpcGiven: boolean;
+  /** Changing a toggle needs the grown-up PIN (SS-65). Until it is entered, the toggles show their state but are locked. */
+  readonly locked?: boolean;
   readonly action: (formData: FormData) => Promise<void>;
 }
 
-export function SeparateConsentToggles({ granted, vpcGiven, action }: SeparateConsentTogglesProps) {
+export function SeparateConsentToggles({ granted, vpcGiven, locked = false, action }: SeparateConsentTogglesProps) {
   return (
     <ul className="flex flex-col">
       {separateConsentToggles.map((toggle) => {
@@ -42,7 +44,7 @@ export function SeparateConsentToggles({ granted, vpcGiven, action }: SeparateCo
                 aria-pressed={on}
                 aria-labelledby={titleId}
                 aria-describedby={bodyId}
-                disabled={!vpcGiven}
+                disabled={!vpcGiven || locked}
                 className="flex min-h-12 min-w-[60px] items-center justify-center rounded-full focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <span

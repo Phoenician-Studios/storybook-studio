@@ -1,10 +1,11 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { ageBands, aiLevels, auditLog, childProfile } from "../schema";
 import { authorize } from "./authorize";
 import { childPinPattern, hashChildPin } from "./childPin";
 import { isGranted } from "./consent/writes";
 import type { AccessContext } from "./context";
 import { AccessDeniedError, InvalidInputError } from "./errors";
+import { matchesFamilyGrownUpPin } from "./grownUpPin";
 import { loadFamilyScope } from "./loaders";
 
 export type AgeBand = (typeof ageBands)[number];
@@ -100,6 +101,8 @@ export async function createChildProfile(
   if (!(childAvatars as readonly string[]).includes(input.avatar)) throw new InvalidInputError("avatar");
   if (!aiLevels.includes(input.aiLevel)) throw new InvalidInputError("aiLevel");
   if (!childPinPattern.test(input.pin)) throw new InvalidInputError("pin");
+  // A child's PIN must differ from the grown-up PIN (SS-65), or the child could open the approval gate.
+  if (await matchesFamilyGrownUpPin(ctx.db, familyId, input.pin)) throw new InvalidInputError("pinMatchesGrownUpPin");
 
   const pinHash = await hashChildPin(input.pin);
   const id = crypto.randomUUID();
@@ -123,4 +126,40 @@ export async function createChildProfile(
   // VPC was withdrawn after authorize() and before the batch: nothing was written.
   if (!row) throw new AccessDeniedError("consent_required");
   return row;
+}
+
+/**
+ * Change a child's AI level (Off / Light / Full) after creation (SS-65). The
+ * policy needs the grown-up PIN (`childProfile.setAiLevel`), checked here on
+ * the server. Writes the new level and an audit_log row (IDs and the level
+ * only) together. SS-82 enforces the level on every AI endpoint.
+ */
+export async function setChildAiLevel(ctx: AccessContext, childProfileId: string, aiLevel: AiLevel): Promise<ChildProfileView> {
+  const [row] = await ctx.db.select({ familyId: childProfile.familyId }).from(childProfile).where(eq(childProfile.id, childProfileId));
+  const resource = row
+    ? ({ type: "childProfile", family: await loadFamilyScope(ctx.db, row.familyId), childProfileId } as const)
+    : null;
+  await authorize(ctx, "childProfile.setAiLevel", resource, { type: "child_profile", id: childProfileId });
+  if (!row) throw new Error("authorize() lets a missing profile through");
+  if (!aiLevels.includes(aiLevel)) throw new InvalidInputError("aiLevel");
+
+  const now = new Date();
+  await ctx.db.batch([
+    ctx.db
+      .update(childProfile)
+      .set({ aiLevel, updatedAt: now })
+      .where(and(eq(childProfile.id, childProfileId), eq(childProfile.familyId, row.familyId))),
+    ctx.db.insert(auditLog).values({
+      familyId: row.familyId,
+      actorType: "parent",
+      actorId: ctx.actor.kind === "parent" ? ctx.actor.parentUserId : null,
+      action: "child_profile.ai_level_changed",
+      resourceType: "child_profile",
+      resourceId: childProfileId,
+      metadata: { aiLevel },
+    }),
+  ]);
+  const [updated] = await ctx.db.select(viewColumns).from(childProfile).where(eq(childProfile.id, childProfileId));
+  if (!updated) throw new AccessDeniedError("not_found");
+  return updated;
 }

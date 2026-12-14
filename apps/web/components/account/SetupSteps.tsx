@@ -1,9 +1,10 @@
 // The family set-up stepper from the "Parent sign-up and consent" mockup
-// board. Step 1 is the parent account (SS-60) and step 2 the notice and
-// verifiable parental consent (SS-61); the others come with optional
-// permissions (SS-62), child profiles (SS-63) and the grown-up PIN.
+// board. Step 1 is the parent account (SS-60), step 2 the grown-up PIN
+// (SS-65: giving consent needs it, so it comes first), step 3 the notice and
+// verifiable parental consent (SS-61); then optional permissions (SS-62) and
+// child profiles (SS-63).
 
-const steps = ["Your parent account", "Verify you’re a parent", "Choose optional permissions", "Add your child", "Set your grown-up PIN"];
+const steps = ["Your parent account", "Set your grown-up PIN", "Verify you’re a parent", "Choose optional permissions", "Add your child"];
 
 export function SetupSteps({ current }: { readonly current: number }) {
   return (
@@ -30,7 +31,7 @@ export function SetupSteps({ current }: { readonly current: number }) {
         })}
       </ol>
       <p className="mt-4 rounded-2xl border border-line bg-white p-3.5 text-sm leading-relaxed text-ink-muted">
-        Nothing about your child is collected until step 4, after your consent is recorded.
+        Nothing about your child is collected until step 5, after your consent is recorded.
       </p>
     </nav>
   );
