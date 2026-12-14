@@ -86,7 +86,13 @@ export const personKey = z.strictObject({
 });
 export type PersonKey = z.infer<typeof personKey>;
 
-export const noticeCodes = ["read_only", "too_large", "rate_limited", "refused"] as const;
+/**
+ * read_only: this person may only watch. too_large: the book's document is
+ * full. page_too_long: the change would take a page past the words D1 keeps
+ * for it. rate_limited: too much, too fast. refused: the change touches a
+ * page this person may not edit, or doesn't fit the editor's schema.
+ */
+export const noticeCodes = ["read_only", "too_large", "page_too_long", "rate_limited", "refused"] as const;
 
 export const serverMessage = z.discriminatedUnion("type", [
   z.strictObject({
@@ -107,7 +113,10 @@ export type ServerMessage = z.infer<typeof serverMessage>;
 /**
  * Why the room closed a socket. 4401 and 4403: open a new socket, which is
  * checked afresh (and refused if access really ended). 4410: the book is
- * gone. 4400, 4413, 4429: the client sent something it shouldn't.
+ * gone. 4400, 4413, 4429: the client sent something it shouldn't. 4409:
+ * the room refused one of this client's changes, so its document now holds
+ * history the room will never have; every later change would build on it.
+ * The client stops, and the app starts again with a fresh document.
  */
 export const closeCodes = {
   sessionEnded: 4401,
@@ -116,6 +125,7 @@ export const closeCodes = {
   invalid: 4400,
   tooLarge: 4413,
   rateLimited: 4429,
+  outOfStep: 4409,
 } as const;
 
 /** The name of a page's root in the book's Yjs document: a Y.XmlFragment the editor binds to (TipTap Collaboration `field`). */

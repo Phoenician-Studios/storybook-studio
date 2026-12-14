@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { BookRoomClient } from "../src/client";
 import { encodeSync } from "../src/core/protocol";
-import { maxBytesPerWindow, maxControlBytes, maxMessagesPerWindow, maxSyncBytes, maxSnapshots, recheckIntervalMs, snapshotIntervalMs } from "../src/core/limits";
+import { maxBytesPerWindow, maxControlBytes, maxMessagesPerWindow, maxPageTextLength, maxSyncBytes, maxSnapshots, recheckIntervalMs, snapshotIntervalMs } from "../src/core/limits";
 import { maxWriteBackRetries } from "../src/core/room";
 import { accessFor, bookId, forgeBeside, gcUpdate, childTicket, pageChild, pageParent, parentTicket, TestRoom } from "./helpers";
 
@@ -73,15 +73,21 @@ describe("concurrent editing", () => {
     await room.drain();
     b.socket?.close(1006);
     await room.drain();
-    // Twelve pages of 2,000 wide characters each, written offline (~70 KB as UTF-8).
+    // A page of 2,000 wide characters rewritten twelve times offline: the
+    // history (kept, gc off) is ~70 KB as UTF-8, the page ends at the cap.
     const long = "字".repeat(2000);
-    for (let i = 0; i < 12; i++) b.type(pageChild, long);
+    for (let i = 0; i < 12; i++) {
+      const paragraph = b.doc.getXmlFragment(`page:${pageChild}`).get(0);
+      const text = paragraph instanceof Y.XmlElement ? paragraph.get(0) : null;
+      if (text instanceof Y.XmlText) text.delete(0, text.length);
+      b.type(pageChild, long);
+    }
     const reply = Y.encodeStateAsUpdate(b.doc, Y.encodeStateVector(a.doc));
     expect(reply.length).toBeGreaterThan(64 * 1024);
     b.retries.shift()?.();
     await room.drain();
     expect(b.socket?.server.closedWith).toBeNull();
-    expect(a.text(pageChild).length).toBe(24_000);
+    expect(a.text(pageChild)).toBe(long);
   });
 
   it("merges offline edits that added and then deleted a paragraph (the client keeps that history)", async () => {
@@ -108,6 +114,45 @@ describe("concurrent editing", () => {
 
   it("the client refuses a garbage-collecting doc", () => {
     expect(() => new BookRoomClient({ url: "wss://app.example.test/x", doc: new Y.Doc() })).toThrow(/gc: false/);
+  });
+
+  it("the client stops after repeated refused upgrades (no endless retries), and retry() starts again", () => {
+    const retries: (() => void)[] = [];
+    let opened = 0;
+    const sockets: { onclose: ((e: { code: number }) => void) | null; onopen: ((e: unknown) => void) | null }[] = [];
+    const client = new BookRoomClient({
+      url: "wss://app.example.test/x",
+      doc: new Y.Doc({ gc: false }),
+      maxAttempts: 3,
+      createSocket: () => {
+        opened++;
+        const socket = { binaryType: "", readyState: 0, send: () => undefined, close: () => undefined, onopen: null, onmessage: null, onclose: null, onerror: null };
+        sockets.push(socket);
+        return socket;
+      },
+      setTimer: (fn, ms) => {
+        if (ms !== 30_000) retries.push(fn);
+        return retries.length;
+      },
+      clearTimer: () => undefined,
+    });
+    client.connect();
+    // A refused upgrade (a bare 404 or 401) reaches the browser as 1006, before any open.
+    for (let i = 0; i < 4; i++) {
+      sockets.at(-1)?.onclose?.({ code: 1006 });
+      retries.shift()?.();
+    }
+    expect(opened).toBe(4);
+    expect(client.state.status).toBe("unavailable");
+    expect(retries).toHaveLength(0);
+    client.retry();
+    expect(opened).toBe(5);
+    expect(client.state.status).toBe("connecting");
+    // An open resets the count: later drops reconnect as before.
+    sockets.at(-1)?.onopen?.({});
+    sockets.at(-1)?.onclose?.({ code: 1006 });
+    expect(client.state.status).toBe("connecting");
+    expect(retries).toHaveLength(1);
   });
 
   it("keeps every change through a flush, a hibernation and a reload from storage", async () => {
@@ -226,9 +271,10 @@ describe("who may change what", () => {
     coAuthor.socket?.send(encodeSync({ kind: "update", update: gcUpdate(child.doc.clientID, next, 50) }));
     await room.drain();
     expect(coAuthor.states.at(-1)?.notice).toBe("refused");
+    expect(coAuthor.client.state.status).toBe("out_of_step");
     child.type(pageChild, " and more");
     await room.drain();
-    expect(coAuthor.text(pageChild)).toBe("Mine first and more");
+    expect(child.socket?.server.closedWith).toBeNull();
     await room.runTimers();
     room.hibernate();
     const reader = room.device(parentTicket("parent-a", "s-reader"), accessFor([pageChild, pageParent], { [pageChild]: "Mine" }));
@@ -295,10 +341,13 @@ describe("who may change what", () => {
     coAuthor.socket?.send(encodeSync({ kind: "update", update: stolen }));
     await room.drain();
     expect(coAuthor.states.at(-1)?.notice).toBe("refused");
+    const watcher = room.device(parentTicket("parent-a", "s-watch"), accessFor([]));
+    watcher.connect();
+    await room.drain();
     child.doc.getXmlFragment(`page:${pageChild}`).insert(0, [new Y.XmlElement("paragraph")]);
     child.type(pageChild, "Fresh words");
     await room.drain();
-    expect(coAuthor.text(pageChild)).toBe("Fresh words");
+    expect(watcher.text(pageChild)).toBe("Fresh words");
   });
 
   it("refuses new structs under a Yjs client another person writes with, even on a page the sender may edit", async () => {
@@ -320,9 +369,76 @@ describe("who may change what", () => {
     coAuthor.socket?.send(encodeSync({ kind: "update", update: Y.encodeStateAsUpdate(forger, sv) }));
     await room.drain();
     expect(coAuthor.states.at(-1)?.notice).toBe("refused");
+    const watcher = room.device(parentTicket("parent-a", "s-watch"), accessFor([]));
+    watcher.connect();
+    await room.drain();
     child.type(pageParent, " and more");
     await room.drain();
-    expect(coAuthor.text(pageParent)).toBe("Child here and more");
+    expect(watcher.text(pageParent)).toBe("Child here and more");
+  });
+
+  it("a refused change stops the client (out of step), and a fresh document rejoins and saves the next edits", async () => {
+    const room = new TestRoom();
+    const child = room.device(childTicket(), accessFor([pageChild, pageParent]));
+    const parentAccess = accessFor([pageChild, pageParent]);
+    const grownUp = room.device(parentTicket("parent-b"), parentAccess);
+    child.connect();
+    grownUp.connect();
+    await room.drain();
+    grownUp.socket?.close(1006);
+    await room.drain();
+    // Offline, the grown-up writes on both pages; meanwhile the child's page is credited to the child alone.
+    grownUp.type(pageChild, "Not mine any more");
+    grownUp.type(pageParent, "My page");
+    room.checks.set(grownUp.ticket.sessionId, () => accessFor([pageParent]));
+    grownUp.retries.shift()?.();
+    await room.drain();
+    // The whole reconnect is refused: told why, and closed, instead of typing on unsaved.
+    expect(grownUp.states.at(-1)?.notice).toBe("refused");
+    expect(grownUp.socket?.server.closedWith).toBe(4409);
+    expect(grownUp.client.state.status).toBe("out_of_step");
+    expect(grownUp.retries).toHaveLength(0);
+    expect(child.text(pageChild)).toBe("");
+    // What useBookRoom does next: a fresh document, which syncs and saves.
+    const fresh = room.device(grownUp.ticket, accessFor([pageParent]));
+    fresh.connect();
+    await room.drain();
+    fresh.type(pageParent, "My page again");
+    await room.drain();
+    expect(fresh.socket?.server.closedWith).toBeNull();
+    expect(child.text(pageParent)).toBe("My page again");
+  });
+
+  it("refuses a change that would take a page past what D1 keeps (2,000 characters), so nothing is left unsaved", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket("parent-a"), accessFor([pageChild, pageParent]));
+    const b = room.device(childTicket(), accessFor([pageChild, pageParent]));
+    a.connect();
+    b.connect();
+    await room.drain();
+    a.type(pageChild, "x".repeat(maxPageTextLength - 1));
+    await room.drain();
+    expect(b.text(pageChild)).toHaveLength(maxPageTextLength - 1);
+    // Exactly at the cap is fine; one more character is refused.
+    a.type(pageChild, "y");
+    await room.drain();
+    expect(b.text(pageChild)).toHaveLength(maxPageTextLength);
+    a.type(pageChild, "z");
+    await room.drain();
+    expect(a.states.at(-1)?.notice).toBe("page_too_long");
+    expect(a.client.state.status).toBe("out_of_step");
+    expect(b.text(pageChild)).toHaveLength(maxPageTextLength);
+    // Shrinking a page is always allowed, even near the cap.
+    const text = (b.doc.getXmlFragment(`page:${pageChild}`).get(0) as Y.XmlElement).get(0) as Y.XmlText;
+    text.delete(0, 10);
+    await room.drain();
+    expect(b.socket?.server.closedWith).toBeNull();
+    await room.runTimers();
+    room.hibernate();
+    const reader = room.device(parentTicket("parent-a", "s-reader"), accessFor([pageChild, pageParent]));
+    reader.connect();
+    await room.drain();
+    expect(reader.text(pageChild)).toHaveLength(maxPageTextLength - 10);
   });
 
   it("refuses a change to a root that isn't a page of the book (no hidden channel)", async () => {

@@ -334,3 +334,29 @@ export function documentPageIds(doc: Y.Doc): string[] {
   }
   return ids;
 }
+
+/**
+ * Whether applying this update would take a page past `max` characters (the
+ * words D1 keeps for a page; the write-back can't save more). A page already
+ * past it may still shrink. Cheap in the usual case: every new item adds at
+ * most its length to the page's text (a paragraph adds one line break), so a
+ * page that stays under `max` even with all of them can't overfill. Only near
+ * the cap is the update tried on a copy of the document.
+ */
+export function overfillsPage(doc: Y.Doc, update: Uint8Array, touched: ReadonlySet<string>, max: number): boolean {
+  let added = 0;
+  for (const s of Y.decodeUpdate(update).structs) if (s instanceof Y.Item) added += s.length;
+  const before = new Map([...touched].map((id) => [id, pageText(doc, id).length]));
+  if ([...before.values()].every((length) => length + added <= max)) return false;
+  const trial = new Y.Doc({ gc: false });
+  try {
+    Y.applyUpdate(trial, Y.encodeStateAsUpdate(doc));
+    Y.applyUpdate(trial, update);
+    return [...touched].some((id) => {
+      const after = pageText(trial, id).length;
+      return after > max && after > (before.get(id) ?? 0);
+    });
+  } finally {
+    trial.destroy();
+  }
+}

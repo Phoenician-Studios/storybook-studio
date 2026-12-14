@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import { closeCodes, decodeSync, encodeSync, serverMessage, type PersonKey } from "../core/protocol";
+import { closeCodes, decodeSync, encodeSync, noticeCodes, serverMessage, type PersonKey } from "../core/protocol";
 
 // The browser side of a book's live editing room (SS-121): keeps a Y.Doc in
 // step with the room over one WebSocket, reconnecting with backoff, and
@@ -29,7 +29,19 @@ export type BookRoomStatus =
   /** In the room and in sync. */
   | "connected"
   /** The book is gone, or the client was closed: no more reconnecting. */
-  | "ended";
+  | "ended"
+  /**
+   * The room refused one of this client's changes (see `notice`), so this
+   * document holds history the room will never have. The client has stopped;
+   * start again with a fresh `Y.Doc` and a new client (`useBookRoom` does).
+   */
+  | "out_of_step"
+  /**
+   * The room couldn't be opened after several tries in a row (signed out,
+   * access ended, offline). The client has stopped trying; `retry()` starts
+   * again (for example when the person comes back to the tab).
+   */
+  | "unavailable";
 
 export interface BookRoomState {
   readonly status: BookRoomStatus;
@@ -40,7 +52,7 @@ export interface BookRoomState {
   /** Who is in the book now and which page they have open (IDs the family already sees; no names, no chat). */
   readonly people: readonly { readonly person: PersonKey; readonly pageId: string | null }[];
   /** The last notice from the room: read-only, the book is too large, refused, rate-limited. */
-  readonly notice: "read_only" | "too_large" | "rate_limited" | "refused" | null;
+  readonly notice: (typeof noticeCodes)[number] | null;
 }
 
 export interface BookRoomClientOptions {
@@ -51,11 +63,15 @@ export interface BookRoomClientOptions {
   readonly onChange?: (state: BookRoomState) => void;
   /** Milliseconds between keepalive pings (answered by the runtime, so the room stays asleep). */
   readonly pingMs?: number;
+  /** Failed opens in a row before the client stops trying (status "unavailable"). */
+  readonly maxAttempts?: number;
   readonly setTimer?: (fn: () => void, ms: number) => unknown;
   readonly clearTimer?: (handle: unknown) => void;
 }
 
 const open = 1;
+// 0.5 + 1 + 2 + 4 + 8 + 16 + 30 + 30 s: about a minute and a half of trying.
+const defaultMaxAttempts = 8;
 const initial: BookRoomState = { status: "connecting", synced: false, you: null, canEdit: false, editablePageIds: [], people: [], notice: null };
 
 export class BookRoomClient {
@@ -160,14 +176,35 @@ export class BookRoomClient {
       this.set({ status: "ended", synced: false, people: [] });
       return;
     }
+    if (code === closeCodes.outOfStep) {
+      // Nothing this doc sends can be placed any more: stop for good.
+      this.stopped = true;
+      this.options.doc.off("update", this.onUpdate);
+      this.set({ status: "out_of_step", synced: false, people: [] });
+      return;
+    }
+    // A refused upgrade (signed out, access ended, book deleted) reaches the
+    // browser as a plain failed open, so give up after a few in a row rather
+    // than asking the server (and its audit log) every 30 s for as long as
+    // the tab stays open.
+    if (this.attempt >= (this.options.maxAttempts ?? defaultMaxAttempts)) {
+      this.set({ status: "unavailable", synced: false, people: [] });
+      return;
+    }
     this.set({ status: "connecting", synced: false, people: [] });
-    // 0.5 s, 1 s, 2 s ... up to 30 s. A refused upgrade (signed out, access
-    // ended) keeps failing at the server and backs off the same way.
+    // 0.5 s, 1 s, 2 s ... up to 30 s.
     const delay = Math.min(30_000, 500 * 2 ** this.attempt++);
     this.retryTimer = this.timer(() => {
       this.retryTimer = null;
       this.connect();
     }, delay);
+  }
+
+  /** Try again after the client gave up ("unavailable"). */
+  retry(): void {
+    if (this.stopped || this.current.status !== "unavailable") return;
+    this.attempt = 0;
+    this.connect();
   }
 
   /** Tell the room which page this person has open (or none). */

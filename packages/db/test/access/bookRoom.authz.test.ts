@@ -177,9 +177,13 @@ describe("openBookRoom", () => {
     });
     await startKidMode(auth, db, h(fam.cookie));
     expect(await signInChild(auth, db, h(fam.cookie), sibling.id, "1357")).toBe("signed_in");
-    const { access } = await openBookRoom(auth, db, h(fam.cookie), fam.bookId);
+    const before = (await denials(fam.familyId)).length;
+    const { ticket, access } = await openBookRoom(auth, db, h(fam.cookie), fam.bookId);
     expect(access.canEdit).toBe(false);
     expect(access.pages.map((p) => p.editable)).toEqual([false, false]);
+    // Watching is allowed, so neither the upgrade nor the minute re-check writes a denial row.
+    expect((await checkBookRoomAccess(db, ticket, fam.bookId)).canEdit).toBe(false);
+    expect(await denials(fam.familyId)).toHaveLength(before);
   });
 
   it("allowed per page: an invited co-author may edit the book but not the child's page", async () => {

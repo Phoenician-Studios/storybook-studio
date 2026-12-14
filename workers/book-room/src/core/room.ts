@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 import type { BookRoomAccess, BookRoomPage, BookRoomTicket } from "@storybook-studio/db/access/book-room";
-import { changedPages, clearPage, documentPageIds, isEmptyUpdate, pageText, setPageText, touchedPages, writtenClients } from "./document";
+import { changedPages, clearPage, documentPageIds, isEmptyUpdate, overfillsPage, pageText, setPageText, touchedPages, writtenClients } from "./document";
 import {
   chunkBytes,
   compactAfterUpdates,
@@ -341,8 +341,7 @@ export class RoomCore {
     }
     const touched = touchedPages(doc, message.update);
     if (touched === null) {
-      this.send(socket, { type: "notice", code: "refused" });
-      this.log.log("warn", "room.update_refused", { reason: "unplaceable" });
+      this.refuse(socket, "refused", "unplaceable");
       return;
     }
     // Each Yjs client writes for one person: new structs under a client
@@ -353,8 +352,7 @@ export class RoomCore {
     const me = `${person.kind}:${person.id}`;
     const clients = [...writtenClients(doc, message.update)];
     if (clients.some((client) => (this.store.clientOwner(client) ?? me) !== me)) {
-      this.send(socket, { type: "notice", code: "refused" });
-      this.log.log("warn", "room.update_refused", { reason: "client_not_owned" });
+      this.refuse(socket, "refused", "client_not_owned");
       return;
     }
     const claim = () => {
@@ -367,16 +365,32 @@ export class RoomCore {
     }
     const editable = new Set(counted.editable);
     if ([...touched].some((id) => !editable.has(id))) {
-      this.send(socket, { type: "notice", code: "refused" });
-      this.log.log("warn", "room.update_refused", { reason: "page_not_editable" });
+      this.refuse(socket, "refused", "page_not_editable");
       return;
     }
     if (this.tooLarge()) {
-      this.send(socket, { type: "notice", code: "too_large" });
+      this.refuse(socket, "too_large", "too_large");
+      return;
+    }
+    if (overfillsPage(doc, message.update, touched, maxPageTextLength)) {
+      this.refuse(socket, "page_too_long", "page_too_long");
       return;
     }
     claim();
     Y.applyUpdate(doc, message.update, socket);
+  }
+
+  /**
+   * Refuse an editor's change. The sender's document already holds it, so
+   * everything it sends later builds on history the room will never have
+   * (refused again, or left pending by Yjs and never applied). Tell them
+   * why, then close: the client stops and the app rejoins with a fresh
+   * document, instead of typing on with nothing saved.
+   */
+  private refuse(socket: RoomSocket, code: "refused" | "too_large" | "page_too_long", reason: string): void {
+    this.send(socket, { type: "notice", code });
+    this.log.log("warn", "room.update_refused", { reason });
+    socket.close(closeCodes.outOfStep, "out of step");
   }
 
   /** A socket closed. The last one out writes everything and takes a snapshot if anything changed. */

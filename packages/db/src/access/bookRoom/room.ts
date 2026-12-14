@@ -88,13 +88,10 @@ async function access(ctx: AccessContext, bookId: string): Promise<BookRoomAcces
   const room = await loadRoomResource(ctx.db, bookId);
   await authorize(ctx, "bookRoom.join", room, { type: "book", id: bookId });
   if (room === null) throw new Error("authorize() lets a missing book through");
-  let canEdit = true;
-  try {
-    await authorize(ctx, "bookRoom.edit", room, { type: "book", id: bookId });
-  } catch (error) {
-    if (!(error instanceof AccessDeniedError)) throw error;
-    canEdit = false;
-  }
+  // Whether they may also edit is a question, not a refused request: asked
+  // without an audit row, or a family member who may only watch would add
+  // one at every connect and at each minute's re-check.
+  const canEdit = decide(ctx.actor, "bookRoom.edit", room).allowed;
   const rows = await ctx.db
     .select({ id: page.id, text: page.text, writer: page.writerContributorId, illustrator: page.illustratorContributorId })
     .from(page)
