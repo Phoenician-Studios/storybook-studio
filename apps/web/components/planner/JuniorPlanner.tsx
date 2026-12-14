@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { rollDice, isDiceStep, type DiceRoll } from "@/lib/planner/idea-dice";
 import { answerLabel, cardFor, juniorCards, promptFor } from "@/lib/planner/junior-cards";
 import { promptAudio } from "@/lib/planner/prompt-audio";
@@ -25,10 +25,13 @@ import {
 export function JuniorPlanner({
   initialPlan = emptyJuniorPlan,
   onPlanChange,
+  whenComplete,
   roll = rollDice,
 }: {
   initialPlan?: StoryPlan;
   onPlanChange?: (plan: StoryPlan) => void;
+  /** Shown under the summary once every card is answered (making the pages, SS-70). */
+  whenComplete?: (plan: StoryPlan) => ReactNode;
   /** Tests pass a fixed roll. */
   roll?: () => DiceRoll;
 }) {
@@ -48,7 +51,10 @@ export function JuniorPlanner({
     <div className="flex flex-col gap-4">
       <Spine plan={plan} current={step} onPick={go} />
       {step === "done" ? (
-        <Summary plan={plan} onChange={go} focusHeading={moved} />
+        <>
+          <Summary plan={plan} onChange={go} focusHeading={moved} />
+          {whenComplete && isComplete(plan) ? whenComplete(plan) : null}
+        </>
       ) : (
         <QuestionCard
           key={step}

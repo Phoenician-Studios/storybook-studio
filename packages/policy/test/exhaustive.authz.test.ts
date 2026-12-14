@@ -504,6 +504,21 @@ const expected: { readonly [A in Action]: Row } = {
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y,
   },
   // SS-171: expired staff sign-in records. No family data; the retention job only.
+  // SS-165: finishing a held or failed account deletion, and deleting what a closed account kept. The retention job only.
+  "retention.deleteAccount": {
+    parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
+    child: "system_only", sibling: "system_only", childNoVpc: "consent_required",
+    coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
+    otherParent: "system_only", otherChild: "system_only",
+    staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y,
+  },
+  "retention.purgeClosedAccount": {
+    parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
+    child: "system_only", sibling: "system_only", childNoVpc: "consent_required",
+    coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
+    otherParent: "system_only", otherChild: "system_only",
+    staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y,
+  },
   "retention.purgeStaffAuth": {
     parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
     child: "system_only", sibling: "system_only", childNoVpc: "system_only",

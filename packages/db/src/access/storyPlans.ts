@@ -45,6 +45,8 @@ export interface StoryPlanInput {
 
 export interface StoryPlanView extends StoryPlanInput {
   readonly bookId: string;
+  /** Story pages in the outline, once its pages are made (SS-70); null before. */
+  readonly pageCount: number | null;
   readonly updatedAt: Date;
 }
 
@@ -52,14 +54,15 @@ const viewColumns = {
   bookId: storyPlan.bookId,
   structure: storyPlan.structure,
   answers: storyPlan.answers,
+  pageCount: storyPlan.pageCount,
   updatedAt: storyPlan.updatedAt,
 };
 
-function toView(row: { bookId: string; structure: string; answers: Record<string, unknown>; updatedAt: Date }): StoryPlanView {
+function toView(row: { bookId: string; structure: string; answers: Record<string, unknown>; pageCount: number | null; updatedAt: Date }): StoryPlanView {
   // Stored plans were validated on the way in; re-check so a view never carries anything else.
   const parsed = planSchema.safeParse({ structure: row.structure, answers: row.answers });
   if (!parsed.success) throw new Error("Stored story plan doesn't match its schema");
-  return { bookId: row.bookId, ...parsed.data, updatedAt: row.updatedAt };
+  return { bookId: row.bookId, ...parsed.data, pageCount: row.pageCount, updatedAt: row.updatedAt };
 }
 
 /** The book's story plan, or null if nobody has started it. */

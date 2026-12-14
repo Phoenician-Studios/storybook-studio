@@ -1,9 +1,90 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b1fd89a2-2f52-475b-a6a2-d6d9930d4811",
+  "id": "11bede8a-ae29-427c-9372-a1a8b305e7c3",
   "prevId": "54d83f2a-52c9-48c6-bcb8-fe102ff043f0",
   "tables": {
+    "account_deletion": {
+      "name": "account_deletion",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'pending'"
+        },
+        "requested_at": {
+          "name": "requested_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "completed_at": {
+          "name": "completed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "account_deletion_one_per_family": {
+          "name": "account_deletion_one_per_family",
+          "columns": [
+            "family_id"
+          ],
+          "isUnique": true
+        },
+        "account_deletion_status_idx": {
+          "name": "account_deletion_status_idx",
+          "columns": [
+            "status",
+            "completed_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "account_deletion_family_id_family_id_fk": {
+          "name": "account_deletion_family_id_family_id_fk",
+          "tableFrom": "account_deletion",
+          "tableTo": "family",
+          "columnsFrom": [
+            "family_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "account_deletion_status_check": {
+          "name": "account_deletion_status_check",
+          "value": "\"account_deletion\".\"status\" in ('pending', 'completed')"
+        }
+      }
+    },
     "address": {
       "name": "address",
       "columns": {
@@ -2779,27 +2860,6 @@
         },
         "decided_at": {
           "name": "decided_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "kept_for_print_by": {
-          "name": "kept_for_print_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "kept_for_print_at": {
-          "name": "kept_for_print_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "kept_for_print_revision": {
-          "name": "kept_for_print_revision",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

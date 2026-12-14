@@ -50,6 +50,16 @@ export {
 } from "./grownUpPin";
 export { DeletionOnHoldError } from "./childDeletion";
 export {
+  deleteFamilyAccount,
+  purgeClosedAccounts,
+  resumeAccountDeletions,
+  type AccountDeletionCounts,
+  type AccountDeletionInput,
+  type AccountDeletionResult,
+  type AccountDeletionResumeResult,
+  type ClosedAccountPurgeResult,
+} from "./accountDeletion";
+export {
   purgeWithdrawnChildData,
   sendWithdrawalReminders,
   type WithdrawalPurgeResult,
@@ -71,7 +81,7 @@ export {
   type PlannedSection,
 } from "./childData";
 export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook, type SavedBookView } from "./books";
-export { listPages, updatePageText, type PageView, type SavedPageView } from "./pages";
+export { createOutlinePages, listPages, updatePageText, type PageView, type SavedPageView } from "./pages";
 export {
   ConsentVerificationError,
   getConsentStatus,

@@ -240,6 +240,19 @@ export interface ActionResourceMap {
    * job only.
    */
   "retention.purgeStaffAuth": DatabaseResource;
+  /**
+   * Finish a parent's whole-account deletion that couldn't run when it was
+   * asked for (SS-165): the family was on legal hold then, or the request
+   * failed part way. The retention job only, on any family: a recorded
+   * deletion request is never gated on consent.
+   */
+  "retention.deleteAccount": FamilyResource;
+  /**
+   * Delete what a closed account kept (SS-165): its consent records and audit
+   * log 3 years after closing, its order records after 7 years, and then the
+   * empty family row. The retention job only.
+   */
+  "retention.purgeClosedAccount": FamilyResource;
 
   /**
    * See a family's legal holds (SS-167): which reason codes, set by whom,
@@ -342,6 +355,8 @@ const actionList = {
   "retention.purgeSessions": true,
   "retentionNotice.read": true,
   "retention.purgeStaffAuth": true,
+  "retention.deleteAccount": true,
+  "retention.purgeClosedAccount": true,
   "legalHold.read": true,
   "legalHold.list": true,
   "legalHold.set": true,

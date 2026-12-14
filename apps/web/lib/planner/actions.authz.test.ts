@@ -11,6 +11,7 @@ const currentChild = vi.fn();
 const currentParent = vi.fn();
 const createBook = vi.fn();
 const saveStoryPlan = vi.fn();
+const createOutlinePages = vi.fn();
 const log = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
@@ -20,6 +21,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   createBook: (...args: unknown[]) => createBook(...args),
   saveStoryPlan: (...args: unknown[]) => saveStoryPlan(...args),
+  createOutlinePages: (...args: unknown[]) => createOutlinePages(...args),
 }));
 
 class Redirected extends Error {
@@ -34,7 +36,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const { AccessDeniedError, InvalidInputError } = await import("@storybook-studio/db/access");
-const { saveStoryPlanAction, startStoryAction } = await import("./actions");
+const { makeOutlinePagesAction, saveStoryPlanAction, startStoryAction } = await import("./actions");
 
 const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } as const;
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
@@ -50,7 +52,7 @@ async function redirectOf(run: () => Promise<unknown>): Promise<string> {
 }
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, createBook, saveStoryPlan, log]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, createBook, saveStoryPlan, createOutlinePages, log]) fn.mockReset();
   currentChild.mockResolvedValue(null);
   currentParent.mockResolvedValue(null);
 });
@@ -117,5 +119,34 @@ describe("saveStoryPlanAction", () => {
       expect(await saveStoryPlanAction(input)).toEqual({ ok: false, reason: "failed" });
     }
     expect(saveStoryPlan).not.toHaveBeenCalled();
+  });
+});
+
+describe("makeOutlinePagesAction", () => {
+  it("allowed: makes the pages as the kid-mode child", async () => {
+    currentChild.mockResolvedValue(childA);
+    createOutlinePages.mockResolvedValue(Array.from({ length: 16 }, (_, i) => ({ id: `p${i}` })));
+    expect(await makeOutlinePagesAction({ bookId: "book-a", storyPages: 16 })).toEqual({ ok: true, storyPages: 16 });
+    expect(createOutlinePages).toHaveBeenCalledWith({ db, actor: childA }, "book-a", 16);
+  });
+
+  it("denied: signed out makes nothing", async () => {
+    expect(await makeOutlinePagesAction({ bookId: "book-a", storyPages: 12 })).toEqual({ ok: false, reason: "signed_out" });
+    expect(createOutlinePages).not.toHaveBeenCalled();
+  });
+
+  it("cross-family, or a book that already has pages: generic failure", async () => {
+    currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c" });
+    createOutlinePages.mockRejectedValue(new AccessDeniedError("outside_family"));
+    expect(await makeOutlinePagesAction({ bookId: "book-a", storyPages: 12 })).toEqual({ ok: false, reason: "failed" });
+    createOutlinePages.mockRejectedValue(new InvalidInputError("pages_exist"));
+    expect(await makeOutlinePagesAction({ bookId: "book-a", storyPages: 12 })).toEqual({ ok: false, reason: "failed" });
+  });
+
+  it("refuses a length that isn't 12, 16 or 24 before reading the session", async () => {
+    for (const storyPages of [0, 20, 32, "16"]) {
+      expect(await makeOutlinePagesAction({ bookId: "book-a", storyPages })).toEqual({ ok: false, reason: "failed" });
+    }
+    expect(currentChild).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
--- SS-173: a parent may keep a personal-information flag for a private print.
+-- SS-173 (0018; 0017 is SS-165's account deletion): a parent may keep a personal-information flag for a private print.
 -- moderation_flag.kept_for_print_by / kept_for_print_at: the parent user and
 -- when (IDs and times only, no text). kept_for_print_revision: the field's
 -- text revision the parent kept; the keep counts only while the field is

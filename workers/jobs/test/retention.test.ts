@@ -40,6 +40,7 @@ describe("retention sweep", () => {
   it("runs every rule in order: expired legal holds, withdrawals, warnings before the deletions that need them, the media purge and the deletion window last", () => {
     expect(retentionRules.map((r) => r.name)).toEqual([
       "legal-hold-expiry",
+      "account-deletions",
       "withdrawal-deletions",
       "withdrawal-reminders",
       "retention-warnings",
@@ -53,6 +54,7 @@ describe("retention sweep", () => {
       "sign-in-records",
       "staff-auth-records",
       "ai-quota-windows",
+      "closed-accounts",
       "deleted-media",
       "deletion-window",
     ]);

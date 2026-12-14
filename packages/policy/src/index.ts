@@ -17,12 +17,15 @@ export {
   type SeparateDisclosure,
 } from "./disclosures";
 export {
+  accountDeletionGraceDays,
+  accountDeletionKeeps,
   daysToMs,
   minimumWarningDays,
   retentionPeriods,
   retentionSchedule,
   withdrawalGraceDays,
   withdrawalReminderDays,
+  type AccountDeletionKeep,
   type RetentionRow,
 } from "./retention";
 export { staffAuthPeriods, staffRetentionSchedule } from "./staffRetention";

@@ -55,7 +55,7 @@ User decision, 2026-12-14. Interim, pending attorney review: the parent is the o
 | A reviewer's later decision (escalate, change request) or a hold overrides the keep. Staff see "kept for a private print" in the queue | `staffReview.ts` |
 | One `audit_log` row per keep: parent, flag, category, field, page, revision, time; no text. In the same batch as the keep | `keepForPrivatePrint.ts` |
 
-The flag doesn't store which kind of personal information it found, so the notice names the field and page and lists the kinds in general words, not the matched words (the mockup quotes them; the plans win). Data: `moderation_flag.kept_for_print_by`, `kept_for_print_at`, `kept_for_print_revision` (migration 0017), kept and deleted with the flag (the `moderation_flags` retention row).
+The flag doesn't store which kind of personal information it found, so the notice names the field and page and lists the kinds in general words, not the matched words (the mockup quotes them; the plans win). Data: `moderation_flag.kept_for_print_by`, `kept_for_print_at`, `kept_for_print_revision` (migration 0018), kept and deleted with the flag (the `moderation_flags` retention row).
 
 The admin review queue (SS-110, [staff-review.md](staff-review.md)) resolves flags: approve or block (`status` → `resolved`, with the decision). The gate then stops counting an approved flag. A block, and the retention backstop, put a review hold on the book (`book.review_hold`), which the gate also refuses until a reviewer clears it. A reviewer's change request keeps the flag open and lists its field and page in `changesRequested`.
 

@@ -64,6 +64,10 @@ const cases: Case[] = [
   c("family.delete", parentAWithPin, familyA, true, "parent with grown-up PIN"),
   c("family.delete", parentA, familyA, "grown_up_pin_required", "PIN not checked"),
   c("family.delete", admin, familyA, "staff_not_allowed", "staff"),
+  // SS-165: deleting the whole account works without VPC (a parent can always delete) and never for a child or another family.
+  c("family.delete", parentAWithPin, familyANoConsent, true, "parent with grown-up PIN, no VPC"),
+  c("family.delete", childA, familyA, "child_not_allowed", "a child can't delete the account"),
+  c("family.delete", parentC, familyA, "outside_family", "another family’s parent, even with their own PIN unlocked"),
   c("consent.read", parentA, familyA, true, "parent"),
   c("consent.read", childA, familyA, "child_not_allowed", "child"),
   c("consent.record", parentAWithPin, familyANoConsent, true, "parent records consent before any exists"),
@@ -387,6 +391,16 @@ const cases: Case[] = [
   c("retention.purgeSessions", parentAWithPin, database, "system_only", "a parent"),
   // SS-171: staff sign-in records, the retention job only.
   c("retention.purgeStaffAuth", retentionJob, database, true, "the nightly retention job"),
+  // SS-165: the account-deletion actions of the retention job.
+  c("retention.deleteAccount", retentionJob, familyA, true, "the retention job finishes a held or failed request"),
+  c("retention.deleteAccount", retentionJob, familyANoConsent, true, "whatever the family's consents"),
+  c("retention.deleteAccount", backupJob, familyA, "system_not_allowed", "the backup job"),
+  c("retention.deleteAccount", parentAWithPin, familyA, "system_only", "a parent asks with family.delete instead"),
+  c("retention.deleteAccount", admin, familyA, "system_only", "staff"),
+  c("retention.purgeClosedAccount", retentionJob, familyA, true, "the retention job"),
+  c("retention.purgeClosedAccount", backupJob, familyA, "system_not_allowed", "the backup job"),
+  c("retention.purgeClosedAccount", admin, familyA, "system_only", "staff can't delete the kept records"),
+  c("retention.purgeClosedAccount", parentAWithPin, familyA, "system_only", "a parent"),
   c("retention.purgeStaffAuth", backupJob, database, "system_not_allowed", "the backup job"),
   c("retention.purgeStaffAuth", admin, database, "system_only", "staff can't delete the staff audit trail"),
   c("retention.purgeStaffAuth", parentAWithPin, database, "system_only", "a parent"),
@@ -476,6 +490,8 @@ describe("authorization matrix", () => {
     "retention.warnFamily",
     "retention.purgeNarration",
     "legalHold.expire",
+    "retention.deleteAccount",
+    "retention.purgeClosedAccount",
   ];
   // Legal holds (SS-167): family-scoped but staff-only, so other families get staff_only too.
   const staffOnly: readonly Action[] = ["legalHold.read", "legalHold.set", "legalHold.clear"];

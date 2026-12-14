@@ -74,7 +74,7 @@ Each resolution (approve or block on a flag, approve on a held book) records one
 | Data | Where | Kept |
 |---|---|---|
 | A flag's decision, who escalated it, when | `moderation_flag.decision`, `escalated_by`, `escalated_at`, `decided_at` (migration 0016) | With the flag: the `moderation_flags` row of the retention schedule |
-| A parent's keep for a private print (SS-173) | `moderation_flag.kept_for_print_by`, `kept_for_print_at`, `kept_for_print_revision` (migration 0017) | With the flag |
+| A parent's keep for a private print (SS-173) | `moderation_flag.kept_for_print_by`, `kept_for_print_at`, `kept_for_print_revision` (migration 0018) | With the flag |
 | A book's review hold | `book.review_hold`, `review_hold_at`, `review_hold_by` (a staff ID or `job:retention`), `review_hold_two_reviewers` | With the book |
 | Views and decisions | `audit_log` (IDs, codes, times) | The `consent_records` row: while the account exists, plus 3 years |
 | Time to resolve | Analytics Engine, no IDs | Analytics Engine's own retention (no personal data) |
