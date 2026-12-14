@@ -47,6 +47,7 @@ describe("retention sweep", () => {
       "inactive-accounts",
       "raw-uploads",
       "narration-off",
+      "ai-versions",
       "moderation-flags",
       "sign-in-records",
       "ai-quota-windows",

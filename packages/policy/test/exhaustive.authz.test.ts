@@ -313,6 +313,37 @@ const expected: { readonly [A in Action]: Row } = {
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed",
   },
+  // AI versions of the page's picture (SS-86). Saving and choosing: as
+  // aiUse.record (VPC and ai_features). Undo: as page.update (VPC only, never
+  // ai_features). Reading: as page.read.
+  "aiVersion.save": {
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
+    child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
+    coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed",
+  },
+  "aiVersion.choose": {
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
+    child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
+    coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed",
+  },
+  "aiVersion.keepOriginal": {
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
+    child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
+    coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed",
+  },
+  "aiVersion.read": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: Y, sibling: Y, childNoVpc: "consent_required",
+    coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed",
+  },
   "page.delete": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
     child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",

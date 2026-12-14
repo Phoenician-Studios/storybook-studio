@@ -60,7 +60,7 @@ const optionalRecipients = disclosures.filter((row) => row.class === "separate")
 const neverAllowed = disclosures.filter((row) => row.class === "prohibited").map((row) => row.notice);
 
 export const directNotice: DirectNotice = {
-  version: "direct-notice-2026-12-interim-4",
+  version: "direct-notice-2026-12-interim-5",
   draft: true,
   title: "Notice to parents: what we collect about your child, and why",
   intro:

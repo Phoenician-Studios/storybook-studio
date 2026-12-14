@@ -47,3 +47,4 @@ export {
   copyrightPage,
   joinNames,
 } from "./keepsakes";
+export { aiHelpersCredit, bookCreditLine, pageCreditLine, type CreditInput } from "./credits";

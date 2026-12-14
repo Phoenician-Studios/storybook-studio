@@ -60,6 +60,15 @@ export const retentionPeriods = {
    * it; a family on legal hold (NCMEC and abuse reports) keeps it regardless.
    */
   moderationFlagUnresolvedDays: 730,
+  /**
+   * An AI version of a page's picture (SS-86) that isn't in the book is
+   * deleted this many days after it was made or last taken out of the book,
+   * so the child can still switch back for a while. One whose page or
+   * original is gone is deleted at the next sweep. INTERIM, pending attorney
+   * review: data minimization (COPPA §312.10) for derived copies of a child's
+   * drawing no one chose; the chosen one is part of the book.
+   */
+  aiVersionUnchosenDays: 30,
   /** A parent's deletion request is done within this many days (posted), with this target. */
   deletionRequestMaxDays: 30,
   deletionRequestTargetDays: 7,
@@ -163,6 +172,14 @@ export const retentionSchedule: readonly RetentionRow[] = [
     deletion: "Deleted with the book",
     notEnforcedByJob:
       "No period of its own: the rows cascade (ON DELETE CASCADE) from the book, the page, the child and the family, so they go with whatever deletes those.",
+  },
+  {
+    // SS-86: Magic Polish versions of a child's drawing (SS-83), in D1 and R2.
+    // The original is the child's drawing and follows the book's rows above.
+    id: "ai_versions",
+    data: "AI versions of your child’s drawings (Magic Polish). Your child’s original drawing is always kept",
+    keptFor: "The version in the book: as long as the book. The others: 30 days after they were made or taken out of the book",
+    deletion: "Deleted automatically, and always with the book or the drawing they were made from",
   },
   {
     id: "ai_request_logs",

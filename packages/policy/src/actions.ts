@@ -129,6 +129,27 @@ export interface ActionResourceMap {
    * vendor). Whoever works on the book's content, with VPC.
    */
   "storyText.flag": BookResource;
+  /**
+   * Store an AI version of the page's picture (SS-86): a released, labelled
+   * Magic Polish output (SS-83), next to the child's original, which it never
+   * replaces. Never chosen on save. Whoever may change the page, with VPC and
+   * the family's ai_features consent.
+   */
+  "aiVersion.save": PageResource;
+  /**
+   * Put one of the page's AI versions in the book in place of the original
+   * (SS-86). The original stays stored. Whoever may change the page, with
+   * VPC and the family's ai_features consent.
+   */
+  "aiVersion.choose": PageResource;
+  /**
+   * One-tap undo (SS-86): put the child's original back in the book. Whoever
+   * may change the page, with VPC; never gated on ai_features, so undo works
+   * after the parent turns the AI helpers off.
+   */
+  "aiVersion.keepOriginal": PageResource;
+  /** See the page's AI versions, their labels and which one is in the book (SS-86). Whoever may read the book. */
+  "aiVersion.read": PageResource;
 
   "asset.read": AssetResource;
   "asset.upload": BookResource;
@@ -232,6 +253,10 @@ const actionList = {
   "aiUse.record": true,
   "aiModeration.flag": true,
   "storyText.flag": true,
+  "aiVersion.save": true,
+  "aiVersion.choose": true,
+  "aiVersion.keepOriginal": true,
+  "aiVersion.read": true,
   "asset.read": true,
   "asset.upload": true,
   "asset.delete": true,

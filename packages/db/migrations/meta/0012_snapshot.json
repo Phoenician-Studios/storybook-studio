@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ba9de64b-6dee-4262-97af-90582a75a1b6",
+  "id": "56478ff3-36b8-4d8a-8494-45eb5e3f9fd0",
   "prevId": "641ced83-87c5-4675-a9d7-73bf19f2b761",
   "tables": {
     "address": {
@@ -421,6 +421,239 @@
         "ai_use_log_actor_check": {
           "name": "ai_use_log_actor_check",
           "value": "(\"ai_use_log\".\"actor_type\" = 'child' AND \"ai_use_log\".\"child_profile_id\" IS NOT NULL) OR (\"ai_use_log\".\"actor_type\" = 'parent' AND \"ai_use_log\".\"child_profile_id\" IS NULL)"
+        }
+      }
+    },
+    "ai_version": {
+      "name": "ai_version",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "book_id": {
+          "name": "book_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "page_id": {
+          "name": "page_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "slot": {
+          "name": "slot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "asset_id": {
+          "name": "asset_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_asset_id": {
+          "name": "source_asset_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "feature": {
+          "name": "feature",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "generated_at": {
+          "name": "generated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "chosen_at": {
+          "name": "chosen_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "idle_since": {
+          "name": "idle_since",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "ai_version_asset_id_unique": {
+          "name": "ai_version_asset_id_unique",
+          "columns": [
+            "asset_id"
+          ],
+          "isUnique": true
+        },
+        "ai_version_page_idx": {
+          "name": "ai_version_page_idx",
+          "columns": [
+            "page_id",
+            "slot"
+          ],
+          "isUnique": false
+        },
+        "ai_version_book_idx": {
+          "name": "ai_version_book_idx",
+          "columns": [
+            "book_id"
+          ],
+          "isUnique": false
+        },
+        "ai_version_idle_idx": {
+          "name": "ai_version_idle_idx",
+          "columns": [
+            "idle_since"
+          ],
+          "isUnique": false
+        },
+        "ai_version_source_idx": {
+          "name": "ai_version_source_idx",
+          "columns": [
+            "source_asset_id"
+          ],
+          "isUnique": false
+        },
+        "ai_version_one_chosen_unique": {
+          "name": "ai_version_one_chosen_unique",
+          "columns": [
+            "page_id",
+            "slot"
+          ],
+          "isUnique": true,
+          "where": "\"ai_version\".\"chosen_at\" is not null"
+        }
+      },
+      "foreignKeys": {
+        "ai_version_family_id_family_id_fk": {
+          "name": "ai_version_family_id_family_id_fk",
+          "tableFrom": "ai_version",
+          "tableTo": "family",
+          "columnsFrom": [
+            "family_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "ai_version_book_id_book_id_fk": {
+          "name": "ai_version_book_id_book_id_fk",
+          "tableFrom": "ai_version",
+          "tableTo": "book",
+          "columnsFrom": [
+            "book_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "ai_version_page_id_page_id_fk": {
+          "name": "ai_version_page_id_page_id_fk",
+          "tableFrom": "ai_version",
+          "tableTo": "page",
+          "columnsFrom": [
+            "page_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "ai_version_asset_id_asset_id_fk": {
+          "name": "ai_version_asset_id_asset_id_fk",
+          "tableFrom": "ai_version",
+          "tableTo": "asset",
+          "columnsFrom": [
+            "asset_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "ai_version_source_asset_id_asset_id_fk": {
+          "name": "ai_version_source_asset_id_asset_id_fk",
+          "tableFrom": "ai_version",
+          "tableTo": "asset",
+          "columnsFrom": [
+            "source_asset_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ai_version_slot_check": {
+          "name": "ai_version_slot_check",
+          "value": "\"ai_version\".\"slot\" in ('drawing')"
+        },
+        "ai_version_feature_check": {
+          "name": "ai_version_feature_check",
+          "value": "\"ai_version\".\"feature\" in ('magic_polish')"
+        },
+        "ai_version_not_its_own_source_check": {
+          "name": "ai_version_not_its_own_source_check",
+          "value": "\"ai_version\".\"asset_id\" <> \"ai_version\".\"source_asset_id\""
         }
       }
     },
@@ -1046,13 +1279,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'draft'"
-        },
-        "title_updated_at": {
-          "name": "title_updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         },
         "last_edited_at": {
           "name": "last_edited_at",
@@ -1727,27 +1953,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "title_updated_at": {
-          "name": "title_updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "back_blurb_updated_at": {
-          "name": "back_blurb_updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "dedication_updated_at": {
-          "name": "dedication_updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "front_image_asset_id": {
           "name": "front_image_asset_id",
           "type": "text",
@@ -2163,13 +2368,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "field": {
-          "name": "field",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "status": {
           "name": "status",
           "type": "text",
@@ -2289,10 +2487,6 @@
         "moderation_flag_ai_feature_check": {
           "name": "moderation_flag_ai_feature_check",
           "value": "\"moderation_flag\".\"ai_feature\" in ('story_coach', 'word_helper', 'read_aloud', 'magic_polish')"
-        },
-        "moderation_flag_field_check": {
-          "name": "moderation_flag_field_check",
-          "value": "\"moderation_flag\".\"field\" in ('page_text', 'book_title', 'cover_title', 'back_blurb', 'dedication', 'suggestion')"
         }
       }
     },
@@ -2621,13 +2815,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": "''"
-        },
-        "text_updated_at": {
-          "name": "text_updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         },
         "drawing_asset_id": {
           "name": "drawing_asset_id",

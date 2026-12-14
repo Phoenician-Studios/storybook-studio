@@ -203,6 +203,13 @@ export const rules: Rules = {
   // content, as page.create. Co-authors included, since their own page text
   // and suggestions are scanned too. VPC (childDataActions) is checked in decide.
   "storyText.flag": (actor, resource, relation) => contributeToBook(actor, resource, relation),
+  // AI versions of the page's picture (SS-86): saving, choosing and undoing
+  // change the page; VPC (childDataActions) applies to all three, and
+  // ai_features (disclosures.ts) to saving and choosing, never to undo.
+  "aiVersion.save": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
+  "aiVersion.choose": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
+  "aiVersion.keepOriginal": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
+  "aiVersion.read": (_actor, resource, relation) => readBook(resource.book, relation),
 
   "asset.read": (actor, resource, relation) => {
     if (resource.book !== null) return readBook(resource.book, relation);

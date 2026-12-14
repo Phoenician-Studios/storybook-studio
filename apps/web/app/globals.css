@@ -23,6 +23,13 @@
   --color-paper-kid: #fff4e2;
   --color-sand: #c9bba3;
   --color-coral: #e8613c;
+  /* AI only (SS-86, Foundations board): every AI label, never the child's
+     own work. Violet on its soft ground is 6.4:1. Marigold soft and its text
+     mark the child's original. */
+  --color-ai: #5b3fb8;
+  --color-ai-soft: #efeafd;
+  --color-marigold-soft: #fdefd3;
+  --color-marigold-ink: #6b4300;
   --font-story: "Fredoka", ui-rounded, system-ui, sans-serif;
   --font-body: "Atkinson Hyperlegible", ui-sans-serif, system-ui, sans-serif;
 }

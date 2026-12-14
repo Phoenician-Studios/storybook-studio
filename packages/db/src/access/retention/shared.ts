@@ -42,6 +42,7 @@ export function cutoffs(now: number) {
     moderationFlagBy: now - daysToMs(retentionPeriods.moderationFlagDays),
     unresolvedFlagBy: now - daysToMs(retentionPeriods.moderationFlagUnresolvedDays),
     deletionTargetBy: now - daysToMs(retentionPeriods.deletionRequestTargetDays),
+    aiVersionIdleBy: now - daysToMs(retentionPeriods.aiVersionUnchosenDays),
   };
 }
 

@@ -20,3 +20,4 @@ export {
   type RetentionEmailResult,
   type RetentionWarningResult,
 } from "./warnings";
+export { purgeIdleAiVersions } from "./aiVersions";

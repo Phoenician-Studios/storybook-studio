@@ -38,6 +38,9 @@ export const childDataActions: readonly Action[] = [
   "aiUse.record",
   "aiModeration.flag",
   "storyText.flag",
+  "aiVersion.save",
+  "aiVersion.choose",
+  "aiVersion.keepOriginal",
   "asset.upload",
   "order.create",
 ];
