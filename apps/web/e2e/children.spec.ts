@@ -32,7 +32,7 @@ test("a parent adds a child profile only after giving consent", async ({ page })
 
   // Mismatched PINs are refused, and nothing is added.
   await page.waitForURL("**/family/children?error=pin_mismatch*");
-  await expect(page.getByRole("alert")).toContainText("The two PINs don’t match");
+  await expect(page.getByRole("alert").filter({ hasText: "The two PINs don’t match" })).toBeVisible();
   await expect(page.getByText("No children yet.")).toBeVisible();
 
   await form.getByLabel("First name or nickname").fill("Pip");
