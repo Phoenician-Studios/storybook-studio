@@ -45,6 +45,7 @@ export interface BookRoomState {
 
 export interface BookRoomClientOptions {
   readonly url: string;
+  /** The book's document. Must be created with `new Y.Doc({ gc: false })`. */
   readonly doc: Y.Doc;
   readonly createSocket?: (url: string) => RoomWebSocket;
   readonly onChange?: (state: BookRoomState) => void;
@@ -72,6 +73,10 @@ export class BookRoomClient {
   };
 
   constructor(private readonly options: BookRoomClientOptions) {
+    // The room accepts only history it can place on a page. A doc that
+    // garbage-collects turns deleted offline content into GC ranges, which
+    // the room refuses, so a reconnect would be refused whole.
+    if (options.doc.gc) throw new Error("BookRoomClient needs a Y.Doc created with { gc: false }");
     options.doc.on("update", this.onUpdate);
   }
 

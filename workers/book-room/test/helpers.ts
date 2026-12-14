@@ -153,7 +153,7 @@ export class TestRoom {
     while (this.timers.length > 0) await this.timers.shift()?.();
   }
 
-  device(ticket: BookRoomTicket, access: BookRoomAccess, doc: Y.Doc = new Y.Doc()): Device {
+  device(ticket: BookRoomTicket, access: BookRoomAccess, doc: Y.Doc = new Y.Doc({ gc: false })): Device {
     this.checks.set(ticket.sessionId, () => access);
     return new Device(this, ticket, access, doc);
   }

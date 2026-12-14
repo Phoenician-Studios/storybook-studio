@@ -36,7 +36,8 @@ export function useBookRoom(bookId: string): BookRoom {
   // A fresh document per book; the room fills it on connect.
   const doc = useMemo(() => {
     void bookId;
-    return new Y.Doc();
+    // No garbage collection: the room needs the history of offline deletions to place them on a page.
+    return new Y.Doc({ gc: false });
   }, [bookId]);
   const [state, setState] = useState<BookRoomState>(initialState);
   const client = useRef<BookRoomClient | null>(null);

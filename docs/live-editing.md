@@ -85,7 +85,7 @@ Retention schedule row `live_editing` (packages/policy `retention.ts`, direct no
 
 The editor adopts the room in its own ticket. Nothing in the editor changed here.
 
-1. `const { doc, state, setPage } = useBookRoom(bookId)` (`apps/web/lib/bookRoom/useBookRoom.ts`) in the book editor.
+1. `const { doc, state, setPage } = useBookRoom(bookId)` (`apps/web/lib/bookRoom/useBookRoom.ts`) in the book editor. The hook's `Y.Doc` is created with `{ gc: false }`, and `BookRoomClient` refuses any other: the room only accepts history it can place on a page, so deleted offline content must stay as tombstones, not GC ranges.
 2. Bind each page's TipTap editor to `doc` with TipTap Collaboration, `field: pageRootName(pageId)` (`@storybook-studio/book-room/client`), and drop the page's own text autosave (`updatePageText` through the server action) while the room is connected: the room writes back.
 3. Make a page read-only unless `state.editablePageIds` includes it; show a gentle message for `state.notice`.
 4. Call `setPage(pageId)` when a page opens; show `state.people` with the names and avatars the family already sees ("Dad is on page 4").

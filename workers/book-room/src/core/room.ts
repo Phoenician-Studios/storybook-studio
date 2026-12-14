@@ -207,7 +207,10 @@ export class RoomCore {
     const known = new Map(this.store.pageSync().map((row) => [row.pageId, row]));
     // A read that overlapped a write-back may hold D1's older words, or miss a
     // page: then only seed pages the room has never seen, and change nothing else.
-    const fresh = readAtEpoch === this.writeEpoch;
+    // The epoch is odd while a write-back is in flight (bumped at its start
+    // and its end): a read taken then may see D1 already holding the save the
+    // room hasn't recorded yet, so it isn't fresh either.
+    const fresh = readAtEpoch === this.writeEpoch && readAtEpoch % 2 === 0;
     const ids = new Set(pages.slice(0, maxPages).map((p) => p.id));
     for (const page of pages.slice(0, maxPages)) {
       const row = known.get(page.id);

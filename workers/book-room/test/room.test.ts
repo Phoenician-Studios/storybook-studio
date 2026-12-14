@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
+import { BookRoomClient } from "../src/client";
 import { encodeSync } from "../src/core/protocol";
 import { maxBytesPerWindow, maxControlBytes, maxMessagesPerWindow, maxSyncBytes, maxSnapshots, recheckIntervalMs, snapshotIntervalMs } from "../src/core/limits";
 import { maxWriteBackRetries } from "../src/core/room";
@@ -81,6 +82,32 @@ describe("concurrent editing", () => {
     await room.drain();
     expect(b.socket?.server.closedWith).toBeNull();
     expect(a.text(pageChild).length).toBe(24_000);
+  });
+
+  it("merges offline edits that added and then deleted a paragraph (the client keeps that history)", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket("parent-a"), accessFor([pageChild, pageParent]));
+    const b = room.device(childTicket(), accessFor([pageChild, pageParent]));
+    a.connect();
+    b.connect();
+    await room.drain();
+    b.socket?.close(1006);
+    await room.drain();
+    const fragment = b.doc.getXmlFragment(`page:${pageChild}`);
+    const scrap = new Y.XmlElement("paragraph");
+    fragment.insert(0, [scrap]);
+    scrap.insert(0, [new Y.XmlText("scrapped idea")]);
+    fragment.delete(0, 1);
+    b.type(pageChild, "Kept words");
+    b.retries.shift()?.();
+    await room.drain();
+    expect(b.socket?.server.closedWith).toBeNull();
+    expect(b.states.at(-1)?.notice).toBeNull();
+    expect(a.text(pageChild)).toBe("Kept words");
+  });
+
+  it("the client refuses a garbage-collecting doc", () => {
+    expect(() => new BookRoomClient({ url: "wss://app.example.test/x", doc: new Y.Doc() })).toThrow(/gc: false/);
   });
 
   it("keeps every change through a flush, a hibernation and a reload from storage", async () => {
@@ -505,6 +532,34 @@ describe("snapshots and the write-back to D1", () => {
     await room.drain();
     expect(room.writeBacks.map((w) => w.text)).toEqual(["Room words"]);
     expect(a.text(pageParent)).toBe("Room words");
+  });
+
+  it("a page read taken while a write-back is in flight isn't fresh, even if D1 already holds the save", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild, pageParent]));
+    a.connect();
+    await room.drain();
+    a.type(pageParent, "Saved");
+    await room.drain();
+    let releaseWrite: () => void = () => undefined;
+    room.writeBackGate = new Promise<void>((r) => {
+      releaseWrite = r;
+    });
+    room.clock.t += snapshotIntervalMs;
+    const snapshot = room.core.snapshot();
+    await new Promise((r) => setTimeout(r, 0));
+    // More typing while D1 is writing...
+    a.type(pageParent, " and more");
+    await room.drain();
+    // ...and a check that starts and ends inside the write-back, reading D1 after it committed.
+    room.checks.set(a.ticket.sessionId, () => accessFor([pageChild, pageParent], { [pageParent]: "Saved" }));
+    const alarm = room.core.alarm();
+    await new Promise((r) => setTimeout(r, 0)); // the check has answered and reconciled
+    releaseWrite();
+    await snapshot;
+    await alarm;
+    await room.drain();
+    expect(a.text(pageParent)).toBe("Saved and more");
   });
 
   it("stops retrying a write-back while idle after the limit, until someone connects", async () => {
