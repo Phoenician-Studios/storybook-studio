@@ -327,16 +327,24 @@ async function authorizeItem(ctx: AccessContext, action: "staffReview.viewContex
   return { ...item, book: item.book, me };
 }
 
+/**
+ * Staff review rows go in `audit_log` with `family_id` null and the family in
+ * `metadata.resourceFamilyId`. The family's parents may read the rows filed
+ * under their family (auditLog.read), and they must never learn that a
+ * reviewer looked at or decided on their book: telling a family a
+ * child-safety flag was reviewed could tip off an abuser (SS-109). Staff
+ * read the rows by resource; the 3-year audit-log rule keys on the metadata.
+ */
 function viewAudit(ctx: AccessContext, staffId: string, familyId: string, ref: ReviewItemRef, view: string, extra: Record<string, string | null> = {}) {
   const target = targetOf(ref);
   return ctx.db.insert(auditLog).values({
-    familyId,
+    familyId: null,
     actorType: "staff",
     actorId: staffId,
     action: "staffReview.viewContext",
     resourceType: target.type,
     resourceId: target.id,
-    metadata: { view, ...extra },
+    metadata: { view, resourceFamilyId: familyId, ...extra },
   });
 }
 
@@ -519,9 +527,10 @@ function decisionAudit(
 ) {
   const target = targetOf(ref);
   // insert().select() lists every column in schema order (schema/safety.ts).
+  // Filed with family_id null, the family in the metadata (see viewAudit).
   return ctx.db.insert(auditLog).select(sql`
-    SELECT ${crypto.randomUUID()}, ${at}, ${familyId}, 'staff', ${staffId}, ${`staffReview.${decision}`},
-      ${target.type}, ${target.id}, ${JSON.stringify(metadata)}
+    SELECT ${crypto.randomUUID()}, ${at}, NULL, 'staff', ${staffId}, ${`staffReview.${decision}`},
+      ${target.type}, ${target.id}, ${JSON.stringify({ ...metadata, resourceFamilyId: familyId })}
     WHERE ${landed}`);
 }
 

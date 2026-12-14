@@ -11,10 +11,12 @@ The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Work
 | `app/(parent)/` | Parent (account owner) area, for example `/family`. Its layout lets in only a signed-in parent with a verified email. Not indexed |
 | `app/(editor)/` | Book editor, kid and parent modes, for example `/editor`. Child-facing. Not indexed |
 | `app/(kids)/` | Kid sign-in (`/kids`) and the signed-in child's home (`/kids/home`), SS-64. Child-facing; only under a parent session in kid mode. Not indexed |
+| `app/(admin)/` | The staff admin surface (SS-110): the review queue (`/admin/review`) and one item (`/admin/review/[kind]/[id]`). Its layout lets in only a staff actor from `currentStaff()` and answers 404 to everyone else. Not indexed. See [docs/staff-review.md](../../docs/staff-review.md) |
+| `lib/staff/` | `currentStaff()` (the one seam to staff sign-in, SS-171; null until then), the review decision server action (records the time-to-resolve metric) and the staff labels |
 | `app/layout.tsx` | Root layout shared by every group |
 | `wrangler.jsonc` | Worker config: entry `.open-next/worker.js`, assets in `.open-next/assets`. Top level is local only; `env.dev`, `env.staging` and `env.production` hold each environment's bindings ([docs/environments.md](../../docs/environments.md)). Only staging has `workers_dev` on, behind Cloudflare Access (SS-162) |
 | `open-next.config.ts` | OpenNext adapter config |
-| `lib/bindings.ts` | The only module that reads Cloudflare bindings (D1, the `MEDIA` R2 bucket, the `MEDIA_SIGNING_KEY` secret, the `ANALYTICS` dataset), for `@storybook-studio/db/access` and `recordProductEvent` |
+| `lib/bindings.ts` | The only module that reads Cloudflare bindings (D1, the `MEDIA` R2 bucket, the `MEDIA_SIGNING_KEY` secret, the `ANALYTICS` and `SAFETY_METRICS` datasets), for `@storybook-studio/db/access`, `recordProductEvent` and `recordReviewMetric` |
 | `lib/auth.ts` | `currentParent()`: the verified parent for this request as a policy actor (or null, also in kid mode), `currentChild()` and `currentKidMode()` for kid mode (SS-64), and `getParentAuth()` for the auth route. See [docs/auth.md](../../docs/auth.md) |
 | `lib/email.ts` | Account email transport per environment: a local outbox (`.dev-outbox/`, gitignored) for development; none yet in deployed environments |
 | `app/api/auth/[...all]/route.ts` | Better Auth's parent endpoints (sign-up, sign-in, sign-out, session, email verification). Fails closed with a 503 when a setting is missing |

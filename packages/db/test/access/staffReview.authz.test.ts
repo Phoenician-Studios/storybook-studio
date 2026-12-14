@@ -175,7 +175,15 @@ describe("viewReviewText and viewReviewPage: the flagged text and page, read liv
 
     const views = (await auditRows()).filter((r) => r.action === "staffReview.viewContext");
     expect(views).toHaveLength(2);
-    expect(views[0]).toMatchObject({ actorType: "staff", actorId: "staff-1", familyId: ids.famA, resourceType: "moderation_flag", resourceId: flag!.id });
+    expect(views[0]).toMatchObject({
+      actorType: "staff",
+      actorId: "staff-1",
+      // Never filed under the family: its parents may read those rows (auditLog.read), and must not learn of a review.
+      familyId: null,
+      resourceType: "moderation_flag",
+      resourceId: flag!.id,
+      metadata: { view: "text", resourceFamilyId: ids.famA },
+    });
     for (const row of await auditRows()) expect(JSON.stringify(row)).not.toContain("Pip");
   });
 
@@ -248,10 +256,10 @@ describe("decideReviewItem", () => {
     expect(audit).toMatchObject({
       actorType: "staff",
       actorId: "staff-1",
-      familyId: ids.famA,
+      familyId: null,
       resourceType: "moderation_flag",
       resourceId: "flag-1",
-      metadata: { reasonCode: "no_issue_found", bookId: ids.bookA, source: "text_filter", category: "personal_info" },
+      metadata: { reasonCode: "no_issue_found", bookId: ids.bookA, source: "text_filter", category: "personal_info", resourceFamilyId: ids.famA },
     });
     expect(audit!.occurredAt).toBeInstanceOf(Date);
     expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toMatchObject({ cleared: true });
@@ -280,6 +288,9 @@ describe("decideReviewItem", () => {
     expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: null });
     expect((await approveBook(as(parentAPin), ids.bookA)).status).toBe("approved");
     expect((await auditRows()).map((r) => r.action).filter((a) => a.startsWith("staffReview."))).toEqual(["staffReview.block", "staffReview.approve"]);
+    // No staff review row is filed under the family, whose parents may read their own rows.
+    const filed = await db.select().from(auditLog).where(eq(auditLog.familyId, ids.famA));
+    expect(filed.filter((r) => r.actorType === "staff" && r.action.startsWith("staffReview."))).toEqual([]);
   });
 
   it("request change: keeps the flag open and tells the family where to look (field and page only)", async () => {
