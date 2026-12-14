@@ -45,9 +45,20 @@ export {
   type NewGrownUpPin,
   type SetGrownUpPinResult,
 } from "./grownUpPin";
+export { DeletionOnHoldError } from "./childDeletion";
+export {
+  purgeWithdrawnChildData,
+  sendWithdrawalReminders,
+  type WithdrawalPurgeResult,
+  type WithdrawalReminderResult,
+} from "./withdrawal";
 export {
   deleteChildProfile,
+  exportChildData,
   getChildDataOverview,
+  type ChildDataExport,
+  type ExportedChild,
+  type ExportedPage,
   type AiUseEntry,
   type ChildBookView,
   type ChildDataOverview,

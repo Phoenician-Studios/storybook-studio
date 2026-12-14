@@ -11,7 +11,8 @@ const allText = [directNotice.intro, ...allItems].join("\n");
 
 describe("the direct notice", () => {
   it("has a new version, so new consents record it and older ones are asked again", () => {
-    expect(directNotice.version).toBe("direct-notice-2026-12-interim-1");
+    expect(directNotice.version).toBe("direct-notice-2026-12-interim-2");
+    expect(directNotice.version).not.toBe("direct-notice-2026-12-interim-1");
     expect(directNotice.version).not.toBe("direct-notice-2026-12-draft");
     expect(directNotice.version).toMatch(/^[a-z0-9][a-z0-9.-]{0,63}$/);
   });
@@ -72,5 +73,14 @@ describe("the direct notice", () => {
     const headings = directNotice.sections.map((s) => s.heading);
     expect(new Set(headings).size).toBe(headings.length);
     for (const section of directNotice.sections) expect(section.items.length, section.heading).toBeGreaterThan(0);
+  });
+
+  it("says a withdrawal deletes the child's information after 30 days, with reminders and a way back (SS-66)", () => {
+    const choices = directNotice.sections.find((s) => s.heading === "Your choices")?.items.join(" ") ?? "";
+    expect(choices).toMatch(/delete all of it 30 days later/);
+    expect(choices).toMatch(/day 1 and day 23/);
+    expect(choices).toMatch(/giving permission again cancels the deletion/);
+    expect(choices).toMatch(/backups for up to 30 days/);
+    expect(retentionSchedule.map((row) => row.id)).toContain("withdrawn_consent");
   });
 });

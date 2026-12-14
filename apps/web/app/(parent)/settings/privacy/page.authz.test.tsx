@@ -104,10 +104,27 @@ describe("/settings/privacy", () => {
     expect(html).toContain("Enter your grown-up PIN");
     expect(html).toContain('name="next" value="/settings/privacy"');
     expect(html).not.toContain('name="confirmDelete"');
+    expect(html).not.toContain('href="/settings/privacy/export"');
     expect(html).toContain("Enter your grown-up PIN first.");
     const { separateConsentToggles } = await import("@storybook-studio/policy");
     expect(html.match(/disabled=""/g)?.length).toBe(separateConsentToggles.length);
     expect(html).toContain("Kid A");
+  });
+
+  it("after a withdrawal: says when everything is deleted, and offers the download (SS-66)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getChildDataOverview.mockResolvedValue({ ...overview, scheduledDeletion: new Date(Date.UTC(2027, 0, 13)) });
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html).toContain("Everything here will be deleted on");
+    expect(html).toContain('href="/consent"');
+    expect(html).toContain('href="/settings/privacy/export"');
+  });
+
+  it("a deletion paused by a legal hold shows a generic message, never the reason", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const html = renderToStaticMarkup(await Page(params({ error: "held" })));
+    expect(html).toContain("We can’t delete this right now. Please contact us");
+    expect(html).not.toMatch(/hold|report|NCMEC/i);
   });
 
   it("with no children, says no child data is held", async () => {

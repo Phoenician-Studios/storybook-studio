@@ -69,6 +69,16 @@ describe("deleteChildProfileAction", () => {
     expect(log).toHaveBeenCalledWith("warn", "privacy.child_deleted", expect.objectContaining({ filesPending: 1 }));
   });
 
+  it("a legal hold refuses with a generic outcome (SS-66)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const { DeletionOnHoldError } = await import("@storybook-studio/db/access");
+    deleteChildProfile.mockRejectedValue(new DeletionOnHoldError());
+    await expect(deleteChildProfileAction(form({ childProfileId: "child-a", confirmDelete: "yes" }))).rejects.toEqual(
+      new Redirected("/settings/privacy?error=held"),
+    );
+    expect(log).toHaveBeenCalledWith("warn", "privacy.delete_held", {});
+  });
+
   it("denied: without the confirmation box nothing is deleted", async () => {
     currentParent.mockResolvedValue(parentA);
     await expect(deleteChildProfileAction(form({ childProfileId: "child-a" }))).rejects.toEqual(new Redirected("/settings/privacy?error=confirm"));

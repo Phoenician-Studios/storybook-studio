@@ -46,6 +46,11 @@ test("a parent reviews a child's data and deletes the profile behind the grown-u
   await page.waitForURL("**/settings/privacy?saved=1*");
   await expect(sharing.getByRole("button", { name: "Narration recording", exact: true })).toHaveAttribute("aria-pressed", "false");
 
+  // Download everything (SS-66).
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download your children’s data" }).click();
+  expect((await download).suggestedFilename()).toMatch(/^storybook-studio-children-\d{4}-\d{2}-\d{2}\.json$/);
+
   await page.getByLabel("I want to delete Pip’s profile and everything they made").check();
   await page.getByRole("button", { name: "Delete Pip’s profile" }).click();
   await page.waitForURL("**/settings/privacy?deleted=1");

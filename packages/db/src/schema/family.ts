@@ -10,6 +10,13 @@ import { ageBands, aiLevels, parentRoles } from "./enums";
  */
 export const family = sqliteTable("family", {
   id: id(),
+  /**
+   * A legal hold (SS-66, for SS-108 and SS-109 cases): while set, nothing of
+   * the family's is deleted, by the retention jobs or by the parent, so the
+   * evidence a law requires us to keep (18 U.S.C. §2258A(h)) survives. Set
+   * and cleared by staff only; the parent is never told why.
+   */
+  legalHold: integer("legal_hold", { mode: "boolean" }).notNull().default(false),
   ...timestamps(),
 });
 

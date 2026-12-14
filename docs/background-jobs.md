@@ -25,6 +25,8 @@ The handlers for `print-render`, `vendor-submit` and `ai-jobs` are skeletons unt
 
 | Rule | What | Since |
 |---|---|---|
+| `withdrawal-deletions` | Deletes all the child data of families whose consent withdrawal is 30 days old, unless they consented again or are on legal hold (`purgeWithdrawnChildData`) | SS-66 |
+| `withdrawal-reminders` | The day-1 and day-23 reminders and the "deleted" email (`sendWithdrawalReminders`). Fails safe without an email sender: logs `retention.reminder.skipped` | SS-66 |
 | `deleted-media` | Deletes the R2 objects queued in `media_deletion` by a deletion whose own R2 delete failed (`purgeDeletedMedia`, action `media.purge`). Needs the `MEDIA` binding (the web app's media bucket) | SS-66 ([privacy-dashboard.md](privacy-dashboard.md#the-media-deletion-queue)) |
 
 SS-115 adds the rest (abandoned drafts, raw uploads, narration with the book, AI logs) with their tests. A failing rule fails the sweep, so it retries and, in the end, dead-letters and alerts.
@@ -41,7 +43,7 @@ Everything that needs a person is logged at **error** level, with `"alert": true
 |---|---|
 | `job.dead_lettered` | A message arrived in a DLQ (the DLQ consumer logs it, then acks it). Includes the job envelope (IDs only) for redriving |
 | `job.rejected` | A message failed validation. It is acked without retrying; its body is not logged |
-| `retention.rule.failed` | A retention rule threw during the sweep |
+| `retention.rule.failed` | A retention rule threw during the sweep (for example a deletion error, or a withdrawal reminder that failed to send) |
 | `queue.unknown`, `cron.unknown` | The Worker got a batch or a cron it isn't configured for |
 | `backup.failed` | The nightly database backup failed or isn't configured ([backups.md](backups.md)) |
 

@@ -112,6 +112,15 @@ describe("/settings/consent", () => {
     expect(html).toContain("Local test check");
   });
 
+  it("after a withdrawal, shows when the children's data will be deleted (SS-66)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue({ vpc: null, granted: [], pendingDeletion: new Date(Date.UTC(2027, 0, 13)) });
+    const html = renderToStaticMarkup(await Page(params({ revoked: "1" })));
+    expect(html).toContain("will be deleted on");
+    expect(html).toContain("we’ll delete all of it in 30");
+    expect(html).toContain('href="/settings/privacy"');
+  });
+
   it("with no consent, offers the notice instead of a withdraw form", async () => {
     currentParent.mockResolvedValue(parentA);
     getConsentStatus.mockResolvedValue({ vpc: null, granted: [] });

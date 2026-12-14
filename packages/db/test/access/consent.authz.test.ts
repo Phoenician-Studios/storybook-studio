@@ -145,7 +145,7 @@ describe("getConsentStatus", () => {
   });
 
   it("allowed: a family without consent has no VPC record", async () => {
-    expect(await getConsentStatus(as(actors.parentN), ids.famNoConsent)).toEqual({ vpc: null, granted: [] });
+    expect(await getConsentStatus(as(actors.parentN), ids.famNoConsent)).toEqual({ vpc: null, granted: [], pendingDeletion: null });
   });
 
   it("denied: a child can't read the consent record", async () => {
@@ -304,7 +304,8 @@ describe("revokeParentalConsent", () => {
     expect((await listFamilyBooks(as(childR), famR)).map((b) => b.id)).toEqual([bookR]);
 
     const status = await revokeParentalConsent(as(parentR), famR);
-    expect(status).toEqual({ vpc: null, granted: [] });
+    // The withdrawal schedules the deletion of the family's child data in 30 days (SS-66).
+    expect(status).toEqual({ vpc: null, granted: [], pendingDeletion: expect.any(Date) });
 
     const revoked = (await consentRows(famR)).filter((r) => r.action === "revoked");
     expect(revoked.map((r) => r.purpose).sort()).toEqual(["co_authors", "narration", "vpc"]);
@@ -369,7 +370,7 @@ describe("setSeparateConsent", () => {
   });
 
   it("allowed: turning a toggle off is always open to the parent, and writes nothing when it is already off", async () => {
-    expect(await setSeparateConsent(as(parentT), famT, off("analytics"))).toEqual({ vpc: null, granted: [] });
+    expect(await setSeparateConsent(as(parentT), famT, off("analytics"))).toEqual({ vpc: null, granted: [], pendingDeletion: null });
     expect(await consentRows(famT)).toEqual([]);
   });
 
@@ -445,7 +446,7 @@ describe("toggle changes racing a VPC withdrawal (SS-62)", () => {
 
   it("a withdrawal whose write runs after a grant revokes that grant too", async () => {
     const ctx = { db: racing(() => setSeparateConsent(as(parentV), famV, { purpose: "gallery", granted: true, noticeVersion: "notice-1" })), actor: parentV };
-    expect(await revokeParentalConsent(ctx, famV)).toEqual({ vpc: null, granted: [] });
+    expect(await revokeParentalConsent(ctx, famV)).toEqual({ vpc: null, granted: [], pendingDeletion: expect.any(Date) });
 
     const gallery = (await consentRows(famV)).filter((r) => r.purpose === "gallery").map((r) => r.action);
     expect(gallery).toEqual(["granted", "revoked"]);

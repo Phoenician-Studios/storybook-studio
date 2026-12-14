@@ -32,6 +32,7 @@ const coreTables = [
   "grown_up_unlock",
   "grown_up_attempt",
   "media_deletion",
+  "withdrawal_deletion",
 ];
 
 describe("migrations", () => {

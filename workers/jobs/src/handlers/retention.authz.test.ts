@@ -6,7 +6,16 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { retentionJob } from "../messages";
 import type { Env, MediaR2Binding } from "../runtime";
 import { memoryLogger, retentionBody } from "../../test/helpers";
-import { createRetentionHandler, deletedMediaRule, handleRetention, RetentionRuleFailedError, retentionActor } from "./retention";
+import type { EmailSender, OutgoingEmail } from "@storybook-studio/db/access";
+import {
+  createRetentionHandler,
+  createWithdrawalReminderRule,
+  deletedMediaRule,
+  handleRetention,
+  RetentionRuleFailedError,
+  retentionActor,
+  withdrawalDeletionRule,
+} from "./retention";
 
 // Authorization test for the nightly retention sweep (SS-66), on a local D1
 // and a local R2 from this Worker's wrangler.jsonc (Miniflare, in memory).
@@ -82,7 +91,7 @@ describe("retention sweep: the media deletion queue (SS-66)", () => {
     expect(await media.get(objectKey(1))).toBeNull();
     expect(await media.get(objectKey(2))).toBeNull();
     expect(await queued()).toEqual([]);
-    expect(log.entries.find((e) => e.event === "retention.rule.completed")).toMatchObject({ fields: { rule: "deleted-media", deleted: 2 } });
+    expect(log.entries.find((e) => e.event === "retention.rule.completed" && e.fields.rule === "deleted-media")).toMatchObject({ fields: { deleted: 2 } });
   });
 
   it("an R2 failure fails the sweep (retry, then alert) and keeps the key queued", async () => {
@@ -103,5 +112,125 @@ describe("retention sweep: the media deletion queue (SS-66)", () => {
     // The real rule (as the retention job) then clears it.
     await createRetentionHandler([deletedMediaRule])(job, { env: env(), log: memoryLogger(), attempt: 2 });
     expect(await queued()).toEqual([]);
+  });
+});
+
+const day = 86_400_000;
+
+async function exec(sql: string, ...values: unknown[]) {
+  await db.prepare(sql).bind(...values).run();
+}
+
+/** A family that withdrew consent 31 days ago, with one child, scheduled for deletion. */
+async function withdrawnFamily(n: number, { held = false } = {}) {
+  const fam = `fam-j${n}`;
+  const withdrawnAt = Date.now() - 31 * day;
+  await exec("INSERT INTO family (id, legal_hold, created_at, updated_at) VALUES (?, ?, ?, ?)", fam, held ? 1 : 0, 0, 0);
+  await exec(
+    "INSERT INTO parent_user (id, family_id, role, name, email, email_verified, created_at, updated_at) VALUES (?, ?, 'owner', 'Parent J', ?, 1, 0, 0)",
+    `parent-j${n}`,
+    fam,
+    `parent-j${n}@example.test`,
+  );
+  await exec(
+    "INSERT INTO consent_record (id, family_id, parent_user_id, purpose, action, method, notice_version, recorded_at) VALUES (?, ?, ?, 'vpc', 'granted', 'local_test', 'n', ?)",
+    `cr-g${n}`,
+    fam,
+    `parent-j${n}`,
+    withdrawnAt - day,
+  );
+  await exec(
+    "INSERT INTO consent_record (id, family_id, parent_user_id, purpose, action, method, notice_version, recorded_at) VALUES (?, ?, ?, 'vpc', 'revoked', NULL, 'n', ?)",
+    `cr-r${n}`,
+    fam,
+    `parent-j${n}`,
+    withdrawnAt,
+  );
+  await exec(
+    "INSERT INTO child_profile (id, family_id, nickname, age_band, avatar, pin_hash, ai_level, created_at, updated_at) VALUES (?, ?, 'Kid J', '5-8', 'avatar-fox', 'hash:synthetic', 'off', 0, 0)",
+    `kid-j${n}`,
+    fam,
+  );
+  await exec(
+    "INSERT INTO withdrawal_deletion (id, family_id, status, withdrawn_at, delete_after) VALUES (?, ?, 'scheduled', ?, ?)",
+    `wd-j${n}`,
+    fam,
+    withdrawnAt,
+    withdrawnAt + 30 * day,
+  );
+  return { fam, kid: `kid-j${n}` };
+}
+
+async function childCount(fam: string): Promise<number> {
+  return (await db.prepare("SELECT id FROM child_profile WHERE family_id = ?").bind(fam).all()).results.length;
+}
+
+function outbox(): EmailSender & { readonly sent: OutgoingEmail[] } {
+  const sent: OutgoingEmail[] = [];
+  return { sent, send: async (m) => void sent.push(m) };
+}
+
+describe("retention sweep: deletion after a consent withdrawal (SS-66)", () => {
+  it("allowed: deletes a due family's child data and emails the parent that it's done", async () => {
+    const w = await withdrawnFamily(1);
+    const mail = outbox();
+    const log = memoryLogger();
+    await createRetentionHandler([withdrawalDeletionRule, createWithdrawalReminderRule(() => mail)])(job, { env: env(), log, attempt: 1 });
+    expect(await childCount(w.fam)).toBe(0);
+    expect(mail.sent.map((m) => m.to)).toContain("parent-j1@example.test");
+    expect(log.entries.find((e) => e.event === "retention.rule.completed" && e.fields.rule === "withdrawal-deletions")).toMatchObject({ fields: { deleted: 1 } });
+    // No child content in any log line.
+    expect(JSON.stringify(log.entries)).not.toContain("Kid J");
+  });
+
+  it("fails safe without an email sender: the deletion still runs, a warning is logged, the sweep succeeds", async () => {
+    const w = await withdrawnFamily(2);
+    const log = memoryLogger();
+    await createRetentionHandler([withdrawalDeletionRule, createWithdrawalReminderRule(() => undefined)])(job, { env: env(), log, attempt: 1 });
+    expect(await childCount(w.fam)).toBe(0);
+    expect(log.entries.find((e) => e.event === "retention.reminder.skipped")).toMatchObject({ level: "warn", fields: { reason: "email_not_configured" } });
+  });
+
+  it("the Worker's own sender: none configured yet, so the default rule skips", async () => {
+    const { emailSenderFor } = await import("../email");
+    expect(emailSenderFor(env())).toBeUndefined();
+  });
+
+  it("a failing send fails the sweep (retry, then alert)", async () => {
+    await withdrawnFamily(3);
+    const broken: EmailSender = { send: () => Promise.reject(new Error("synthetic")) };
+    const log = memoryLogger();
+    await expect(createRetentionHandler([withdrawalDeletionRule, createWithdrawalReminderRule(() => broken)])(job, { env: env(), log, attempt: 1 })).rejects.toBeInstanceOf(
+      RetentionRuleFailedError,
+    );
+    expect(log.entries.find((e) => e.event === "retention.rule.failed")).toMatchObject({ fields: { rule: "withdrawal-reminders", alert: true } });
+  });
+
+  it("a family on legal hold is kept, with a warning", async () => {
+    const w = await withdrawnFamily(4, { held: true });
+    const log = memoryLogger();
+    await createRetentionHandler([withdrawalDeletionRule])(job, { env: env(), log, attempt: 1 });
+    expect(await childCount(w.fam)).toBe(1);
+    expect(log.entries.find((e) => e.event === "retention.withdrawal.held")).toMatchObject({ level: "warn", fields: { families: 1 } });
+  });
+
+  it("cross-family: a family that still consents is never touched", async () => {
+    const fam = "fam-j-keep";
+    await exec("INSERT INTO family (id, legal_hold, created_at, updated_at) VALUES (?, 0, 0, 0)", fam);
+    await exec(
+      "INSERT INTO child_profile (id, family_id, nickname, age_band, avatar, pin_hash, ai_level, created_at, updated_at) VALUES ('kid-j-keep', ?, 'Kid K', '5-8', 'avatar-fox', 'hash:synthetic', 'off', 0, 0)",
+      fam,
+    );
+    await createRetentionHandler([withdrawalDeletionRule])(job, { env: env(), log: memoryLogger(), attempt: 1 });
+    expect(await childCount(fam)).toBe(1);
+  });
+
+  it("denied: run as the backup job, the deletion is refused and fails the rule", async () => {
+    const w = await withdrawnFamily(5);
+    const { createDatabase, purgeWithdrawnChildData } = await import("@storybook-studio/db/access");
+    await expect(purgeWithdrawnChildData({ db: createDatabase(db as never), actor: { kind: "system", job: "backup" } }, { bucket: media })).rejects.toMatchObject({
+      reason: "system_not_allowed",
+    });
+    expect(await childCount(w.fam)).toBe(1);
   });
 });

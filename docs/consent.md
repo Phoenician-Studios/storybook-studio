@@ -69,7 +69,7 @@ COPPA lets the service disclose what is **integral** to it under VPC alone; ever
 
 ## Revoking
 
-`revokeParentalConsent` writes a `revoked` row (and an audit row) for `vpc` and for every separate consent the family had granted, since none of those stands without VPC. From the next request children can't do anything, co-authors lose access, and no child data is written or processed. The parent can still see and delete the family's data on the privacy dashboard ([privacy-dashboard.md](privacy-dashboard.md)). Granting VPC again leaves the separate consents off until the parent turns each back on.
+`revokeParentalConsent` writes a `revoked` row (and an audit row) for `vpc` and for every separate consent the family had granted, since none of those stands without VPC. From the next request children can't do anything, co-authors lose access, and no child data is written or processed. The parent can still see, download and delete the family's data on the privacy dashboard. The same batch schedules the deletion of all the family's child data 30 days later, with reminders on day 1 and day 23; giving VPC again before then cancels it (SS-66, [privacy-dashboard.md](privacy-dashboard.md#deletion-after-consent-is-withdrawn)). Interim, pending attorney review **[ATTORNEY]**. Granting VPC again leaves the separate consents off until the parent turns each back on.
 
 ## The verification method is pluggable
 

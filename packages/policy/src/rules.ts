@@ -43,6 +43,12 @@ function parentOnly<R>(family: (resource: R) => FamilyScope, options: ParentOnly
   };
 }
 
+/** The retention job acting on a family that has withdrawn VPC (SS-66). */
+function withdrawnFamilyJob(actor: Actor, resource: { readonly family: FamilyScope }, relation: Relation): Decision {
+  if (relation !== "system" || actor.kind !== "system" || actor.job !== "retention") return deny("system_only");
+  return resource.family.consents.has("vpc") ? deny("consent_granted") : allow;
+}
+
 const ownFamily = (resource: { readonly family: FamilyScope }) => resource.family;
 const pageFamily = (resource: { readonly book: BookResource }) => resource.book.family;
 
@@ -116,6 +122,12 @@ export const rules: Rules = {
   "grownUpPin.unlock": parentOnly(ownFamily),
   // The privacy dashboard (SS-66): read-only, no PIN, open after a withdrawal.
   "childData.review": parentOnly(ownFamily),
+  // A download of every child's data: behind the PIN, open after a withdrawal (SS-66).
+  "childData.export": parentOnly(ownFamily, { pin: true }),
+  // The withdrawal deletion (SS-66): the retention job, only while the family
+  // still has no VPC. Giving consent again stops both at once.
+  "childData.remindWithdrawn": withdrawnFamilyJob,
+  "childData.purgeWithdrawn": withdrawnFamilyJob,
   "auditLog.read": (_actor, _resource, relation) => {
     if (relation === "familyParent" || relation === "staff") return allow;
     return deny(notAllowed[relation]);

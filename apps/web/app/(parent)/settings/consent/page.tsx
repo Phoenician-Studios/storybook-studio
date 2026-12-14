@@ -71,8 +71,8 @@ export default async function ConsentSettingsPage({
 
       {revoked ? (
         <p role="status" className="rounded-2xl border border-line bg-white p-4 leading-relaxed">
-          Consent withdrawn. We’ve stopped collecting and using your child’s information. You can still see and delete
-          what is already here.
+          Consent withdrawn. We’ve stopped collecting and using your child’s information, and we’ll delete all of it in 30
+          days. Until then you can see it, download it or delete it, and giving consent again cancels the deletion.
         </p>
       ) : null}
 
@@ -94,6 +94,16 @@ export default async function ConsentSettingsPage({
         ) : (
           <div className="flex flex-col gap-2">
             <p className="leading-relaxed text-ink-muted">Not given. Your child’s space stays closed until you give consent.</p>
+            {status.pendingDeletion ? (
+              <p className="font-bold">
+                Your children’s information will be deleted on{" "}
+                {status.pendingDeletion.toLocaleDateString("en-US", { dateStyle: "long" })}. Give consent again before then
+                to keep it.{" "}
+                <Link href="/settings/privacy" className="text-teal">
+                  See or download it
+                </Link>
+              </p>
+            ) : null}
             <Link href="/consent" className="self-start font-bold text-teal">
               Read the notice and give consent
             </Link>
@@ -138,8 +148,9 @@ export default async function ConsentSettingsPage({
           </h2>
           <p className="leading-relaxed text-ink-muted">
             Your children won’t be able to sign in or make anything, and we stop collecting and using their information
-            straight away. Everything under Privacy and sharing is turned off too. Their books stay
-            here for you to see, download or delete.
+            straight away. Everything under Privacy and sharing is turned off too. 30 days later we delete all of their
+            information, including their books and drawings. Until then you can see, download or delete it, and giving
+            consent again cancels the deletion. We’ll email you on day 1 and day 23.
           </p>
 {pin.unlocked ? (
                       <form action={revokeParentalConsentAction} className="flex flex-col gap-3">

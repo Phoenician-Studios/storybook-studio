@@ -33,6 +33,23 @@ export interface ActionResourceMap {
    */
   "childData.review": FamilyResource;
   /**
+   * Download everything held about the family's children (SS-66). Behind the
+   * grown-up PIN; open without VPC, so it works during the 30 days after a
+   * withdrawal.
+   */
+  "childData.export": FamilyResource;
+  /**
+   * Email the parents of a family that withdrew consent about the coming
+   * deletion (day 1 and day 23) and when it is done (SS-66). The retention
+   * job only, and only while the family has no VPC.
+   */
+  "childData.remindWithdrawn": FamilyResource;
+  /**
+   * Delete all of a family's child data 30 days after consent was withdrawn
+   * (SS-66). The retention job only, and only while the family has no VPC.
+   */
+  "childData.purgeWithdrawn": FamilyResource;
+  /**
    * Set or change the parent's own grown-up PIN (SS-65). The data-access
    * layer also checks the account password; the PIN itself isn't needed, so
    * a forgotten PIN can always be replaced.
@@ -113,6 +130,9 @@ const actionList = {
   "address.manage": true,
   "auditLog.read": true,
   "childData.review": true,
+  "childData.export": true,
+  "childData.remindWithdrawn": true,
+  "childData.purgeWithdrawn": true,
   "grownUpPin.set": true,
   "grownUpPin.unlock": true,
   "childProfile.list": true,
