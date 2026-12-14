@@ -1,3 +1,8 @@
 # Copy to .dev.vars (gitignored) for local secrets used by `next dev` and
 # `npm run preview`. Placeholder values only; never commit real secrets.
 NEXTJS_ENV=development
+# Signs the short-lived media URLs (SS-32): base64 of at least 32 random bytes.
+# Make your own with: openssl rand -base64 32
+# Deployed environments: `wrangler secret put MEDIA_SIGNING_KEY --env <env>`,
+# a different value in each. Without it, media fails closed (503).
+MEDIA_SIGNING_KEY=replace-with-openssl-rand-base64-32

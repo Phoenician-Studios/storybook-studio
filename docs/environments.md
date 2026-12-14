@@ -20,7 +20,7 @@ The top level of `wrangler.jsonc` is **local only** (`npm run preview`, `wrangle
 - **Durable Objects:** a namespace belongs to the Worker that declares the class, and each environment has its own Worker, so each gets its own namespace when the first class ships (`workers/book-room`). Add the binding and the migration to every environment then.
 - **Queues:** the dead-letter queues are attached to the consumer when `workers/jobs` is created.
 - **Public access:** `workers_dev` and `preview_urls` are off and there are no routes yet, so no environment is reachable from the internet. Choosing a custom domain or the account's `workers.dev` subdomain is a separate decision. Production must stay closed to real families until the consent flow is reviewed and live (product plan, section 8).
-- **R2** buckets are private (no public bucket or `r2.dev` URL). Files are served through signed, short-lived URLs only.
+- **R2** buckets are private (no public bucket or `r2.dev` URL). Files are served through signed, short-lived URLs only; see [media-storage.md](media-storage.md) (SS-32), including the `raw/` lifecycle rule.
 
 ## Deploying and migrating
 
@@ -45,6 +45,7 @@ The commands CI runs, from the repo root:
 ## Secrets
 
 - App secrets (auth keys, Stripe, AI Gateway and so on) are set per environment with `wrangler secret put <NAME> --env <dev|staging|production>`, from `apps/web`, with a different value in each environment. Never reuse a key across environments.
+- `MEDIA_SIGNING_KEY` signs the media URLs (SS-32). Each environment needs its own; until it is set, media fails closed. See [media-storage.md](media-storage.md).
 - Locally, use `apps/web/.dev.vars` (gitignored). Commit only `.dev.vars.example` with placeholders.
 - Deploy tokens: the deploy jobs read `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Today they are repository secrets, shared by all three environments. To give each environment its own token, add a secret with the same name to the GitHub Environment (`dev`, `staging`, `production`); it overrides the repository secret for that job.
 - The PR access check never runs in a GitHub Environment, so PR code never gets an environment's deploy token. It reads `CLOUDFLARE_READONLY_API_TOKEN` (a repository secret with **D1 Read** only) and falls back to the repository `CLOUDFLARE_API_TOKEN`. Add the read-only token before you remove the shared repository token.

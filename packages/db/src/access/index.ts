@@ -8,3 +8,27 @@ export { AccessDeniedError, InvalidInputError } from "./errors";
 export { createChildProfile, getChildProfile, listChildProfiles, type ChildProfileView, type NewChildProfile } from "./childProfiles";
 export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook } from "./books";
 export { listPages, updatePageText, type PageView } from "./pages";
+export {
+  createAssetUpload,
+  issueAssetDownloadUrl,
+  maxUploadBytes,
+  mediaPathPrefix,
+  MediaNotConfiguredError,
+  rawUploadTtlMs,
+  readSignedMedia,
+  signedUrlTtlMs,
+  uploadContentTypes,
+  uploadableKinds,
+  writeSignedMedia,
+  type MediaBucket,
+  type MediaContext,
+  type MediaDownload,
+  type MediaObjectBody,
+  type MediaRefusal,
+  type MediaUpload,
+  type NewUpload,
+  type SignedUrl,
+  type UploadableKind,
+  type UploadBody,
+  type UploadTicket,
+} from "./media";

@@ -17,9 +17,23 @@ export default defineConfig([
     },
   },
   // No D1, R2 or Drizzle in pages, route handlers or server actions: they call
-  // @storybook-studio/db/access, which goes through the policy layer. When the
-  // app's bindings module lands (SS-29/SS-32), give that one file an override.
+  // @storybook-studio/db/access, which goes through the policy layer. The
+  // app's bindings module (lib/bindings.ts) is the one file that may read the
+  // Cloudflare bindings, only to hand them to the data-access modules; it still
+  // can't import the schema or Drizzle.
   dataAccessBoundary,
+  {
+    files: ["lib/bindings.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [{ name: "@storybook-studio/db/schema", message: "Use @storybook-studio/db/access (CLAUDE.md)." }],
+          patterns: [{ group: ["drizzle-orm", "drizzle-orm/*"], message: "Use @storybook-studio/db/access (CLAUDE.md)." }],
+        },
+      ],
+    },
+  },
   globalIgnores([
     ".next/**",
     ".open-next/**",
