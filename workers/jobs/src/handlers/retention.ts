@@ -15,7 +15,9 @@ import {
   purgeStaffAuthRecords,
   purgeUntouchedDrafts,
   purgeWithdrawnChildData,
+  purgeClosedAccounts,
   recordRetentionWarnings,
+  resumeAccountDeletions,
   sendRetentionWarningEmails,
   sendWithdrawalReminders,
   type D1Client,
@@ -101,6 +103,38 @@ export const legalHoldExpiryRule: RetentionRule = {
     const purged = await purgeLegalHoldRecords(access);
     if (r.expired > 0) ctx.log.log("info", "retention.legal_hold.expired", { holds: r.expired, released: r.released, stillHeld: r.stillHeld });
     return { deleted: purged, held: r.stillHeld };
+  },
+};
+
+/**
+ * Finish parents' whole-account deletions left pending (SS-165): a request a
+ * legal hold paused, once the hold has ended (this rule runs right after the
+ * legal-hold expiry, so the same night), or one that failed part way. A
+ * request still on hold is counted (warn, counts only) and checked again the
+ * next night.
+ */
+export const accountDeletionsRule: RetentionRule = {
+  name: "account-deletions",
+  enforces: ["account_deletion"],
+  async run(ctx) {
+    const r = await resumeAccountDeletions(accessFor(ctx), { bucket: ctx.env.MEDIA });
+    if (r.held > 0) ctx.log.log("warn", "retention.account_deletion.held", { accounts: r.held });
+    if (r.filesPending > 0) ctx.log.log("warn", "retention.account_deletion.files_pending", { files: r.filesPending });
+    return { deleted: r.deleted, held: r.held, pending: r.filesPending };
+  },
+};
+
+/**
+ * What closed accounts kept (SS-165, `accountDeletionKeeps`): consent records
+ * and the audit log 3 years after the account was deleted, order records 7
+ * years after the order, then the empty family row. Skips legal holds.
+ */
+export const closedAccountsRule: RetentionRule = {
+  name: "closed-accounts",
+  enforces: ["consent_records", "account_deletion"],
+  async run(ctx) {
+    const r = await purgeClosedAccounts(accessFor(ctx));
+    return { deleted: r.records + r.families, held: r.held };
   },
 };
 
@@ -316,13 +350,15 @@ export const deletionWindowRule: RetentionRule = {
 
 /**
  * The rules the sweep runs, in order: expired legal holds first (SS-167), so
- * the deletions they paused run tonight; then the withdrawal deletions, so the
+ * the deletions they paused run tonight; account deletions a hold or a
+ * failure left pending (SS-165); then the withdrawal deletions, so the
  * "done" email goes out the same night; the warnings before the deletions
  * that need them; the media purge and the deletion window last, to catch any
  * object an earlier rule couldn't delete.
  */
 export const retentionRules: readonly RetentionRule[] = [
   legalHoldExpiryRule,
+  accountDeletionsRule,
   withdrawalDeletionRule,
   createWithdrawalReminderRule(),
   retentionWarningsRule,
@@ -336,6 +372,7 @@ export const retentionRules: readonly RetentionRule[] = [
   signInRecordsRule,
   staffAuthRecordsRule,
   aiQuotaWindowsRule,
+  closedAccountsRule,
   deletedMediaRule,
   deletionWindowRule,
 ];

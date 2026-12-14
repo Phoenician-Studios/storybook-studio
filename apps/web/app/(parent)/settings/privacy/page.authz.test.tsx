@@ -15,7 +15,7 @@ const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
 vi.mock("@/lib/consent/actions", () => ({ setSeparateConsentAction: async () => undefined }));
-vi.mock("@/lib/privacy/actions", () => ({ deleteChildProfileAction: async () => undefined }));
+vi.mock("@/lib/privacy/actions", () => ({ deleteChildProfileAction: async () => undefined, deleteAccountAction: async () => undefined }));
 vi.mock("@/lib/grownUp/actions", () => ({ unlockGrownUpAction: async () => undefined }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
@@ -39,7 +39,7 @@ const { AccessDeniedError } = await import("@storybook-studio/db/access");
 const { default: Page } = await import("./page");
 
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
-const params = (p: { deleted?: string; error?: string; saved?: string; toggleError?: string; pinError?: string } = {}) => ({
+const params = (p: { deleted?: string; error?: string; saved?: string; toggleError?: string; pinError?: string; accountError?: string } = {}) => ({
   searchParams: Promise.resolve(p),
 });
 const overview = {
@@ -102,6 +102,36 @@ describe("/settings/privacy", () => {
     expect(html.match(/name="returnTo" value="\/settings\/privacy"/g)?.length).toBe(separateConsentToggles.length);
     expect(html.match(/aria-pressed="true"/g)?.length).toBe(1);
     expect(html).toContain("Saved.");
+  });
+
+  it("allowed: offers deleting the whole account with the password, and lists what we keep (SS-165)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const { accountDeletionKeeps } = await import("@storybook-studio/policy");
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html).toContain("Delete the whole account");
+    expect(html).toContain('name="password"');
+    expect(html).toContain('autoComplete="current-password"');
+    expect(html).toContain('name="confirmDeleteAccount"');
+    for (const k of accountDeletionKeeps) expect(html).toContain(k.keptFor.toLowerCase());
+    // The form never names the family: the session does.
+    expect(html).not.toContain('name="familyId"');
+  });
+
+  it("denied: without the grown-up PIN there is no account deletion form", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: false });
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html).not.toContain('name="confirmDeleteAccount"');
+    expect(html).toContain("Enter your grown-up PIN above to delete the account.");
+  });
+
+  it("account deletion errors: a wrong password, and a legal hold with the generic message only", async () => {
+    currentParent.mockResolvedValue(parentA);
+    expect(renderToStaticMarkup(await Page(params({ accountError: "wrong_password" })))).toContain("That isn’t your account password.");
+    const held = renderToStaticMarkup(await Page(params({ accountError: "held" })));
+    expect(held).toContain("We can’t delete this right now. Please contact us");
+    expect(held).not.toMatch(/hold|report|NCMEC/i);
+    expect(renderToStaticMarkup(await Page(params({ accountError: "<script>" })))).toContain("We couldn’t delete your account. Please try again.");
   });
 
   it("says deleted data leaves backups within 30 days", async () => {

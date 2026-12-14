@@ -8,13 +8,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const currentParent = vi.fn();
 const getBindings = vi.fn();
 const deleteChildProfile = vi.fn();
+const deleteFamilyAccount = vi.fn();
+const getParentAuth = vi.fn();
 const log = vi.fn();
-vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
+const requestHeaders = new Headers({ cookie: "storybook-local.session_token=synthetic" });
+vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent(), getParentAuth: () => getParentAuth() }));
+vi.mock("next/headers", () => ({ headers: async () => requestHeaders }));
 vi.mock("@/lib/bindings", () => ({ getBindings: () => getBindings() }));
 vi.mock("@/lib/log", () => ({ serverLog: { log: (...args: unknown[]) => log(...args) }, errorName: (e: unknown) => (e instanceof Error ? e.name : "unknown") }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   deleteChildProfile: (...args: unknown[]) => deleteChildProfile(...args),
+  deleteFamilyAccount: (...args: unknown[]) => deleteFamilyAccount(...args),
 }));
 
 class Redirected extends Error {
@@ -29,11 +34,12 @@ vi.mock("next/navigation", () => ({
 }));
 
 const { AccessDeniedError } = await import("@storybook-studio/db/access");
-const { deleteChildProfileAction } = await import("./actions");
+const { deleteAccountAction, deleteChildProfileAction } = await import("./actions");
 
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: true } as const;
 const db = { synthetic: true };
 const media = { bucket: { synthetic: true }, signingSecret: undefined };
+const authStub = { syntheticAuth: true };
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData();
@@ -45,7 +51,10 @@ beforeEach(() => {
   currentParent.mockReset();
   getBindings.mockReset();
   deleteChildProfile.mockReset();
+  deleteFamilyAccount.mockReset();
+  getParentAuth.mockReset();
   log.mockReset();
+  getParentAuth.mockResolvedValue({ auth: authStub, db });
   getBindings.mockResolvedValue({ db, media, appEnv: "local" });
   deleteChildProfile.mockResolvedValue({ pages: 2, books: 1, files: 3, filesPending: 0 });
 });
@@ -108,5 +117,71 @@ describe("deleteChildProfileAction", () => {
     );
     expect(deleteChildProfile).toHaveBeenCalledWith({ db, actor: parentB }, media, "child-a");
     expect(log).toHaveBeenCalledWith("warn", "privacy.delete_refused", { error: "AccessDeniedError", reason: "outside_family" });
+  });
+});
+
+// Deleting the whole account (SS-165). The form carries only the password and
+// the tick; the session (the request's cookie) says who and which family. The
+// data-access layer checks the session, the policy (own family, grown-up PIN)
+// and the password, and a legal hold. The password is never logged.
+describe("deleteAccountAction", () => {
+  const password = "synthetic password";
+  const ok = { password, confirmDeleteAccount: "yes" };
+
+  it("allowed: deletes the session's own family with the password, signs out to the confirmation page, logs counts only", async () => {
+    deleteFamilyAccount.mockResolvedValue({ status: "deleted", children: 2, books: 3, files: 4, filesPending: 0 });
+    await expect(deleteAccountAction(form(ok))).rejects.toEqual(new Redirected("/account-deleted"));
+    expect(deleteFamilyAccount).toHaveBeenCalledWith(authStub, db, media, requestHeaders, { password });
+    expect(log).toHaveBeenCalledWith("info", "privacy.account_deleted", { children: 2, books: 3, files: 4, filesPending: 0 });
+    expect(JSON.stringify(log.mock.calls)).not.toContain(password);
+  });
+
+  it("cross-family: never takes a family or parent from the form, only the session's cookie", async () => {
+    deleteFamilyAccount.mockResolvedValue({ status: "deleted", children: 0, books: 0, files: 0, filesPending: 0 });
+    await expect(deleteAccountAction(form({ ...ok, familyId: "fam-b", parentUserId: "parent-b" }))).rejects.toEqual(new Redirected("/account-deleted"));
+    expect(deleteFamilyAccount).toHaveBeenCalledWith(authStub, db, media, requestHeaders, { password });
+  });
+
+  it("denied: without the tick or the password nothing is deleted", async () => {
+    await expect(deleteAccountAction(form({ password }))).rejects.toEqual(new Redirected("/settings/privacy?accountError=confirm#delete-account"));
+    await expect(deleteAccountAction(form({ confirmDeleteAccount: "yes" }))).rejects.toEqual(new Redirected("/settings/privacy?accountError=confirm#delete-account"));
+    expect(deleteFamilyAccount).not.toHaveBeenCalled();
+  });
+
+  it("denied: a wrong password or too many tries come back to the form; the password isn't logged", async () => {
+    deleteFamilyAccount.mockResolvedValue({ status: "wrong_password" });
+    await expect(deleteAccountAction(form(ok))).rejects.toEqual(new Redirected("/settings/privacy?accountError=wrong_password#delete-account"));
+    deleteFamilyAccount.mockResolvedValue({ status: "rate_limited" });
+    await expect(deleteAccountAction(form(ok))).rejects.toEqual(new Redirected("/settings/privacy?accountError=rate_limited#delete-account"));
+    expect(JSON.stringify(log.mock.calls)).not.toContain(password);
+  });
+
+  it("denied: a closed grown-up PIN gate sends the parent back to unlock it", async () => {
+    deleteFamilyAccount.mockRejectedValue(new AccessDeniedError("grown_up_pin_required"));
+    await expect(deleteAccountAction(form(ok))).rejects.toEqual(new Redirected("/settings/privacy?accountError=pin#delete-account"));
+  });
+
+  it("denied: signed out or in kid mode, it goes to sign-in", async () => {
+    deleteFamilyAccount.mockRejectedValue(new AccessDeniedError("not_found"));
+    await expect(deleteAccountAction(form(ok))).rejects.toEqual(new Redirected("/sign-in"));
+  });
+
+  it("cross-family: a refusal from the policy is a generic failure", async () => {
+    deleteFamilyAccount.mockRejectedValue(new AccessDeniedError("outside_family"));
+    await expect(deleteAccountAction(form(ok))).rejects.toEqual(new Redirected("/settings/privacy?accountError=failed#delete-account"));
+    expect(log).toHaveBeenCalledWith("warn", "privacy.account_delete_refused", { error: "AccessDeniedError", reason: "outside_family" });
+  });
+
+  it("a legal hold gives the generic message and logs no reason", async () => {
+    deleteFamilyAccount.mockResolvedValue({ status: "held" });
+    await expect(deleteAccountAction(form(ok))).rejects.toEqual(new Redirected("/settings/privacy?accountError=held#delete-account"));
+    expect(log).toHaveBeenCalledWith("warn", "privacy.account_delete_held", {});
+  });
+
+  it("an unexpected failure is logged by class name only and shown as a generic failure", async () => {
+    deleteFamilyAccount.mockRejectedValue(new TypeError(`D1 said ${password}`));
+    await expect(deleteAccountAction(form(ok))).rejects.toEqual(new Redirected("/settings/privacy?accountError=failed#delete-account"));
+    expect(log).toHaveBeenCalledWith("error", "privacy.account_delete_failed", { error: "TypeError" });
+    expect(JSON.stringify(log.mock.calls)).not.toContain(password);
   });
 });

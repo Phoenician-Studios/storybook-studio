@@ -5,8 +5,9 @@ import type { Database } from "./db";
 import { queueAssetMedia } from "./media/purge";
 
 // Deleting one child's data (SS-66), shared by the parent's own deletion
-// (childData.ts) and the deletion 30 days after a consent withdrawal
-// (withdrawal.ts). Internal to the data-access modules: callers authorize
+// (childData.ts), the deletion 30 days after a consent withdrawal
+// (withdrawal.ts), the inactive-account rule and deleting the whole account
+// (accountDeletion.ts, SS-165). Internal to the data-access modules: callers authorize
 // first. Every statement selects its rows in SQL when the batch runs, and
 // writes nothing unless `guard` holds then (the legal hold, and for a
 // withdrawal, that consent wasn't given again).
@@ -75,8 +76,8 @@ export interface ChildDeletion {
   /** The `child_profile.deleted` audit row's ID, to read back the counts. */
   readonly auditId: string;
   readonly actor: { readonly type: "parent" | "system"; readonly id: string | null };
-  /** Why, for the audit row: the parent asked, 30 days after a withdrawal, or an inactive account (SS-115). */
-  readonly reason: "parent_request" | "consent_withdrawn" | "account_inactive";
+  /** Why, for the audit row: the parent asked, 30 days after a withdrawal, an inactive account (SS-115), or the whole account deleted (SS-165). */
+  readonly reason: "parent_request" | "consent_withdrawn" | "account_inactive" | "account_deleted";
   /** SQL that must hold when the batch runs, or nothing is written. */
   readonly guard: SQL;
 }
