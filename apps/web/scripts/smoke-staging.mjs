@@ -17,7 +17,7 @@ const baseUrl = process.env.STAGING_URL ?? "https://storybook-studio-web-staging
 
 // The pages, the auth API and the media route: none of them may answer
 // without an Access login.
-const paths = ["/", "/sign-up", "/sign-in", "/api/auth/get-session", "/family", "/media/smoke-check"];
+const paths = ["/", "/sign-up", "/sign-in", "/api/auth/get-session", "/family", "/admin/review", "/media/smoke-check"];
 
 /** True when a Location header points at the Access login (the team domain or Access's own path). */
 function isAccessLogin(location, requestUrl) {

@@ -157,6 +157,8 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "order.read": orderA,
   "message.send": msgToParentA,
   "staffQueue.review": staffQueue,
+  "staffReview.viewContext": bookA,
+  "staffReview.decide": bookA,
   "staffArea.enter": staffQueue,
   "database.backup": database,
   "media.purge": database,

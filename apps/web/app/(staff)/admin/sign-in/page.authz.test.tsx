@@ -33,7 +33,7 @@ beforeEach(() => {
 describe("/admin/sign-in", () => {
   it("allowed: signed-in staff go straight to their account", async () => {
     currentStaff.mockResolvedValue({ kind: "admin", staffId: "staff-one" });
-    await expect(StaffSignInPage()).rejects.toEqual(new Redirected("/admin/account"));
+    await expect(StaffSignInPage()).rejects.toEqual(new Redirected("/admin/review"));
   });
 
   it("unauthenticated, parents, children and other families: no staff actor, so the sign-in form, with no data", async () => {

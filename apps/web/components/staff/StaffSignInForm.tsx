@@ -49,7 +49,7 @@ export function StaffSignInForm({ siteKey }: { readonly siteKey: string }) {
     setError(null);
     const result = await postStaff(useRecovery ? "/auth/two-factor/verify-backup-code" : "/auth/two-factor/verify-totp", { code });
     if (result.ok) {
-      router.replace("/admin/account");
+      router.replace("/admin/review");
       router.refresh();
       return;
     }

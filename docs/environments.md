@@ -47,13 +47,19 @@ To add or remove a person, edit the Storybook Studio team Access group in the Ze
 | Access application "Storybook Studio staging" (self-hosted, the staging `workers.dev` hostname), identity providers One-time PIN and Cloudflare, session 24 h | Zero Trust → Access → Applications |
 | Its one policy: Allow, include the Storybook Studio team group (by reference) | The application's Policies tab |
 | `workers_dev: true` for `env.staging` only; `preview_urls: false` everywhere | `apps/web/wrangler.jsonc` |
-| Smoke check: without an Access login, `/`, `/sign-up`, `/sign-in`, `/api/auth/get-session`, `/family` and `/media/…` must each redirect to the Access login | `npm run smoke:staging` (`apps/web/scripts/smoke-staging.mjs`); CI runs it after every staging deploy |
+| Smoke check: without an Access login, `/`, `/sign-up`, `/sign-in`, `/api/auth/get-session`, `/family`, `/admin/review` and `/media/…` must each redirect to the Access login | `npm run smoke:staging` (`apps/web/scripts/smoke-staging.mjs`); CI runs it after every staging deploy |
 
 The Access application must exist before `workers_dev` is turned on for any environment, and it must keep covering the hostname. Preview URLs (`<version>-storybook-studio-web-staging.…workers.dev`) are not covered by it, which is why they stay off. If the smoke check fails, treat staging as public: turn `workers_dev` off for staging (or fix the Access application) first, then investigate.
 
 Staff sign-in (`/admin`, SS-171) is on the same host, so this application covers it too. Production needs its own Access application on the `/admin` path: see [staff-auth.md](staff-auth.md#cloudflare-access).
 
 The smoke check can't sign in, so it doesn't prove what a team member sees. After a change to Access, a team member signs in as above and opens `/sign-in`.
+
+### The staff admin surface (SS-110)
+
+The staff review queue lives at `/admin/review` in the same Worker. On staging, the Access application above covers the whole hostname, so `/admin` is behind it with no extra application (checked on 2026-12-14: one self-hosted application on the staging `workers.dev` host, no path). Access is the outer layer only: the app itself lets in only a verified staff session with the admin role (`currentStaff`, staff sign-in from SS-171), and answers 404 to everyone else, team members on staging included.
+
+Production has no Access application today because it isn't reachable. Before production opens (SS-47), add a self-hosted Access application on the production hostname's `/admin` path for the staff group, on the free Zero Trust plan, and add `/admin/review` to a production smoke check. Dev stays closed.
 
 ## Deploying and migrating
 

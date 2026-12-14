@@ -34,8 +34,9 @@ export async function authorize<A extends Action>(
 /**
  * The audit row for a denial. It holds IDs, the action and the reason only:
  * never child content, PINs, tokens or personal information (CLAUDE.md).
- * The row is filed under the actor's family; the target family's ID goes in
- * the metadata.
+ * The row is filed under the actor's family (a job's under the target
+ * family; a staff member's under none); the target family's ID goes in the
+ * metadata.
  */
 async function recordDenial(
   ctx: AccessContext,
@@ -46,7 +47,10 @@ async function recordDenial(
 ): Promise<void> {
   const { actorType, actorId, familyId } = auditActor(ctx.actor);
   await ctx.db.insert(auditLog).values({
-    familyId: familyId ?? resourceFamilyId,
+    // A staff member's denial is never filed under the family (SS-110): the
+    // family's parents may read those rows, and must not learn that staff
+    // tried to look at their book. The family stays in the metadata.
+    familyId: ctx.actor.kind === "admin" ? null : (familyId ?? resourceFamilyId),
     actorType,
     actorId,
     action: "authz.denied",

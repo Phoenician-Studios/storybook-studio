@@ -24,7 +24,7 @@ Everything is scanned again in the release gate (`checkBookForRelease`) before a
 | One open flag per field and category; saving again doesn't add rows | |
 | Story text flags at **medium** severity and above. AI output flags at any severity | Everyday low-tier words ("stupid", "hell", "i love you") shouldn't hold a book |
 | Personal information shows the child a gentle prompt (icon, short read-aloud text, OK). Other findings are silent | A pop-up triggered by what a child wrote could tip off an abuser (SS-109) |
-| Personal-information and profanity flags clear when a later save of that field no longer has them (`resolved_by = system:text_rescan`) | Nothing left to review |
+| Profanity flags clear when a later save of that field no longer has them (`resolved_by = system:text_rescan`). Personal-information flags don't: only a reviewer clears them (SS-110, open product decision, interim, pending attorney review) | Nothing left to review for profanity; for personal information a person checks the book before it is printed or shared, so a parent can't clear the flag by editing |
 | Every other category stays open for a person, even after the words are removed | Removing a disclosure doesn't undo it (SS-109) |
 | An open flag on a field sends an `approved` book back to `review` (a finding a reviewer already decided doesn't) | A print order can't use an approval given before the flag |
 | A reviewer's decision (resolved or dismissed) is kept while that field's words are unchanged since it was made, on saves and at the gate alike. Changing the field's words flags again. Each field has its own text timestamp, so editing the dedication doesn't undo a decision on the cover title | A reviewed false positive can pass; new words get a new check |
@@ -41,7 +41,7 @@ What the parent is told (`ReleaseCheck`):
 
 `approveBook` uses the gate and marks the book `approved`. The write re-checks in SQL that no open flag appeared in between. Share links, the gallery and checkout must call `checkBookForRelease` with their own action, and refuse unless it clears.
 
-The admin review queue (SS-110) resolves flags (`status` → `resolved` or `dismissed`). The gate then lets the book through: that is the hook.
+The admin review queue (SS-110, [staff-review.md](staff-review.md)) resolves flags: approve or block (`status` → `resolved`, with the decision). The gate then stops counting an approved flag. A block, and the retention backstop, put a review hold on the book (`book.review_hold`), which the gate also refuses until a reviewer clears it. A reviewer's change request keeps the flag open and lists its field and page in `changesRequested`.
 
 ## Retention and deletion
 
@@ -50,4 +50,4 @@ No new data is stored: the scanned text stays in the page or cover row it came f
 ## Open items
 
 - Masking personal information in public copies (share links, gallery), as the content policy asks (SS-111 item 6), belongs with those features.
-- Whether a parent may clear a personal-information flag for a private printed copy ("Keep it" on the mockups' approval screen) is a product decision. Until then a reviewer resolves it, or the words are removed.
+- Whether a parent may clear a personal-information flag for a private printed copy ("Keep it" on the mockups' approval screen) is a product decision. Settled for now the safest way (SS-110): a parent can't, not even by taking the words out; only a reviewer clears it. Open product decision, interim, pending attorney review.
