@@ -65,6 +65,9 @@ describe("personal information", () => {
       expect(hasPhoneNumber(normalizeText(text)), text).toBe(true);
     }
     expect(hasPhoneNumber("1 2 3 4 5 6 7")).toBe(false);
+    // Two numbers run together (Codex review on PR #40).
+    expect(rules("Call 555-010-0199/555-010-0188")).toContain("pi.phone");
+    expect(rules("555 010 0199 555 010 0188 555 010 0177")).toContain("pi.phone");
     expect(hasPhoneNumber("It costs 12 coins")).toBe(false);
   });
 

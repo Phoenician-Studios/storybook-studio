@@ -25,16 +25,18 @@ function isDigit(ch: string): boolean {
 const phoneSeparators = new Set([" ", "-", ".", "(", ")", "+", " ", "‐", "‑", "‒", "–", "—", "/"]);
 
 /**
- * A phone number: 7 to 15 digits with only phone separators between them
+ * A phone number: 7 or more digits with only phone separators between them
  * (at most two in a row), with at least one group of three or more digits.
  * "1 2 3 4 5 6 7" (counting) is not a phone number; "555 0100 123" is.
+ * There is no upper limit: two numbers joined by a separator
+ * ("555-010-0199/555-010-0188") make one long run, and that must still count.
  */
 export function hasPhoneNumber(text: string): boolean {
   let digits = 0;
   let group = 0;
   let longestGroup = 0;
   let separatorsInRow = 0;
-  const flush = (): boolean => digits >= 7 && digits <= 15 && longestGroup >= 3;
+  const flush = (): boolean => digits >= 7 && longestGroup >= 3;
   for (const ch of text) {
     if (isDigit(ch)) {
       digits++;
