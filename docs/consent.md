@@ -56,6 +56,8 @@ COPPA lets the service disclose what is **integral** to it under VPC alone; ever
 
 **Changing a toggle.** `setSeparateConsent` (`packages/db/src/access/consent/separate.ts`) appends a `granted` or `revoked` row for that one purpose (method null, the current notice version) and a `consent.granted` / `consent.revoked` audit row, in one batch. Turning one on needs VPC (`consent.grantSeparate`); turning one off is always open to the family's parent (`consent.record`) and takes effect on the next request. Children and other families are refused.
 
+**Concurrent changes.** D1 has no interactive transactions, so these writes don't trust the consents loaded at the start of the request. Each one puts its condition in the SQL of its batch (`packages/db/src/access/consent/writes.ts`), checked when the batch runs: a grant is written only if VPC is still granted, and a withdrawal revokes every purpose granted at that moment. A toggle turned on while VPC is being withdrawn either lands first and is revoked with it, or finds VPC gone, writes nothing, and the parent is told to give consent first. New rows are never timestamped earlier than the family's newest consent row, so "latest row wins" follows the order the writes committed in.
+
 **Screen.** `/settings/consent` shows "Privacy and sharing" (Settings mockup board): one switch per `separate` row in table order, each its own form, locked until VPC is given. The labels and explanations are **draft** copy until counsel's consent flow copy (Legal Workplan §4).
 
 **Adding a disclosure.** Add a row to the table. A new separate purpose also goes in `consentPurposes` (policy and `packages/db/src/schema/enums.ts`, with a migration for the CHECK constraint); the toggle, the gate and the tests follow from the row.

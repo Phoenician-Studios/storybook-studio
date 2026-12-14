@@ -46,6 +46,32 @@ const childS = child("child-s", famS, "parent-s");
 const bookS = "book-s";
 const famT = "fam-t";
 const parentT = parent("parent-t", famT);
+// Two families for the race tests: a toggle change and a VPC withdrawal
+// interleaving between one request's checks and its write.
+const famU = "fam-u";
+const parentU = parent("parent-u", famU);
+const famV = "fam-v";
+const parentV = parent("parent-v", famV);
+
+/**
+ * A database whose next batch first lets `other` run to completion, as if a
+ * concurrent request finished between this request's checks and its write.
+ */
+function racing(other: () => Promise<unknown>): Database {
+  let done = false;
+  return new Proxy(db, {
+    get(target, prop, receiver) {
+      if (prop !== "batch") return Reflect.get(target, prop, receiver) as unknown;
+      return async (statements: Parameters<Database["batch"]>[0]) => {
+        if (!done) {
+          done = true;
+          await other();
+        }
+        return target.batch(statements);
+      };
+    },
+  });
+}
 
 beforeAll(async () => {
   ({ db, dispose } = await localD1());
@@ -56,12 +82,16 @@ beforeAll(async () => {
   await db.insert(childProfile).values({ id: "child-r", familyId: famR, nickname: "Kid R", ageBand: "9-12", avatar: "avatar-owl", pinHash: "hash:synthetic" });
   await db.insert(book).values({ id: bookR, familyId: famR, title: "Synthetic Book R", mode: "kid" });
 
-  await db.insert(family).values([{ id: famS }, { id: famT }]);
+  await db.insert(family).values([{ id: famS }, { id: famT }, { id: famU }, { id: famV }]);
   await db.insert(parentUser).values([
     { id: "parent-s", familyId: famS, name: "Parent S", email: "parent-s@example.test" },
     { id: "parent-t", familyId: famT, name: "Parent T", email: "parent-t@example.test" },
+    { id: "parent-u", familyId: famU, name: "Parent U", email: "parent-u@example.test" },
+    { id: "parent-v", familyId: famV, name: "Parent V", email: "parent-v@example.test" },
   ]);
   await grant(db, famS, ["vpc"], "parent-s");
+  await grant(db, famU, ["vpc"], "parent-u");
+  await grant(db, famV, ["vpc"], "parent-v");
   await db.insert(childProfile).values({ id: "child-s", familyId: famS, nickname: "Kid S2", ageBand: "5-8", avatar: "avatar-fox", pinHash: "hash:synthetic" });
   await db.insert(book).values({ id: bookS, familyId: famS, title: "Synthetic Book S", mode: "co" });
   await db.insert(contributor).values({ id: "contrib-s-c", bookId: bookS, parentUserId: ids.parentC, role: "writer", invitedByParentUserId: "parent-s" });
@@ -336,6 +366,8 @@ describe("setSeparateConsent", () => {
     const rows = (await consentRows(famS)).filter((r) => r.purpose === "co_authors");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ action: "granted", method: null, noticeVersion: "notice-1", parentUserId: "parent-s", childProfileId: null });
+    expect(rows[0]?.recordedAt).toBeInstanceOf(Date);
+    expect(Math.abs((rows[0]?.recordedAt.getTime() ?? 0) - Date.now())).toBeLessThan(60_000);
     const [audit] = await auditRows(famS, "consent.granted");
     expect(audit).toMatchObject({ actorType: "parent", actorId: "parent-s", resourceType: "consent_record", resourceId: rows[0]?.id });
     expect(audit?.metadata).toEqual({ purpose: "co_authors", method: null, noticeVersion: "notice-1" });
@@ -373,5 +405,30 @@ describe("setSeparateConsent", () => {
     expect(history.map((h) => `${h.purpose}:${h.action}`).sort()).toEqual(
       ["co_authors:granted", "co_authors:revoked", "narration:granted", "vpc:granted"].sort(),
     );
+  });
+});
+
+describe("toggle changes racing a VPC withdrawal (SS-62)", () => {
+  it("a grant whose write runs after a withdrawal writes nothing, and stays off when VPC is given again", async () => {
+    const ctx = { db: racing(() => revokeParentalConsent(as(parentU), famU)), actor: parentU };
+    await expectDenied(() => setSeparateConsent(ctx, famU, { purpose: "narration", granted: true, noticeVersion: "notice-1" }), "consent_required");
+    expect((await consentRows(famU)).filter((r) => r.purpose === "narration")).toEqual([]);
+    expect((await auditRows(famU, "consent.granted")).filter((a) => a.metadata?.purpose === "narration")).toEqual([]);
+
+    const status = await recordParentalConsent(as(parentU), famU, { verifier: verifier(true), submission: {}, noticeVersion: "notice-1" });
+    expect(status.granted).toEqual(["vpc"]);
+  });
+
+  it("a withdrawal whose write runs after a grant revokes that grant too", async () => {
+    const ctx = { db: racing(() => setSeparateConsent(as(parentV), famV, { purpose: "gallery", granted: true, noticeVersion: "notice-1" })), actor: parentV };
+    expect(await revokeParentalConsent(ctx, famV)).toEqual({ vpc: null, granted: [] });
+
+    const gallery = (await consentRows(famV)).filter((r) => r.purpose === "gallery").map((r) => r.action);
+    expect(gallery).toEqual(["granted", "revoked"]);
+    const revokedAudit = (await auditRows(famV, "consent.revoked")).find((a) => a.metadata?.purpose === "gallery");
+    expect(revokedAudit?.metadata).toEqual({ purpose: "gallery", method: null, noticeVersion: "notice-1" });
+
+    const status = await recordParentalConsent(as(parentV), famV, { verifier: verifier(true), submission: {}, noticeVersion: "notice-1" });
+    expect(status.granted).toEqual(["vpc"]);
   });
 });
