@@ -46,25 +46,45 @@ export const deadLetterSettings = { maxBatchSize: 10, maxBatchTimeout: 30, maxRe
 /** Longest delay Cloudflare Queues accepts for a retry (12 hours). */
 export const maxRetryDelaySeconds = 43_200;
 
-/** The nightly retention cron (UTC). 08:17 UTC is the small hours in the US. */
-export const retentionCron = "17 8 * * *";
+/**
+ * The one Cron Trigger this Worker runs (UTC): every hour at minute 17
+ * (SS-177). The Workers Free plan allows 5 Cron Triggers per account and
+ * each environment's jobs Worker needs its own, so the nightly jobs share
+ * this hourly trigger and run in their hour (`cronTasksAt`).
+ */
+export const hourlyCron = "17 * * * *";
+
+/** The hour (UTC) of the nightly retention sweep: 08:17 UTC is the small hours in the US. */
+export const retentionHourUtc = 8;
 
 /**
- * The nightly database backup (UTC, SS-35). After the retention sweep, so
- * that night's deletions are not copied into the new export.
+ * The hour (UTC) of the nightly database backup (SS-35): the hour after the
+ * retention sweep, so that night's deletions are not copied into the new
+ * export.
  */
-export const backupCron = "41 9 * * *";
-
-/**
- * The hourly clean-up of the parents' download ZIPs (UTC, SS-166): the
- * nightly sweep alone would let a ZIP made just after it live almost two
- * days, past the posted 24 hours. Every hour, minute 53 (away from the other
- * crons). Matches `retentionPeriods.dataExportSweepHours`.
- */
-export const dataExportCron = "53 * * * *";
+export const backupHourUtc = 9;
 
 /** Every cron this Worker runs, in wrangler.jsonc order. */
-export const crons = [retentionCron, backupCron, dataExportCron] as const;
+export const crons = [hourlyCron] as const;
+
+/** A job the hourly trigger runs. */
+export type CronTask = "retention" | "backup" | "data-exports";
+
+/**
+ * The jobs one run of the hourly trigger does, in order. The retention sweep
+ * and the backup run once a day, in their hour. The clean-up of the parents'
+ * download ZIPs (SS-166) runs every hour: the nightly sweep alone would let a
+ * ZIP made just after it live almost two days, past the posted 24 hours.
+ * Matches `retentionPeriods.dataExportSweepHours`.
+ */
+export function cronTasksAt(scheduledTime: number): readonly CronTask[] {
+  const hour = new Date(scheduledTime).getUTCHours();
+  const tasks: CronTask[] = [];
+  if (hour === retentionHourUtc) tasks.push("retention");
+  if (hour === backupHourUtc) tasks.push("backup");
+  tasks.push("data-exports");
+  return tasks;
+}
 
 export function queueName(env: Environment, name: QueueName): string {
   return `storybook-studio-${env}-${name}`;

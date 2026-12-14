@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { retentionPeriods } from "@storybook-studio/policy";
 import { getPlatformProxy } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { crons, dataExportCron } from "../queues";
+import { cronTasksAt, crons, hourlyCron } from "../queues";
 import type { Env, MediaR2Binding } from "../runtime";
 import { memoryLogger } from "../../test/helpers";
 import { handleDataExportCron } from "./data-export-cron";
@@ -31,7 +31,7 @@ let media: MediaR2Binding;
 let dispose: () => Promise<void>;
 const hour = 3_600_000;
 const exportKey = (n: number) => `export/00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const event = { cron: dataExportCron, scheduledTime: Date.now() };
+const event = { cron: hourlyCron, scheduledTime: Date.now() };
 
 function env(bucket: MediaR2Binding = media): Env {
   const unused = () => Promise.reject(new Error("unused"));
@@ -78,8 +78,9 @@ afterAll(async () => {
 
 describe("hourly download-ZIP clean-up (SS-166)", () => {
   it("runs every hour, as often as the posted 24 hours needs", () => {
-    expect(crons).toContain(dataExportCron);
-    expect(dataExportCron).toMatch(/^\d{1,2} \* \* \* \*$/);
+    expect(crons).toEqual([hourlyCron]);
+    expect(hourlyCron).toMatch(/^\d{1,2} \* \* \* \*$/);
+    for (let hour = 0; hour < 24; hour++) expect(cronTasksAt(Date.UTC(2026, 11, 14, hour, 17))).toContain("data-exports");
     expect(retentionPeriods.dataExportSweepHours).toBe(1);
   });
 
