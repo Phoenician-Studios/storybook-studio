@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "bb172ad8-25bb-4cd5-8edc-e2f258cb246d",
+  "id": "081e81b2-6ddb-4937-b9e1-e06038f191de",
   "prevId": "15704448-ed81-4659-93a1-ba1f1b92d178",
   "tables": {
     "address": {
@@ -1287,20 +1287,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "review_hold": {
-          "name": "review_hold",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "review_hold_at": {
-          "name": "review_hold_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "last_edited_at": {
           "name": "last_edited_at",
           "type": "integer",
@@ -1365,10 +1351,6 @@
         "book_status_check": {
           "name": "book_status_check",
           "value": "\"book\".\"status\" in ('draft', 'review', 'approved', 'printed')"
-        },
-        "book_review_hold_check": {
-          "name": "book_review_hold_check",
-          "value": "\"book\".\"review_hold\" in ('needs_review', 'blocked')"
         }
       }
     },
@@ -2302,6 +2284,297 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "legal_hold": {
+      "name": "legal_hold",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reason_code": {
+          "name": "reason_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "set_by": {
+          "name": "set_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "set_at": {
+          "name": "set_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cleared_at": {
+          "name": "cleared_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cleared_by": {
+          "name": "cleared_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "clear_reason": {
+          "name": "clear_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "legal_hold_active_idx": {
+          "name": "legal_hold_active_idx",
+          "columns": [
+            "family_id",
+            "reason_code"
+          ],
+          "isUnique": true,
+          "where": "\"legal_hold\".\"cleared_at\" IS NULL"
+        },
+        "legal_hold_expiry_idx": {
+          "name": "legal_hold_expiry_idx",
+          "columns": [
+            "cleared_at",
+            "expires_at"
+          ],
+          "isUnique": false
+        },
+        "legal_hold_family_idx": {
+          "name": "legal_hold_family_idx",
+          "columns": [
+            "family_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "legal_hold_family_id_family_id_fk": {
+          "name": "legal_hold_family_id_family_id_fk",
+          "tableFrom": "legal_hold",
+          "tableTo": "family",
+          "columnsFrom": [
+            "family_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "legal_hold_reason_code_check": {
+          "name": "legal_hold_reason_code_check",
+          "value": "\"legal_hold\".\"reason_code\" in ('ncmec_report', 'law_enforcement_request', 'abuse_investigation', 'litigation')"
+        },
+        "legal_hold_clear_reason_check": {
+          "name": "legal_hold_clear_reason_check",
+          "value": "\"legal_hold\".\"clear_reason\" in ('set_in_error', 'matter_closed', 'released_by_authority', 'expired')"
+        },
+        "legal_hold_expiry_check": {
+          "name": "legal_hold_expiry_check",
+          "value": "\"legal_hold\".\"expires_at\" > \"legal_hold\".\"set_at\""
+        },
+        "legal_hold_cleared_check": {
+          "name": "legal_hold_cleared_check",
+          "value": "(\"legal_hold\".\"cleared_at\" IS NULL AND \"legal_hold\".\"cleared_by\" IS NULL AND \"legal_hold\".\"clear_reason\" IS NULL) OR (\"legal_hold\".\"cleared_at\" IS NOT NULL AND \"legal_hold\".\"cleared_by\" IS NOT NULL AND \"legal_hold\".\"clear_reason\" IS NOT NULL)"
+        }
+      }
+    },
+    "legal_hold_event": {
+      "name": "legal_hold_event",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "legal_hold_id": {
+          "name": "legal_hold_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actor_type": {
+          "name": "actor_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason_code": {
+          "name": "reason_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "previous_expires_at": {
+          "name": "previous_expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "family_held_before": {
+          "name": "family_held_before",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "family_held_after": {
+          "name": "family_held_after",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "clear_reason": {
+          "name": "clear_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "legal_hold_event_hold_idx": {
+          "name": "legal_hold_event_hold_idx",
+          "columns": [
+            "legal_hold_id",
+            "occurred_at"
+          ],
+          "isUnique": false
+        },
+        "legal_hold_event_family_idx": {
+          "name": "legal_hold_event_family_idx",
+          "columns": [
+            "family_id",
+            "occurred_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "legal_hold_event_legal_hold_id_legal_hold_id_fk": {
+          "name": "legal_hold_event_legal_hold_id_legal_hold_id_fk",
+          "tableFrom": "legal_hold_event",
+          "tableTo": "legal_hold",
+          "columnsFrom": [
+            "legal_hold_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "legal_hold_event_family_id_family_id_fk": {
+          "name": "legal_hold_event_family_id_family_id_fk",
+          "tableFrom": "legal_hold_event",
+          "tableTo": "family",
+          "columnsFrom": [
+            "family_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "legal_hold_event_kind_check": {
+          "name": "legal_hold_event_kind_check",
+          "value": "\"legal_hold_event\".\"kind\" in ('set', 'extended', 'cleared', 'expired')"
+        },
+        "legal_hold_event_actor_type_check": {
+          "name": "legal_hold_event_actor_type_check",
+          "value": "\"legal_hold_event\".\"actor_type\" in ('staff', 'system')"
+        },
+        "legal_hold_event_reason_code_check": {
+          "name": "legal_hold_event_reason_code_check",
+          "value": "\"legal_hold_event\".\"reason_code\" in ('ncmec_report', 'law_enforcement_request', 'abuse_investigation', 'litigation')"
+        },
+        "legal_hold_event_clear_reason_check": {
+          "name": "legal_hold_event_clear_reason_check",
+          "value": "\"legal_hold_event\".\"clear_reason\" in ('set_in_error', 'matter_closed', 'released_by_authority', 'expired')"
+        }
+      }
+    },
     "media_deletion": {
       "name": "media_deletion",
       "columns": {
@@ -2449,34 +2722,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "decision": {
-          "name": "decision",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "escalated_by": {
-          "name": "escalated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "escalated_at": {
-          "name": "escalated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -2572,10 +2817,6 @@
         "moderation_flag_field_check": {
           "name": "moderation_flag_field_check",
           "value": "\"moderation_flag\".\"field\" in ('page_text', 'book_title', 'cover_title', 'back_blurb', 'dedication', 'suggestion')"
-        },
-        "moderation_flag_decision_check": {
-          "name": "moderation_flag_decision_check",
-          "value": "\"moderation_flag\".\"decision\" in ('approved', 'blocked', 'change_requested', 'escalated')"
         }
       }
     },

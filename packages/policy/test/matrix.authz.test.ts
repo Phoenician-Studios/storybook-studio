@@ -375,6 +375,33 @@ const cases: Case[] = [
   c("retentionNotice.read", retentionJob, familyA, "system_not_allowed", "the retention job reads no dashboard"),
   c("childProfile.delete", retentionJob, childProfileA, "system_not_allowed", "the retention job can't use parent actions"),
 
+  // Legal holds (SS-167): staff only; the retention job ends expired ones.
+  c("legalHold.set", admin, familyA, true, "staff put a family on hold"),
+  c("legalHold.set", admin, familyANoConsent, true, "staff, on a family that withdrew consent"),
+  c("legalHold.set", parentAWithPin, familyA, "staff_only", "the family's own parent, even with the PIN"),
+  c("legalHold.set", childA, familyA, "staff_only", "a child of the family"),
+  c("legalHold.set", parentC, familyA, "staff_only", "a parent of another family"),
+  c("legalHold.set", retentionJob, familyA, "system_not_allowed", "the retention job can't set a hold"),
+  c("legalHold.set", backupJob, familyA, "system_not_allowed", "the backup job"),
+  c("legalHold.clear", admin, familyA, true, "staff end a hold"),
+  c("legalHold.clear", parentAWithPin, familyA, "staff_only", "the family's own parent can't lift a hold"),
+  c("legalHold.clear", childA, familyA, "staff_only", "a child"),
+  c("legalHold.clear", retentionJob, familyA, "system_not_allowed", "the retention job only expires holds"),
+  c("legalHold.read", admin, familyA, true, "staff see the family's holds"),
+  c("legalHold.read", parentA, familyA, "staff_only", "a parent never learns of a hold"),
+  c("legalHold.read", childA, familyA, "staff_only", "a child"),
+  c("legalHold.list", admin, staffQueue, true, "staff review every active hold"),
+  c("legalHold.list", parentAWithPin, staffQueue, "staff_only", "a parent"),
+  c("legalHold.list", retentionJob, staffQueue, "system_not_allowed", "the retention job"),
+  c("legalHold.expire", retentionJob, familyA, true, "the retention job ends expired holds"),
+  c("legalHold.expire", retentionJob, familyANoConsent, true, "whatever the family's consents"),
+  c("legalHold.expire", admin, familyA, "system_only", "staff clear holds with legalHold.clear instead"),
+  c("legalHold.expire", parentAWithPin, familyA, "system_only", "a parent"),
+  c("legalHold.expire", backupJob, familyA, "system_not_allowed", "the backup job"),
+  c("legalHold.purgeRecords", retentionJob, database, true, "the retention job"),
+  c("legalHold.purgeRecords", admin, database, "system_only", "staff can't delete hold records"),
+  c("legalHold.purgeRecords", backupJob, database, "system_not_allowed", "the backup job"),
+
   // The nightly database backup (SS-35): the backup job only.
   c("database.backup", backupJob, database, true, "the nightly backup job"),
   c("database.backup", admin, database, "system_only", "staff can't export the database through the app"),
@@ -427,9 +454,18 @@ describe("authorization matrix", () => {
     "retention.purgeFamilyData",
     "retention.warnFamily",
     "retention.purgeNarration",
+    "legalHold.expire",
   ];
-  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions"];
-  const familyScoped = actions.filter((a) => !notFamilyScoped.includes(a) && !jobOnly.includes(a));
+  // Legal holds (SS-167): family-scoped but staff-only, so other families get staff_only too.
+  const staffOnly: readonly Action[] = ["legalHold.read", "legalHold.set", "legalHold.clear"];
+  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions", "legalHold.list", "legalHold.purgeRecords"];
+  const familyScoped = actions.filter((a) => !notFamilyScoped.includes(a) && !jobOnly.includes(a) && !staffOnly.includes(a));
+
+  it.each(staffOnly)("%s: denies every parent and child, another family's included (staff_only)", (action) => {
+    for (const actor of [parentA, parentAWithPin, childA, parentC, childB]) {
+      expect(decide(actor, action, samples[action] as never)).toEqual({ allowed: false, reason: "staff_only" });
+    }
+  });
 
   it.each(jobOnly)("%s: denies another family's parent and child (system_only)", (action) => {
     expect(decide(parentC, action, samples[action] as never)).toEqual({ allowed: false, reason: "system_only" });

@@ -25,6 +25,7 @@ The handlers for `print-render`, `vendor-submit` and `ai-jobs` are skeletons unt
 
 | Rule | What | Since |
 |---|---|---|
+| `legal-hold-expiry` | First in the sweep: ends legal holds past their expiry, so the deletions they paused run the same night, and deletes hold records 3 years after the hold ended (`expireLegalHolds`, `purgeLegalHoldRecords`). Logs counts only (`retention.legal_hold.expired`). See [legal-hold.md](legal-hold.md) | SS-167 |
 | `withdrawal-deletions` | Deletes all the child data of families whose consent withdrawal is 30 days old, unless they consented again or are on legal hold (`purgeWithdrawnChildData`) | SS-66 |
 | `withdrawal-reminders` | The day-1 and day-23 reminders and the "deleted" email (`sendWithdrawalReminders`). Fails safe without an email sender: logs `retention.reminder.skipped` | SS-66 |
 | `deleted-media` | Deletes the R2 objects queued in `media_deletion` by a deletion whose own R2 delete failed (`purgeDeletedMedia`, action `media.purge`). Needs the `MEDIA` binding (the web app's media bucket) | SS-66 ([privacy-dashboard.md](privacy-dashboard.md#the-media-deletion-queue)) |

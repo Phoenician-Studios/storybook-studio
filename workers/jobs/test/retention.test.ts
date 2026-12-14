@@ -37,8 +37,9 @@ describe("nightly retention cron", () => {
 describe("retention sweep", () => {
   const ctx = () => ({ env: env(), log: memoryLogger(), attempt: 1 });
 
-  it("runs every rule in order: withdrawals, warnings before the deletions that need them, the media purge and the deletion window last", () => {
+  it("runs every rule in order: expired legal holds, withdrawals, warnings before the deletions that need them, the media purge and the deletion window last", () => {
     expect(retentionRules.map((r) => r.name)).toEqual([
+      "legal-hold-expiry",
       "withdrawal-deletions",
       "withdrawal-reminders",
       "retention-warnings",

@@ -256,3 +256,23 @@ export {
   type ReviewReasonCode,
   type ReviewText,
 } from "./staffReview";
+export {
+  clearLegalHold,
+  expireLegalHolds,
+  getFamilyLegalHolds,
+  legalHoldClearInput,
+  legalHoldReasonCode,
+  legalHoldStaffClearReason,
+  legalHoldSetInput,
+  LegalHoldRefusedError,
+  listActiveLegalHolds,
+  purgeLegalHoldRecords,
+  setLegalHold,
+  type FamilyLegalHolds,
+  type LegalHoldChange,
+  type LegalHoldClearInput,
+  type LegalHoldEventView,
+  type LegalHoldExpiryResult,
+  type LegalHoldSetInput,
+  type LegalHoldView,
+} from "./legalHold";
