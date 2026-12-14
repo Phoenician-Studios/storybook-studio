@@ -245,7 +245,7 @@ describe("recordParentalConsent", () => {
   });
 
   it("after consent, the same child-data writes go through", async () => {
-    const created = await createChildProfile(as(actors.parentN), ids.famNoConsent, {
+    const created = await createChildProfile(as(withPin(actors.parentN)), ids.famNoConsent, {
       nickname: "Kid N",
       ageBand: "5-8",
       avatar: "avatar-fox",

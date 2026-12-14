@@ -120,8 +120,11 @@ export const rules: Rules = {
   },
 
   "childProfile.list": parentOnly(ownFamily),
-  // No child profile before verifiable parental consent (CLAUDE.md).
-  "childProfile.create": parentOnly(ownFamily, { consents: ["vpc"] }),
+  // No child profile before verifiable parental consent (CLAUDE.md). Behind
+  // the grown-up PIN too (SS-65): it sets the child's AI level, and the
+  // check that a child PIN differs from the grown-up PIN must not become a
+  // way to guess the grown-up PIN.
+  "childProfile.create": parentOnly(ownFamily, { pin: true, consents: ["vpc"] }),
   "childProfile.read": (actor, resource, relation) => {
     if (relation === "familyParent") return allow;
     if (relation === "familyChild") {

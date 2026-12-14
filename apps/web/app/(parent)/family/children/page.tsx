@@ -18,6 +18,7 @@ const errors: Record<string, string> = {
   invalid: "Check the details: a first name or nickname (letters only), an age group, an avatar, a 4-digit PIN and an AI level.",
   pin_mismatch: "The two PINs don’t match. Please type the same 4 digits twice.",
   pin_conflict: "That’s your grown-up PIN. Pick a different PIN for your child.",
+  pin: "Enter your grown-up PIN first.",
   vpc: "Give parental consent first. You can add children once you have.",
   failed: "We couldn’t add that profile. Please try again.",
 };
@@ -142,7 +143,7 @@ export default async function ChildrenPage({
               ))}
             </ul>
           ) : (
-            <GrownUpPinGate status={pin} next="/family/children" purpose="change AI levels" error={pinError} />
+            <GrownUpPinGate id="ai-pin" status={pin} next="/family/children" purpose="change AI levels" error={pinError} />
           )}
         </section>
       ) : null}
@@ -161,7 +162,8 @@ export default async function ChildrenPage({
           <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
             {message ?? ""}
           </p>
-          <form action={createChildProfileAction} className="flex flex-col gap-5">
+{pin.unlocked ? (
+                      <form action={createChildProfileAction} className="flex flex-col gap-5">
             <label className="flex flex-col gap-1.5">
               <span className="font-bold">First name or nickname</span>
               <span id="nickname-hint" className="text-sm text-ink-muted">
@@ -265,6 +267,9 @@ export default async function ChildrenPage({
               Add child
             </button>
           </form>
+          ) : (
+            <GrownUpPinGate id="add-pin" status={pin} next="/family/children" purpose="add a child" error={pinError} />
+          )}
         </section>
       ) : (
         <section aria-labelledby="consent-h" className="flex flex-col gap-2 rounded-2xl border-2 border-teal bg-white p-5">

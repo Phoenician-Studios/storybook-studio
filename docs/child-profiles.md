@@ -19,7 +19,7 @@ Nothing else: no email, password, birthday, surname, school, photo or location (
 - **Screen:** `/family/children` (`apps/web/app/(parent)/family/children/page.tsx`) lists the family's children with their mode and AI level, and has the add form. Without VPC it shows no form, only a link to the consent step.
 - **Server action:** `createChildProfileAction` (`apps/web/lib/children/actions.ts`) takes the actor and family from the verified session, never from the form. It reads only the known fields and validates them with zod.
 - **Data access:** `createChildProfile` (`packages/db/src/access/childProfiles.ts`):
-  1. `authorize("childProfile.create")`: parent-only, own family, and VPC on record (`childDataActions`).
+  1. `authorize("childProfile.create")`: parent-only, own family, VPC on record (`childDataActions`) and the grown-up PIN entered (SS-65).
   2. Validates every field again (the PIN must differ from the family's grown-up PIN, SS-65) and hashes the PIN.
   3. Inserts the profile and an `audit_log` row (`child_profile.created`, IDs and the AI level only) in one batch. Each insert re-checks VPC in SQL when the batch runs, so a withdrawal that lands after step 1 still stops the write.
 

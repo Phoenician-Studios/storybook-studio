@@ -32,7 +32,7 @@ const childForm = z.strictObject({
 
 const fields = ["nickname", "ageBand", "avatar", "pin", "pinConfirm", "aiLevel"] as const;
 
-type Outcome = "created" | "invalid" | "pin_mismatch" | "pin_conflict" | "vpc" | "failed" | "signed_out";
+type Outcome = "created" | "invalid" | "pin_mismatch" | "pin_conflict" | "pin" | "vpc" | "failed" | "signed_out";
 
 async function create(formData: FormData): Promise<Outcome> {
   const parent = await currentParent();
@@ -56,6 +56,8 @@ async function create(formData: FormData): Promise<Outcome> {
   } catch (error) {
     if (error instanceof AccessDeniedError) {
       serverLog.log("warn", "child_profile.create_refused", { error: errorName(error), reason: error.reason });
+      // Adding a child needs the grown-up PIN (SS-65); the gate may have closed meanwhile.
+      if (error.reason === "grown_up_pin_required") return "pin";
       return error.reason === "consent_required" ? "vpc" : "failed";
     }
     // A child's PIN can't be the grown-up PIN (SS-65).

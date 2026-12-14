@@ -93,6 +93,8 @@ describe("/family/children", () => {
     expect(ai).toContain('name="next" value="/family/children"');
     expect(ai).toContain("isn’t your grown-up PIN");
     expect(ai).not.toContain('name="childProfileId"');
+    // Adding a child is behind the gate too: no add form, so the child-PIN check can't be used to guess the PIN.
+    expect(html).not.toContain('name="nickname"');
   });
 
   it("a parent without a grown-up PIN is sent to set one first", async () => {

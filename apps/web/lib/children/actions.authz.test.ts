@@ -133,6 +133,12 @@ describe("createChildProfileAction", () => {
 });
 
 describe("createChildProfileAction and the grown-up PIN (SS-65)", () => {
+  it("denied: without the grown-up PIN, asks for it", async () => {
+    currentParent.mockResolvedValue(parentA);
+    createChildProfile.mockRejectedValue(new AccessDeniedError("grown_up_pin_required"));
+    await expect(createChildProfileAction(form(valid))).rejects.toEqual(new Redirected("/family/children?error=pin#add"));
+  });
+
   it("refuses a child PIN that is the grown-up PIN", async () => {
     currentParent.mockResolvedValue(parentA);
     createChildProfile.mockRejectedValue(new InvalidInputError("pinMatchesGrownUpPin"));

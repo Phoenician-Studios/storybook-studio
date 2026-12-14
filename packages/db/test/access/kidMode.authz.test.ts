@@ -120,7 +120,7 @@ const h = (cookie: string) => new Headers({ cookie });
 async function familyWithChild(email: string, nickname = "Kid Synth") {
   const p = await verifiedParent(email);
   await grant(db, p.familyId, ["vpc"], p.parentUserId);
-  const child = await createChildProfile({ db, actor: parent(p.parentUserId, p.familyId) }, p.familyId, {
+  const child = await createChildProfile({ db, actor: parent(p.parentUserId, p.familyId, true) }, p.familyId, {
     nickname,
     ageBand: "5-8",
     avatar: "avatar-fox",

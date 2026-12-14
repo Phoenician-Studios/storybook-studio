@@ -136,7 +136,7 @@ const grownUpPin = "3917";
 async function family(email: string) {
   const p = await verifiedParent(email);
   await grant(db, p.familyId, ["vpc"], p.parentUserId);
-  const kid = await createChildProfile({ db, actor: parent(p.parentUserId, p.familyId) }, p.familyId, {
+  const kid = await createChildProfile({ db, actor: parent(p.parentUserId, p.familyId, true) }, p.familyId, {
     nickname: "Kid Synth",
     ageBand: "5-8",
     avatar: "avatar-fox",
@@ -385,6 +385,20 @@ describe("child PINs stay distinct from the grown-up PIN", () => {
     await expect(
       createChildProfile({ db, actor }, fam.familyId, { nickname: "Kid Two", ageBand: "9-12", avatar: "avatar-owl", pin: grownUpPin, aiLevel: "off" }),
     ).rejects.toEqual(new InvalidInputError("pinMatchesGrownUpPin"));
+    const kids = await db.select().from(childProfile).where(eq(childProfile.familyId, fam.familyId));
+    expect(kids).toHaveLength(1);
+  });
+
+  it("denied: with the gate shut, adding a child needs the PIN first, so the check can't be used to guess it", async () => {
+    const fam = await familyWithPin("distinct-shut@example.test");
+    await lockGrownUpGate(auth, db, h(fam.cookie));
+    const shut = (await actorOf(fam.cookie))!;
+    for (const pin of [grownUpPin, "5082"]) {
+      await expectDenied(
+        () => createChildProfile({ db, actor: shut }, fam.familyId, { nickname: "Kid Guess", ageBand: "5-8", avatar: "avatar-cat", pin, aiLevel: "off" }),
+        "grown_up_pin_required",
+      );
+    }
     const kids = await db.select().from(childProfile).where(eq(childProfile.familyId, fam.familyId));
     expect(kids).toHaveLength(1);
   });

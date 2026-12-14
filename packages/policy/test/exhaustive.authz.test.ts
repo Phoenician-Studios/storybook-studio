@@ -103,7 +103,7 @@ const expected: { readonly [A in Action]: Row } = {
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed",
   },
   "childProfile.create": {
-    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
+    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
     child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
@@ -396,6 +396,7 @@ describe("exhaustive authorization matrix: every action × subject", () => {
     const gated: Action[] = [
       "consent.record",
       "consent.grantSeparate",
+      "childProfile.create",
       "childProfile.setAiLevel",
       "book.approve",
       "book.createShareLink",
