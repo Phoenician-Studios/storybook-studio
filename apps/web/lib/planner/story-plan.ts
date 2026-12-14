@@ -2,7 +2,7 @@
  * The Junior story spine (product plan §3.1): five cards, each answered by
  * tapping a picture or typing the child's own idea. The shape matches the
  * `story_plan` table (structure + answers JSON), so saving it (plan step 2)
- * is a straight write. The child's words are kept exactly as typed.
+ * is a straight write (`saveStoryPlan` in packages/db). The child's words are kept exactly as typed.
  */
 export const juniorSteps = ["hero", "place", "problem", "fix", "ending"] as const;
 export type JuniorStep = (typeof juniorSteps)[number];
@@ -15,6 +15,9 @@ export interface StoryPlan {
   readonly structure: "junior_spine";
   readonly answers: Partial<Readonly<Record<JuniorStep, Answer>>>;
 }
+
+/** The longest typed answer the server saves (`maxAnswerTextLength` in packages/db). */
+export const maxTypedAnswerLength = 500;
 
 export const emptyJuniorPlan: StoryPlan = { structure: "junior_spine", answers: {} };
 

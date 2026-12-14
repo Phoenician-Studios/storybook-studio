@@ -10,27 +10,32 @@ import {
   isAnswered,
   isComplete,
   juniorSteps,
+  maxTypedAnswerLength,
+  nextUnanswered,
   type Answer,
   type JuniorStep,
   type StoryPlan,
 } from "@/lib/planner/story-plan";
 
 /**
- * The Junior story spine: five cards, one question at a time. Nothing is
- * saved yet (plan step 2 needs child profiles), so the plan lives in this tab.
+ * The Junior story spine: five cards, one question at a time. A saved plan
+ * opens at its first unanswered card; each answer goes to `onPlanChange`
+ * (the page saves it). Without it, the plan lives in this tab.
  */
 export function JuniorPlanner({
   initialPlan = emptyJuniorPlan,
+  onPlanChange,
   roll = rollDice,
 }: {
   initialPlan?: StoryPlan;
+  onPlanChange?: (plan: StoryPlan) => void;
   /** Tests pass a fixed roll. */
   roll?: () => DiceRoll;
 }) {
   const [plan, setPlan] = useState<StoryPlan>(initialPlan);
   // The last dice roll. Its ideas are prompts on the cards, never the child's answers.
   const [dice, setDice] = useState<DiceRoll | null>(null);
-  const [step, setStep] = useState<JuniorStep | "done">("hero");
+  const [step, setStep] = useState<JuniorStep | "done">(() => nextUnanswered(initialPlan) ?? "done");
   // After the child moves to another card, focus goes to its question, so
   // keyboard and screen-reader users land on (and hear) the new step.
   const [moved, setMoved] = useState(false);
@@ -49,7 +54,11 @@ export function JuniorPlanner({
           key={step}
           step={step}
           plan={plan}
-          onAnswer={(value) => setPlan((p) => answer(p, step, value))}
+          onAnswer={(value) => {
+            const next = answer(plan, step, value);
+            setPlan(next);
+            onPlanChange?.(next);
+          }}
           focusHeading={moved}
           diceIdea={dice && isDiceStep(step) ? dice[step] : undefined}
           onRoll={isDiceStep(step) ? () => setDice(roll()) : undefined}
@@ -193,6 +202,7 @@ function QuestionCard({
           <textarea
             id={inputId}
             rows={2}
+            maxLength={maxTypedAnswerLength}
             autoFocus
             spellCheck={false}
             autoCorrect="off"

@@ -33,7 +33,7 @@ One D1 batch writes the `child_profile.deleted` audit row (IDs and counts only: 
 
 ## Downloading everything
 
-"Download your children’s data" (`/settings/privacy/export`, a route handler) returns a JSON file from `exportChildData`: each child's profile (never the PIN hash), their books with the words of the pages they're credited on, the list of their files and the AI-use log. Drawings themselves aren't in the file; it lists them by kind and date. It needs the grown-up PIN (`childData.export`) and works without VPC, so it works during the 30 days after a withdrawal. Each download writes a `child_data.exported` audit row (counts only). The response is never cached.
+"Download your children’s data" (`/settings/privacy/export`, a route handler) returns a JSON file from `exportChildData`: each child's profile (never the PIN hash), their books with the words of the pages they're credited on and each book's story plan (SS-67), the list of their files and the AI-use log. Drawings themselves aren't in the file; it lists them by kind and date. It needs the grown-up PIN (`childData.export`) and works without VPC, so it works during the 30 days after a withdrawal. Each download writes a `child_data.exported` audit row (counts only). The response is never cached.
 
 ## Legal hold
 

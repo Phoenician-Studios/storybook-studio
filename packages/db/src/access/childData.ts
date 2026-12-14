@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
-import { aiUseLog, asset, assetKinds, assetStatuses, auditLog, book, bookModes, bookStatuses, childProfile, page } from "../schema";
+import { aiUseLog, asset, assetKinds, assetStatuses, auditLog, book, bookModes, bookStatuses, childProfile, page, storyPlan } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { AccessDeniedError } from "./errors";
@@ -180,7 +180,12 @@ export interface ExportedPage {
 
 export interface ExportedChild {
   readonly profile: Omit<ChildProfileView, "familyId">;
-  readonly books: readonly (Omit<ChildBookView, "lastEditedAt"> & { readonly lastEditedAt: string; readonly pages: readonly ExportedPage[] })[];
+  readonly books: readonly (Omit<ChildBookView, "lastEditedAt"> & {
+    readonly lastEditedAt: string;
+    readonly pages: readonly ExportedPage[];
+    /** The book's story plan (SS-67): the planner's answers, as entered. */
+    readonly storyPlan: { readonly structure: string; readonly answers: Record<string, unknown> } | null;
+  })[];
   readonly files: readonly (Omit<ChildUploadView, "createdAt"> & { readonly createdAt: string })[];
   readonly aiUse: PlannedSection<AiUseEntry>;
 }
@@ -199,7 +204,7 @@ export interface ChildDataExport {
 /**
  * Everything held about the family's children, as a download (SS-66): each
  * child's profile (never the PIN hash), their books with the words of the
- * pages they're credited on, the list of their files and the AI-use log.
+ * pages they're credited on, each book's story plan, the list of their files and the AI-use log.
  * The drawings themselves stay in R2 and are listed by kind and date.
  * Behind the grown-up PIN (`childData.export`), open without VPC so it works
  * during the 30 days after a withdrawal. Writes a `child_data.exported`
@@ -219,10 +224,12 @@ export async function exportChildData(ctx: AccessContext, familyId: string): Pro
         .from(page)
         .where(and(eq(page.bookId, b.id), sql`(page.writer_contributor_id IN ${mine} OR page.illustrator_contributor_id IN ${mine})`))
         .orderBy(asc(page.position));
+      const [plan] = await ctx.db.select({ structure: storyPlan.structure, answers: storyPlan.answers }).from(storyPlan).where(eq(storyPlan.bookId, b.id));
       books.push({
         ...b,
         lastEditedAt: b.lastEditedAt.toISOString(),
         pages: pages.map((p) => ({ position: p.position, layout: p.layout, text: p.text, hasDrawing: p.drawing !== null })),
+        storyPlan: plan ?? null,
       });
     }
     const { id, nickname, ageBand, avatar, aiLevel } = child.profile;

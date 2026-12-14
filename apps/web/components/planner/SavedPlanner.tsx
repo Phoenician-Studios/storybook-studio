@@ -1,0 +1,106 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { saveStoryPlanAction, type SavePlanResult } from "@/lib/planner/actions";
+import type { StoryPlan } from "@/lib/planner/story-plan";
+import { JuniorPlanner } from "./JuniorPlanner";
+
+/** How long typing pauses before the plan is saved. Taps save at the same pace. */
+export const SAVE_DELAY_MS = 700;
+
+type SaveState = "saved" | "saving" | "failed";
+
+interface SaveQueue {
+  pending: StoryPlan | null;
+  running: boolean;
+}
+
+/** Save the latest waiting plan, one save at a time, until nothing is waiting. */
+async function flushQueue(queue: SaveQueue, saveOne: (plan: StoryPlan) => Promise<SavePlanResult>, report: (state: SaveState) => void) {
+  if (queue.running) return;
+  queue.running = true;
+  while (queue.pending) {
+    const plan = queue.pending;
+    queue.pending = null;
+    report("saving");
+    let ok = false;
+    try {
+      ok = (await saveOne(plan)).ok;
+    } catch {
+      ok = false;
+    }
+    report(queue.pending ? "saving" : ok ? "saved" : "failed");
+  }
+  queue.running = false;
+}
+
+/**
+ * The planner for one book: answers are saved as the child goes (SS-67).
+ * Saves run one at a time, always with the latest plan, so an older save
+ * never lands after a newer one.
+ */
+export function SavedPlanner({
+  bookId,
+  initialPlan,
+  save = saveStoryPlanAction,
+}: {
+  bookId: string;
+  initialPlan: StoryPlan;
+  /** Tests pass a fake. */
+  save?: (input: { bookId: string; plan: StoryPlan }) => Promise<SavePlanResult>;
+}) {
+  const [state, setState] = useState<SaveState>("saved");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const queue = useRef<SaveQueue>({ pending: null, running: false });
+  const flush = () => flushQueue(queue.current, (plan) => save({ bookId, plan }), setState);
+
+  function onPlanChange(plan: StoryPlan) {
+    queue.current.pending = plan;
+    setState("saving");
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void flush(), SAVE_DELAY_MS);
+  }
+
+  // Leaving the page. React's unmount doesn't run when the tab closes or
+  // reloads, so the browser's own page events send what's waiting at once
+  // (the tab going to the background, or the page being left), and the
+  // browser asks before closing while a save is still waiting or running.
+  useEffect(() => {
+    const waiting = queue.current;
+    // While the planner is on screen the result shows as usual; after it
+    // unmounts there's nothing left to report to.
+    const sendNow = (report: (state: SaveState) => void) => {
+      if (timer.current) clearTimeout(timer.current);
+      void flushQueue(waiting, (plan) => save({ bookId, plan }), report);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") sendNow(setState);
+    };
+    const onPageHide = () => sendNow(setState);
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (waiting.pending === null && !waiting.running) return;
+      sendNow(setState);
+      event.preventDefault();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      // Leaving the planner inside the app: send what's waiting too.
+      sendNow(() => {});
+    };
+  }, [bookId, save]);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <JuniorPlanner initialPlan={initialPlan} onPlanChange={onPlanChange} />
+      <p role="status" aria-live="polite" className="text-base text-ink-muted">
+        {state === "saved" ? "Saved" : state === "saving" ? "Saving…" : "Not saved yet. Your answers are still here, and your next answer tries again."}
+      </p>
+    </div>
+  );
+}

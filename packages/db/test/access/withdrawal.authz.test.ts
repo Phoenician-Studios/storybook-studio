@@ -19,7 +19,7 @@ import {
   type OutgoingEmail,
   type VpcVerifier,
 } from "../../src/access";
-import { asset, auditLog, book, childProfile, contributor, family, mediaDeletion, page, parentUser, withdrawalDeletion } from "../../src/schema";
+import { asset, auditLog, book, childProfile, contributor, family, mediaDeletion, page, parentUser, storyPlan, withdrawalDeletion } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, ids, parent, seed } from "./seed";
 
@@ -347,6 +347,20 @@ describe("exportChildData", () => {
     const data = await exportChildData(as({ ...actors.parentA, grownUpPinVerified: true }), ids.famA);
     const kid = data.children.find((c) => c.profile.id === ids.childA)!;
     expect(kid.books.find((b) => b.id === ids.bookA)?.pages.map((p) => p.text)).toEqual(["Synthetic child text"]);
+  });
+
+  it("includes each book's story plan, answers as entered, and null where there's none", async () => {
+    const answers = { hero: { kind: "typed", text: " Pip teh dragon " } };
+    await db.insert(storyPlan).values({ bookId: ids.bookA, structure: "junior_spine", answers });
+    try {
+      const data = await exportChildData(as({ ...actors.parentA, grownUpPinVerified: true }), ids.famA);
+      const kid = data.children.find((c) => c.profile.id === ids.childA)!;
+      expect(kid.books.find((b) => b.id === ids.bookA)?.storyPlan).toEqual({ structure: "junior_spine", answers });
+      const sibling = data.children.find((c) => c.profile.id === ids.siblingA)!;
+      expect(sibling.books.every((b) => b.storyPlan === null)).toBe(true);
+    } finally {
+      await db.delete(storyPlan).where(eq(storyPlan.bookId, ids.bookA));
+    }
   });
 
   it("denied: without the grown-up PIN, and for a child", async () => {
