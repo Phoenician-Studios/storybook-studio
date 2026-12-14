@@ -99,6 +99,13 @@
       "when": 1797266464136,
       "tag": "0013_add_story_text_filter_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1797267793615,
+      "tag": "0014_add_legal_hold",
+      "breakpoints": true
     }
   ]
 }

@@ -228,3 +228,23 @@ export {
   type ReleaseCheck,
 } from "./releaseGate";
 export { moderationFields } from "../schema/enums";
+export {
+  clearLegalHold,
+  expireLegalHolds,
+  getFamilyLegalHolds,
+  legalHoldClearInput,
+  legalHoldReasonCode,
+  legalHoldStaffClearReason,
+  legalHoldSetInput,
+  LegalHoldRefusedError,
+  listActiveLegalHolds,
+  purgeLegalHoldRecords,
+  setLegalHold,
+  type FamilyLegalHolds,
+  type LegalHoldChange,
+  type LegalHoldClearInput,
+  type LegalHoldEventView,
+  type LegalHoldExpiryResult,
+  type LegalHoldSetInput,
+  type LegalHoldView,
+} from "./legalHold";

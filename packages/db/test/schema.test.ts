@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { getTableColumns, getTableName } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as schema from "../src/schema";
+import { legalHoldReasonCodes as policyReasonCodes, legalHoldStaffClearReasons } from "@storybook-studio/policy";
 import { childProfile } from "../src/schema";
 import { columnsOf, count, foreignKeysOf, migratedDb, now, seedFamily } from "./helpers";
 
@@ -37,6 +38,8 @@ const coreTables = [
   "ai_use_log",
   "ai_version",
   "retention_warning",
+  "legal_hold",
+  "legal_hold_event",
 ];
 
 describe("migrations", () => {
@@ -310,5 +313,69 @@ describe("deletion", () => {
     expect(db.prepare("SELECT id FROM child_profile").get()?.id).toBe(b.child);
     const log = db.prepare("SELECT family_id FROM audit_log WHERE id = 'l1'").get();
     expect(log?.family_id).toBeNull();
+  });
+});
+
+describe("legal_hold (SS-167)", () => {
+  it("uses the policy's reason codes and clear reasons", () => {
+    expect([...schema.legalHoldReasonCodes]).toEqual([...policyReasonCodes]);
+    expect(schema.legalHoldClearReasons.filter((r) => r !== "expired")).toEqual([...legalHoldStaffClearReasons]);
+  });
+
+  it("holds codes, staff IDs and dates only, no free text", () => {
+    const db = migratedDb();
+    expect(columnsOf(db, "legal_hold").sort()).toEqual(
+      ["id", "family_id", "reason_code", "set_by", "set_at", "expires_at", "cleared_at", "cleared_by", "clear_reason"].sort(),
+    );
+    expect(columnsOf(db, "legal_hold_event").sort()).toEqual(
+      [
+        "id",
+        "legal_hold_id",
+        "family_id",
+        "occurred_at",
+        "kind",
+        "actor_type",
+        "actor_id",
+        "reason_code",
+        "expires_at",
+        "previous_expires_at",
+        "family_held_before",
+        "family_held_after",
+        "clear_reason",
+      ].sort(),
+    );
+  });
+
+  it("rejects an unknown reason code, a hold that expires before it starts, a half-cleared hold and a second active hold per code", () => {
+    const db = migratedDb();
+    const a = seedFamily(db, "a");
+    const insert = db.prepare(
+      "INSERT INTO legal_hold (id, family_id, reason_code, set_by, set_at, expires_at, cleared_at, cleared_by, clear_reason) VALUES (?, ?, ?, 'staff-1', ?, ?, ?, ?, ?)",
+    );
+    expect(() => insert.run("h0", a.family, "because", now, now + 1, null, null, null)).toThrow(/CHECK/);
+    expect(() => insert.run("h0", a.family, "litigation", now, now, null, null, null)).toThrow(/CHECK/);
+    expect(() => insert.run("h0", a.family, "litigation", now, now + 1, now, null, null)).toThrow(/CHECK/);
+    insert.run("h1", a.family, "litigation", now, now + 1, null, null, null);
+    expect(() => insert.run("h2", a.family, "litigation", now, now + 1, null, null, null)).toThrow(/UNIQUE/);
+    insert.run("h3", a.family, "ncmec_report", now, now + 1, null, null, null);
+    // A cleared hold doesn't block a new one with the same code.
+    insert.run("h4", a.family, "abuse_investigation", now, now + 1, now, "staff-1", "matter_closed");
+    insert.run("h5", a.family, "abuse_investigation", now, now + 1, null, null, null);
+  });
+
+  it("keeps the hold record and its events when the family row goes, and deletes events with their hold", () => {
+    const db = migratedDb();
+    const a = seedFamily(db, "a");
+    db.prepare(
+      "INSERT INTO legal_hold (id, family_id, reason_code, set_by, set_at, expires_at, cleared_at, cleared_by, clear_reason) VALUES ('h1', ?, 'litigation', 'staff-1', ?, ?, ?, 'staff-1', 'matter_closed')",
+    ).run(a.family, now, now + 1, now);
+    db.prepare(
+      "INSERT INTO legal_hold_event (id, legal_hold_id, family_id, occurred_at, kind, actor_type, actor_id, reason_code, expires_at, family_held_before, family_held_after) VALUES ('e1', 'h1', ?, ?, 'set', 'staff', 'staff-1', 'litigation', ?, 0, 1)",
+    ).run(a.family, now, now + 1);
+    db.prepare("DELETE FROM family WHERE id = ?").run(a.family);
+    expect(db.prepare("SELECT family_id FROM legal_hold WHERE id = 'h1'").get()?.family_id).toBeNull();
+    expect(db.prepare("SELECT family_id FROM legal_hold_event WHERE id = 'e1'").get()?.family_id).toBeNull();
+    db.prepare("DELETE FROM legal_hold WHERE id = 'h1'").run();
+    expect(count(db, "legal_hold_event")).toBe(0);
   });
 });

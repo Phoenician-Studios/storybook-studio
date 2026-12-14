@@ -213,12 +213,16 @@ export const retentionSchedule: readonly RetentionRow[] = [
     deletion: "Deleted automatically, unless the law requires us to keep it",
   },
   {
+    // SS-167: staff set a legal hold with a reason code and an expiry
+    // (packages/policy legalHold.ts); the nightly retention sweep ends it
+    // when it expires, and normal deletion resumes that night. INTERIM,
+    // pending attorney review.
     id: "safety_holds",
-    data: "Material we had to report to NCMEC or child protective services",
-    keptFor: "1 year from the report, as federal law requires (18 U.S.C. §2258A(h)), or longer if legal process requires",
-    deletion: "Deleted automatically when the hold ends; a hold pauses normal deletion",
-    notEnforcedByJob:
-      "No hold records exist yet: the NCMEC and abuse-report flow (SS-108, SS-109) creates them and must add their rule. Today a hold is only family.legal_hold, which pauses every deletion rule.",
+    data: "Information we must keep for a legal reason: material reported to NCMEC or child protective services, or covered by a law-enforcement preservation request or a lawsuit",
+    keptFor:
+      "While the hold lasts: 1 year from a report to NCMEC (18 U.S.C. §2258A(h)); 90 days for a law-enforcement preservation request, renewable once for 90 more (18 U.S.C. §2703(f)); otherwise as long as the legal matter requires",
+    deletion:
+      "A hold pauses normal deletion; when it ends, normal deletion resumes automatically. The record that a hold existed (dates only, no content) is deleted 3 years after it ends",
   },
   {
     id: "print_files",

@@ -201,3 +201,24 @@ export const aiVersionFeatures = ["magic_polish"] as const;
 
 /** Who made the AI call a log row records (SS-82): a parent (helping, or in parent mode) or a child in kid mode. */
 export const aiUseActorTypes = ["parent", "child"] as const;
+
+/**
+ * Why a family is on legal hold (SS-167). The same closed list as
+ * `legalHoldReasonCodes` in packages/policy (a test keeps them in step); each
+ * code's default and minimum expiry are there. Staff pick a code, never type
+ * a reason.
+ */
+export const legalHoldReasonCodes = ["ncmec_report", "law_enforcement_request", "abuse_investigation", "litigation"] as const;
+
+/**
+ * Why a hold ended (SS-167): staff ended it (set in error, the matter
+ * closed, the authority released it) or it expired, which only the retention
+ * sweep records.
+ */
+export const legalHoldClearReasons = ["set_in_error", "matter_closed", "released_by_authority", "expired"] as const;
+
+/** What happened to a hold, for its audit trail (SS-167). */
+export const legalHoldEventKinds = ["set", "extended", "cleared", "expired"] as const;
+
+/** Who changed a hold (SS-167): staff, or the retention job when it expired. */
+export const legalHoldActorTypes = ["staff", "system"] as const;

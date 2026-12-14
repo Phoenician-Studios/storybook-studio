@@ -10,6 +10,8 @@ export const denyReasons = [
   "co_author_not_allowed",
   /** Staff can't do this, or not outside a review. */
   "staff_not_allowed",
+  /** Only staff may do this (legal holds, SS-167). */
+  "staff_only",
   /** A background job asked for something outside its one job. */
   "system_not_allowed",
   /** Only the backup job may do this. */

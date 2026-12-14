@@ -37,7 +37,7 @@ One D1 batch writes the `child_profile.deleted` audit row (IDs and counts only: 
 
 ## Legal hold
 
-`family.legal_hold` (staff only, no screen yet) pauses every deletion of the family's data, for the SS-108 and SS-109 cases where a law requires us to keep evidence (18 U.S.C. §2258A(h): a reported provider preserves the report's contents for a year). While it is set:
+`family.legal_hold` (set and cleared by staff with the legal-hold CLI, SS-167; no screen yet; see [legal-hold.md](legal-hold.md)) pauses every deletion of the family's data, for the SS-108 and SS-109 cases where a law requires us to keep evidence (18 U.S.C. §2258A(h): a reported provider preserves the report's contents for a year). While it is set:
 
 - a parent's own deletion is refused (`DeletionOnHoldError`) with a generic message, "We can’t delete this right now. Please contact us and we’ll help.", never the reason, so nothing tips anyone off about a report;
 - the withdrawal deletion skips the family, keeps it scheduled, logs `retention.withdrawal.held` (warn, a count) and tries again each night;

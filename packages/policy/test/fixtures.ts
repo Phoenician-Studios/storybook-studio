@@ -165,6 +165,12 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "retention.purgeNarration": familyA,
   "retention.purgeSessions": database,
   "retentionNotice.read": familyA,
+  "legalHold.read": familyA,
+  "legalHold.list": staffQueue,
+  "legalHold.set": familyA,
+  "legalHold.clear": familyA,
+  "legalHold.expire": familyA,
+  "legalHold.purgeRecords": database,
 };
 
 export interface Retarget {

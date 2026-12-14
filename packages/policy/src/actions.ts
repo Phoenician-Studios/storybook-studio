@@ -203,6 +203,33 @@ export interface ActionResourceMap {
    * which drafts will be deleted, and when. The family's parents.
    */
   "retentionNotice.read": FamilyResource;
+
+  /**
+   * See a family's legal holds (SS-167): which reason codes, set by whom,
+   * when they expire. Staff only; never the family, so a parent can't learn
+   * that a report was made.
+   */
+  "legalHold.read": FamilyResource;
+  /** List every active legal hold, to review expiries (SS-167). Staff only. */
+  "legalHold.list": StaffQueueResource;
+  /**
+   * Put a family on legal hold, or extend a hold (SS-167): every deletion of
+   * the family's data pauses until it ends. A reason code and an expiry, no
+   * free text. Staff only.
+   */
+  "legalHold.set": FamilyResource;
+  /** End a family's hold before it expires, with a closed clear reason (SS-167). Staff only. */
+  "legalHold.clear": FamilyResource;
+  /**
+   * End a family's holds that have expired (SS-167), so the deletions they
+   * paused resume. The retention job only.
+   */
+  "legalHold.expire": FamilyResource;
+  /**
+   * Delete the records of holds that ended 3 years ago (SS-167): IDs, codes
+   * and dates, no content. The retention job only.
+   */
+  "legalHold.purgeRecords": DatabaseResource;
 }
 
 export type Action = keyof ActionResourceMap;
@@ -273,6 +300,12 @@ const actionList = {
   "retention.purgeNarration": true,
   "retention.purgeSessions": true,
   "retentionNotice.read": true,
+  "legalHold.read": true,
+  "legalHold.list": true,
+  "legalHold.set": true,
+  "legalHold.clear": true,
+  "legalHold.expire": true,
+  "legalHold.purgeRecords": true,
 } satisfies Record<Action, true>;
 
 /** All actions, for tests and audit metadata. */
