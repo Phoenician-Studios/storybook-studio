@@ -120,7 +120,17 @@ export function touchedPages(doc: Y.Doc, update: Uint8Array): Set<string> | null
 
   const memo = new Map<Y.Item, Place | null>();
 
-  /** The place an item sits in (its parent), for an item of this update. */
+  /** Whether the room already has this ID. The room's own structs always win over the update's copies of them. */
+  const inDoc = (id: Y.ID): boolean => id.clock < Y.getState(doc.store, id.client);
+
+  /** The place of an item the room already has: where it really is, not where an update says it is. */
+  const placeOfDocItem = (id: Y.ID): Place | null => {
+    const known = docStruct(doc, id);
+    if (!(known instanceof Y.Item) || !(known.parent instanceof Y.AbstractType)) return null;
+    return placeOfType(known.parent);
+  };
+
+  /** The place an item sits in (its parent), for an item of this update the room doesn't have in full. */
   const placeOfLocal = (item: Y.Item, depth: number): Place | null => {
     if (depth > 1000) return null;
     const cached = memo.get(item);
@@ -128,6 +138,9 @@ export function touchedPages(doc: Y.Doc, update: Uint8Array): Set<string> | null
     memo.set(item, null); // cycle guard
     let result: Place | null = null;
     const parent: unknown = item.parent;
+    // An item the room partly has lands, for the rest, where its own references
+    // say (Yjs resolves the parent before it skips the known part), and those
+    // references are resolved against the room's document first.
     if (item.parentSub !== null) result = null;
     else if (typeof parent === "string") result = { root: parent, holder: "root" };
     else if (parent instanceof Y.ID) result = placeInside(parent, depth + 1);
@@ -139,32 +152,33 @@ export function touchedPages(doc: Y.Doc, update: Uint8Array): Set<string> | null
 
   /** The place inside the type an item creates (a `parent` reference). */
   const placeInside = (id: Y.ID, depth: number): Place | null => {
-    const mine = findIn(local.get(id.client), id.clock);
-    if (mine !== undefined) {
-      if (!(mine instanceof Y.Item) || !(mine.content instanceof Y.ContentType)) return null;
-      const outer = placeOfLocal(mine, depth);
-      if (outer === null) return null;
-      const type = mine.content.type;
-      const holder = type instanceof Y.XmlText ? "text" : type instanceof Y.XmlElement && type.nodeName === paragraphNodeName ? "paragraph" : null;
-      return holder === null ? null : { root: outer.root, holder };
+    if (inDoc(id)) {
+      const known = docStruct(doc, id);
+      if (!(known instanceof Y.Item) || !(known.content instanceof Y.ContentType)) return null;
+      return placeOfType(known.content.type);
     }
-    const known = docStruct(doc, id);
-    if (!(known instanceof Y.Item) || !(known.content instanceof Y.ContentType)) return null;
-    return placeOfType(known.content.type);
+    const mine = findIn(local.get(id.client), id.clock);
+    if (!(mine instanceof Y.Item) || !(mine.content instanceof Y.ContentType)) return null;
+    const outer = placeOfLocal(mine, depth);
+    if (outer === null) return null;
+    const type = mine.content.type;
+    const holder = type instanceof Y.XmlText ? "text" : type instanceof Y.XmlElement && type.nodeName === paragraphNodeName ? "paragraph" : null;
+    return holder === null ? null : { root: outer.root, holder };
   };
 
   /** The place of the item an item was typed next to (an origin reference). */
   const placeBeside = (id: Y.ID, depth: number): Place | null => {
+    if (inDoc(id)) return placeOfDocItem(id);
     const mine = findIn(local.get(id.client), id.clock);
-    if (mine !== undefined) return mine instanceof Y.Item ? placeOfLocal(mine, depth) : null;
-    const known = docStruct(doc, id);
-    if (!(known instanceof Y.Item) || !(known.parent instanceof Y.AbstractType)) return null;
-    return placeOfType(known.parent);
+    return mine instanceof Y.Item ? placeOfLocal(mine, depth) : null;
   };
+
+  /** An update's copy of a struct the room already has in full: Yjs skips it. */
+  const alreadyIntegrated = (s: Struct): boolean => s.id.clock + s.length <= Y.getState(doc.store, s.id.client);
 
   const roots = new Set<string>();
   for (const s of decoded.structs) {
-    if (!(s instanceof Y.Item)) continue;
+    if (!(s instanceof Y.Item) || alreadyIntegrated(s)) continue;
     const place = placeOfLocal(s, 0);
     if (place === null || !fits(s, place.holder)) return null;
     roots.add(place.root);
@@ -181,15 +195,16 @@ export function touchedPages(doc: Y.Doc, update: Uint8Array): Set<string> | null
     }
     for (const { clock, len } of ranges) {
       if (clock + len > known) return null;
-      const mine = local.get(client) ?? [];
-      for (const s of mine) {
-        if (s.id.clock + s.length <= clock || s.id.clock >= clock + len || !(s instanceof Y.Item)) continue;
+      for (const s of local.get(client) ?? []) {
+        if (s.id.clock + s.length <= clock || s.id.clock >= clock + len || !(s instanceof Y.Item) || alreadyIntegrated(s)) continue;
         const place = placeOfLocal(s, 0);
         if (place === null) return null;
         roots.add(place.root);
       }
       for (const s of (doc.store.clients.get(client) as Struct[] | undefined) ?? []) {
         if (s.id.clock + s.length <= clock || s.id.clock >= clock + len || !(s instanceof Y.Item)) continue;
+        // Already deleted in the room: a full state's delete set repeats it; nothing new happens there.
+        if (s.deleted) continue;
         const root = s.parent instanceof Y.AbstractType ? rootName(s.parent) : null;
         if (root === null) return null;
         roots.add(root);

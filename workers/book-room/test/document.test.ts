@@ -106,6 +106,40 @@ describe("touchedPages", () => {
     expect(touchedPages(server, deletion)).toEqual(new Set(["p1"]));
   });
 
+  it("places an update's copies of structs the room already has where they really are, not where the copy says", () => {
+    // The room: page p1 (protected) has a paragraph made by client 1.
+    const server = new Y.Doc();
+    server.clientID = 1;
+    setPageText(server, "p1", "Hello", "seed");
+    // A forged copy of client 1's first struct, claiming it is a paragraph on p2...
+    const forger = new Y.Doc();
+    forger.clientID = 1;
+    forger.getXmlFragment("page:p2").insert(0, [new Y.XmlElement("paragraph")]);
+    const forged = Y.encodeStateAsUpdate(forger);
+    // ...and new text inside "that paragraph", from another client.
+    const writer = new Y.Doc();
+    writer.clientID = 2;
+    Y.applyUpdate(writer, forged);
+    const sv = Y.encodeStateVector(writer);
+    (writer.getXmlFragment("page:p2").get(0) as Y.XmlElement).insert(0, [new Y.XmlText("sneaky")]);
+    const attack = Y.mergeUpdates([forged, Y.encodeStateAsUpdate(writer, sv)]);
+    // The new text would land in p1's real paragraph, so p1 is what it touches.
+    expect(touchedPages(server, attack)).toEqual(new Set(["p1"]));
+  });
+
+  it("doesn't count deletions the room already applied (a reconnect's full delete set)", () => {
+    const server = new Y.Doc();
+    setPageText(server, "p1", "Hello world", "seed");
+    ((server.getXmlFragment("page:p1").get(0) as Y.XmlElement).get(0) as Y.XmlText).delete(5, 6);
+    const coAuthor = new Y.Doc();
+    Y.applyUpdate(coAuthor, Y.encodeStateAsUpdate(server));
+    // Offline, on their own page only.
+    coAuthor.getXmlFragment("page:p2").insert(0, [new Y.XmlElement("paragraph")]);
+    const reply = Y.encodeStateAsUpdate(coAuthor, Y.encodeStateVector(server));
+    expect(Y.decodeUpdate(reply).ds.clients.size).toBeGreaterThan(0);
+    expect(touchedPages(server, reply)).toEqual(new Set(["p2"]));
+  });
+
   it("refuses garbage and accepts an empty update", () => {
     const { server } = setup();
     expect(touchedPages(server, new Uint8Array([9, 9, 9, 9]))).toBeNull();
