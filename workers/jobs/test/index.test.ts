@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import worker, { dispatchBatch, handlers, UnknownQueueError } from "../src/index";
+import { UnknownCronError } from "../src/scheduled";
 import { batch, env, fakeQueue, memoryLogger, message, printRenderBody, retentionBody } from "./helpers";
 
 describe("jobs Worker", () => {
@@ -34,9 +35,10 @@ describe("jobs Worker", () => {
     expect(m.retried).not.toBeNull();
   });
 
-  it("the scheduled handler enqueues the retention sweep", async () => {
+  // The hourly run itself (with the ZIP clean-up on D1) is in src/index.authz.test.ts.
+  it("the scheduled handler refuses a schedule it doesn't know, and enqueues nothing", async () => {
     const queue = fakeQueue();
-    await worker.scheduled({ cron: "17 8 * * *", scheduledTime: Date.now() }, env(queue));
-    expect(queue.sent).toHaveLength(1);
+    await expect(worker.scheduled({ cron: "17 8 * * *", scheduledTime: Date.UTC(2026, 11, 14, 8, 17) }, env(queue))).rejects.toBeInstanceOf(UnknownCronError);
+    expect(queue.sent).toHaveLength(0);
   });
 });

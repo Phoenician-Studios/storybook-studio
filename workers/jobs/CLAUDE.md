@@ -1,6 +1,6 @@
 # workers/jobs/CLAUDE.md
 
-The background jobs Worker (SS-33): queue consumers for print rendering, vendor order submission, AI jobs and retention, the dead-letter alert, the nightly retention cron and the nightly database backup (SS-35, [docs/backups.md](../../docs/backups.md)). The root `CLAUDE.md` rules apply here in full. Operations (alerts, redriving, deploys) are in [docs/background-jobs.md](../../docs/background-jobs.md).
+The background jobs Worker (SS-33): queue consumers for print rendering, vendor order submission, AI jobs and retention, the dead-letter alert, one hourly Cron Trigger (SS-177) that runs the nightly retention sweep, the nightly database backup (SS-35, [docs/backups.md](../../docs/backups.md)) and the hourly clean-up of the parents' download ZIPs (SS-166). The root `CLAUDE.md` rules apply here in full. Operations (alerts, redriving, deploys) are in [docs/background-jobs.md](../../docs/background-jobs.md).
 
 ## Layout
 
@@ -9,7 +9,8 @@ The background jobs Worker (SS-33): queue consumers for print rendering, vendor 
 | `src/queues.ts` | **Single source of truth** for queue names, retries, batch sizes, DLQs and the cron schedule |
 | `src/messages.ts` | zod schemas for every queue message (IDs only, strict). `@storybook-studio/jobs/messages` for producers |
 | `src/consumer.ts` | Validates each message, runs its handler, acks or retries it with exponential backoff |
-| `src/index.ts` | Worker entry: routes a batch by queue name, and the cron to `handlers/retention-cron.ts` |
+| `src/index.ts` | Worker entry: routes a batch by queue name, and the cron to `scheduled.ts` |
+| `src/scheduled.ts` | The one hourly trigger (SS-177): runs the jobs due that hour (`cronTasksAt` in `queues.ts`), each isolated, and fails the run if any failed |
 | `src/print/` | Print rendering (SS-97): `html.ts` (the documents, from packages/book-layout only), `renderer.ts` (the `PdfRenderer` interface and Browser Rendering, one browser per job, closed in `finally`), `preflight.ts` (pdf-lib: page count, sizes with bleed, embedded fonts; stamps Trim and Bleed boxes). Tests use the fake in `test/print-fakes.ts` |
 | `src/handlers/` | One module per job type, plus `dead-letter.ts` (alerts), `retention-cron.ts`, `backup-cron.ts` (the nightly D1 export, as the backup system actor) and `data-export-cron.ts` (the hourly clean-up of the parents' download ZIPs, SS-166, as the retention system actor) |
 | `src/runtime.ts` | Structural types for the Workers runtime pieces used (batches, messages, producers, `Env`) |
@@ -30,6 +31,7 @@ The background jobs Worker (SS-33): queue consumers for print rendering, vendor 
 - **Never log child content or personal information.** Log IDs, counts, queue names and error class names only (`errorName()`), never `error.message` or a message body.
 - **Retention is a product feature.** The sweep must fail (and so retry and alert) when a rule fails; never swallow a deletion error. Each rule names the schedule rows it `enforces`; `test/retention.test.ts` fails if a row of `retentionSchedule` has no rule and no `notEnforcedByJob` reason, so a new row needs a rule (with tests in `src/handlers/retention.authz.test.ts` and `packages/db/test/access/retention.authz.test.ts`) or a reason. Deletions that need a warning check in SQL that it was recorded `minimumWarningDays` before. Email goes through the `Mailer` in `src/email.ts` (none configured yet: the reminder and warning-email rules fail safe and log; warnings wait in the `retention_warning` outbox). See [docs/retention.md](../../docs/retention.md).
 - **Browser Rendering (SS-97):** never call the real service in tests or CI (use the fake renderer). Keep one browser per job, closed in `finally`, and the print-render queue's concurrency between 1 and 3 (the free plan allows 3 browsers and 10 browser-minutes a day). Never enable a paid plan. See [docs/background-jobs.md](../../docs/background-jobs.md#print-rendering-ss-97).
+- **One Cron Trigger per environment (SS-177).** The Workers Free plan allows 5 per account across dev, staging and production. Don't add a trigger: add the job to `cronTasksAt` in `src/queues.ts` and `cronTaskHandlers` in `src/scheduled.ts` instead.
 - **Changing a queue:** edit `src/queues.ts`, `wrangler.jsonc` for every environment (and `apps/web/wrangler.jsonc` producers), then run `npm test`. A new queue also needs creating in Cloudflare for dev, staging and production (with its `-dlq`) before the deploy.
 
 ## Commands (run from the repo root)

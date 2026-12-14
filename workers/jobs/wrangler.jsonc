@@ -1,5 +1,5 @@
 // Background jobs Worker (SS-33). Consumes the job queues and their
-// dead-letter queues, and runs the nightly retention cron. See
+// dead-letter queues, and runs one hourly Cron Trigger (SS-177). See
 // docs/background-jobs.md and workers/jobs/CLAUDE.md.
 //
 // Environments mirror apps/web/wrangler.jsonc (SS-29): the top level is LOCAL
@@ -47,10 +47,12 @@
     "APP_ENV": "local",
     "D1_DATABASE_ID": "00000000-0000-0000-0000-000000000000"
   },
-  // Nightly retention sweep at 08:17 UTC, then the database backup at 09:41
-  // UTC (src/queues.ts retentionCron, backupCron).
+  // One hourly trigger at minute 17 (SS-177, src/queues.ts hourlyCron): the
+  // ZIP clean-up every hour, the retention sweep at 08:17 UTC and the
+  // database backup at 09:17 UTC. One per environment keeps the account
+  // within the free plan's 5 Cron Triggers.
   "triggers": {
-    "crons": ["17 8 * * *", "41 9 * * *", "53 * * * *"]
+    "crons": ["17 * * * *"]
   },
   "d1_databases": [
     {
@@ -177,7 +179,7 @@
         "D1_DATABASE_ID": "b55af0f6-27d7-4f7f-a8f3-7fd0def514e3"
       },
       "triggers": {
-        "crons": ["17 8 * * *", "41 9 * * *", "53 * * * *"]
+        "crons": ["17 * * * *"]
       },
       "d1_databases": [
         {
@@ -303,7 +305,7 @@
         "D1_DATABASE_ID": "ef29a0da-2345-45dd-9eec-e07df5f99a34"
       },
       "triggers": {
-        "crons": ["17 8 * * *", "41 9 * * *", "53 * * * *"]
+        "crons": ["17 * * * *"]
       },
       "d1_databases": [
         {
@@ -429,7 +431,7 @@
         "D1_DATABASE_ID": "153a1e4b-3beb-4934-9703-3f85495fc332"
       },
       "triggers": {
-        "crons": ["17 8 * * *", "41 9 * * *", "53 * * * *"]
+        "crons": ["17 * * * *"]
       },
       "d1_databases": [
         {

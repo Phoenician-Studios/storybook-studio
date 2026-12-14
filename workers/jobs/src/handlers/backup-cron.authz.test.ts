@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { BackupBucket, D1ExportClient } from "@storybook-studio/db/access";
 import { getPlatformProxy } from "wrangler";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { backupCron } from "../queues";
+import { hourlyCron } from "../queues";
 import type { Env } from "../runtime";
 import { memoryLogger } from "../../test/helpers";
 import { handleBackupCron } from "./backup-cron";
@@ -72,7 +72,7 @@ beforeEach(async () => {
 });
 
 describe("backup cron", () => {
-  const event = { cron: backupCron, scheduledTime: Date.UTC(2026, 11, 14, 9, 41) };
+  const event = { cron: hourlyCron, scheduledTime: Date.UTC(2026, 11, 14, 9, 17) };
 
   it("allowed: the backup job exports the database to the backups bucket", async () => {
     const log = memoryLogger();

@@ -11,7 +11,7 @@ R2 media (drawings, uploads, audio, PDFs) is not exported: R2 is already durable
 
 ## The nightly export
 
-- **When:** 09:41 UTC (cron `41 9 * * *` in `workers/jobs`), after the 08:17 UTC retention sweep, so data deleted that night isn't copied into the new export.
+- **When:** 09:17 UTC (the 09:00 UTC run of the jobs Worker's hourly trigger `17 * * * *`, SS-177), the hour after the 08:17 UTC retention sweep, so data deleted that night isn't copied into the new export.
 - **How:** the jobs Worker acts as the backup **system actor**. The policy allows it `database.backup` and nothing else (`packages/policy`). It calls the D1 export API, waits for the dump, and streams it to `d1/<timestamp>.sql` in the backups bucket. Object keys hold a timestamp only.
 - **Retention:** each run first deletes exports older than 30 days. The bucket's lifecycle rule ("Delete D1 backups after 30 days", prefix `d1/`) is the backstop. Both are set in dev, staging and production.
 - **Failure:** any failure is logged as `backup.failed` (error level, `alert: true`) and fails the scheduled run, so Workers Issues reports it. The run isn't retried; Time Travel covers the gap, and the next night tries again.
@@ -24,7 +24,7 @@ The export API needs a Cloudflare API token. Until it is set, the backup fails c
 1. In the Cloudflare dashboard, create an API token with **Account → D1 → Edit**, for the Storybook Studio account only. Nothing else.
 2. From `workers/jobs`: `npx wrangler secret put D1_EXPORT_API_TOKEN --env <dev|staging|production>`. Use a different token per environment if possible.
 3. The account ID reaches the Worker at deploy time (`--var CF_ACCOUNT_ID`, from the `CLOUDFLARE_ACCOUNT_ID` secret in CI). The database ID is the `D1_DATABASE_ID` var in `workers/jobs/wrangler.jsonc`.
-4. After the next 09:41 UTC run, check the jobs Worker's logs for `backup.completed`.
+4. After the next 09:17 UTC run, check the jobs Worker's logs for `backup.completed`.
 
 ## Backups and deletion
 
@@ -44,7 +44,7 @@ When a child's data is deleted (by the parent, after a withdrawal, or by a reten
 | D1 Time Travel | Up to 30 days of point-in-time history | Cloudflare's fixed window; it can't be shortened |
 | R2 media (drawings, uploads, audio) | Not backed up: deleted from R2 directly | — |
 
-So the longest any deleted record survives is 30 days after its deletion, which is what the posted schedule says (interim legal positions, SS-115 and SS-35). The retention sweep runs at 08:17 UTC, before the 09:41 UTC export, so data deleted that night is never copied into a new export. Backups are never read to serve the app; a restore follows the runbook below, which re-applies every deletion first.
+So the longest any deleted record survives is 30 days after its deletion, which is what the posted schedule says (interim legal positions, SS-115 and SS-35). The retention sweep runs at 08:17 UTC, before the 09:17 UTC export, so data deleted that night is never copied into a new export. Backups are never read to serve the app; a restore follows the runbook below, which re-applies every deletion first.
 
 ## Restore runbook
 
