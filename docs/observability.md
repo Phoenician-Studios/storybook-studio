@@ -15,7 +15,7 @@ Events are written on the server, by the data-access function that completes the
 
 **What a data point holds:** the event name, `APP_ENV` and the dimensions above. **What it never holds:** any ID (family, parent, child, book, order), a hashed or pseudonymous ID, an IP, user agent, URL, free text or child content. The event schema is strict, so anything else is rejected. Metrics are counts and ratios of counts, not per-family funnels.
 
-**Consent.** An event is written only when the family has granted the separate `analytics` consent (the toggle that already exists in the consent model). Without it, nothing is written. See "Open decisions" below.
+**Consent.** An event is written only when the family has granted the separate `analytics` consent (the "Product analytics" toggle under Privacy and sharing, off by default; SS-62, [consent.md](consent.md)). Without it, nothing is written. See "Open decisions" below.
 
 **Where events are emitted.** The features that complete these actions don't exist yet (story plans, book completion, checkout). Each feature ticket calls `recordProductEvent` from its data-access function, which already holds the family's consents (`FamilyScope`), with the `ANALYTICS` binding from `apps/web/lib/bindings.ts`. A failure to write is logged as a warning and never breaks the request.
 

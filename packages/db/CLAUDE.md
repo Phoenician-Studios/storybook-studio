@@ -17,7 +17,7 @@ The D1 (SQLite) schema, written with Drizzle ORM, its SQL migrations, and the da
 | `src/access/authorize.ts` | Calls `decide` from `@storybook-studio/policy`; on a denial (or a missing resource) writes an `audit_log` row and throws `AccessDeniedError` |
 | `src/access/loaders.ts` | Builds policy resources from rows: family consents (latest row per purpose), book contributors, page credits, staff-review state |
 | `src/access/auth/` | Parent sign-up and sign-in (SS-60): Better Auth on D1, Turnstile, email verification, and `getParentActor` (session to policy actor). See [docs/auth.md](../../docs/auth.md) |
-| `src/access/consent/` | Verifiable parental consent (SS-61): status and history, recording VPC after a pluggable `VpcVerifier` confirms the parent, and revocation, each with an `audit_log` row. See [docs/consent.md](../../docs/consent.md) |
+| `src/access/consent/` | Verifiable parental consent (SS-61): status and history, recording VPC after a pluggable `VpcVerifier` confirms the parent, revocation, and the separate-consent toggles (SS-62, `setSeparateConsent`), each with an `audit_log` row. See [docs/consent.md](../../docs/consent.md) |
 | `src/access/media/` | R2 media (SS-32): object keys, signed URL tokens, issuing URLs (after `authorize()`) and redeeming them. See [docs/media-storage.md](../../docs/media-storage.md) |
 | `src/access/backups/` | Nightly D1 export (SS-35): the export API client, storing the dump in the backups bucket and pruning after 30 days, after `authorize("database.backup")`. See [docs/backups.md](../../docs/backups.md) |
 | `scripts/order-dump.mjs`, `scripts/restore-drill.mjs` | Restore helpers: reorder an export for an empty database, and the CI restore drill (`npm run db:restore-drill`) |

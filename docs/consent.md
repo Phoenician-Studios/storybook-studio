@@ -31,6 +31,37 @@ Every grant and revocation also writes an `audit_log` row (`consent.granted` / `
 - **Policy** (`packages/policy/src/can.ts`): `childDataActions` lists every action that collects, changes or passes on child data (creating or changing a child profile, books, pages and credits, uploads, approval, sharing, gallery, invites and orders). Each one needs `vpc` on the resource's family **for every actor, the family's parent included**. Children and co-authors need `vpc` for every action at all. Reading, listing and deleting stay open to the family's parent, so they can review and delete at any time.
 - **Data access** (`packages/db/src/access/consent/`): the policy reads the latest row per purpose on every request, so a grant or revocation takes effect at once. Media URLs re-check `vpc` when redeemed (SS-32).
 
+## Separate-consent toggles (SS-62)
+
+COPPA lets the service disclose what is **integral** to it under VPC alone; every other disclosure needs its own consent (Legal Workplan §1 item 2, §2.2). Each one is a toggle, never bundled.
+
+**The table.** `packages/policy/src/disclosures.ts` is the integral/separate-consent table, the single source for the toggles. Each row is `integral` (no toggle), `separate` (a toggle) or `prohibited` (never allowed). Its classification is the Legal Workplan's working table, every row **[ATTORNEY]**; the final data map and table come from **SS-53**. Where the classification is uncertain (AI processing), the row takes the stricter class.
+
+| Row | Class | Toggle (`purpose`) | Refused on the server while off |
+|---|---|---|---|
+| Printer and carrier | integral | none | |
+| Payment processor | integral | none | |
+| Hosting, database, storage, parent email | integral | none | |
+| AI providers (no training, minimal retention) | separate | AI helpers (`ai_features`) | Every AI endpoint, with the per-child AI level (packages/ai, not built yet) |
+| Stored narration | separate | Narration recording (`narration`) | Narration recording and upload (Phase 2, SS-19, not built yet) |
+| Invited co-authors | separate | Invited co-authors (`co_authors`) | `book.inviteCoAuthor`, and every co-author action |
+| Private share links | separate | Private family share links (`share_links`) | `book.createShareLink` |
+| Public gallery | separate | Public gallery requests (`gallery`) | `book.publishToGallery` |
+| First-party product metrics | separate | Product analytics (`analytics`) | `recordProductEvent` writes nothing |
+| Vendors that train on data; third-party trackers | prohibited | none | Never used |
+
+**Defaults.** Every toggle is off. No row means off, and VPC alone grants none of them; granting VPC again after a withdrawal leaves them off.
+
+**Enforcement.** `decide()` (`packages/policy/src/can.ts`) refuses each row's `actions` with `consent_required` while its purpose isn't granted, whoever asks, after the action's own rule (which also lists the consent). A test checks that no action depends on a separate consent the table doesn't list for it. Features that aren't policy actions (`otherGates`) check the purpose themselves: the analytics writer already does, and the AI and narration tickets must.
+
+**Changing a toggle.** `setSeparateConsent` (`packages/db/src/access/consent/separate.ts`) appends a `granted` or `revoked` row for that one purpose (method null, the current notice version) and a `consent.granted` / `consent.revoked` audit row, in one batch. Turning one on needs VPC (`consent.grantSeparate`); turning one off is always open to the family's parent (`consent.record`) and takes effect on the next request. Children and other families are refused.
+
+**Concurrent changes.** D1 has no interactive transactions, so these writes don't trust the consents loaded at the start of the request. Each one puts its condition in the SQL of its batch (`packages/db/src/access/consent/writes.ts`), checked when the batch runs: a grant is written only if VPC is still granted, and a withdrawal revokes every purpose granted at that moment. A toggle turned on while VPC is being withdrawn either lands first and is revoked with it, or finds VPC gone, writes nothing, and the parent is told to give consent first. New rows are never timestamped earlier than the family's newest consent row, so "latest row wins" follows the order the writes committed in.
+
+**Screen.** `/settings/consent` shows "Privacy and sharing" (Settings mockup board): one switch per `separate` row in table order, each its own form, locked until VPC is given. The labels and explanations are **draft** copy until counsel's consent flow copy (Legal Workplan §4).
+
+**Adding a disclosure.** Add a row to the table. A new separate purpose also goes in `consentPurposes` (policy and `packages/db/src/schema/enums.ts`, with a migration for the CHECK constraint); the toggle, the gate and the tests follow from the row.
+
 ## Revoking
 
 `revokeParentalConsent` writes a `revoked` row (and an audit row) for `vpc` and for every separate consent the family had granted, since none of those stands without VPC. From the next request children can't do anything, co-authors lose access, and no child data is written or processed. The parent can still see and delete the family's data. Granting VPC again leaves the separate consents off until the parent turns each back on.

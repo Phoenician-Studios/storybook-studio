@@ -1,5 +1,5 @@
-import type { ConsentPurpose } from "@storybook-studio/policy";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { consentPurposes, type ConsentPurpose } from "@storybook-studio/policy";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { auditLog, consentRecord } from "../../schema";
 import { authorize } from "../authorize";
 import type { AccessContext } from "../context";
@@ -7,6 +7,7 @@ import { InvalidInputError } from "../errors";
 import { loadFamilyScope } from "../loaders";
 import { ConsentVerificationError } from "./errors";
 import type { ConsentMethod, VpcVerifier } from "./verifier";
+import { conditionalConsentWrite, isGranted, lastGrantedNotice } from "./writes";
 
 // Verifiable parental consent (SS-61). Consent rows are append-only (one
 // purpose per row, never updated); each grant or revocation also writes an
@@ -38,13 +39,13 @@ export interface ConsentHistoryEntry {
 }
 
 /** Notice versions are short labels such as `direct-notice-2026-12-draft`. */
-const noticeVersionPattern = /^[a-z0-9][a-z0-9.-]{0,63}$/;
+export const noticeVersionPattern = /^[a-z0-9][a-z0-9.-]{0,63}$/;
 
-function familyTarget(familyId: string) {
+export function familyTarget(familyId: string) {
   return { type: "family", id: familyId } as const;
 }
 
-async function currentStatus(ctx: AccessContext, familyId: string): Promise<ConsentStatus> {
+export async function currentStatus(ctx: AccessContext, familyId: string): Promise<ConsentStatus> {
   const scope = await loadFamilyScope(ctx.db, familyId);
   if (!scope.consents.has("vpc")) return { vpc: null, granted: [...scope.consents] };
   const [grant] = await ctx.db
@@ -169,33 +170,20 @@ export async function revokeParentalConsent(ctx: AccessContext, familyId: string
   const family = await loadFamilyScope(ctx.db, familyId);
   await authorize(ctx, "consent.record", { type: "family", family }, familyTarget(familyId));
   if (ctx.actor.kind !== "parent") throw new Error("consent.record allowed a non-parent");
-  if (family.consents.size === 0) return currentStatus(ctx, familyId);
 
-  // The notice version each purpose was last granted under, for its revocation row.
-  const grants = await ctx.db
-    .select({ purpose: consentRecord.purpose, noticeVersion: consentRecord.noticeVersion })
-    .from(consentRecord)
-    .where(and(eq(consentRecord.familyId, familyId), isNull(consentRecord.childProfileId), eq(consentRecord.action, "granted")))
-    .orderBy(asc(consentRecord.recordedAt), asc(sql`rowid`));
-  const versions = new Map<ConsentPurpose, string>();
-  for (const grant of grants) versions.set(grant.purpose, grant.noticeVersion);
-
-  // VPC last, so the separate consents are already off when it goes.
-  const purposes = [...family.consents].sort((a, b) => Number(a === "vpc") - Number(b === "vpc"));
-  const parentUserId = ctx.actor.parentUserId;
-  const statements = purposes.flatMap((purpose) => {
-    const row = {
-      id: crypto.randomUUID(),
-      familyId,
-      parentUserId,
-      purpose,
-      action: "revoked" as const,
-      method: null,
-      noticeVersion: versions.get(purpose) ?? "unknown",
-    };
-    return [ctx.db.insert(consentRecord).values(row), auditRow(ctx, familyId, row, "consent.revoked")];
-  });
-  const [first, ...rest] = statements;
+  // Every purpose, not just those granted in the snapshot loaded above: each
+  // revocation is written only if that purpose is granted when the batch
+  // runs, so a toggle turned on by a concurrent request is revoked too
+  // (./writes.ts). VPC last, so the separate consents are already off when
+  // it goes. Nothing is written if nothing is granted.
+  const purposes = [...consentPurposes].sort((a, b) => Number(a === "vpc") - Number(b === "vpc"));
+  const [first, ...rest] = purposes.flatMap((purpose) =>
+    conditionalConsentWrite(
+      ctx,
+      { familyId, purpose, action: "revoked", noticeVersion: lastGrantedNotice(familyId, purpose) },
+      isGranted(familyId, purpose),
+    ),
+  );
   if (first === undefined) return currentStatus(ctx, familyId);
   await ctx.db.batch([first, ...rest]);
   return currentStatus(ctx, familyId);

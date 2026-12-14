@@ -4,6 +4,18 @@
 export type { Actor, AdminActor, ChildActor, ParentActor, SystemActor } from "./actors";
 export { actions, isAction, type Action, type ActionResourceMap, type ResourceFor } from "./actions";
 export { can, childDataActions, decide, systemJobActions } from "./can";
+export {
+  disclosures,
+  isSeparateConsentPurpose,
+  separateConsentPurposes,
+  separateConsentsFor,
+  separateConsentToggles,
+  type Disclosure,
+  type IntegralDisclosure,
+  type ProhibitedDisclosure,
+  type SeparateConsentPurpose,
+  type SeparateDisclosure,
+} from "./disclosures";
 export { allow, deny, denyReasons, type Decision, type DenyReason } from "./decision";
 export { relationTo, type Relation } from "./relation";
 export {

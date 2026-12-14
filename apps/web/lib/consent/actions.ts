@@ -6,7 +6,9 @@ import {
   InvalidInputError,
   recordParentalConsent,
   revokeParentalConsent,
+  setSeparateConsent,
 } from "@storybook-studio/db/access";
+import { isSeparateConsentPurpose } from "@storybook-studio/policy";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { currentParent } from "@/lib/auth";
@@ -26,6 +28,12 @@ const grantForm = z.object({
 });
 
 const revokeForm = z.object({ confirmRevoke: z.literal("yes") });
+
+// One toggle from the integral/separate-consent table (SS-62).
+const toggleForm = z.object({
+  purpose: z.string().refine(isSeparateConsentPurpose),
+  value: z.enum(["on", "off"]),
+});
 
 /** The verification fields (`vpc_*`) as plain strings, for the verifier to check. */
 function verificationFields(formData: FormData): Record<string, string> {
@@ -100,4 +108,42 @@ export async function revokeParentalConsentAction(formData: FormData): Promise<v
   if (outcome === "signed_out") redirect("/sign-in");
   if (outcome === "revoked") redirect("/settings/consent?revoked=1");
   redirect(`/settings/consent?error=${outcome}`);
+}
+
+type ToggleOutcome = "saved" | "invalid" | "vpc" | "failed" | "signed_out";
+
+async function toggle(formData: FormData): Promise<ToggleOutcome> {
+  const parent = await currentParent();
+  if (!parent) return "signed_out";
+  const form = toggleForm.safeParse({ purpose: formData.get("purpose"), value: formData.get("value") });
+  if (!form.success) return "invalid";
+
+  const { db } = await getBindings();
+  try {
+    await setSeparateConsent({ db, actor: parent }, parent.familyId, {
+      purpose: form.data.purpose,
+      granted: form.data.value === "on",
+      // The notice the parent is shown with the toggles on this page.
+      noticeVersion: directNotice.version,
+    });
+    return "saved";
+  } catch (error) {
+    if (error instanceof AccessDeniedError) {
+      serverLog.log("warn", "consent.toggle_refused", { error: errorName(error), reason: error.reason });
+      return error.reason === "consent_required" ? "vpc" : "failed";
+    }
+    if (error instanceof InvalidInputError) return "invalid";
+    throw error;
+  }
+}
+
+/**
+ * Turn one separate-consent toggle on or off for the signed-in parent's
+ * family (SS-62). The family comes from the session, never the form.
+ */
+export async function setSeparateConsentAction(formData: FormData): Promise<void> {
+  const outcome = await toggle(formData);
+  if (outcome === "signed_out") redirect("/sign-in");
+  if (outcome === "saved") redirect("/settings/consent?saved=1#privacy");
+  redirect(`/settings/consent?toggleError=${outcome}#privacy`);
 }

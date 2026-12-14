@@ -9,6 +9,7 @@ const currentParent = vi.fn();
 const getBindings = vi.fn();
 const recordParentalConsent = vi.fn();
 const revokeParentalConsent = vi.fn();
+const setSeparateConsent = vi.fn();
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: () => getBindings() }));
 vi.mock("@/lib/log", () => ({ serverLog: { log: () => undefined }, errorName: (e: unknown) => (e instanceof Error ? e.name : "unknown") }));
@@ -16,6 +17,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   recordParentalConsent: (...args: unknown[]) => recordParentalConsent(...args),
   revokeParentalConsent: (...args: unknown[]) => revokeParentalConsent(...args),
+  setSeparateConsent: (...args: unknown[]) => setSeparateConsent(...args),
 }));
 
 class Redirected extends Error {
@@ -32,7 +34,7 @@ vi.mock("next/navigation", () => ({
 const { AccessDeniedError, ConsentVerificationError } = await import("@storybook-studio/db/access");
 const { directNotice } = await import("./notice");
 const { localTestVerifier } = await import("./verifiers");
-const { grantParentalConsent, revokeParentalConsentAction } = await import("./actions");
+const { grantParentalConsent, revokeParentalConsentAction, setSeparateConsentAction } = await import("./actions");
 
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
 const db = { synthetic: true };
@@ -50,6 +52,8 @@ beforeEach(() => {
   getBindings.mockReset();
   recordParentalConsent.mockReset();
   revokeParentalConsent.mockReset();
+  setSeparateConsent.mockReset();
+  setSeparateConsent.mockResolvedValue({ vpc: null, granted: [] });
   getBindings.mockResolvedValue({ db, appEnv: "local" });
   recordParentalConsent.mockResolvedValue({ vpc: null, granted: [] });
   revokeParentalConsent.mockResolvedValue({ vpc: null, granted: [] });
@@ -151,5 +155,58 @@ describe("localTestVerifier", () => {
     expect(await localTestVerifier.verify({ vpc_local_test: "confirm" }, subject)).toEqual({ verified: true });
     expect(await localTestVerifier.verify({ vpc_local_test: "yes" }, subject)).toEqual({ verified: false });
     expect(await localTestVerifier.verify(null, subject)).toEqual({ verified: false });
+  });
+});
+
+describe("setSeparateConsentAction (SS-62)", () => {
+  it("allowed: turns one toggle on for the session's family, under the current notice", async () => {
+    currentParent.mockResolvedValue(parentA);
+    await expect(setSeparateConsentAction(form({ purpose: "narration", value: "on", familyId: "fam-b" }))).rejects.toEqual(
+      new Redirected("/settings/consent?saved=1#privacy"),
+    );
+    expect(setSeparateConsent).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a", {
+      purpose: "narration",
+      granted: true,
+      noticeVersion: directNotice.version,
+    });
+  });
+
+  it("allowed: turns one toggle off", async () => {
+    currentParent.mockResolvedValue(parentA);
+    await expect(setSeparateConsentAction(form({ purpose: "analytics", value: "off" }))).rejects.toBeInstanceOf(Redirected);
+    expect(setSeparateConsent.mock.calls[0]?.[2]).toMatchObject({ purpose: "analytics", granted: false });
+  });
+
+  it("cross-family: a family ID in the form is ignored", async () => {
+    currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c" });
+    await expect(setSeparateConsentAction(form({ purpose: "gallery", value: "on", familyId: "fam-a" }))).rejects.toBeInstanceOf(Redirected);
+    expect(setSeparateConsent.mock.calls[0]?.[1]).toBe("fam-c");
+  });
+
+  it("denied: no verified session, no change", async () => {
+    currentParent.mockResolvedValue(null);
+    await expect(setSeparateConsentAction(form({ purpose: "narration", value: "on" }))).rejects.toEqual(new Redirected("/sign-in"));
+    expect(setSeparateConsent).not.toHaveBeenCalled();
+  });
+
+  it("refuses VPC, unknown purposes and bad values before reaching the data layer", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const bad: Record<string, string>[] = [{ purpose: "vpc", value: "off" }, { purpose: "marketing", value: "on" }, { purpose: "narration", value: "yes" }, {}];
+    for (const fields of bad) {
+      await expect(setSeparateConsentAction(form(fields))).rejects.toEqual(new Redirected("/settings/consent?toggleError=invalid#privacy"));
+    }
+    expect(setSeparateConsent).not.toHaveBeenCalled();
+  });
+
+  it("maps a missing VPC and other policy denials to generic errors", async () => {
+    currentParent.mockResolvedValue(parentA);
+    setSeparateConsent.mockRejectedValueOnce(new AccessDeniedError("consent_required"));
+    await expect(setSeparateConsentAction(form({ purpose: "narration", value: "on" }))).rejects.toEqual(
+      new Redirected("/settings/consent?toggleError=vpc#privacy"),
+    );
+    setSeparateConsent.mockRejectedValueOnce(new AccessDeniedError("outside_family"));
+    await expect(setSeparateConsentAction(form({ purpose: "narration", value: "on" }))).rejects.toEqual(
+      new Redirected("/settings/consent?toggleError=failed#privacy"),
+    );
   });
 });

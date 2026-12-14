@@ -1,6 +1,7 @@
 import { isAction, type Action, type ResourceFor } from "./actions";
 import type { Actor, SystemActor } from "./actors";
 import { deny, type Decision } from "./decision";
+import { separateConsentsFor } from "./disclosures";
 import { relationTo, type Relation } from "./relation";
 import { familyOf } from "./resources";
 import { rules } from "./rules";
@@ -48,8 +49,10 @@ export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Ac
  * - A co-author acts only while the family's `co_authors` consent stands.
  *   Revoking it ends every invited adult's access at once.
  * After the rule allows it, a child-data action (`childDataActions`) still
- * needs `vpc` on the resource's family, whoever asks. Applying it last means
- * it never changes the reason for a request the rule already denies.
+ * needs `vpc` on the resource's family, whoever asks, and an action listed
+ * in the integral/separate-consent table (./disclosures.ts) needs that row's
+ * separate consent. Applying these last means they never change the reason
+ * for a request the rule already denies.
  */
 export function decide<A extends Action>(actor: Actor, action: A, resource: ResourceFor<A>): Decision {
   // Callers can be plain JavaScript or pass a string from a log; unknown actions are denied.
@@ -67,6 +70,9 @@ export function decide<A extends Action>(actor: Actor, action: A, resource: Reso
   const rule = rules[action] as (actor: Actor, resource: ResourceFor<A>, relation: Relation) => Decision;
   const decision = rule(actor, resource, relation);
   if (decision.allowed && family !== null && childDataActions.includes(action) && !family.consents.has("vpc")) {
+    return deny("consent_required");
+  }
+  if (decision.allowed && family !== null && separateConsentsFor(action).some((purpose) => !family.consents.has(purpose))) {
     return deny("consent_required");
   }
   return decision;

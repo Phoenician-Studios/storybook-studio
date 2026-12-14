@@ -4,7 +4,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 // E2E: verifiable parental consent (SS-61). A new parent signs up, verifies
 // their email, reads the direct notice, gives consent with the local test
-// verifier, sees the consent record and withdraws it. Synthetic data only.
+// verifier, sees the consent record, turns a separate-consent toggle on
+// (SS-62) and withdraws consent. Synthetic data only.
 
 const outboxDir = join(__dirname, "..", ".dev-outbox");
 
@@ -73,6 +74,17 @@ test("a parent reads the notice, gives consent, sees the record and withdraws it
   await expect(page.getByText(/^direct-notice-/)).toBeVisible();
   await expect(page.getByText("Parental consent: given")).toBeVisible();
 
+  // Separate-consent toggles (SS-62): one per non-integral purpose, all off.
+  const privacy = page.getByRole("region", { name: "Privacy and sharing" });
+  await expect(privacy.getByRole("button", { pressed: true })).toHaveCount(0);
+  const narration = privacy.getByRole("button", { name: "Narration recording", exact: true });
+  await expect(narration).toHaveAttribute("aria-pressed", "false");
+  await narration.click();
+  await page.waitForURL("**/settings/consent?saved=1*");
+  await expect(privacy.getByRole("button", { name: "Narration recording", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(privacy.getByRole("button", { pressed: true })).toHaveCount(1);
+  await expect(page.getByText("Narration recording: given")).toBeVisible();
+
   // Withdraw consent.
   await page.getByLabel("I want to withdraw my consent").check();
   await page.getByRole("button", { name: "Withdraw consent" }).click();
@@ -80,6 +92,9 @@ test("a parent reads the notice, gives consent, sees the record and withdraws it
   await expect(page.getByText(/Consent withdrawn\. We’ve stopped/)).toBeVisible();
   await expect(page.getByText("Not given.", { exact: false })).toBeVisible();
   await expect(page.getByText("Parental consent: withdrawn")).toBeVisible();
+  // Withdrawing VPC turns the toggles off with it.
+  await expect(page.getByText("Narration recording: withdrawn")).toBeVisible();
+  await expect(privacy.getByRole("button", { pressed: true })).toHaveCount(0);
 
   // The family area asks for consent again.
   await page.goto("/family");

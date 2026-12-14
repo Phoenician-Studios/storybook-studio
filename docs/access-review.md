@@ -19,7 +19,7 @@ Open a Jira task in the SS project titled `Access review YYYY-QN`, copy this che
 - [ ] Read `packages/policy/src/rules.ts` against the product plan (§2 roles, §4 creation journey, §7 architecture) and CLAUDE.md's non-negotiable rules. Every rule still matches a written decision.
 - [ ] Read the exhaustive matrix (`packages/policy/test/exhaustive.authz.test.ts`). Every allowed cell is one you'd defend to a parent. Cells changed since the last review have a PR that says why.
 - [ ] Children still can't buy, share, publish, invite or message. The grown-up PIN still gates approving, sharing, publishing, inviting, printing and deleting the family.
-- [ ] Each non-integral disclosure (narration, gallery, co-authors, share links, analytics) still has its own consent purpose and is checked by the actions that need it.
+- [ ] Each non-integral disclosure (narration, gallery, co-authors, share links, analytics, AI helpers) still has its own consent purpose and row in `packages/policy/src/disclosures.ts`, and is checked by the actions and features that need it.
 - [ ] Staff (`admin`) can read family content only while it is under review (an open moderation flag or print job), and nothing else beyond the audit log.
 
 ### 2. Tests and the CI gate

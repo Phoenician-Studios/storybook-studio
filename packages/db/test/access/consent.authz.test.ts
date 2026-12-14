@@ -13,11 +13,12 @@ import {
   listFamilyBooks,
   recordParentalConsent,
   revokeParentalConsent,
+  setSeparateConsent,
   type AccessContext,
   type Database,
   type VpcVerifier,
 } from "../../src/access";
-import { auditLog, book, childProfile, consentRecord, family, parentUser } from "../../src/schema";
+import { auditLog, book, childProfile, consentRecord, contributor, family, parentUser } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, child, grant, ids, parent, seed } from "./seed";
 
@@ -36,6 +37,42 @@ const parentR = parent("parent-r", famR);
 const childR = child("child-r", famR, "parent-r");
 const bookR = "book-r";
 
+// Families of their own for the separate-consent toggles (SS-62): famS has
+// VPC only and a book with an invited co-author (parent C); famT has no
+// consent at all.
+const famS = "fam-s";
+const parentS = parent("parent-s", famS);
+const childS = child("child-s", famS, "parent-s");
+const bookS = "book-s";
+const famT = "fam-t";
+const parentT = parent("parent-t", famT);
+// Two families for the race tests: a toggle change and a VPC withdrawal
+// interleaving between one request's checks and its write.
+const famU = "fam-u";
+const parentU = parent("parent-u", famU);
+const famV = "fam-v";
+const parentV = parent("parent-v", famV);
+
+/**
+ * A database whose next batch first lets `other` run to completion, as if a
+ * concurrent request finished between this request's checks and its write.
+ */
+function racing(other: () => Promise<unknown>): Database {
+  let done = false;
+  return new Proxy(db, {
+    get(target, prop, receiver) {
+      if (prop !== "batch") return Reflect.get(target, prop, receiver) as unknown;
+      return async (statements: Parameters<Database["batch"]>[0]) => {
+        if (!done) {
+          done = true;
+          await other();
+        }
+        return target.batch(statements);
+      };
+    },
+  });
+}
+
 beforeAll(async () => {
   ({ db, dispose } = await localD1());
   await seed(db);
@@ -44,6 +81,20 @@ beforeAll(async () => {
   await grant(db, famR, ["vpc", "co_authors", "narration"], "parent-r");
   await db.insert(childProfile).values({ id: "child-r", familyId: famR, nickname: "Kid R", ageBand: "9-12", avatar: "avatar-owl", pinHash: "hash:synthetic" });
   await db.insert(book).values({ id: bookR, familyId: famR, title: "Synthetic Book R", mode: "kid" });
+
+  await db.insert(family).values([{ id: famS }, { id: famT }, { id: famU }, { id: famV }]);
+  await db.insert(parentUser).values([
+    { id: "parent-s", familyId: famS, name: "Parent S", email: "parent-s@example.test" },
+    { id: "parent-t", familyId: famT, name: "Parent T", email: "parent-t@example.test" },
+    { id: "parent-u", familyId: famU, name: "Parent U", email: "parent-u@example.test" },
+    { id: "parent-v", familyId: famV, name: "Parent V", email: "parent-v@example.test" },
+  ]);
+  await grant(db, famS, ["vpc"], "parent-s");
+  await grant(db, famU, ["vpc"], "parent-u");
+  await grant(db, famV, ["vpc"], "parent-v");
+  await db.insert(childProfile).values({ id: "child-s", familyId: famS, nickname: "Kid S2", ageBand: "5-8", avatar: "avatar-fox", pinHash: "hash:synthetic" });
+  await db.insert(book).values({ id: bookS, familyId: famS, title: "Synthetic Book S", mode: "co" });
+  await db.insert(contributor).values({ id: "contrib-s-c", bookId: bookS, parentUserId: ids.parentC, role: "writer", invitedByParentUserId: "parent-s" });
 }, 60_000);
 
 afterAll(async () => {
@@ -264,5 +315,120 @@ describe("revokeParentalConsent", () => {
     const status = await recordParentalConsent(as(parentR), famR, { verifier: verifier(true), submission: {}, noticeVersion: "notice-1" });
     expect(status.granted).toEqual(["vpc"]);
     expect((await listFamilyBooks(as(childR), famR)).map((b) => b.id)).toEqual([bookR]);
+  });
+});
+
+describe("setSeparateConsent", () => {
+  const on = (purpose: "co_authors" | "narration" | "analytics" | "gallery") => ({ purpose, granted: true, noticeVersion: "notice-1" }) as const;
+  const off = (purpose: "co_authors" | "narration" | "analytics" | "gallery") => ({ purpose, granted: false, noticeVersion: "notice-1" }) as const;
+
+  it("every toggle starts off: VPC alone grants no separate consent, and the co-author is refused", async () => {
+    expect((await getConsentStatus(as(parentS), famS)).granted).toEqual(["vpc"]);
+    await expectDenied(() => getBook(as(actors.parentC), bookS), "consent_required");
+  });
+
+  it("denied: a child can't change a toggle", async () => {
+    await expectDenied(() => setSeparateConsent(as(childS), famS, on("narration")), "child_not_allowed");
+    await expectDenied(() => setSeparateConsent(as(childS), famS, off("narration")), "child_not_allowed");
+  });
+
+  it("cross-family: another family's parent (even the invited co-author) can't change a toggle", async () => {
+    await expectDenied(() => setSeparateConsent(as(actors.parentC), famS, on("co_authors")), "outside_family");
+    await expectDenied(() => setSeparateConsent(as(actors.parentC), famS, off("co_authors")), "outside_family");
+    expect((await getConsentStatus(as(parentS), famS)).granted).toEqual(["vpc"]);
+  });
+
+  it("denied: no toggle can be turned on before VPC, and nothing is written", async () => {
+    await expectDenied(() => setSeparateConsent(as(parentT), famT, on("analytics")), "consent_required");
+    expect(await consentRows(famT)).toEqual([]);
+    expect(await auditRows(famT, "consent.granted")).toEqual([]);
+  });
+
+  it("allowed: turning a toggle off is always open to the parent, and writes nothing when it is already off", async () => {
+    expect(await setSeparateConsent(as(parentT), famT, off("analytics"))).toEqual({ vpc: null, granted: [] });
+    expect(await consentRows(famT)).toEqual([]);
+  });
+
+  it("refuses VPC, unknown purposes and malformed notice versions", async () => {
+    for (const purpose of ["vpc", "marketing"]) {
+      const error = await rejection(() => setSeparateConsent(as(parentS), famS, { purpose: purpose as never, granted: true, noticeVersion: "notice-1" }));
+      expect(error, purpose).toBeInstanceOf(InvalidInputError);
+    }
+    const error = await rejection(() => setSeparateConsent(as(parentS), famS, { purpose: "narration", granted: true, noticeVersion: "Not A Version!" }));
+    expect(error).toBeInstanceOf(InvalidInputError);
+    expect((await consentRows(famS)).map((r) => r.purpose)).toEqual(["vpc"]);
+  });
+
+  it("allowed: turning a toggle on records a consent row and an audit row, and enables only that feature", async () => {
+    const status = await setSeparateConsent(as(parentS), famS, on("co_authors"));
+    expect([...status.granted].sort()).toEqual(["co_authors", "vpc"]);
+
+    const rows = (await consentRows(famS)).filter((r) => r.purpose === "co_authors");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ action: "granted", method: null, noticeVersion: "notice-1", parentUserId: "parent-s", childProfileId: null });
+    expect(rows[0]?.recordedAt).toBeInstanceOf(Date);
+    expect(Math.abs((rows[0]?.recordedAt.getTime() ?? 0) - Date.now())).toBeLessThan(60_000);
+    const [audit] = await auditRows(famS, "consent.granted");
+    expect(audit).toMatchObject({ actorType: "parent", actorId: "parent-s", resourceType: "consent_record", resourceId: rows[0]?.id });
+    expect(audit?.metadata).toEqual({ purpose: "co_authors", method: null, noticeVersion: "notice-1" });
+
+    // The feature behind the toggle now works on the server.
+    expect((await getBook(as(actors.parentC), bookS)).id).toBe(bookS);
+  });
+
+  it("toggles are never bundled: turning one on leaves the others off", async () => {
+    const status = await setSeparateConsent(as(parentS), famS, on("narration"));
+    expect([...status.granted].sort()).toEqual(["co_authors", "narration", "vpc"]);
+  });
+
+  it("writes nothing when the toggle is already on", async () => {
+    const before = (await consentRows(famS)).length;
+    await setSeparateConsent(as(parentS), famS, on("co_authors"));
+    expect((await consentRows(famS)).length).toBe(before);
+  });
+
+  it("allowed: turning a toggle off records a revocation and its audit row, and disables the feature at once", async () => {
+    const status = await setSeparateConsent(as(parentS), famS, off("co_authors"));
+    expect([...status.granted].sort()).toEqual(["narration", "vpc"]);
+
+    const revoked = (await consentRows(famS)).filter((r) => r.action === "revoked");
+    expect(revoked).toHaveLength(1);
+    expect(revoked[0]).toMatchObject({ purpose: "co_authors", method: null, parentUserId: "parent-s" });
+    const [audit] = await auditRows(famS, "consent.revoked");
+    expect(audit?.metadata).toEqual({ purpose: "co_authors", method: null, noticeVersion: "notice-1" });
+
+    await expectDenied(() => getBook(as(actors.parentC), bookS), "consent_required");
+  });
+
+  it("shows every toggle change in the parent's consent history", async () => {
+    const history = await listConsentHistory(as(parentS), famS);
+    expect(history.map((h) => `${h.purpose}:${h.action}`).sort()).toEqual(
+      ["co_authors:granted", "co_authors:revoked", "narration:granted", "vpc:granted"].sort(),
+    );
+  });
+});
+
+describe("toggle changes racing a VPC withdrawal (SS-62)", () => {
+  it("a grant whose write runs after a withdrawal writes nothing, and stays off when VPC is given again", async () => {
+    const ctx = { db: racing(() => revokeParentalConsent(as(parentU), famU)), actor: parentU };
+    await expectDenied(() => setSeparateConsent(ctx, famU, { purpose: "narration", granted: true, noticeVersion: "notice-1" }), "consent_required");
+    expect((await consentRows(famU)).filter((r) => r.purpose === "narration")).toEqual([]);
+    expect((await auditRows(famU, "consent.granted")).filter((a) => a.metadata?.purpose === "narration")).toEqual([]);
+
+    const status = await recordParentalConsent(as(parentU), famU, { verifier: verifier(true), submission: {}, noticeVersion: "notice-1" });
+    expect(status.granted).toEqual(["vpc"]);
+  });
+
+  it("a withdrawal whose write runs after a grant revokes that grant too", async () => {
+    const ctx = { db: racing(() => setSeparateConsent(as(parentV), famV, { purpose: "gallery", granted: true, noticeVersion: "notice-1" })), actor: parentV };
+    expect(await revokeParentalConsent(ctx, famV)).toEqual({ vpc: null, granted: [] });
+
+    const gallery = (await consentRows(famV)).filter((r) => r.purpose === "gallery").map((r) => r.action);
+    expect(gallery).toEqual(["granted", "revoked"]);
+    const revokedAudit = (await auditRows(famV, "consent.revoked")).find((a) => a.metadata?.purpose === "gallery");
+    expect(revokedAudit?.metadata).toEqual({ purpose: "gallery", method: null, noticeVersion: "notice-1" });
+
+    const status = await recordParentalConsent(as(parentV), famV, { verifier: verifier(true), submission: {}, noticeVersion: "notice-1" });
+    expect(status.granted).toEqual(["vpc"]);
   });
 });
