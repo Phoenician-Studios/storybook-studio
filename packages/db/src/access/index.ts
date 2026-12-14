@@ -48,3 +48,21 @@ export {
   type UploadBody,
   type UploadTicket,
 } from "./media";
+export {
+  appEnvs,
+  authBasePath,
+  AuthNotConfiguredError,
+  cookiePrefixFor,
+  createParentAuth,
+  getParentActor,
+  minPasswordLength,
+  parseParentAuthConfig,
+  sessionTtlSeconds,
+  verificationEmail,
+  verificationTtlSeconds,
+  type AppEnv,
+  type EmailSender,
+  type OutgoingEmail,
+  type ParentAuth,
+  type ParentAuthConfig,
+} from "./auth";

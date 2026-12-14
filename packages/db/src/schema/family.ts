@@ -29,6 +29,12 @@ export const parentUser = sqliteTable(
     name: text("name").notNull(),
     email: text("email").notNull().unique(),
     emailVerified: integer("email_verified", { mode: "boolean" }).notNull().default(false),
+    /**
+     * Required by Better Auth's user model. Always NULL: the auth module
+     * blanks it on every write and the endpoint that sets it is off (SS-60).
+     * Author photos, if ever added, get their own consented flow.
+     */
+    image: text("image"),
     grownUpPinHash: text("grown_up_pin_hash"),
     ...timestamps(),
   },

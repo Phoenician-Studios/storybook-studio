@@ -1,0 +1,77 @@
+# Parent sign-up and sign-in (SS-60)
+
+Parents (account owners) sign up and sign in with email and password. It runs on **Better Auth on D1** (product plan §7), with **Turnstile** on sign-up and sign-in. Children never get an account here: they sign in by picture password or PIN under a parent's session (a later ticket).
+
+## What happens
+
+| Step | What the server does |
+|---|---|
+| Sign-up (`/sign-up`) | Checks the Turnstile token. Creates an empty family and the parent (name, email, password hash). Sends a verification email. Sets no session cookie. Asks nothing about a child. |
+| Duplicate email | Answers exactly like a new sign-up, so nobody can test whether an email has an account. No second account is made. |
+| Sign-in before verifying | Refused (403). A fresh verification link is sent. |
+| Verification link | Works once, for 1 hour. Marks the email verified and signs the parent in. |
+| Sign-in (`/sign-in`) | Checks the Turnstile token and the password, then sets the session cookie. |
+| Every request | `currentParent()` (`apps/web/lib/auth.ts`) turns the session cookie into a policy actor. It returns null unless the session is valid **and** the email is verified. The family ID comes from the database, never from the request. |
+| Parent area (`/family`, ...) | The `(parent)` layout sends anyone without a verified session to `/sign-in`. Pages still check the policy layer for every family resource. |
+
+## Sessions and cookies
+
+- The session cookie is **HTTP-only**, **SameSite=Lax**, host-only (no `Domain`) and, outside local development, **Secure** with the `__Secure-` prefix.
+- **Scoped per environment:** the cookie is named `storybook-<env>.session_token`, and each environment has its own `BETTER_AUTH_SECRET` and its own D1. A cookie from one environment is never read by another.
+- Sessions last 7 days. While a parent uses the parent area, `SessionKeepAlive` calls `GET /api/auth/get-session` on load and every 6 hours; once a session is more than a day old, that call extends it and sends the refreshed cookie. `currentParent()` never extends a session, because Server Components can't set cookies. Sign-out deletes the session row.
+- The origin check and CSRF check are on everywhere; only `APP_URL` is a trusted origin.
+- No IP address or user agent is stored with a session (data minimization).
+- Rate limits per client: sign-up 5 a minute, sign-in 10 a minute, resending verification 3 a minute. The limiter keeps counts in each Worker instance's memory, so it is a first line only; Turnstile is the main bot protection.
+
+## Data and retention
+
+| Table | Holds | Deleted |
+|---|---|---|
+| `parent_user` | Name, email, verified flag, role. `image` is always empty | With the family |
+| `auth_account` | The password hash (Better Auth's scrypt) | With the parent |
+| `auth_session` | Session token and expiry | On sign-out, and with the parent |
+| `auth_verification` | One-time verification tokens | When used, and with the parent |
+
+Open: a retention job to delete expired sessions, expired verification rows and accounts never verified (see the PR for SS-60).
+
+## Settings
+
+| Name | Kind | Where |
+|---|---|---|
+| `APP_ENV` | var | `wrangler.jsonc`, per environment |
+| `APP_URL` | var | The app's origin; links in email point here. Must be `https` outside local. Locally in `.dev.vars` |
+| `TURNSTILE_SITE_KEY` | var (public) | `wrangler.jsonc`. Locally, Cloudflare's published test key, which always passes |
+| `BETTER_AUTH_SECRET` | secret | `wrangler secret put BETTER_AUTH_SECRET --env <env>`; at least 32 characters, different per environment |
+| `TURNSTILE_SECRET_KEY` | secret | `wrangler secret put TURNSTILE_SECRET_KEY --env <env>`. Locally, Cloudflare's published test secret |
+| Email sender | code | `apps/web/lib/email.ts` |
+
+If any of these is missing, `/api/auth/*` answers **503** and the sign-up and sign-in pages say sign-in isn't available. Nothing runs half-configured.
+
+## Local development
+
+1. `cp apps/web/.dev.vars.example apps/web/.dev.vars` and set `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
+2. `npm run db:migrate:local`, then `npm run dev`.
+3. Sign up at http://localhost:3000/sign-up. The Turnstile test keys always pass.
+4. The verification email is written to `apps/web/.dev-outbox/` (gitignored) instead of being sent. Open the newest file and follow the link.
+
+## Before deployed environments can use it
+
+These need a person; nothing here is invented:
+
+1. **Hostnames.** No environment is public yet (docs/environments.md). Choose each environment's hostname and set `APP_URL`.
+2. **Turnstile widgets.** In the Cloudflare dashboard (Turnstile → Add widget), make one widget per environment for that hostname, Managed mode. Put its site key in `TURNSTILE_SITE_KEY` for that environment in `apps/web/wrangler.jsonc`, and its secret with `wrangler secret put TURNSTILE_SECRET_KEY --env <env>`.
+3. **`BETTER_AUTH_SECRET`** per environment, with `wrangler secret put`.
+4. **Email provider and sending domain.** The product plan lists Cloudflare Email Service or Postmark. Pick one, check its terms (DPA, retention), then add a sender in `apps/web/lib/email.ts`. Until then sign-up fails closed in dev, staging and production.
+
+## Where the code is
+
+| Path | What |
+|---|---|
+| `packages/db/src/access/auth/` | Better Auth configuration, Turnstile, email verification, `getParentActor` |
+| `packages/db/src/schema/auth.ts` | `auth_session`, `auth_account`, `auth_verification` |
+| `packages/db/test/access/auth.authz.test.ts` | End-to-end tests on a local D1: verification, Turnstile, cookies, cross-family isolation |
+| `apps/web/app/api/auth/[...all]/route.ts` | The auth endpoints |
+| `apps/web/app/(account)/` | Sign-up and sign-in pages |
+| `apps/web/lib/auth.ts`, `apps/web/lib/email.ts` | `currentParent()`, `getParentAuth()`, the email transport |
+
+Better Auth runs before there is an actor, so it is the one place that writes to D1 without `can()`. It is limited to `parent_user`, the `auth_*` tables and the new family row.
