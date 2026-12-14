@@ -10,11 +10,12 @@ The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Work
 | `app/(account)/` | Parent sign-up (`/sign-up`) and sign-in (`/sign-in`), SS-60. The only pages that load the Turnstile widget. Not indexed |
 | `app/(parent)/` | Parent (account owner) area, for example `/family`. Its layout lets in only a signed-in parent with a verified email. Not indexed |
 | `app/(editor)/` | Book editor, kid and parent modes, for example `/editor`. Child-facing. Not indexed |
+| `app/(kids)/` | Kid sign-in (`/kids`) and the signed-in child's home (`/kids/home`), SS-64. Child-facing; only under a parent session in kid mode. Not indexed |
 | `app/layout.tsx` | Root layout shared by every group |
 | `wrangler.jsonc` | Worker config: entry `.open-next/worker.js`, assets in `.open-next/assets`. Top level is local only; `env.dev`, `env.staging` and `env.production` hold each environment's bindings ([docs/environments.md](../../docs/environments.md)). Only staging has `workers_dev` on, behind Cloudflare Access (SS-162) |
 | `open-next.config.ts` | OpenNext adapter config |
 | `lib/bindings.ts` | The only module that reads Cloudflare bindings (D1, the `MEDIA` R2 bucket, the `MEDIA_SIGNING_KEY` secret, the `ANALYTICS` dataset), for `@storybook-studio/db/access` and `recordProductEvent` |
-| `lib/auth.ts` | `currentParent()`: the verified parent for this request as a policy actor (or null), and `getParentAuth()` for the auth route. See [docs/auth.md](../../docs/auth.md) |
+| `lib/auth.ts` | `currentParent()`: the verified parent for this request as a policy actor (or null, also in kid mode), `currentChild()` and `currentKidMode()` for kid mode (SS-64), and `getParentAuth()` for the auth route. See [docs/auth.md](../../docs/auth.md) |
 | `lib/email.ts` | Account email transport per environment: a local outbox (`.dev-outbox/`, gitignored) for development; none yet in deployed environments |
 | `app/api/auth/[...all]/route.ts` | Better Auth's parent endpoints (sign-up, sign-in, sign-out, session, email verification). Fails closed with a 503 when a setting is missing |
 | `components/account/` | Sign-up and sign-in forms, the Turnstile widget and the set-up stepper |
@@ -22,6 +23,7 @@ The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Work
 | `lib/consent/` | The direct notice (versioned, draft copy), the VPC verifier per environment (none deployed until SS-54) and the consent server actions |
 | `components/consent/` | The notice, the verification fields and the separate-consent toggles (SS-62) |
 | `app/(parent)/family/children/`, `lib/children/`, `components/children/` | Child profiles (SS-63): the list and add form, the server action, labels and the preset avatars. See [docs/child-profiles.md](../../docs/child-profiles.md) |
+| `lib/kids/`, `components/kids/` | Kid mode (SS-64): the server actions (start kid mode, child sign-in, all done), the picture password (one picture per PIN digit) and the picture pad. See [docs/child-profiles.md](../../docs/child-profiles.md) |
 | `e2e/`, `playwright.config.ts` | E2E tests (Playwright, `npm run test:e2e`) against `next dev` on a local D1 |
 | `lib/log.ts` | `serverLog`: scrubbed structured logs for server code (SS-35). See [docs/observability.md](../../docs/observability.md) |
 | `app/media/[token]/route.ts` | Signed, short-lived media URLs (SS-32): serves and accepts R2 objects for a valid token only. See [docs/media-storage.md](../../docs/media-storage.md) |
@@ -43,7 +45,7 @@ Route groups (folders in parentheses) don't add a URL segment, so two groups can
 - **No third-party scripts, fonts, pixels or SDKs** in the root layout or any child-facing group. That includes `next/font/google` and hosted analytics. Use the system font stack or self-hosted fonts in `public/`. Product analytics are server side only (`recordProductEvent`, Analytics Engine).
 - **Nothing changes the child's words on its own.** The editor turns off browser spellcheck, autocorrect, autocapitalize and Grammarly (some browsers spellcheck in the cloud). Spellcheck runs on the device and only underlines; a word changes only when the child taps a suggestion.
 - **Log through `serverLog`** (`lib/log.ts`), never `console` directly with request data: it scrubs every line. Invocation logs are off for this Worker because media URLs carry tokens in the path; keep them off.
-- **Build the actor from `currentParent()`**, never from a family or user ID in the request. It returns null until the parent has verified their email.
+- **Build the actor from `currentParent()`** (or `currentChild()` on kid screens), never from a family or user ID in the request. `currentParent()` returns null until the parent has verified their email, and while the device is in kid mode.
 - **No cookies or child data before consent.** Pages in `(parent)` and `(editor)` must check consent and the policy layer on the server once those land; the UI check alone is never enough.
 - **Every route has an authorization test.** Each `page`, `layout`, `template`, `default`, `not-found` and `route` file under `app/`, `middleware`/`proxy`, and every `"use server"` module needs a colocated `<name>.authz.test.ts` that imports it and covers allowed, denied and cross-family cases (for example `app/api/books/route.authz.test.ts`). A route that never touches family data can instead be listed in `authz-exempt.json` with a reason; the check fails once an exempt route reaches `@storybook-studio/db`, even through the app's own modules. CI runs this check (`npm run check:authz-coverage`) as part of the required `Authorization tests` job.
 - **No D1, R2 or Drizzle in app code.** Pages, route handlers and server actions call `@storybook-studio/db/access`, which checks the policy layer. ESLint (`dataAccessBoundary` from `@storybook-studio/policy/eslint`) enforces this.

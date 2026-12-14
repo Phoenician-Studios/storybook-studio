@@ -1,6 +1,6 @@
 # Parent sign-up and sign-in (SS-60)
 
-Parents (account owners) sign up and sign in with email and password. It runs on **Better Auth on D1** (product plan §7), with **Turnstile** on sign-up and sign-in. Children never get an account here: they sign in by picture password or PIN under a parent's session (a later ticket). The next set-up step, the direct notice and verifiable parental consent, is in [consent.md](consent.md).
+Parents (account owners) sign up and sign in with email and password. It runs on **Better Auth on D1** (product plan §7), with **Turnstile** on sign-up and sign-in. Children never get an account here: they sign in by picture password or PIN under a parent's session in kid mode (SS-64, [child-profiles.md](child-profiles.md#signing-in-ss-64)). The next set-up step, the direct notice and verifiable parental consent, is in [consent.md](consent.md).
 
 ## What happens
 
@@ -31,6 +31,7 @@ Parents (account owners) sign up and sign in with email and password. It runs on
 | `auth_account` | The password hash (Better Auth's scrypt) | With the parent |
 | `auth_session` | Session token and expiry | On sign-out, and with the parent |
 | `auth_verification` | One-time verification tokens | When used, and with the parent |
+| `child_session` | Kid mode on one session: which child is signed in (IDs and times only, SS-64) | With the session (sign-out), the family; a deleted child sets it back to the picker |
 
 Open: a retention job to delete expired sessions, expired verification rows and accounts never verified (see the PR for SS-60).
 

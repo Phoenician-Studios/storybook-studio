@@ -10,7 +10,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const handler = vi.fn<(request: Request) => Promise<Response>>();
 const getParentAuth = vi.fn();
+const getKidModeState = vi.fn();
 vi.mock("@/lib/auth", () => ({ getParentAuth: () => getParentAuth() }));
+vi.mock("@storybook-studio/db/access", async (original) => ({
+  ...(await original<typeof import("@storybook-studio/db/access")>()),
+  getKidModeState: (...args: unknown[]) => getKidModeState(...args),
+}));
 
 const { GET, POST } = await import("./route");
 const { AuthNotConfiguredError } = await import("@storybook-studio/db/access");
@@ -19,6 +24,8 @@ beforeEach(() => {
   handler.mockReset();
   getParentAuth.mockReset();
   getParentAuth.mockResolvedValue({ auth: { handler }, db: {} });
+  getKidModeState.mockReset();
+  getKidModeState.mockResolvedValue({ state: "parent" });
 });
 
 const request = (path: string, init?: RequestInit) => new Request(`https://app.example.test/api/auth${path}`, init);
@@ -66,5 +73,27 @@ describe("/api/auth/*", () => {
     const text = await response.text();
     expect(text).not.toContain("fam-a");
     expect(text).not.toContain("example.test");
+  });
+
+  it("denied: in kid mode (SS-64) only sign-out answers, so a child can't read or change the parent account", async () => {
+    getKidModeState.mockResolvedValue({ state: "kid_mode", child: { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } });
+    for (const [path, method] of [["/get-session", "GET"], ["/sign-in/email", "POST"], ["/change-password", "POST"], ["/list-sessions", "GET"]] as const) {
+      const response = await (method === "GET" ? GET : POST)(request(path, { method, body: method === "POST" ? "{}" : undefined }));
+      expect(response.status).toBe(403);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.text()).not.toMatch(/fam-a|parent-a|child-a/);
+    }
+    expect(handler).not.toHaveBeenCalled();
+
+    handler.mockResolvedValue(Response.json({ success: true }));
+    const signOut = request("/sign-out", { method: "POST", body: "{}" });
+    expect((await POST(signOut)).status).toBe(200);
+    expect(handler).toHaveBeenCalledWith(signOut);
+  });
+
+  it("cross-family: the kid-mode check reads this request's own cookie", async () => {
+    handler.mockResolvedValue(Response.json(null));
+    await GET(request("/get-session", { headers: { cookie: "storybook-local.session_token=b" } }));
+    expect((getKidModeState.mock.calls[0]?.[2] as Headers).get("cookie")).toBe("storybook-local.session_token=b");
   });
 });

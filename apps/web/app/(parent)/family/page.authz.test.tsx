@@ -46,6 +46,7 @@ describe("/family", () => {
     const html = renderToStaticMarkup(await Page(params()));
     expect(getConsentStatus).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
     expect(html).toContain('href="/consent"');
+    expect(html).not.toContain("Start kid mode");
   });
 
   it("allowed: a family with consent sees the confirmation and no consent prompt", async () => {
@@ -54,6 +55,8 @@ describe("/family", () => {
     const html = renderToStaticMarkup(await Page(params("recorded")));
     expect(html).toContain("consent is recorded");
     expect(html).not.toContain('href="/consent"');
+    // SS-64: the parent can hand the device to a child once VPC is on record.
+    expect(html).toContain("Start kid mode");
   });
 
   it("denied: anyone without a verified session goes to sign-in", async () => {

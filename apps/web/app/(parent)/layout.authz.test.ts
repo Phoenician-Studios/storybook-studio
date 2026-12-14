@@ -7,7 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // (packages/db/test/access/auth.authz.test.ts). Synthetic data only.
 
 const currentParent = vi.fn();
-vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
+const currentKidMode = vi.fn();
+vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent(), currentKidMode: () => currentKidMode() }));
 
 class Redirected extends Error {
   constructor(readonly to: string) {
@@ -22,7 +23,11 @@ vi.mock("next/navigation", () => ({
 
 const { default: ParentLayout } = await import("./layout");
 
-beforeEach(() => currentParent.mockReset());
+beforeEach(() => {
+  currentParent.mockReset();
+  currentKidMode.mockReset();
+  currentKidMode.mockResolvedValue({ state: "signed_out" });
+});
 
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
 const parentB = { kind: "parent", parentUserId: "parent-b", familyId: "fam-b", grownUpPinVerified: false } as const;
@@ -37,6 +42,14 @@ describe("(parent) layout", () => {
   it("denied: sends anyone without a verified session to sign-in", async () => {
     currentParent.mockResolvedValue(null);
     await expect(ParentLayout({ children: "family content" })).rejects.toEqual(new Redirected("/sign-in"));
+  });
+
+  it("denied: a device in kid mode (SS-64) has no parent actor and goes back to kid sign-in, child signed in or not", async () => {
+    currentParent.mockResolvedValue(null);
+    for (const child of [null, { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" }]) {
+      currentKidMode.mockResolvedValue({ state: "kid_mode", child });
+      await expect(ParentLayout({ children: "family content" })).rejects.toEqual(new Redirected("/kids"));
+    }
   });
 
   it("cross-family: the layout passes no family data down; each page asks the policy layer with its own actor", async () => {

@@ -19,6 +19,14 @@ export {
   type ChildProfileView,
   type NewChildProfile,
 } from "./childProfiles";
+export {
+  listKidModeProfiles,
+  maxSignInAttempts,
+  signInChild,
+  signInWindowMs,
+  type ChildSignInResult,
+  type KidModeProfile,
+} from "./kidMode";
 export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook } from "./books";
 export { listPages, updatePageText, type PageView } from "./pages";
 export {
@@ -85,6 +93,11 @@ export {
   cookiePrefixFor,
   createParentAuth,
   getParentActor,
+  getChildActor,
+  getKidModeState,
+  startKidMode,
+  endChildSession,
+  type KidModeState,
   minPasswordLength,
   parseParentAuthConfig,
   sessionTtlSeconds,

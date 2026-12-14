@@ -1,12 +1,22 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 // Ends the parent's session (SS-60) and returns to sign-in. Leaves only once
 // the server confirms the session is gone; otherwise says so and lets the
 // parent try again, so a shared device isn't left signed in by mistake.
-export function SignOutButton() {
+export function SignOutButton({
+  label = "Sign out",
+  busyLabel = "Signing out…",
+  className = "min-h-12 self-start rounded-2xl border-2 border-ink bg-white px-4 font-bold text-ink",
+  icon = null,
+}: {
+  readonly label?: string;
+  readonly busyLabel?: string;
+  readonly className?: string;
+  readonly icon?: ReactNode;
+} = {}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -32,9 +42,10 @@ export function SignOutButton() {
         type="button"
         onClick={signOut}
         disabled={busy}
-        className="min-h-12 self-start rounded-2xl border-2 border-ink bg-white px-4 font-bold text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold disabled:opacity-60"
+        className={`${className} focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold disabled:opacity-60`}
       >
-        {busy ? "Signing out…" : "Sign out"}
+        {icon}
+        {busy ? busyLabel : label}
       </button>
       <p role="alert" aria-live="assertive" className="min-h-6 font-bold text-error">
         {failed ? "We couldn’t sign you out. Check your connection and try again." : ""}
