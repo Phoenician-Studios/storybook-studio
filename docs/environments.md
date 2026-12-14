@@ -51,6 +51,8 @@ To add or remove a person, edit the Storybook Studio team Access group in the Ze
 
 The Access application must exist before `workers_dev` is turned on for any environment, and it must keep covering the hostname. Preview URLs (`<version>-storybook-studio-web-staging.…workers.dev`) are not covered by it, which is why they stay off. If the smoke check fails, treat staging as public: turn `workers_dev` off for staging (or fix the Access application) first, then investigate.
 
+Staff sign-in (`/admin`, SS-171) is on the same host, so this application covers it too. Production needs its own Access application on the `/admin` path: see [staff-auth.md](staff-auth.md#cloudflare-access).
+
 The smoke check can't sign in, so it doesn't prove what a team member sees. After a change to Access, a team member signs in as above and opens `/sign-in`.
 
 ## Deploying and migrating
@@ -79,6 +81,7 @@ The commands CI runs, from the repo root:
 - `D1_EXPORT_API_TOKEN` (jobs Worker, set from `workers/jobs`) lets the nightly backup call the D1 export API (SS-35). A token with **Account → D1 → Edit** only. Until it is set, the backup fails closed and alerts. See [backups.md](backups.md).
 - `MEDIA_SIGNING_KEY` signs the media URLs (SS-32). Each environment needs its own; until it is set, media fails closed. See [media-storage.md](media-storage.md).
 - `BETTER_AUTH_SECRET` and `TURNSTILE_SECRET_KEY` (SS-60) sign parent sessions and check Turnstile. With the `APP_URL` and `TURNSTILE_SITE_KEY` vars and an email sender, they turn on parent sign-up and sign-in. Until all are set, auth fails closed (503). Staging has all of them except the email sender (SS-162). See [auth.md](auth.md).
+- `STAFF_AUTH_SECRET` (SS-171) signs staff sessions, encrypts TOTP secrets and keys recovery-code hashes. At least 32 characters, different per environment and from `BETTER_AUTH_SECRET`. With `APP_URL`, `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` it turns on staff sign-in under `/admin`; until it is set, staff sign-in fails closed (503). See [staff-auth.md](staff-auth.md).
 - Locally, use `apps/web/.dev.vars` (gitignored). Commit only `.dev.vars.example` with placeholders.
 - Deploy tokens: the deploy jobs read `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Today they are repository secrets, shared by all three environments. To give each environment its own token, add a secret with the same name to the GitHub Environment (`dev`, `staging`, `production`); it overrides the repository secret for that job.
 - The PR access check never runs in a GitHub Environment, so PR code never gets an environment's deploy token. It reads `CLOUDFLARE_READONLY_API_TOKEN` (a repository secret with **D1 Read** only) and falls back to the repository `CLOUDFLARE_API_TOKEN`. Add the read-only token before you remove the shared repository token.

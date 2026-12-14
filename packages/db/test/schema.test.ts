@@ -40,6 +40,13 @@ const coreTables = [
   "retention_warning",
   "legal_hold",
   "legal_hold_event",
+  "staff_user",
+  "staff_auth_session",
+  "staff_auth_account",
+  "staff_auth_verification",
+  "staff_two_factor",
+  "staff_enrollment",
+  "staff_auth_event",
 ];
 
 describe("migrations", () => {
@@ -100,6 +107,31 @@ describe("data minimization", () => {
     expect(fks.map((fk) => fk.table)).not.toContain("child_profile");
     expect(fks).toContainEqual({ from: "family_id", table: "family" });
     expect(columnsOf(db, "address").some((c) => c.includes("child"))).toBe(false);
+  });
+
+  // SS-171: staff accounts are kept apart from families in both directions.
+  it("staff tables reference only staff tables, and no other table references them", () => {
+    const db = migratedDb();
+    const staffTables = coreTables.filter((t) => t.startsWith("staff_"));
+    for (const table of staffTables) {
+      for (const fk of foreignKeysOf(db, table)) expect(staffTables, `${table}.${fk.from}`).toContain(fk.table);
+    }
+    for (const table of coreTables.filter((t) => !t.startsWith("staff_"))) {
+      for (const fk of foreignKeysOf(db, table)) expect(fk.table.startsWith("staff_"), `${table}.${fk.from}`).toBe(false);
+    }
+    expect(columnsOf(db, "staff_auth_event")).not.toContain("ip_address");
+  });
+
+  it("staff accounts take only the admin role and a lowercase handle; image always empty", () => {
+    const db = migratedDb();
+    const insert = (handle: string, role: string, image: string | null) =>
+      db
+        .prepare("INSERT INTO staff_user (id, handle, name, email, email_verified, image, role, two_factor_enabled, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?, 0, ?, ?)")
+        .run(crypto.randomUUID(), handle, handle, `${crypto.randomUUID()}@example.test`, image, role, now, now);
+    expect(() => insert("staff-ok", "admin", null)).not.toThrow();
+    expect(() => insert("staff-mod", "moderator", null)).toThrow(/CHECK/);
+    expect(() => insert("Staff-Upper", "admin", null)).toThrow(/CHECK/);
+    expect(() => insert("staff-img", "admin", "https://example.test/a.png")).toThrow(/CHECK/);
   });
 
   it("orders never reference a child (only the parent is charged)", () => {

@@ -21,3 +21,4 @@ export {
   type RetentionWarningResult,
 } from "./warnings";
 export { purgeIdleAiVersions } from "./aiVersions";
+export { purgeStaffAuthRecords, type StaffAuthPurgeResult } from "./staffAuth";

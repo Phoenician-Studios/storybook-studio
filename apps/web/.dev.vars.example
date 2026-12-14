@@ -22,6 +22,14 @@ BETTER_AUTH_SECRET=replace-with-openssl-rand-base64-32
 # the real widget's secret.
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 
+# Staff sign-in (SS-171). See docs/staff-auth.md.
+# Signs staff session cookies, encrypts TOTP secrets and keys the recovery-code
+# hashes: at least 32 characters, and never the same as BETTER_AUTH_SECRET.
+# Make your own with: openssl rand -base64 32
+# Deployed environments: `wrangler secret put STAFF_AUTH_SECRET --env <env>`,
+# a different value in each. Without it, staff sign-in fails closed (503).
+STAFF_AUTH_SECRET=replace-with-a-different-openssl-rand-base64-32
+
 # Feature flags (SS-36). See docs/feature-flags.md.
 # Keys the opaque family flag context (an HMAC of the family ID): at least 32
 # characters. Make your own with: openssl rand -base64 32

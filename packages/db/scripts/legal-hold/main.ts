@@ -1,10 +1,6 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { getPlatformProxy, unstable_readConfig } from "wrangler";
-import { AccessDeniedError, createDatabase, InvalidInputError, LegalHoldRefusedError, type D1Client } from "../../src/access";
-import { CliUsageError, parseCliArgs, runCliCommand, usage, type CliEnv } from "./cli";
+import { AccessDeniedError, createDatabase, InvalidInputError, LegalHoldRefusedError } from "../../src/access";
+import { connect, CliConfigError } from "../shared/d1";
+import { CliUsageError, parseCliArgs, runCliCommand, usage } from "./cli";
 
 // Entry point of the staff legal-hold CLI (SS-167): `npm run legal-hold -- ...`.
 // Connects to the chosen environment's D1 and runs one command through the
@@ -17,54 +13,12 @@ import { CliUsageError, parseCliArgs, runCliCommand, usage, type CliEnv } from "
 //   database ID is typed by hand.
 //
 // Output and errors hold IDs, codes and dates only: never child content.
-
-const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const webConfig = path.resolve(packageDir, "..", "..", "apps", "web", "wrangler.jsonc");
-
-interface D1Like {
-  prepare(sql: string): unknown;
-}
-
-async function connect(env: CliEnv): Promise<{ db: D1Client; dispose: () => Promise<void> }> {
-  if (env === "local") {
-    const proxy = await getPlatformProxy<{ DB: D1Like }>({
-      configPath: path.join(packageDir, "wrangler.jsonc"),
-      persist: { path: path.join(packageDir, ".wrangler", "state", "v3") },
-    });
-    return { db: proxy.env.DB as D1Client, dispose: () => proxy.dispose() };
-  }
-  const config = unstable_readConfig({ config: webConfig, env });
-  const binding = config.d1_databases.find((d) => d.binding === "DB");
-  if (!binding?.database_id || !binding.database_name) throw new CliUsageError(`apps/web/wrangler.jsonc has no DB binding for ${env}`);
-  // A throwaway config with only that one binding, marked remote.
-  const dir = mkdtempSync(path.join(tmpdir(), "legal-hold-"));
-  const configPath = path.join(dir, "wrangler.json");
-  writeFileSync(
-    configPath,
-    JSON.stringify({
-      name: "legal-hold-cli",
-      compatibility_date: "2026-12-01",
-      d1_databases: [{ binding: "DB", database_name: binding.database_name, database_id: binding.database_id, remote: true }],
-    }),
-  );
-  try {
-    const proxy = await getPlatformProxy<{ DB: D1Like }>({ configPath, persist: false, remoteBindings: true });
-    return {
-      db: proxy.env.DB as D1Client,
-      dispose: async () => {
-        await proxy.dispose();
-        rmSync(dir, { recursive: true, force: true });
-      },
-    };
-  } catch (error) {
-    rmSync(dir, { recursive: true, force: true });
-    throw error;
-  }
-}
+// The connection is ../shared/d1.ts.
 
 /** A safe one-line message for staff. Never an error's own message from D1 or Wrangler (it could echo data). */
 function explain(error: unknown): string {
   if (error instanceof CliUsageError) return `${error.message}\n\n${usage}`;
+  if (error instanceof CliConfigError) return error.message;
   if (error instanceof AccessDeniedError) return `Refused by the policy (${error.reason}).`;
   if (error instanceof LegalHoldRefusedError) {
     const why: Record<LegalHoldRefusedError["reason"], string> = {
@@ -90,7 +44,7 @@ async function main(): Promise<number> {
   }
   let connection;
   try {
-    connection = await connect(cmd.env);
+    connection = await connect(cmd.env, "legal-hold");
   } catch (error) {
     console.error(`Couldn't reach the ${cmd.env} database: ${error instanceof Error ? error.name : "unknown error"}. See docs/legal-hold.md.`);
     return 1;

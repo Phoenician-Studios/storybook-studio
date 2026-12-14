@@ -266,6 +266,9 @@ export const rules: Rules = {
 
   "staffQueue.review": (_actor, _resource, relation) =>
     relation === "staff" ? allow : deny("staff_not_allowed"),
+  // The staff admin surface (SS-171): a verified staff session only. Parents,
+  // children and jobs never reach it.
+  "staffArea.enter": staffOnly,
 
   // The nightly backup (SS-35): the whole database, exported to a private
   // bucket with a retention limit. Only the backup job; no person, staff
@@ -296,6 +299,8 @@ export const rules: Rules = {
   },
   // The dashboard notice of a coming retention deletion: the family's parents, no PIN.
   "retentionNotice.read": parentOnly(ownFamily),
+  // Staff sign-in records (SS-171): only the nightly retention job.
+  "retention.purgeStaffAuth": retentionJobOnly,
 
   // Legal holds (SS-167): staff set, clear and see them; the retention job
   // ends expired ones and deletes old records. Never gated on consent: a

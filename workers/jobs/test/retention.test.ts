@@ -3,7 +3,7 @@ import { createRetentionHandler, RetentionRuleFailedError, retentionRules, type 
 import { handleCron, UnknownCronError } from "../src/handlers/retention-cron";
 import { backupEnforces } from "../src/handlers/backup-cron";
 import { retentionJob } from "../src/messages";
-import { retentionSchedule } from "@storybook-studio/policy";
+import { retentionSchedule, staffRetentionSchedule } from "@storybook-studio/policy";
 import { retentionCron } from "../src/queues";
 import { env, fakeQueue, memoryLogger, retentionBody } from "./helpers";
 
@@ -51,6 +51,7 @@ describe("retention sweep", () => {
       "ai-versions",
       "moderation-flags",
       "sign-in-records",
+      "staff-auth-records",
       "ai-quota-windows",
       "deleted-media",
       "deletion-window",
@@ -119,9 +120,11 @@ describe("retention sweep", () => {
 // written reason in `notEnforcedByJob`; and no rule names a row that doesn't exist.
 describe("every retention row is enforced or says why (SS-115)", () => {
   const enforced = new Set([...retentionRules.flatMap((r) => r.enforces), ...backupEnforces]);
-  const rowIds = new Set(retentionSchedule.map((row) => row.id));
+  // SS-171: the internal staff schedule's rows are held to the same rule.
+  const rows = [...retentionSchedule, ...staffRetentionSchedule];
+  const rowIds = new Set(rows.map((row) => row.id));
 
-  it.each(retentionSchedule.map((row) => [row.id, row] as const))("%s", (_id, row) => {
+  it.each(rows.map((row) => [row.id, row] as const))("%s", (_id, row) => {
     const reason = row.notEnforcedByJob?.trim() ?? "";
     expect(enforced.has(row.id) || reason.length > 0, `${row.id}: no enforcing job and no reason`).toBe(true);
     // A row a job enforces shouldn't also claim no job does.

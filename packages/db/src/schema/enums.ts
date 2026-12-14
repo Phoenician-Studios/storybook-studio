@@ -222,3 +222,31 @@ export const legalHoldEventKinds = ["set", "extended", "cleared", "expired"] as 
 
 /** Who changed a hold (SS-167): staff, or the retention job when it expired. */
 export const legalHoldActorTypes = ["staff", "system"] as const;
+
+/**
+ * Staff roles (SS-171). Only `admin` today: `currentStaff()` builds an
+ * AdminActor from a staff session with this role, and from nothing else.
+ */
+export const staffRoles = ["admin"] as const;
+
+/**
+ * What a staff sign-in audit event records (SS-171). Sign-in and sign-out,
+ * each failed step, a lockout, and every account change the operator CLI or
+ * enrollment makes. Kinds, handles and times only.
+ */
+export const staffAuthEventKinds = [
+  "sign_in",
+  "sign_out",
+  "password_failed",
+  "second_factor_failed",
+  "locked_out",
+  "account_created",
+  "enrollment_reissued",
+  "enrolled",
+  "disabled",
+  "removed",
+  "expired_removed",
+] as const;
+
+/** How a staff sign-in passed its second factor (SS-171). */
+export const staffSecondFactorMethods = ["totp", "recovery_code"] as const;

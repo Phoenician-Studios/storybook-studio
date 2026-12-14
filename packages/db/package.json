@@ -17,9 +17,11 @@
     "test": "vitest run",
     "test:authz": "vitest run test/access",
     "db:restore-drill": "node scripts/restore-drill.mjs",
-    "legal-hold": "tsx scripts/legal-hold/main.ts"
+    "legal-hold": "tsx scripts/legal-hold/main.ts",
+    "staff-account": "tsx scripts/staff-account/main.ts"
   },
   "dependencies": {
+    "@better-auth/utils": "0.5.2",
     "@storybook-studio/policy": "0.0.0",
     "@storybook-studio/text-scan": "0.0.0",
     "better-auth": "1.7.30",

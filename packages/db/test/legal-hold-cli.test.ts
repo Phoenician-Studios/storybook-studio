@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CliUsageError, parseCliArgs, runCliCommand, staffActor } from "../scripts/legal-hold/cli";
-import type { Database } from "../src/access";
-import { family, legalHoldEvent } from "../src/schema";
+import { checkStaffHandle, CliUsageError, noRosterWarning, parseCliArgs, runCliCommand, staffActor } from "../scripts/legal-hold/cli";
+import { createStaffAccount, disableStaffAccount, type Database } from "../src/access";
+import { family, legalHoldEvent, staffUser } from "../src/schema";
 import { localD1 } from "./access/d1";
 
 // The staff legal-hold CLI (SS-167): argument validation (zod), and each
@@ -104,5 +104,36 @@ describe("runCliCommand", () => {
     await expect(
       runCliCommand(db, parseCliArgs(["clear", ...base, "--family", "fam-cli", "--reason", "ncmec_report", "--clear-reason", "matter_closed", "--apply"]), t0 + 1),
     ).rejects.toMatchObject({ name: "LegalHoldRefusedError", reason: "too_early" });
+  });
+});
+
+// SS-171: --staff must name an active staff account once the environment has any.
+describe("the --staff check (SS-171)", () => {
+  let db: Database;
+  let dispose: () => Promise<void>;
+  beforeEach(async () => {
+    ({ db, dispose } = await localD1());
+  }, 60_000);
+  afterEach(async () => {
+    await dispose();
+  });
+
+  it("runs with a warning while the environment has no staff accounts", async () => {
+    const out = await runCliCommand(db, parseCliArgs(["list", ...base]));
+    expect(out.at(-1)).toBe(noRosterWarning);
+  });
+
+  it("refuses an unknown, pending or disabled handle once staff accounts exist, and accepts an active one", async () => {
+    const created = await createStaffAccount(db, { handle: "ops-synthetic", email: "ops-synthetic@example.test", operator: "ops-synthetic" });
+    // Pending (not enrolled): refused.
+    await expect(runCliCommand(db, parseCliArgs(["list", ...base]))).rejects.toBeInstanceOf(CliUsageError);
+    await expect(checkStaffHandle(db, "made-up-handle")).rejects.toBeInstanceOf(CliUsageError);
+    // Mark it enrolled directly (enrollment itself is tested in staffAuth.authz.test.ts).
+    await db.update(staffUser).set({ twoFactorEnabled: true }).where(eq(staffUser.handle, created.handle));
+    expect(await checkStaffHandle(db, "ops-synthetic")).toBe("active");
+    const out = await runCliCommand(db, parseCliArgs(["list", ...base]));
+    expect(out).not.toContain(noRosterWarning);
+    await disableStaffAccount(db, { handle: "ops-synthetic", operator: "ops-synthetic" });
+    await expect(checkStaffHandle(db, "ops-synthetic")).rejects.toBeInstanceOf(CliUsageError);
   });
 });

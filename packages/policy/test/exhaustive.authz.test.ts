@@ -414,6 +414,14 @@ const expected: { readonly [A in Action]: Row } = {
     otherParent: "staff_not_allowed", otherChild: "staff_not_allowed",
     staff: Y, staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed",
   },
+  // SS-171: the staff admin surface. Staff only; every parent, child and job is denied.
+  "staffArea.enter": {
+    parent: "staff_only", parentPin: "staff_only", parentNoVpc: "staff_only",
+    child: "staff_only", sibling: "staff_only", childNoVpc: "staff_only",
+    coAuthor: "staff_only", coAuthorUninvited: "staff_only", coAuthorRevoked: "staff_only",
+    otherParent: "staff_only", otherChild: "staff_only",
+    staff: Y, staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed",
+  },
   // SS-35: only the backup job may export the database. No person, staff included.
   "database.backup": {
     parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
@@ -463,6 +471,14 @@ const expected: { readonly [A in Action]: Row } = {
   },
   // Expired sign-in records: IDs and times only, not family-scoped.
   "retention.purgeSessions": {
+    parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
+    child: "system_only", sibling: "system_only", childNoVpc: "system_only",
+    coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
+    otherParent: "system_only", otherChild: "system_only",
+    staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y,
+  },
+  // SS-171: expired staff sign-in records. No family data; the retention job only.
+  "retention.purgeStaffAuth": {
     parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
     child: "system_only", sibling: "system_only", childNoVpc: "system_only",
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
