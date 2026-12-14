@@ -21,6 +21,7 @@ import { AiPictureOverlay } from "@/components/ai/AiPictureOverlay";
 import type { AiLabelView } from "@/components/ai/types";
 import { browserSpeller } from "@/lib/editor/worker-speller";
 import { DrawingCanvas } from "./DrawingCanvas";
+import { useDrawingAutosave, type SaveDrawing } from "./useDrawingAutosave";
 import { LayersPanel } from "./LayersPanel";
 import { LayoutPicker } from "./LayoutPicker";
 import { PageTextBox } from "./PageTextBox";
@@ -60,6 +61,7 @@ export function PageEditor({
   mode = "junior",
   speller: providedSpeller,
   onSaveText,
+  onSaveDrawing,
   saveDelayMs = SAVE_DELAY_MS,
   aiPicture,
 }: {
@@ -75,6 +77,12 @@ export function PageEditor({
    * gentle prompt shows. Without it nothing is saved (no book loaded yet).
    */
   onSaveText?: (text: string) => Promise<SaveTextResult>;
+  /**
+   * Saves the page's picture as a print PNG (SS-73 step 4): uploads it and
+   * puts it on the page. Called a short while after the drawing changes.
+   * Without it nothing is saved.
+   */
+  onSaveDrawing?: SaveDrawing;
   saveDelayMs?: number;
   /**
    * An AI version is in the book in place of the child's drawing (SS-86):
@@ -142,6 +150,7 @@ export function PageEditor({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeLayerId, setActiveLayerId] = useState<string>(emptyDrawing.layers[0]?.id ?? "");
   const drawing = history.present;
+  useDrawingAutosave({ drawing, trim, layout, save: onSaveDrawing });
   // While an AI version is in the book (SS-86), the child's drawing is kept
   // untouched under it: no tool, panel, undo or key may change it unseen.
   const drawingLocked = aiPicture !== undefined;
