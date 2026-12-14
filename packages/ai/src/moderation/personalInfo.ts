@@ -26,7 +26,8 @@ const phoneSeparators = new Set([" ", "-", ".", "(", ")", "+", " ", "‐", "‑
 
 /**
  * A phone number: 7 or more digits with only phone separators between them
- * (at most two in a row), with at least one group of three or more digits.
+ * (at most two in a row), with at least one group of three or more digits,
+ * or at least three groups of two ("01 23 45 67 89", "+33 1 23 45 67 89").
  * "1 2 3 4 5 6 7" (counting) is not a phone number; "555 0100 123" is.
  * There is no upper limit: two numbers joined by a separator
  * ("555-010-0199/555-010-0188") make one long run, and that must still count.
@@ -36,11 +37,13 @@ export function hasPhoneNumber(text: string): boolean {
   let group = 0;
   let longestGroup = 0;
   let separatorsInRow = 0;
-  const flush = (): boolean => digits >= 7 && longestGroup >= 3;
+  let pairGroups = 0;
+  const flush = (): boolean => digits >= 7 && (longestGroup >= 3 || pairGroups >= 3);
   for (const ch of text) {
     if (isDigit(ch)) {
       digits++;
       group++;
+      if (group === 2) pairGroups++;
       longestGroup = Math.max(longestGroup, group);
       separatorsInRow = 0;
     } else if (digits > 0 && phoneSeparators.has(ch) && separatorsInRow < 2) {
@@ -51,6 +54,7 @@ export function hasPhoneNumber(text: string): boolean {
       digits = 0;
       group = 0;
       longestGroup = 0;
+      pairGroups = 0;
       separatorsInRow = 0;
     }
   }

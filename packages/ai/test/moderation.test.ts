@@ -68,6 +68,10 @@ describe("personal information", () => {
     // Two numbers run together (Codex review on PR #40).
     expect(rules("Call 555-010-0199/555-010-0188")).toContain("pi.phone");
     expect(rules("Call 555-O1O-O199")).toContain("pi.phone");
+    // Two-digit groups (Codex review on PR #40).
+    expect(rules("Call 01 23 45 67 89")).toContain("pi.phone");
+    expect(rules("Call +33 1 23 45 67 89")).toContain("pi.phone");
+    expect(rules("Call 01.23.45.67.89")).toContain("pi.phone");
     expect(rules("555 010 0199 555 010 0188 555 010 0177")).toContain("pi.phone");
     expect(hasPhoneNumber("It costs 12 coins")).toBe(false);
   });
