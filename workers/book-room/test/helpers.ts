@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import * as encoding from "lib0/encoding";
 import * as Y from "yjs";
 import type { BookRoomAccess, BookRoomTicket } from "@storybook-studio/db/access/book-room";
 import { BookRoomClient, type BookRoomState, type RoomWebSocket } from "../src/client";
@@ -282,3 +283,20 @@ export class Device {
     });
   }
 }
+
+/** A hand-encoded update (v1) holding only a GC struct of `len` clocks for `client` from `clock`. */
+export function gcUpdate(client: number, clock: number, len: number): Uint8Array {
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, 1); // one client
+  encoding.writeVarUint(encoder, 1); // one struct
+  encoding.writeVarUint(encoder, client);
+  encoding.writeVarUint(encoder, clock);
+  encoding.writeUint8(encoder, 0); // GC
+  encoding.writeVarUint(encoder, len);
+  encoding.writeVarUint(encoder, 0); // empty delete set
+  const update = encoding.toUint8Array(encoder);
+  const [struct] = Y.decodeUpdate(update).structs;
+  if (!(struct instanceof Y.GC)) throw new Error("not a GC update");
+  return update;
+}
+

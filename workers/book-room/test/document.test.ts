@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { pageText, setPageText, touchedPages } from "../src/core/document";
+import { gcUpdate } from "./helpers";
 import { clientMessage, decodeSync, encodeSync, pageIdOfRoot, pageRootName, serverMessage } from "../src/core/protocol";
 
 // The checks on every change sent to a room (SS-121), and the wire protocol.
@@ -138,6 +139,15 @@ describe("touchedPages", () => {
     const reply = Y.encodeStateAsUpdate(coAuthor, Y.encodeStateVector(server));
     expect(Y.decodeUpdate(reply).ds.clients.size).toBeGreaterThan(0);
     expect(touchedPages(server, reply)).toEqual(new Set(["p2"]));
+  });
+
+  it("refuses a GC range over clocks the room doesn't have yet, and lets an already-integrated one pass", () => {
+    const server = new Y.Doc();
+    server.clientID = 7;
+    setPageText(server, "p1", "Hello", "seed");
+    const state = Y.getState(server.store, 7);
+    expect(touchedPages(server, gcUpdate(7, state, 5))).toBeNull();
+    expect(touchedPages(server, gcUpdate(7, 0, state))).toEqual(new Set());
   });
 
   it("refuses garbage and accepts an empty update", () => {

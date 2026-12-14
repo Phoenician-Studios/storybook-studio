@@ -3,7 +3,7 @@ import * as Y from "yjs";
 import { encodeSync } from "../src/core/protocol";
 import { maxMessageBytes, maxMessagesPerWindow, maxSnapshots, recheckIntervalMs, snapshotIntervalMs } from "../src/core/limits";
 import { maxWriteBackRetries } from "../src/core/room";
-import { accessFor, bookId, childTicket, pageChild, pageParent, parentTicket, TestRoom } from "./helpers";
+import { accessFor, bookId, gcUpdate, childTicket, pageChild, pageParent, parentTicket, TestRoom } from "./helpers";
 
 // The live editing room (SS-121): RoomCore with its real SQLite store
 // (node:sqlite), real Yjs documents on two or more simulated devices, and a
@@ -163,6 +163,31 @@ describe("who may change what", () => {
     await room.drain();
     expect(child.text(pageChild)).toBe("");
     expect(coAuthor.states.at(-1)?.notice).toBe("refused");
+  });
+
+  it("refuses a co-author's GC-only update over a child's unused clocks; the child's next real edit still lands", async () => {
+    const room = new TestRoom();
+    const child = room.device(childTicket(), accessFor([pageChild, pageParent], { [pageChild]: "Mine" }));
+    const coAuthor = room.device(parentTicket("parent-b"), accessFor([pageParent], { [pageChild]: "Mine" }));
+    child.connect();
+    coAuthor.connect();
+    await room.drain();
+    child.type(pageChild, " first");
+    await room.drain();
+    // Claim the child's next clocks as garbage-collected.
+    const next = Y.getState(child.doc.store, child.doc.clientID);
+    coAuthor.socket?.send(encodeSync({ kind: "update", update: gcUpdate(child.doc.clientID, next, 50) }));
+    await room.drain();
+    expect(coAuthor.states.at(-1)?.notice).toBe("refused");
+    child.type(pageChild, " and more");
+    await room.drain();
+    expect(coAuthor.text(pageChild)).toBe("Mine first and more");
+    await room.runTimers();
+    room.hibernate();
+    const reader = room.device(parentTicket("parent-a", "s-reader"), accessFor([pageChild, pageParent], { [pageChild]: "Mine" }));
+    reader.connect();
+    await room.drain();
+    expect(reader.text(pageChild)).toBe("Mine first and more");
   });
 
   it("refuses a change to a root that isn't a page of the book (no hidden channel)", async () => {

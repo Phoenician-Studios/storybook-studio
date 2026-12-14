@@ -178,7 +178,11 @@ export function touchedPages(doc: Y.Doc, update: Uint8Array): Set<string> | null
 
   const roots = new Set<string>();
   for (const s of decoded.structs) {
-    if (!(s instanceof Y.Item) || alreadyIntegrated(s)) continue;
+    if (s instanceof Y.Skip || alreadyIntegrated(s)) continue;
+    // A new GC range places nothing, yet Yjs would take those clocks as
+    // spent and drop the real edits that later arrive with them, on any
+    // page. Only ranges the room already has may pass.
+    if (s instanceof Y.GC) return null;
     const place = placeOfLocal(s, 0);
     if (place === null || !fits(s, place.holder)) return null;
     roots.add(place.root);
