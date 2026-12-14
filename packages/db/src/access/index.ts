@@ -319,8 +319,12 @@ export {
 export {
   getStoryPlan,
   saveStoryPlan,
+  explorerStoryTypes,
   maxAnswerTextLength,
+  maxBoardCards,
   storyPlanStructures,
+  type ExplorerAnswers,
+  type ExplorerStoryType,
   type StoryPlanAnswer,
   type StoryPlanInput,
   type StoryPlanStructure,

@@ -1,5 +1,7 @@
 import type { StoryPageCount } from "@storybook-studio/book-layout";
-import { answerLabel } from "./junior-cards";
+import { boardColumns, columnNames, columnPrompt, type BoardColumn, type ExplorerPlan } from "./explorer-plan";
+import { answerLabel, cardFor } from "./junior-cards";
+import type { PlannerPlan } from "./plans";
 import { juniorSteps, type JuniorStep, type StoryPlan } from "./story-plan";
 
 /**
@@ -13,7 +15,10 @@ import { juniorSteps, type JuniorStep, type StoryPlan } from "./story-plan";
 export interface OutlinePage {
   /** 0-based story page. */
   readonly position: number;
-  readonly beat: JuniorStep;
+  /** The plan's part this page belongs to: a Junior card, or an Explorer board column. */
+  readonly beat: JuniorStep | BoardColumn;
+  /** The part's name, as the planner shows it ("Hero", "Middle"). */
+  readonly label: string;
   /** The first page of a beat starts it; the others keep it going. */
   readonly startsBeat: boolean;
   readonly note: string;
@@ -22,19 +27,31 @@ export interface OutlinePage {
 /** Share of the story each beat gets, in twelfths: the fix gets the most room, the ending the least. */
 const beatWeights: Readonly<Record<JuniorStep, number>> = { hero: 2, place: 2, problem: 3, fix: 4, ending: 1 };
 
-/** Pages per beat for a story length, by largest remainder so they always add up. */
-export function pagesPerBeat(storyPages: StoryPageCount): Readonly<Record<JuniorStep, number>> {
-  const total = juniorSteps.reduce((sum, step) => sum + beatWeights[step], 0);
-  const exact = juniorSteps.map((step) => ({ step, share: (beatWeights[step] * storyPages) / total }));
-  const counts = new Map(exact.map(({ step, share }) => [step, Math.floor(share)]));
-  let left = storyPages - [...counts.values()].reduce((a, b) => a + b, 0);
-  // Earlier beats win ties: the story order breaks them.
-  for (const { step } of [...exact].sort((a, b) => (b.share % 1) - (a.share % 1))) {
+/** Share of the story each Explorer column gets: the middle gets half. */
+const columnWeights: Readonly<Record<BoardColumn, number>> = { beginning: 1, middle: 2, end: 1 };
+
+/** Split pages by weight, by largest remainder so they always add up. Earlier parts win ties. */
+function split<K extends string>(keys: readonly K[], weights: Readonly<Record<K, number>>, pages: number): Readonly<Record<K, number>> {
+  const total = keys.reduce((sum, key) => sum + weights[key], 0);
+  const exact = keys.map((key) => ({ key, share: (weights[key] * pages) / total }));
+  const counts = new Map(exact.map(({ key, share }) => [key, Math.floor(share)]));
+  let left = pages - [...counts.values()].reduce((a, b) => a + b, 0);
+  for (const { key } of [...exact].sort((a, b) => (b.share % 1) - (a.share % 1))) {
     if (left === 0) break;
-    counts.set(step, (counts.get(step) ?? 0) + 1);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
     left--;
   }
-  return Object.fromEntries(juniorSteps.map((s) => [s, counts.get(s) ?? 0])) as Record<JuniorStep, number>;
+  return Object.fromEntries(keys.map((k) => [k, counts.get(k) ?? 0])) as Record<K, number>;
+}
+
+/** Pages per Junior beat for a story length. */
+export function pagesPerBeat(storyPages: StoryPageCount): Readonly<Record<JuniorStep, number>> {
+  return split(juniorSteps, beatWeights, storyPages);
+}
+
+/** Pages per Explorer column for a story length. */
+export function pagesPerColumn(storyPages: StoryPageCount): Readonly<Record<BoardColumn, number>> {
+  return split(boardColumns, columnWeights, storyPages);
 }
 
 const startNotes: Readonly<Record<JuniorStep, (answer: string | undefined) => string>> = {
@@ -54,13 +71,46 @@ const moreNotes: Readonly<Record<JuniorStep, string>> = {
 };
 
 /** The outline for a plan: one note per story page. */
-export function planToOutline(plan: StoryPlan, storyPages: StoryPageCount): OutlinePage[] {
+export function planToOutline(plan: PlannerPlan, storyPages: StoryPageCount): OutlinePage[] {
+  return plan.structure === "explorer_board" ? boardToOutline(plan, storyPages) : spineToOutline(plan, storyPages);
+}
+
+function spineToOutline(plan: StoryPlan, storyPages: StoryPageCount): OutlinePage[] {
   const perBeat = pagesPerBeat(storyPages);
   const pages: OutlinePage[] = [];
   for (const beat of juniorSteps) {
     const answer = answerLabel(beat, plan.answers[beat]);
     for (let i = 0; i < perBeat[beat]; i++) {
-      pages.push({ position: pages.length, beat, startsBeat: i === 0, note: i === 0 ? startNotes[beat](answer) : moreNotes[beat] });
+      pages.push({ position: pages.length, beat, label: cardFor(beat).name, startsBeat: i === 0, note: i === 0 ? startNotes[beat](answer) : moreNotes[beat] });
+    }
+  }
+  return pages;
+}
+
+/**
+ * The Explorer board spread over the pages: each column gets its share, and
+ * its cards (those with words) are spread over that share in order. A card
+ * starts on a page with its own words as the note; when a column has more
+ * cards than pages, a page's note joins the cards that start there, so none
+ * is dropped. The pages a card keeps going on, and a column with no cards,
+ * get the column's prompt.
+ */
+function boardToOutline(plan: ExplorerPlan, storyPages: StoryPageCount): OutlinePage[] {
+  const perColumn = pagesPerColumn(storyPages);
+  const pages: OutlinePage[] = [];
+  for (const column of boardColumns) {
+    const cards = plan.answers.board[column].filter((c) => c.text.trim() !== "");
+    const n = perColumn[column];
+    for (let i = 0; i < n; i++) {
+      // The cards that start on this page, in order. With more cards than
+      // pages, a page gathers several, so every card is kept; with fewer, the
+      // pages between cards get the column's prompt.
+      const from = Math.ceil((i * cards.length) / n);
+      const to = Math.ceil(((i + 1) * cards.length) / n);
+      const starting = cards.slice(from, to);
+      let note = starting.length > 0 ? starting.map((c) => c.text).join(" · ") : columnPrompt(plan, column);
+      if (pages.length === 0 && plan.answers.character.name.trim()) note = `Meet ${plan.answers.character.name}. ${note}`;
+      pages.push({ position: pages.length, beat: column, label: columnNames[column], startsBeat: i === 0, note });
     }
   }
   return pages;

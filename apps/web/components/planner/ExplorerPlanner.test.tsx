@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ExplorerPlan } from "@/lib/planner/explorer-plan";
+import { ExplorerPlanner } from "./ExplorerPlanner";
+
+afterEach(cleanup);
+
+function ids() {
+  let n = 0;
+  return () => `card-${++n}`;
+}
+const last = (fn: ReturnType<typeof vi.fn>) => fn.mock.lastCall?.[0] as ExplorerPlan;
+const column = (name: string) => screen.getByRole("list", { name });
+
+describe("Explorer planner", () => {
+  it("keeps what the child types exactly, with browser spelling and autocorrect off", () => {
+    const onPlanChange = vi.fn();
+    render(<ExplorerPlanner onPlanChange={onPlanChange} newId={ids()} />);
+    const name = screen.getByLabelText("Name");
+    expect(name.getAttribute("spellcheck")).toBe("false");
+    expect(name.getAttribute("autocorrect")).toBe("off");
+    fireEvent.change(name, { target: { value: " Nell Hraper " } });
+    fireEvent.change(screen.getByLabelText("Where does it happen?"), { target: { value: "a lighthouse" } });
+    expect(last(onPlanChange).answers).toMatchObject({ character: { name: " Nell Hraper " }, setting: { place: "a lighthouse" } });
+  });
+
+  it("picks a story type with one tap, shows its prompts, and taps again to skip it", () => {
+    const onPlanChange = vi.fn();
+    render(<ExplorerPlanner onPlanChange={onPlanChange} newId={ids()} />);
+    const mystery = screen.getByRole("button", { name: "Mystery" });
+    fireEvent.click(mystery);
+    expect(mystery.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("What clues are found? Who seems suspicious?")).toBeTruthy();
+    fireEvent.click(mystery);
+    expect(last(onPlanChange).answers.storyType).toBeNull();
+  });
+
+  it("adds, writes, moves and removes cards with buttons, announcing each move", () => {
+    const onPlanChange = vi.fn();
+    render(<ExplorerPlanner onPlanChange={onPlanChange} newId={ids()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add card to Beginning" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add card to Beginning" }));
+    fireEvent.change(screen.getByLabelText("Beginning card 1"), { target: { value: "first" } });
+    fireEvent.change(screen.getByLabelText("Beginning card 2"), { target: { value: "second" } });
+    fireEvent.click(screen.getByRole("button", { name: "Move Beginning card 2 up" }));
+    expect(last(onPlanChange).answers.board.beginning.map((c) => c.text)).toEqual(["second", "first"]);
+    // Its up button is gone at the top, so focus moves to the card's text box.
+    expect(document.activeElement).toBe(screen.getByLabelText("Beginning card 1"));
+    expect(screen.getByLabelText("Beginning card 1")).toHaveProperty("value", "second");
+    fireEvent.click(screen.getByRole("button", { name: "Move Beginning card 2 to the next column" }));
+    expect(within(column("Middle")).getByLabelText("Middle card 1")).toHaveProperty("value", "first");
+    expect(screen.getByText("Card moved to Middle, place 1.").getAttribute("aria-live")).toBe("polite");
+    // Focus follows the moved card into its new column.
+    expect(document.activeElement).toBe(screen.getByLabelText("Middle card 1"));
+    fireEvent.click(screen.getByRole("button", { name: "Remove Middle card 1" }));
+    expect(last(onPlanChange).answers.board).toEqual({ beginning: [{ id: "card-2", text: "second" }], middle: [], end: [] });
+    // The column is empty now, so focus goes to its "Add card" button.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add card to Middle" }));
+    // No "up" on the first card, no "before" in the first column.
+    expect(screen.queryByRole("button", { name: "Move Beginning card 1 up" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Move Beginning card 1 to the column before" })).toBeNull();
+  });
+
+  it("after removing a card, focus moves to the next card in the column (or the one before)", () => {
+    render(<ExplorerPlanner newId={ids()} />);
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: "Add card to End" }));
+    fireEvent.change(screen.getByLabelText("End card 3"), { target: { value: "last" } });
+    fireEvent.click(screen.getByRole("button", { name: "Remove End card 1" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("End card 1"));
+    fireEvent.click(screen.getByRole("button", { name: "Remove End card 2" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("End card 1"));
+  });
+
+  it("shows what comes next only once there's a named character and words in each part", () => {
+    render(<ExplorerPlanner newId={ids()} whenReady={() => <p>Ready to make pages</p>} />);
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Nell" } });
+    for (const part of ["Beginning", "Middle", "End"]) {
+      expect(screen.queryByText("Ready to make pages")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: `Add card to ${part}` }));
+      fireEvent.change(screen.getByLabelText(`${part} card 1`), { target: { value: "words" } });
+    }
+    expect(screen.getByText("Ready to make pages")).toBeTruthy();
+  });
+
+  it("uses kid-sized targets for every button and field the child taps", () => {
+    render(<ExplorerPlanner newId={ids()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add card to Middle" }));
+    for (const el of [...screen.getAllByRole("button"), ...screen.getAllByRole("textbox")]) {
+      expect(el.className).toMatch(/min-h-12|h-12/);
+    }
+  });
+});

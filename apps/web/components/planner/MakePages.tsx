@@ -5,8 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { MakePagesResult } from "@/lib/planner/actions";
 import { planToOutline } from "@/lib/planner/outline";
-import { cardFor } from "@/lib/planner/junior-cards";
-import type { StoryPlan } from "@/lib/planner/story-plan";
+import type { PlannerPlan } from "@/lib/planner/plans";
 
 const lengths: Readonly<Record<StoryPageCount, { name: string; picture: string }>> = {
   12: { name: "Short", picture: "📗" },
@@ -29,7 +28,7 @@ export function MakePages({
   makePages,
 }: {
   bookId: string;
-  plan: StoryPlan;
+  plan: PlannerPlan;
   /**
    * The outline's length once the pages exist. Kept by the parent, so it
    * survives the child going back to a card and returning to the summary.
@@ -62,7 +61,7 @@ export function MakePages({
               >
                 <span className="w-16 shrink-0 text-[15px] font-bold text-ink-muted">Page {page.position + 1}</span>
                 <span className="flex flex-col gap-1">
-                  {page.startsBeat ? <span className="text-[13px] font-bold text-teal">{cardFor(page.beat).name}</span> : null}
+                  {page.startsBeat ? <span className="text-[13px] font-bold text-teal">{page.label}</span> : null}
                   <span className="text-[17px] break-words">{page.note}</span>
                 </span>
               </Link>

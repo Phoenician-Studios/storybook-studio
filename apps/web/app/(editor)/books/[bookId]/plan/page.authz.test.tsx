@@ -9,12 +9,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const currentChild = vi.fn();
 const currentParent = vi.fn();
 const getStoryPlan = vi.fn();
+const getChildProfile = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   getStoryPlan: (...args: unknown[]) => getStoryPlan(...args),
+  getChildProfile: (...args: unknown[]) => getChildProfile(...args),
 }));
 
 class Redirected extends Error {
@@ -40,7 +42,7 @@ const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", g
 const params = (bookId: string) => Promise.resolve({ bookId });
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, getStoryPlan]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, getStoryPlan, getChildProfile]) fn.mockReset();
   currentChild.mockResolvedValue(null);
   currentParent.mockResolvedValue(null);
 });
@@ -61,6 +63,31 @@ describe("/books/[bookId]/plan", () => {
     const html = renderToStaticMarkup(await Page({ params: params("book-a") }));
     expect(getStoryPlan).toHaveBeenCalledWith({ db, actor: parentA }, "book-a");
     expect(html).toContain("Saved");
+  });
+
+  it("a new plan opens the planner for the child's mode (Junior 5 to 8, Explorer 9 to 12), read as that child", async () => {
+    currentChild.mockResolvedValue(childA);
+    getStoryPlan.mockResolvedValue(null);
+    getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "5-8" });
+    expect(renderToStaticMarkup(await Page({ params: params("book-a") }))).toContain("Who is your story about?");
+    expect(getChildProfile).toHaveBeenCalledWith({ db, actor: childA }, "child-a");
+    getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "9-12" });
+    expect(renderToStaticMarkup(await Page({ params: params("book-a") }))).toContain("Plot board");
+  });
+
+  it("a saved Explorer board opens the board, whoever opens it", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getStoryPlan.mockResolvedValue({
+      bookId: "book-a",
+      structure: "explorer_board",
+      answers: { character: { name: "Nell", traits: "", wants: "" }, setting: { place: "", when: "" }, storyType: null, board: { beginning: [], middle: [], end: [] } },
+      pageCount: null,
+      updatedAt: new Date(0),
+    });
+    const html = renderToStaticMarkup(await Page({ params: params("book-a") }));
+    expect(html).toContain("Plot board");
+    expect(html).toContain('value="Nell"');
+    expect(getChildProfile).not.toHaveBeenCalled();
   });
 
   it("denied: signed out goes to the kid sign-in without reading anything", async () => {
