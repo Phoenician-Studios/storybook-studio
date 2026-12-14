@@ -17,8 +17,9 @@ import { newMediaKey } from "./media/keys";
 // - `saveAiVersion` stores a released Magic Polish output (SS-83) next to
 //   the original. It is never chosen on save: AI versions are offered, never
 //   pre-selected. It must come from a logged AI call on this page, made from
-//   the page's current original, so every stored version is in the AI-use log
-//   (and so in the book's credit).
+//   the page's current original, so every stored version is in the AI-use log.
+//   The credit follows the picture shown (SS-172): a chosen version turns the
+//   page's "polished with AI helpers" on, and "Keep my drawing" turns it off.
 // - `chooseAiVersion` puts one in the book; `keepOriginalDrawing` is the
 //   one-tap undo back to the original, open even with the AI helpers off.
 // - The page shows an AI version only while it is chosen and was made from
@@ -377,7 +378,13 @@ export async function keepOriginalDrawing(ctx: AccessContext, input: { readonly 
 export interface PageAiState {
   readonly pageId: string;
   readonly position: number;
-  /** The AI-use log has a credited helper (`aiCreditFeatures`) on this page: its page credit says "polished with AI helpers". */
+  /**
+   * The page credit says "polished with AI helpers" (SS-172): the AI-use log
+   * has a credited helper (`aiCreditFeatures`) that doesn't make AI versions
+   * (Story Coach, the word helper) on this page, or the picture shown is an AI
+   * version. A Magic Polish call alone doesn't count: when the child keeps
+   * their own drawing, the picture's credit stays theirs.
+   */
   readonly usedAiHelpers: boolean;
   /** What the page's picture shows. An AI version gets the "AI helper" label in the editor, preview, flipbook and print. */
   readonly picture: ShownPicture;
@@ -387,19 +394,28 @@ export interface BookAiState {
   readonly bookId: string;
   /**
    * The book credit's "polished with AI helpers" (product plan §1, §3.4): true
-   * whenever the book's AI-use log has a credited helper on one of its pages.
-   * Generated from the log only. Nobody can set or clear it, and undoing an
-   * AI version doesn't clear it: the helper was used.
+   * when any page's `usedAiHelpers` is. Generated from the AI-use log and the
+   * chosen AI versions only; nobody can set or clear it. "Keep my drawing"
+   * (`keepOriginalDrawing`) returns a Magic Polish page's credit to the child
+   * (SS-172, user decision 2026-12-14). The log itself still keeps every call.
    */
   readonly polishedWithAiHelpers: boolean;
   readonly pages: readonly PageAiState[];
 }
 
 /**
- * The book's AI state (SS-86), for the editor, the preview, the credits (SS-92)
- * and the print credit page: per page, whether AI helpers were used (from
- * the AI-use log) and which picture it shows, and for the book, the honest
- * "polished with AI helpers" credit. Authorized as `book.read`.
+ * The credited helpers whose log rows count by themselves. The features that
+ * make AI versions (Magic Polish) count only through the version the page
+ * shows, so the credit follows the picture the child keeps (SS-172).
+ */
+const loggedCreditFeatures = aiCreditFeatures.filter((f) => !(aiVersionFeatures as readonly string[]).includes(f));
+
+/**
+ * The book's AI state (SS-86, SS-172), for the editor, the preview, the
+ * credits (SS-92) and the print credit page: per page, whether AI helpers
+ * shaped it (from the AI-use log and the picture shown) and which picture it
+ * shows, and for the book, the honest "polished with AI helpers" credit.
+ * Authorized as `book.read`.
  */
 export async function getBookAiState(ctx: AccessContext, bookId: string): Promise<BookAiState> {
   const id = opaqueId.safeParse(bookId);
@@ -415,7 +431,7 @@ export async function getBookAiState(ctx: AccessContext, bookId: string): Promis
   const used = await ctx.db
     .selectDistinct({ pageId: aiUseLog.pageId })
     .from(aiUseLog)
-    .where(and(eq(aiUseLog.bookId, id.data), inArray(aiUseLog.feature, [...aiCreditFeatures])));
+    .where(and(eq(aiUseLog.bookId, id.data), inArray(aiUseLog.feature, [...loggedCreditFeatures])));
   const usedPages = new Set(used.map((r) => r.pageId));
   const pageIds = pages.map((p) => p.id);
   const chosen =
@@ -431,7 +447,8 @@ export async function getBookAiState(ctx: AccessContext, bookId: string): Promis
       chosen.filter((v) => v.pageId === p.id),
       p.drawing,
     );
-    return { pageId: p.id, position: p.position, usedAiHelpers: usedPages.has(p.id), picture: shownFor(versions, p.drawing) };
+    const picture = shownFor(versions, p.drawing);
+    return { pageId: p.id, position: p.position, usedAiHelpers: usedPages.has(p.id) || picture.kind === "ai_version", picture };
   });
   return { bookId: id.data, polishedWithAiHelpers: states.some((s) => s.usedAiHelpers), pages: states };
 }

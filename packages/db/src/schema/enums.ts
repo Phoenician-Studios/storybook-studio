@@ -187,11 +187,14 @@ export const aiQuotaScopes = ["family", "child"] as const;
 export const aiUseFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish"] as const;
 
 /**
- * The AI helpers whose use, in the per-book AI-use log, turns on the honest
- * "polished with AI helpers" credit (SS-86; product plan §1). The one place
- * to change it. Read-aloud is left out: it never changes the book's words or
- * pictures and carries its own "Computer voice" label. Product decision,
- * 2026-12-14 (coordinator, interim).
+ * The AI helpers that can turn on the honest "polished with AI helpers"
+ * credit (SS-86; product plan §1). The one place to change it. Read-aloud is
+ * left out: it never changes the book's words or pictures and carries its own
+ * "Computer voice" label. Product decision, 2026-12-14 (coordinator, interim).
+ * Story Coach and the word helper count from the AI-use log. Magic Polish
+ * (an `aiVersionFeatures` feature) counts only while one of its versions is
+ * the page's picture, so "Keep my drawing" gives the credit back to the child
+ * (SS-172, user decision 2026-12-14; `getBookAiState`).
  */
 export const aiCreditFeatures = ["story_coach", "word_helper", "magic_polish"] as const satisfies readonly (typeof aiUseFeatures)[number][];
 

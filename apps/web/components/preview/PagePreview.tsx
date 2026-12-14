@@ -6,8 +6,10 @@ import type { AiLabelView } from "@/components/ai/types";
  * One page as the preview and flipbook show it (SS-86; the full preview is
  * SS-94). Boxes come from packages/book-layout, as in the editor and print.
  * An AI picture carries the "AI helper" label; the credit line comes from
- * `pageCreditLine` (packages/book-layout) with the page's AI-use log, so it
- * says "polished with AI helpers" whenever a helper was used on the page.
+ * `pageCreditLine` (packages/book-layout) with the page's `usedAiHelpers`
+ * from `getBookAiState`, so it says "polished with AI helpers" when Story
+ * Coach or the word helper was used on the page, or its picture is an AI
+ * version (SS-172: "Keep my drawing" gives the credit back to the child).
  */
 export function PagePreview({
   trim,
