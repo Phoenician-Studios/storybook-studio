@@ -247,4 +247,41 @@ describe("the story-text filter prompt (SS-106)", () => {
     await waitFor(() => expect(onSaveText).toHaveBeenCalled());
     expect(screen.queryByRole("status", { name: "Keep it private" })).toBeNull();
   });
+
+  // Codex P2 (round 3) on 139e689: overlapping autosaves could land out of order.
+  it("saves one at a time, sending only the newest words once a slow save finishes", async () => {
+    let running = 0;
+    let maxRunning = 0;
+    const resolvers: (() => void)[] = [];
+    const onSaveText = vi.fn((text: string) => {
+      void text;
+      running += 1;
+      maxRunning = Math.max(maxRunning, running);
+      return new Promise<{ personalInfo: boolean }>((resolve) => {
+        resolvers.push(() => {
+          running -= 1;
+          resolve({ personalInfo: false });
+        });
+      });
+    });
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} onSaveText={onSaveText} saveDelayMs={10} />);
+    const editor = await editorOf();
+    editor.commands.insertContent("Pip");
+    await waitFor(() => expect(onSaveText).toHaveBeenCalledTimes(1));
+
+    // Two more edits while the first save is still in flight.
+    editor.commands.insertContent(" flew");
+    await new Promise((r) => setTimeout(r, 40));
+    editor.commands.insertContent(" home.");
+    await new Promise((r) => setTimeout(r, 40));
+    expect(onSaveText).toHaveBeenCalledTimes(1);
+
+    resolvers.shift()?.();
+    await waitFor(() => expect(onSaveText).toHaveBeenCalledTimes(2));
+    expect(onSaveText).toHaveBeenLastCalledWith("Pip flew home.");
+    resolvers.shift()?.();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(onSaveText).toHaveBeenCalledTimes(2);
+    expect(maxRunning).toBe(1);
+  });
 });
