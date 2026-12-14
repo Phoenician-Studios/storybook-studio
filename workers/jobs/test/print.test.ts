@@ -100,6 +100,16 @@ describe("print documents from the layout module", () => {
     expect(html).toContain('class="canvas" style="left:-8in;width:16.25in');
   });
 
+  it("marks every box of words for the overflow check: story text, keepsakes, cover title, back cover and spine", () => {
+    const docs = buildPrintDocuments(input());
+    expect(docs.interior.html).toMatch(/class="text" data-fit/);
+    expect(docs.interior.html).toMatch(/class="box" data-fit[^>]*overflow:hidden/); // keepsakes
+    expect(docs.cover.html).toMatch(/class="box cover-title" data-fit/);
+    expect(docs.cover.html).toMatch(/class="box cover-text" data-fit/);
+    const textBoxes = docs.interior.html.split('class="text"').length - 1;
+    expect(docs.interior.html.split('class="text" data-fit').length - 1).toBe(textBoxes);
+  });
+
   it("is self-contained: no scripts and nothing fetched from anywhere", () => {
     for (const html of [buildPrintDocuments(input()).interior.html, buildPrintDocuments(input()).cover.html]) {
       expect(html).not.toMatch(/<script/i);
@@ -126,7 +136,7 @@ describe("preflight (pdf-lib)", () => {
   const render = async (options: Parameters<typeof createFakeRenderer>[0] = {}) => {
     const docs = buildPrintDocuments(input());
     const [pdf] = await createFakeRenderer(options).render([docs.interior]);
-    return pdf!;
+    return pdf!.pdf;
   };
 
   it("passes a PDF of the right count and size, and stamps the trim and bleed boxes", async () => {
@@ -154,9 +164,9 @@ describe("preflight (pdf-lib)", () => {
     const docs = buildPrintDocuments(input());
     const required = { ...spec, requiredFonts: docs.interior.requiredFonts };
     const [substituted] = await createFakeRenderer({ fontNames: [], fallbackFont: true }).render([docs.interior]);
-    expect(await preflight(substituted!, required)).toEqual({ ok: false, failures: ["font_substituted"] });
+    expect(await preflight(substituted!.pdf, required)).toEqual({ ok: false, failures: ["font_substituted"] });
     const [themed] = await createFakeRenderer({ fallbackFont: true }).render([docs.interior]);
-    expect((await preflight(themed!, required)).ok).toBe(true); // a fallback for a stray glyph is fine
+    expect((await preflight(themed!.pdf, required)).ok).toBe(true); // a fallback for a stray glyph is fine
   });
 
   it("fails a wrong page count, a wrong size, an unembedded font and an unreadable file, with codes only", async () => {
@@ -195,23 +205,28 @@ describe("the browser renderer's lifecycle (Browser Rendering mocked)", () => {
     vi.doUnmock("@cloudflare/puppeteer");
   });
 
-  async function withMockBrowser(pdf: () => Promise<Uint8Array>) {
+  async function withMockBrowser(pdf: () => Promise<Uint8Array>, overflowing = 0) {
     const closed = { browser: 0, pages: 0, launches: 0 };
     const requests: string[] = [];
+    const steps: string[] = [];
     vi.doMock("@cloudflare/puppeteer", () => ({
       default: {
         launch: async () => {
           closed.launches++;
           return {
             newPage: async () => ({
-              setJavaScriptEnabled: async () => undefined,
+              setJavaScriptEnabled: async (on: boolean) => void steps.push(`js ${on}`),
               setRequestInterception: async () => undefined,
               on: (_event: string, handler: (r: { url(): string; continue(): Promise<void>; abort(): Promise<void> }) => void) => {
                 for (const url of ["data:image/png;base64,AA==", "https://example.test/tracker.js"]) {
                   handler({ url: () => url, continue: async () => void requests.push(`continue ${url}`), abort: async () => void requests.push(`abort ${url}`) });
                 }
               },
-              setContent: async () => undefined,
+              setContent: async () => void steps.push("content"),
+              evaluate: async (expression: string) => {
+                steps.push(expression.startsWith("document.fonts") ? "fonts" : "measure");
+                return expression.startsWith("document.fonts") ? true : overflowing;
+              },
               pdf,
               close: async () => void closed.pages++,
             }),
@@ -221,7 +236,7 @@ describe("the browser renderer's lifecycle (Browser Rendering mocked)", () => {
       },
     }));
     const { createBrowserRenderer } = await import("../src/print/renderer");
-    return { renderer: createBrowserRenderer({ fetch } as never), closed, requests };
+    return { renderer: createBrowserRenderer({ fetch } as never), closed, requests, steps };
   }
 
   it("uses one browser for both documents and closes it", async () => {
@@ -231,10 +246,20 @@ describe("the browser renderer's lifecycle (Browser Rendering mocked)", () => {
       { html: "<p>b</p>", widthIn: 1, heightIn: 1 },
     ]);
     expect(out).toHaveLength(2);
+    expect(out.every((o) => o.overflowingBoxes === 0)).toBe(true);
     expect(closed).toEqual({ browser: 1, pages: 2, launches: 1 });
     // Only inline data is loaded; any other request is refused.
     expect(requests).toContain("continue data:image/png;base64,AA==");
     expect(requests).toContain("abort https://example.test/tracker.js");
+  });
+
+  // Regression (Codex review on PR #57): text longer than its box was clipped silently. The renderer
+  // measures every data-fit box after the theme fonts load and reports how many overflow.
+  it("measures the text boxes after the fonts load, with page scripts off while the content loads", async () => {
+    const { renderer, steps } = await withMockBrowser(async () => new Uint8Array([1]), 2);
+    const [out] = await renderer.render([{ html: "<p>a</p>", widthIn: 1, heightIn: 1 }]);
+    expect(out?.overflowingBoxes).toBe(2);
+    expect(steps).toEqual(["js false", "content", "js true", "fonts", "measure"]);
   });
 
   it("closes the browser even when a render fails", async () => {

@@ -269,6 +269,18 @@ describe("print-render handler (SS-97)", () => {
     }
   });
 
+  // Regression (Codex review on PR #57): overflowing story text was clipped in print without notice.
+  it("text that doesn't fit its box fails preflight (text_overflow), alerts and stores nothing", async () => {
+    const log = memoryLogger();
+    await createPrintRenderHandler(() => createFakeRenderer({ overflowingBoxes: 1 }))(message(fam.printJobId), { env: env(), log, attempt: 1 });
+    expect(await statusOf(fam.printJobId)).toBe("preflight_failed");
+    expect(await printFilesOf(fam.book)).toEqual([]);
+    expect(log.entries.find((e) => e.event === "print.preflight_failed")).toMatchObject({
+      level: "error",
+      fields: { failures: "interior_text_overflow,cover_text_overflow", alert: true },
+    });
+  });
+
   it("without the Browser Rendering binding, or when rendering fails, the job throws (retry, then the DLQ alerts) and can render later", async () => {
     expect(rendererFor(env())).toBeNull();
     await expect(handlePrintRender(message(fam.printJobId), { env: env(), log: memoryLogger(), attempt: 1 })).rejects.toBeInstanceOf(PrintRendererUnavailableError);

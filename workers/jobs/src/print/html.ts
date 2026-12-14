@@ -116,7 +116,7 @@ html,body{background:#fff}
 .canvas{position:absolute;top:0}
 .box{position:absolute}
 .pic{object-fit:cover;width:100%;height:100%;display:block}
-.text{position:absolute;color:${theme.pageTextColor};font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].text};font-size:${inches(PAGE_TEXT.fontSizeIn)};line-height:${PAGE_TEXT.lineHeight};white-space:pre-wrap;overflow-wrap:break-word}
+.text{position:absolute;overflow:hidden;color:${theme.pageTextColor};font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].text};font-size:${inches(PAGE_TEXT.fontSizeIn)};line-height:${PAGE_TEXT.lineHeight};white-space:pre-wrap;overflow-wrap:break-word}
 .ai{position:absolute;display:flex;align-items:center;gap:0.05in;font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].title};font-size:0.14in;background:#fff;color:${theme.pageTextColor};border:0.01in solid ${theme.pageTextColor};border-radius:0.06in;padding:0.02in 0.06in}
 .ai-icon{width:0.1in;height:0.1in;border-radius:50%;border:0.02in solid ${theme.pageTextColor};flex:none}
 .keepsake h1{font-family:${fontStack(theme.titleFont)};font-weight:${fontWeights[theme.titleFont].title};font-size:0.36in;margin-bottom:0.2in;color:${theme.pageTextColor}}
@@ -147,7 +147,7 @@ function storyPage(p: Extract<PlannedPage, { kind: "story" }>, input: PrintRende
       parts.push(`<div class="ai" data-ai-label style="left:${inches(x)};top:${inches(y)}"><span class="ai-icon"></span>${escapeHtml(printAiLabel)}</div>`);
     }
   }
-  if (g.text && page.text) parts.push(`<div class="text" style="${at(g.text)}">${escapeHtml(page.text)}</div>`);
+  if (g.text && page.text) parts.push(`<div class="text" data-fit style="${at(g.text)}">${escapeHtml(page.text)}</div>`);
   return `<section class="page" data-kind="story"><div class="canvas" style="left:${inches(-p.offsetXIn)};width:${inches(g.bleedBox.width)};height:${inches(g.bleedBox.height)}">${parts.join("")}</div></section>`;
 }
 
@@ -159,7 +159,7 @@ function keepsakePage(k: KeepsakePage, spec: PrintSpec, theme: Theme): string {
     height: spec.trimHeightIn - 2 * spec.safeInsetIn,
   };
   const lines = k.lines.map((l) => `<p>${escapeHtml(l)}</p>`).join("");
-  return `<section class="page keepsake" data-kind="keepsake"><div class="box" style="${at(safe)};color:${theme.pageTextColor}"><h1>${escapeHtml(k.heading)}</h1>${lines}</div></section>`;
+  return `<section class="page keepsake" data-kind="keepsake"><div class="box" data-fit style="${at(safe)};overflow:hidden;color:${theme.pageTextColor}"><h1>${escapeHtml(k.heading)}</h1>${lines}</div></section>`;
 }
 
 function themeOf(key: string | null): Theme {
@@ -202,11 +202,11 @@ export function buildPrintDocuments(input: PrintRenderInput, spec: PrintSpec = p
     coverParts.push(`<div class="box" style="${at(front)}"><img class="pic" alt="" src="${dataUri(input.cover.frontImage)}"></div>`);
   }
   const titleBox: Box = { ...c.frontSafeBox, height: c.frontSafeBox.height / 2 };
-  coverParts.push(`<div class="box cover-title" style="${at(titleBox)}">${escapeHtml(input.cover.title)}</div>`);
+  coverParts.push(`<div class="box cover-title" data-fit style="${at(titleBox)};overflow:hidden">${escapeHtml(input.cover.title)}</div>`);
   const back = [input.cover.backBlurb, input.cover.dedication].filter((t) => t.length > 0).join("\n\n");
-  if (back) coverParts.push(`<div class="box cover-text" style="${at(c.backSafeBox)}">${escapeHtml(back)}</div>`);
+  if (back) coverParts.push(`<div class="box cover-text" data-fit style="${at(c.backSafeBox)};overflow:hidden">${escapeHtml(back)}</div>`);
   // Text on the spine only when it is wide enough to read and to print safely.
-  if (c.spineWidthIn >= 0.25) coverParts.push(`<div class="box spine" style="${at(c.spineBox)}">${escapeHtml(input.cover.title)}</div>`);
+  if (c.spineWidthIn >= 0.25) coverParts.push(`<div class="box spine" data-fit style="${at(c.spineBox)}">${escapeHtml(input.cover.title)}</div>`);
   const coverHtml = document(input.title, styles(c.sheetBox.width, c.sheetBox.height, theme), `<section class="page" data-kind="cover">${coverParts.join("")}</section>`);
 
   // Every interior has keepsake pages (a title in the title font, lines in the text font).

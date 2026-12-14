@@ -1,5 +1,5 @@
 import { PDFDict, PDFDocument, PDFName, StandardFonts, type PDFPage } from "pdf-lib";
-import type { PdfDocument, PdfRenderer } from "../src/print/renderer";
+import type { PdfDocument, PdfRenderer, RenderedPdf } from "../src/print/renderer";
 
 // A fake PDF renderer for CI and unit tests (SS-97): never calls Browser
 // Rendering. It makes one PDF page per `<section class="page` in the HTML,
@@ -21,6 +21,8 @@ export interface FakeRendererOptions {
   readonly fontNames?: readonly string[];
   /** Also embed a fallback font (as a browser without the theme fonts would). */
   readonly fallbackFont?: boolean;
+  /** Report this many text boxes that didn't fit, in every document (as the browser measures them). */
+  readonly overflowingBoxes?: number;
   /** Throw instead of rendering (Browser Rendering down or out of minutes). */
   readonly fail?: Error;
 }
@@ -56,7 +58,7 @@ export function createFakeRenderer(options: FakeRendererOptions = {}): FakeRende
     async render(documents) {
       calls.push(documents);
       if (options.fail) throw options.fail;
-      const out: Uint8Array[] = [];
+      const out: RenderedPdf[] = [];
       for (const doc of documents) {
         const pdf = await PDFDocument.create();
         const font = options.unembeddedFont ? await pdf.embedFont(StandardFonts.Helvetica) : null;
@@ -70,7 +72,7 @@ export function createFakeRenderer(options: FakeRendererOptions = {}): FakeRende
             if (options.fallbackFont) await drawEmbedded(pdf, page, "EFGHIJ+DejaVuSans");
           }
         }
-        out.push(await pdf.save());
+        out.push({ pdf: await pdf.save(), overflowingBoxes: options.overflowingBoxes ?? 0 });
       }
       return out;
     },

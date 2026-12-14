@@ -93,8 +93,13 @@ export function createPrintRenderHandler(renderer: (env: Env) => PdfRenderer | n
 
     const pdfRenderer = renderer(ctx.env);
     if (pdfRenderer === null) throw new PrintRendererUnavailableError("No Browser Rendering binding");
-    const [interiorPdf, coverPdf] = await pdfRenderer.render([docs.interior, docs.cover]);
-    if (interiorPdf === undefined || coverPdf === undefined) throw new PrintRendererUnavailableError("Renderer returned too few files");
+    const [interiorDoc, coverDoc] = await pdfRenderer.render([docs.interior, docs.cover]);
+    if (interiorDoc === undefined || coverDoc === undefined) throw new PrintRendererUnavailableError("Renderer returned too few files");
+    // Words that don't fit their box would be cut off in print: refuse rather than drop them.
+    const overflow = [...(interiorDoc.overflowingBoxes > 0 ? ["interior_text_overflow"] : []), ...(coverDoc.overflowingBoxes > 0 ? ["cover_text_overflow"] : [])];
+    if (overflow.length > 0) return failPreflight(overflow);
+    const interiorPdf = interiorDoc.pdf;
+    const coverPdf = coverDoc.pdf;
 
     const spec = docs.spec;
     const interior = await preflight(interiorPdf, {
