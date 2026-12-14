@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { juniorCards } from "@/lib/planner/junior-cards";
-import { answer, emptyJuniorPlan, type StoryPlan } from "@/lib/planner/story-plan";
+import type { PlannerPlan } from "@/lib/planner/plans";
+import { answer, emptyJuniorPlan } from "@/lib/planner/story-plan";
 import type { SavePlanResult } from "@/lib/planner/actions";
 
 // The server action module is replaced: these tests pass their own `save`.
@@ -45,8 +46,8 @@ describe("SavedPlanner", () => {
 
   it("runs one save at a time and always finishes with the latest plan", async () => {
     const first = deferred();
-    const plans: StoryPlan[] = [];
-    const save = vi.fn(({ plan }: { plan: StoryPlan }) => {
+    const plans: PlannerPlan[] = [];
+    const save = vi.fn(({ plan }: { plan: PlannerPlan }) => {
       plans.push(plan);
       return plans.length === 1 ? first.promise : Promise.resolve({ ok: true } as const);
     });
@@ -66,7 +67,8 @@ describe("SavedPlanner", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(save).toHaveBeenCalledTimes(2);
-    expect(plans[1]?.answers.hero).toEqual({ kind: "typed", text: "Zib" });
+    expect(plans[1]?.answers).toMatchObject({ hero: { kind: "typed", text: "Zib" } });
+    expect((plans[1]?.answers as Record<string, unknown>).hero).toEqual({ kind: "typed", text: "Zib" });
     expect(status()).toBe("Saved");
   });
 

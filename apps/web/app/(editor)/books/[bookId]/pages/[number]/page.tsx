@@ -59,7 +59,10 @@ export default async function BookPage({ params }: { params: Promise<{ bookId: s
   const plan = await getStoryPlan(ctx, bookId);
   const note =
     plan?.pageCount != null && isStoryPageCount(plan.pageCount) && plan.pageCount === pages.length
-      ? planToOutline({ structure: plan.structure, answers: plan.answers }, plan.pageCount)[position]?.note
+      ? planToOutline(
+          plan.structure === "explorer_board" ? { structure: plan.structure, answers: plan.answers } : { structure: plan.structure, answers: plan.answers },
+          plan.pageCount,
+        )[position]?.note
       : undefined;
 
   // Layers are for Explorer mode (9 to 12) and for grown-ups (product plan §2).

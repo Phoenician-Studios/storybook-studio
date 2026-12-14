@@ -1,11 +1,13 @@
-import { AccessDeniedError, getStoryPlan, type StoryPlanView } from "@storybook-studio/db/access";
+import { AccessDeniedError, getChildProfile, getStoryPlan, type AccessContext, type StoryPlanView } from "@storybook-studio/db/access";
 import { isStoryPageCount } from "@storybook-studio/book-layout";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { SavedPlanner } from "@/components/planner/SavedPlanner";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
-import { emptyJuniorPlan, type StoryPlan } from "@/lib/planner/story-plan";
+import { emptyExplorerPlan } from "@/lib/planner/explorer-plan";
+import type { PlannerPlan } from "@/lib/planner/plans";
+import { emptyJuniorPlan } from "@/lib/planner/story-plan";
 
 export const metadata: Metadata = { title: "Story planner" };
 
@@ -21,14 +23,18 @@ export default async function BookPlanPage({ params }: { params: Promise<{ bookI
   const actor = (await currentChild()) ?? (await currentParent());
   if (!actor) redirect("/kids");
   const { db } = await getBindings();
+  const ctx: AccessContext = { db, actor };
   let saved: StoryPlanView | null;
   try {
-    saved = await getStoryPlan({ db, actor }, bookId);
+    saved = await getStoryPlan(ctx, bookId);
   } catch (error) {
     if (error instanceof AccessDeniedError) notFound();
     throw error;
   }
-  const plan: StoryPlan = saved ? { structure: saved.structure, answers: saved.answers } : emptyJuniorPlan;
+  let plan: PlannerPlan;
+  if (saved?.structure === "explorer_board") plan = { structure: "explorer_board", answers: saved.answers };
+  else if (saved) plan = { structure: "junior_spine", answers: saved.answers };
+  else plan = (await startsAsExplorer(ctx)) ? emptyExplorerPlan : emptyJuniorPlan;
 
   return (
     <div className="min-h-screen bg-paper-kid">
@@ -41,4 +47,15 @@ export default async function BookPlanPage({ params }: { params: Promise<{ bookI
       </main>
     </div>
   );
+}
+
+/**
+ * A new plan's planner, from the product plan's modes (§2): Junior for
+ * children 5 to 8, Explorer for 9 to 12. Grown-ups get the Explorer board
+ * until parent templates land (SS-69). A saved plan keeps its own planner.
+ */
+async function startsAsExplorer(ctx: AccessContext): Promise<boolean> {
+  if (ctx.actor.kind !== "child") return true;
+  const profile = await getChildProfile(ctx, ctx.actor.childProfileId);
+  return profile.ageBand !== "5-8";
 }

@@ -122,6 +122,36 @@ describe("saveStoryPlanAction", () => {
   });
 });
 
+describe("saveStoryPlanAction: the Explorer board (SS-68)", () => {
+  const board = {
+    structure: "explorer_board",
+    answers: {
+      character: { name: " Nell ", traits: "", wants: "" },
+      setting: { place: "", when: "" },
+      storyType: "mystery",
+      board: { beginning: [{ id: "c1", text: "teh light" }], middle: [], end: [] },
+    },
+  } as const;
+
+  it("allowed: saves the board exactly as typed, as the session's child", async () => {
+    currentChild.mockResolvedValue(childA);
+    saveStoryPlan.mockResolvedValue({});
+    expect(await saveStoryPlanAction({ bookId: "book-a", plan: board })).toEqual({ ok: true });
+    expect(saveStoryPlan).toHaveBeenCalledWith({ db, actor: childA }, "book-a", board);
+  });
+
+  it("refuses a malformed board before reading the session", async () => {
+    for (const answers of [
+      { ...board.answers, storyType: "write_my_book" },
+      { ...board.answers, board: { ...board.answers.board, end: Array.from({ length: 13 }, (_, i) => ({ id: `e${i}`, text: "" })) } },
+      { ...board.answers, character: { ...board.answers.character, school: "x" } },
+    ]) {
+      expect(await saveStoryPlanAction({ bookId: "book-a", plan: { structure: "explorer_board", answers } })).toEqual({ ok: false, reason: "failed" });
+    }
+    expect(currentChild).not.toHaveBeenCalled();
+  });
+});
+
 describe("makeOutlinePagesAction", () => {
   it("allowed: makes the pages as the kid-mode child", async () => {
     currentChild.mockResolvedValue(childA);

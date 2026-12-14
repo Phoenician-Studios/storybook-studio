@@ -15,40 +15,69 @@ import { loadBookResource } from "./loaders";
 // printed, shared or published, so it isn't in the story-text filter's fields
 // (SS-106); page text written from it is scanned when it's saved.
 
-/** Plan structures the planner can save. Explorer structures come with SS-68. */
-export const storyPlanStructures = ["junior_spine"] as const;
+/**
+ * Plan structures the planner can save: the Junior five-card spine (SS-67)
+ * and the Explorer board (SS-68): a character sheet, a setting, a story type
+ * and beginning, middle and end cards.
+ */
+export const storyPlanStructures = ["junior_spine", "explorer_board"] as const;
 export type StoryPlanStructure = (typeof storyPlanStructures)[number];
+
+/** The Explorer story types (product plan §3.1). Each is a set of prompts, never generated text. */
+export const explorerStoryTypes = ["adventure", "mystery", "friendship", "how_to", "poems"] as const;
+export type ExplorerStoryType = (typeof explorerStoryTypes)[number];
 
 export const maxAnswerTextLength = 500;
 const maxAnswers = 20;
+/** Cards per column of the Explorer board. */
+export const maxBoardCards = 12;
+const maxCardTextLength = 200;
 
 const answerSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("choice"), choiceId: z.string().min(1).max(64) }).strict(),
   z.object({ kind: z.literal("typed"), text: z.string().max(maxAnswerTextLength) }).strict(),
 ]);
 
-const planSchema = z
+const field = z.string().max(maxAnswerTextLength);
+const cards = z
+  .array(z.object({ id: z.string().min(1).max(64), text: z.string().max(maxCardTextLength) }).strict())
+  .max(maxBoardCards)
+  .refine((list) => new Set(list.map((c) => c.id)).size === list.length, "duplicate card");
+
+const explorerSchema = z
   .object({
-    structure: z.enum(storyPlanStructures),
-    answers: z
-      .record(z.string().min(1).max(40), answerSchema)
-      .refine((answers) => Object.keys(answers).length <= maxAnswers, "too many answers"),
+    character: z.object({ name: field, traits: field, wants: field }).strict(),
+    setting: z.object({ place: field, when: field }).strict(),
+    storyType: z.enum(explorerStoryTypes).nullable(),
+    board: z.object({ beginning: cards, middle: cards, end: cards }).strict(),
   })
   .strict();
 
+const planSchema = z.discriminatedUnion("structure", [
+  z
+    .object({
+      structure: z.literal("junior_spine"),
+      answers: z
+        .record(z.string().min(1).max(40), answerSchema)
+        .refine((answers) => Object.keys(answers).length <= maxAnswers, "too many answers"),
+    })
+    .strict(),
+  z.object({ structure: z.literal("explorer_board"), answers: explorerSchema }).strict(),
+]);
+
 export type StoryPlanAnswer = z.infer<typeof answerSchema>;
+export type ExplorerAnswers = z.infer<typeof explorerSchema>;
 
-export interface StoryPlanInput {
-  readonly structure: StoryPlanStructure;
-  readonly answers: Readonly<Record<string, StoryPlanAnswer>>;
-}
+export type StoryPlanInput =
+  | { readonly structure: "junior_spine"; readonly answers: Readonly<Record<string, StoryPlanAnswer>> }
+  | { readonly structure: "explorer_board"; readonly answers: ExplorerAnswers };
 
-export interface StoryPlanView extends StoryPlanInput {
+export type StoryPlanView = StoryPlanInput & {
   readonly bookId: string;
   /** Story pages in the outline, once its pages are made (SS-70); null before. */
   readonly pageCount: number | null;
   readonly updatedAt: Date;
-}
+};
 
 const viewColumns = {
   bookId: storyPlan.bookId,
@@ -81,7 +110,7 @@ export async function saveStoryPlan(ctx: AccessContext, bookId: string, input: S
   const resource = await loadBookResource(ctx.db, bookId);
   await authorize(ctx, "book.update", resource, { type: "book", id: bookId });
   const parsed = planSchema.safeParse(input);
-  if (!parsed.success) throw new InvalidInputError(String(parsed.error.issues[0]?.path[0] ?? "plan"));
+  if (!parsed.success) throw new InvalidInputError(String(parsed.error.issues[0]?.path.join(".") || "plan"));
 
   const now = new Date();
   const { structure, answers } = parsed.data;

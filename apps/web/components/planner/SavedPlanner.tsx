@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { StoryPageCount } from "@storybook-studio/book-layout";
 import { makeOutlinePagesAction, saveStoryPlanAction, type MakePagesResult, type SavePlanResult } from "@/lib/planner/actions";
-import type { StoryPlan } from "@/lib/planner/story-plan";
+import type { PlannerPlan } from "@/lib/planner/plans";
+import { ExplorerPlanner } from "./ExplorerPlanner";
 import { JuniorPlanner } from "./JuniorPlanner";
 import { MakePages } from "./MakePages";
 
@@ -13,12 +14,12 @@ export const SAVE_DELAY_MS = 700;
 type SaveState = "saved" | "saving" | "failed";
 
 interface SaveQueue {
-  pending: StoryPlan | null;
+  pending: PlannerPlan | null;
   running: boolean;
 }
 
 /** Save the latest waiting plan, one save at a time, until nothing is waiting. */
-async function flushQueue(queue: SaveQueue, saveOne: (plan: StoryPlan) => Promise<SavePlanResult>, report: (state: SaveState) => void) {
+async function flushQueue(queue: SaveQueue, saveOne: (plan: PlannerPlan) => Promise<SavePlanResult>, report: (state: SaveState) => void) {
   if (queue.running) return;
   queue.running = true;
   while (queue.pending) {
@@ -49,11 +50,11 @@ export function SavedPlanner({
   makePages = makeOutlinePagesAction,
 }: {
   bookId: string;
-  initialPlan: StoryPlan;
+  initialPlan: PlannerPlan;
   /** The outline's length once the book's pages are made (SS-70). */
   pageCount?: StoryPageCount | null;
   /** Tests pass fakes. */
-  save?: (input: { bookId: string; plan: StoryPlan }) => Promise<SavePlanResult>;
+  save?: (input: { bookId: string; plan: PlannerPlan }) => Promise<SavePlanResult>;
   makePages?: (input: { bookId: string; storyPages: StoryPageCount }) => Promise<MakePagesResult>;
 }) {
   const [state, setState] = useState<SaveState>("saved");
@@ -63,7 +64,7 @@ export function SavedPlanner({
   const queue = useRef<SaveQueue>({ pending: null, running: false });
   const flush = () => flushQueue(queue.current, (plan) => save({ bookId, plan }), setState);
 
-  function onPlanChange(plan: StoryPlan) {
+  function onPlanChange(plan: PlannerPlan) {
     queue.current.pending = plan;
     setState("saving");
     if (timer.current) clearTimeout(timer.current);
@@ -105,11 +106,19 @@ export function SavedPlanner({
 
   return (
     <div className="flex flex-col gap-3">
-      <JuniorPlanner
-        initialPlan={initialPlan}
-        onPlanChange={onPlanChange}
-        whenComplete={(plan) => <MakePages bookId={bookId} plan={plan} made={made} onMade={setMade} makePages={makePages} />}
-      />
+      {initialPlan.structure === "explorer_board" ? (
+        <ExplorerPlanner
+          initialPlan={initialPlan}
+          onPlanChange={onPlanChange}
+          whenReady={(plan) => <MakePages bookId={bookId} plan={plan} made={made} onMade={setMade} makePages={makePages} />}
+        />
+      ) : (
+        <JuniorPlanner
+          initialPlan={initialPlan}
+          onPlanChange={onPlanChange}
+          whenComplete={(plan) => <MakePages bookId={bookId} plan={plan} made={made} onMade={setMade} makePages={makePages} />}
+        />
+      )}
       <p role="status" aria-live="polite" className="text-base text-ink-muted">
         {state === "saved" ? "Saved" : state === "saving" ? "Saving…" : "Not saved yet. Your answers are still here, and your next answer tries again."}
       </p>

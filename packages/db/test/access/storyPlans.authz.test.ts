@@ -103,6 +103,47 @@ describe("saveStoryPlan", () => {
   });
 });
 
+describe("saveStoryPlan: the Explorer board (SS-68)", () => {
+  const card = (id: string, text: string) => ({ id, text });
+  const board: StoryPlanInput = {
+    structure: "explorer_board",
+    answers: {
+      character: { name: " Nell Hraper ", traits: "brave, nosy", wants: "find the keeper" },
+      setting: { place: "a lighthouse", when: "a stormy night" },
+      storyType: "mystery",
+      board: { beginning: [card("c1", "The light goes dark")], middle: [card("c2", "A torn map"), card("c3", "The ferry captain")], end: [] },
+    },
+  };
+
+  it("saves the board exactly as entered and reads it back", async () => {
+    expect(await saveStoryPlan(as(actors.childA), ids.bookA, board)).toMatchObject({ structure: "explorer_board", answers: board.answers });
+    expect(await getStoryPlan(as(actors.parentA), ids.bookA)).toMatchObject({ structure: "explorer_board", answers: board.answers });
+  });
+
+  it("refuses a malformed board, saving nothing", async () => {
+    const a = board.answers as Extract<StoryPlanInput, { structure: "explorer_board" }>["answers"];
+    const bad: unknown[] = [
+      { structure: "explorer_board", answers: { ...a, storyType: "write_my_book" } },
+      { structure: "explorer_board", answers: { ...a, board: { ...a.board, middle: [card("same", "x"), card("same", "y")] } } },
+      { structure: "explorer_board", answers: { ...a, board: { ...a.board, end: Array.from({ length: 13 }, (_, i) => card(`c${i}`, "x")) } } },
+      { structure: "explorer_board", answers: { ...a, board: { ...a.board, end: [card("c9", "x".repeat(201))] } } },
+      { structure: "explorer_board", answers: { ...a, character: { ...a.character, photo: "x" } } },
+      { structure: "explorer_board", answers: { hero: { kind: "typed", text: "Pip" } } },
+      { structure: "junior_spine", answers: a },
+    ];
+    for (const input of bad) {
+      await expect(saveStoryPlan(as(actors.childA), ids.bookA, input as StoryPlanInput)).rejects.toBeInstanceOf(InvalidInputError);
+    }
+    expect(await storedPlans()).toHaveLength(0);
+  });
+
+  it("denies other families and a child who isn't writing the book", async () => {
+    await expectDenied(() => saveStoryPlan(as(actors.parentC), ids.bookA, board), "outside_family");
+    await expectDenied(() => saveStoryPlan(as(actors.siblingA), ids.bookA, board), "not_a_contributor");
+    expect(await storedPlans()).toHaveLength(0);
+  });
+});
+
 describe("getStoryPlan", () => {
   it("returns null before anyone starts the plan, then the saved plan to the family", async () => {
     expect(await getStoryPlan(as(actors.childA), ids.bookA)).toBeNull();

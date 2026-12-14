@@ -118,6 +118,24 @@ describe("/books/[bookId]/pages/[number]", () => {
     expect(props.page).toMatchObject({ savedPictureUrl: "/media/original", aiPicture: { imageUrl: "/media/ai-1", label } });
   });
 
+  it("shows the note from an Explorer board plan", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getStoryPlan.mockResolvedValue({
+      bookId: "book-a",
+      structure: "explorer_board",
+      answers: {
+        character: { name: "Nell", traits: "", wants: "" },
+        setting: { place: "", when: "" },
+        storyType: null,
+        board: { beginning: [{ id: "c1", text: "The light goes dark" }], middle: [], end: [] },
+      },
+      pageCount: 12,
+      updatedAt: new Date(0),
+    });
+    const props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(props.page.note).toBe("Meet Nell. The light goes dark");
+  });
+
   it("denied: signed out reads nothing", async () => {
     await expect(Page({ params: params("book-a", "1") })).rejects.toBeInstanceOf(Redirected);
     expect(listPages).not.toHaveBeenCalled();
