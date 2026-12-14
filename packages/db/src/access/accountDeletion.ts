@@ -95,6 +95,8 @@ export interface AccountDeletionCounts {
  * - Each child through `childDeletionStatements` (reason `account_deleted`):
  *   their pages, books, files (R2 keys queued), consents, sign-in attempts,
  *   with a `child_profile.deleted` row each, as a backup restore replays.
+ *   Then every child profile still in the family when the batch runs (one
+ *   created after the snapshot), with its own audit row.
  * - Every other file of the family (R2 keys queued in the same batch) and
  *   every remaining book, with what cascades from it (pages, story plans,
  *   covers, versions, AI-use log, AI versions, flags and warnings on it).
@@ -133,9 +135,18 @@ function accountDeletionStatements(db: Database, run: AccountDeletionRun, kids: 
   );
   const familyAssets = sql`asset.family_id = ${familyId} AND ${guard}`;
   const parents = familyParents(familyId);
+  // Any child profile the snapshot above missed (created between it and this
+  // batch): selected when the batch runs, each with its own audit row (IDs
+  // only). Their files and books go with the family's below.
+  const lateChildAudits = db.insert(auditLog).select(sql`
+    SELECT lower(hex(randomblob(16))), ${now}, ${familyId}, ${run.actor.type}, ${run.actor.id}, 'child_profile.deleted', 'child_profile', c.id,
+      json_object('reason', 'account_deleted')
+    FROM child_profile c WHERE c.family_id = ${familyId} AND ${guard}`);
   return [
     audit,
     ...children,
+    lateChildAudits,
+    db.delete(childProfile).where(and(eq(childProfile.familyId, familyId), guard)),
     queueAssetMedia(db, mediaRequestId, familyAssets),
     db.delete(asset).where(familyAssets),
     db.delete(book).where(and(eq(book.familyId, familyId), guard)),

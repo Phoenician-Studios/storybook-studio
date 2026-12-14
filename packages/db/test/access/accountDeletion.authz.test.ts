@@ -399,6 +399,24 @@ describe("resumeAccountDeletions", () => {
     await expectIntact(other);
   });
 
+  it("a child created between the snapshot and the batch is deleted too, with its audit row (regression)", async () => {
+    const fam = await makeFamily("race");
+    await db.insert(accountDeletion).values({ familyId: fam.familyId, status: "pending", requestedAt: new Date() });
+    const lateKid = "kid-race-late";
+    const batch = db.batch.bind(db);
+    const spy = vi.spyOn(db, "batch").mockImplementationOnce(async (statements) => {
+      await db.insert(childProfile).values({ id: lateKid, familyId: fam.familyId, nickname: "Kid Late", ageBand: "5-8", avatar: "avatar-fox", pinHash: "hash:synthetic" });
+      return batch(statements);
+    });
+    expect(await resumeAccountDeletions({ db, actor: retentionJob }, media())).toMatchObject({ deleted: 1 });
+    spy.mockRestore();
+    expect(await count(childProfile, fam.familyId)).toBe(0);
+    const audits = await db.select().from(auditLog).where(and(eq(auditLog.familyId, fam.familyId), eq(auditLog.action, "child_profile.deleted")));
+    expect(audits.map((a) => a.resourceId).sort()).toEqual([...fam.kids, lateKid].sort());
+    expect(audits.every((a) => a.metadata?.reason === "account_deleted")).toBe(true);
+    expect(JSON.stringify(audits)).not.toContain("Kid Late");
+  });
+
   it("denied: a parent, staff or the backup job can't run it", async () => {
     const fam = await makeFamily("resume-denied");
     await db.insert(accountDeletion).values({ familyId: fam.familyId, status: "pending", requestedAt: new Date() });
