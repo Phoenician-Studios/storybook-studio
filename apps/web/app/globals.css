@@ -66,3 +66,26 @@ body {
   text-underline-offset: 6px;
   cursor: pointer;
 }
+
+/* Flipbook page turn (SS-94). The component skips it when the device asks for reduced motion. */
+@keyframes flipbook-turn-next {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(-180deg);
+  }
+}
+@keyframes flipbook-turn-previous {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(180deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-testid="turning-page"] {
+    animation: none !important;
+  }
+}
