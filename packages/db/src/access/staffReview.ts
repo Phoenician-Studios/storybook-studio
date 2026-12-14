@@ -32,7 +32,7 @@ import {
   jobReviewer,
   twoReviewerCategories,
 } from "./reviewRules";
-import { openBookFlagsWhere, scanStoryText } from "./storyText";
+import { keptForPrivatePrint, openBookFlagsWhere, scanStoryText } from "./storyText";
 
 // The staff moderation and print-QA review queue (SS-110, product plan §2,
 // §6, §9). Staff only, through the policy layer:
@@ -156,6 +156,12 @@ export interface QueuedFlag {
   readonly escalatedByMe: boolean;
   /** For a change request: the field's words changed since, so it's ready to look at again. */
   readonly changedSinceDecision: boolean;
+  /**
+   * The parent kept it for a private print, for the current words (SS-173).
+   * It still holds share links and the gallery; a reviewer's decision
+   * overrides the keep.
+   */
+  readonly keptForPrivatePrint: boolean;
   /** The family is on legal hold (SS-66, SS-167): deletions are paused. */
   readonly legalHold: boolean;
 }
@@ -228,6 +234,7 @@ export async function listReviewQueue(ctx: AccessContext): Promise<ReviewQueue> 
         escalatedBy: moderationFlag.escalatedBy,
         decidedAt: moderationFlag.decidedAt,
         changedAt: fieldChangedAt,
+        kept: sql<number>`${keptForPrivatePrint}`,
         legalHold: family.legalHold,
       })
       .from(moderationFlag)
@@ -287,6 +294,7 @@ export async function listReviewQueue(ctx: AccessContext): Promise<ReviewQueue> 
       escalatedByMe: f.escalatedBy === me.staffId,
       changedSinceDecision:
         f.decision === "change_requested" && f.decidedAt !== null && f.changedAt !== null && Number(f.changedAt) > f.decidedAt.getTime(),
+      keptForPrivatePrint: Boolean(f.kept),
       legalHold: f.legalHold,
     })),
     heldBooks: held.flatMap((b) =>
@@ -777,6 +785,10 @@ async function decideOnce(ctx: AccessContext, input: ReviewDecisionInput, now: D
           .where(and(eq(moderationFlag.id, flag.id), eq(moderationFlag.status, "open")))
           .returning({ id: moderationFlag.id }),
         decisionAudit(ctx, me.staffId, familyId, ref, "request_change", metadata, at, openDecisionLanded(flag.id, "change_requested", at)),
+        // The flag stays open, and a parent's keep for a private print no
+        // longer covers it (SS-173): a print approval given with the keep
+        // doesn't stand (Codex, PR #53).
+        unapproveIfLanded(ctx, bookId, openDecisionLanded(flag.id, "change_requested", at)),
       ]);
       if (updated.length === 0) throw new ReviewNotAllowedError("not_open");
       return { resolved: null };
@@ -790,11 +802,23 @@ async function decideOnce(ctx: AccessContext, input: ReviewDecisionInput, now: D
           .where(and(eq(moderationFlag.id, flag.id), eq(moderationFlag.status, "open"), isNull(moderationFlag.escalatedBy)))
           .returning({ id: moderationFlag.id }),
         decisionAudit(ctx, me.staffId, familyId, ref, "escalate", metadata, at, openDecisionLanded(flag.id, "escalated", at)),
+        // The flag stays open, and a parent's keep for a private print no
+        // longer covers it (SS-173): a print approval given with the keep
+        // doesn't stand (Codex, PR #53).
+        unapproveIfLanded(ctx, bookId, openDecisionLanded(flag.id, "escalated", at)),
       ]);
       if (updated.length === 0) throw new ReviewNotAllowedError("already_escalated");
       return { resolved: null };
     }
   }
+}
+
+/** Send an approved book back to `review`, once `landed` holds. Put it after the decision's audit row (which reads changes()). */
+function unapproveIfLanded(ctx: AccessContext, bookId: string, landed: SQL) {
+  return ctx.db
+    .update(book)
+    .set({ status: "review" })
+    .where(and(eq(book.id, bookId), eq(book.status, "approved"), landed));
 }
 
 /** SQL: this batch's resolving update landed on the flag. */
@@ -869,7 +893,7 @@ async function decideBook(
         // insert().select() lists every column in schema order (schema/safety.ts). IDs, codes and times only.
         ctx.db.insert(moderationFlag).select(sql`
           SELECT ${crypto.randomUUID()}, ${familyId}, ${bookId}, ${t.pageId}, NULL,
-            'text_filter', ${category}, NULL, ${t.field}, 'resolved', ${resolver}, ${at}, ${at}, 'approved', NULL, NULL, ${at}
+            'text_filter', ${category}, NULL, ${t.field}, 'resolved', ${resolver}, ${at}, ${at}, 'approved', NULL, NULL, ${at}, NULL, NULL, NULL
           WHERE EXISTS (SELECT 1 FROM audit_log WHERE id = ${auditId}) AND ${stillAtRevision(bookId, t)}`),
       ),
     );

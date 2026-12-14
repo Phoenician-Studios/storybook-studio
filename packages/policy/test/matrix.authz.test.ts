@@ -325,6 +325,16 @@ const cases: Case[] = [
   c("storyText.flag", admin, bookA, "staff_not_allowed", "staff"),
   c("storyText.flag", retentionJob, bookA, "system_not_allowed", "the retention job"),
   c("storyText.flag", parentA, { ...bookA, family: famANoConsent }, "consent_required", "no VPC"),
+  // Keeping a personal-info flag for a private print (SS-173): the family's
+  // parent behind the grown-up PIN only. Which flags lives in reviewRules.ts.
+  c("storyText.keepForPrivatePrint", parentAWithPin, bookA, true, "parent with grown-up PIN"),
+  c("storyText.keepForPrivatePrint", parentA, bookA, "grown_up_pin_required", "approval gate"),
+  c("storyText.keepForPrivatePrint", childA, bookA, "child_not_allowed", "child"),
+  c("storyText.keepForPrivatePrint", coAuthorB, bookA, "co_author_not_allowed", "co-author"),
+  c("storyText.keepForPrivatePrint", parentC, bookA, "outside_family", "cross-family parent"),
+  c("storyText.keepForPrivatePrint", childB, bookA, "outside_family", "cross-family child"),
+  c("storyText.keepForPrivatePrint", admin, bookA, "staff_not_allowed", "staff"),
+  c("storyText.keepForPrivatePrint", retentionJob, bookA, "system_not_allowed", "the retention job"),
   // AI versions of the picture (SS-86): saving and choosing need VPC and
   // ai_features; undo needs only VPC, so it works after AI is turned off.
   c("aiVersion.save", childA, childPage, true, "Magic Polish output saved next to the child's original"),
