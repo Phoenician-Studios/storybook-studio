@@ -37,7 +37,7 @@ Nothing enqueues print jobs yet: checkout (a later ticket) creates the `print_jo
 
 ## Retention cron
 
-`workers/jobs` has one Cron Trigger per environment, `17 * * * *` (hourly at minute 17, SS-177): the Workers Free plan allows 5 Cron Triggers per account, so the jobs share it and `src/scheduled.ts` runs the ones due that hour (`cronTasksAt` in `src/queues.ts`). A job that fails doesn't stop the ones after it; the run still fails, so Workers reports it. In the 08:00 UTC hour (08:17 UTC, the small hours in the US) it runs the nightly retention sweep, which enqueues one `retention.sweep` message; the retention consumer runs every rule in `retentionRules` (`workers/jobs/src/handlers/retention.ts`) as the retention system actor (`{ kind: "system", job: "retention" }`), which the policy confines to its retention actions. Rules so far:
+`workers/jobs` has one Cron Trigger per environment, `17 * * * *` (hourly at minute 17, SS-177): the Workers Free plan allows 5 Cron Triggers per account, so the jobs share it and `src/scheduled.ts` runs the ones due that hour (`cronTasksAt` in `src/queues.ts`). The ZIP clean-up runs first each hour, so a slow backup can't delay it. A job that fails doesn't stop the ones after it; the run still fails, so Workers reports it. In the 08:00 UTC hour (08:17 UTC, the small hours in the US) it runs the nightly retention sweep, which enqueues one `retention.sweep` message; the retention consumer runs every rule in `retentionRules` (`workers/jobs/src/handlers/retention.ts`) as the retention system actor (`{ kind: "system", job: "retention" }`), which the policy confines to its retention actions. Rules so far:
 
 | Rule | What | Since |
 |---|---|---|

@@ -75,14 +75,15 @@ export type CronTask = "retention" | "backup" | "data-exports";
  * and the backup run once a day, in their hour. The clean-up of the parents'
  * download ZIPs (SS-166) runs every hour: the nightly sweep alone would let a
  * ZIP made just after it live almost two days, past the posted 24 hours.
- * Matches `retentionPeriods.dataExportSweepHours`.
+ * Matches `retentionPeriods.dataExportSweepHours`. The clean-up runs first:
+ * the backup can take minutes (its export polls for up to ten), and a slow
+ * backup must not push the clean-up past the hour.
  */
 export function cronTasksAt(scheduledTime: number): readonly CronTask[] {
   const hour = new Date(scheduledTime).getUTCHours();
-  const tasks: CronTask[] = [];
+  const tasks: CronTask[] = ["data-exports"];
   if (hour === retentionHourUtc) tasks.push("retention");
   if (hour === backupHourUtc) tasks.push("backup");
-  tasks.push("data-exports");
   return tasks;
 }
 

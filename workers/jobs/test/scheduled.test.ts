@@ -16,11 +16,11 @@ function recording(fail: readonly CronTask[] = []) {
 
 describe("cronTasksAt", () => {
   it("runs the retention sweep only in the 08:00 UTC hour", () => {
-    expect(cronTasksAt(at(8))).toEqual(["retention", "data-exports"]);
+    expect(cronTasksAt(at(8))).toEqual(["data-exports", "retention"]);
   });
 
   it("runs the backup only in the 09:00 UTC hour", () => {
-    expect(cronTasksAt(at(9))).toEqual(["backup", "data-exports"]);
+    expect(cronTasksAt(at(9))).toEqual(["data-exports", "backup"]);
   });
 
   it("runs the ZIP clean-up every hour, and nothing else outside those hours", () => {
@@ -40,16 +40,35 @@ describe("runScheduled", () => {
     expect(log.entries[0]).toMatchObject({ level: "error", event: "cron.unknown" });
   });
 
-  it("runs the jobs due in the hour, in order", async () => {
-    const { ran, handlers } = recording();
-    await runScheduled({ cron: hourlyCron, scheduledTime: at(9) }, env(), memoryLogger(), handlers);
-    expect(ran).toEqual(["backup", "data-exports"]);
+  it("runs the ZIP clean-up before the backup, so a slow backup can't delay it", async () => {
+    const ran: string[] = [];
+    let releaseBackup = (): void => undefined;
+    const backupDone = new Promise<void>((resolve) => (releaseBackup = resolve));
+    const handlers = {
+      retention: async () => void ran.push("retention"),
+      backup: async () => {
+        ran.push("backup started");
+        await backupDone;
+        ran.push("backup finished");
+      },
+      "data-exports": async () => void ran.push("data-exports"),
+    };
+    const run = runScheduled({ cron: hourlyCron, scheduledTime: at(9) }, env(), memoryLogger(), handlers);
+    await Promise.resolve();
+    expect(ran).toEqual(["data-exports", "backup started"]);
+    releaseBackup();
+    await run;
+    expect(ran).toEqual(["data-exports", "backup started", "backup finished"]);
   });
 
   it("a failed job doesn't skip the next one, and its error fails the run", async () => {
     const { ran, handlers } = recording(["backup"]);
+    await expect(runScheduled({ cron: hourlyCron, scheduledTime: at(8) }, env(), memoryLogger(), recording(["data-exports"]).handlers)).rejects.toThrow("data-exports failed");
+    const failing = recording(["data-exports"]);
+    await runScheduled({ cron: hourlyCron, scheduledTime: at(8) }, env(), memoryLogger(), failing.handlers).catch(() => undefined);
+    expect(failing.ran).toEqual(["data-exports", "retention"]);
     await expect(runScheduled({ cron: hourlyCron, scheduledTime: at(9) }, env(), memoryLogger(), handlers)).rejects.toThrow("backup failed");
-    expect(ran).toEqual(["backup", "data-exports"]);
+    expect(ran).toEqual(["data-exports", "backup"]);
   });
 
   it("several failures fail the run with all of them", async () => {
@@ -59,6 +78,6 @@ describe("runScheduled", () => {
     await run.catch((error: unknown) => {
       expect(error instanceof AggregateError && error.errors).toHaveLength(2);
     });
-    expect(ran).toEqual(["retention", "data-exports"]);
+    expect(ran).toEqual(["data-exports", "retention"]);
   });
 });
