@@ -447,6 +447,35 @@ describe("print files go with the child (deleteChildProfile)", () => {
     expect(JSON.stringify(again.input.authors)).not.toContain("Kid M");
   });
 
+  // Regression (Codex review on PR #57): a deletion that removed the pending print-file rows (and purged
+  // their keys) before the uploads finished left the uploaded PDFs in R2 with no row and no queued key.
+  it("a child deleted while the PDFs upload: the uploaded objects are still deleted", async () => {
+    const kid = "child-mid-upload";
+    await db.insert(childProfile).values({ id: kid, familyId: ids.famA, nickname: "Kid U", ageBand: "5-8", avatar: "avatar-fox", pinHash: "hash:synthetic" });
+    await db.insert(contributor).values({ id: "contrib-mid-upload", bookId: ids.bookA, childProfileId: kid, role: "writer" });
+    await startPrintRender(as(printer), bucket, jobA);
+    const written: string[] = [];
+    let deleted = false;
+    const racing: MediaBucket = {
+      get: (k) => bucket.get(k),
+      delete: (k) => bucket.delete(k),
+      put: async (key, value, options) => {
+        if (!deleted) {
+          deleted = true;
+          // The pending rows exist now; the parent deletes the child before any object is uploaded.
+          await deleteChildProfile(as(parent(ids.parentA, ids.famA, true)), { bucket }, kid);
+        }
+        written.push(key);
+        return bucket.put(key, value, options);
+      },
+    };
+    await expectBlocked(() => savePrintRender(as(printer), racing, jobA, { interior: pdfA, cover: pdfB }), "job_closed");
+    expect(written).toHaveLength(2);
+    for (const key of written) expect(await bucket.get(key)).toBeNull();
+    expect(await printFiles()).toEqual([]);
+    expect(await db.select().from(mediaDeletion)).toEqual([]);
+  });
+
   it("a child deleted after the render: the rendered job goes back to queued and its files are deleted; another family's job is untouched", async () => {
     const kid = "child-after-render";
     await db.insert(childProfile).values({ id: kid, familyId: ids.famA, nickname: "Kid R", ageBand: "9-12", avatar: "avatar-owl", pinHash: "hash:synthetic" });

@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
-import { aiUseLog, aiVersion, asset, book, childProfile, contributor, cover, family, moderationFlag, orderItem, page, printJob, theme } from "../schema";
+import { aiUseLog, aiVersion, asset, book, childProfile, contributor, cover, family, mediaDeletion, moderationFlag, orderItem, page, printJob, theme } from "../schema";
 import type { ageBands, pageLayouts, printProducts } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
@@ -332,9 +332,18 @@ export async function savePrintRender(ctx: AccessContext, bucket: MediaBucket, p
   const newIds = files.map((f) => f.id);
   const discard = async (): Promise<void> => {
     const requestId = crypto.randomUUID();
-    // Under a legal hold even these fresh files stay; the print-files rule removes them once it ends.
+    // Queue the keys we wrote, not the asset rows' keys: a deletion (a child's, say) may already have
+    // removed the rows, and purged their keys, before our uploads created the objects. The rows go
+    // unless the family is on legal hold; purgeQueuedMedia leaves a held family's objects queued.
     const mine = sql`asset.id IN (${sql.join(newIds.map((id) => sql`${id}`), sql`, `)}) AND ${notOnLegalHold(bookRow.familyId)}`;
-    await ctx.db.batch([queueAssetMedia(ctx.db, requestId, mine), ctx.db.delete(asset).where(mine)]);
+    const queued = new Date();
+    await ctx.db.batch([
+      ctx.db
+        .insert(mediaDeletion)
+        .values(files.map((f) => ({ r2Key: f.key, requestId, requestedAt: queued, familyId: bookRow.familyId })))
+        .onConflictDoNothing({ target: mediaDeletion.r2Key }),
+      ctx.db.delete(asset).where(mine),
+    ]);
     await purgeQueuedMedia(ctx.db, bucket, requestId);
   };
 
