@@ -76,11 +76,12 @@ beforeEach(async () => {
   await db.update(page).set({ text: "Synthetic child text" }).where(eq(page.id, ids.childPage));
   await db.update(page).set({ text: "Synthetic adult text" }).where(eq(page.id, ids.coAuthorPage));
   await db.update(book).set({ status: "draft", title: "Synthetic Book A", titleUpdatedAt: null }).where(eq(book.id, ids.bookA));
+  await db.update(page).set({ textUpdatedAt: null });
 });
 
 /** Run the statements the release gate builds from a read of `text`, as it would after that read. */
 async function gateWriteFrom(target: StoryTextTarget, text: string) {
-  const [first, ...rest] = flagStatements(db, target, scanStoryText(text), new Date(), { kind: "rescan", text });
+  const [first, ...rest] = flagStatements(db, target, scanStoryText(text), new Date(), { kind: "stored", text });
   if (first !== undefined) await db.batch([first, ...rest]);
 }
 const childPageText: StoryTextTarget = { familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, field: "page_text" };
@@ -359,5 +360,31 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
     await updatePageText(as(actors.childA), ids.childPage, clean); // resolved by the re-scan
     await db.update(page).set({ text: phone }).where(eq(page.id, ids.childPage)); // written outside the filter
     expect((await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).cleared).toBe(false);
+  });
+
+  // Codex P2 (round 2) on 008fa4e: a decided finding must not undo an approval.
+  it("keeps an approval when the gate re-finds words a reviewer already decided", async () => {
+    await updatePageText(as(actors.childA), ids.childPage, school);
+    await db.update(moderationFlag).set(review("dismissed"));
+    expect((await approveBook(as(parentAPin), ids.bookA)).status).toBe("approved");
+    expect((await checkBookForRelease(as(parentAPin), ids.bookA, "book.createShareLink")).cleared).toBe(true);
+    expect(await bookStatus(ids.bookA)).toBe("approved");
+    // Re-saving the same words keeps the decision and the approval too.
+    expect((await updatePageText(as(actors.childA), ids.childPage, school)).textCheck.personalInfo).toBe(true);
+    expect(await openTextFlags()).toHaveLength(0);
+    expect(await bookStatus(ids.bookA)).toBe("approved");
+  });
+
+  // Codex P2 (round 2) on 008fa4e: cover fields are reviewed one by one.
+  it("keeps a decision on the cover title when only the dedication changes, or the title is resent unchanged", async () => {
+    await updateCoverText(as(actors.parentA), ids.bookA, { title: "Pip at Testville Elementary", dedication: "For Nana" });
+    await db.update(moderationFlag).set(review("dismissed"));
+    await updateCoverText(as(actors.parentA), ids.bookA, { dedication: "For Grandpa" });
+    await updateCoverText(as(actors.parentA), ids.bookA, { title: "Pip at Testville Elementary", dedication: "For Grandpa and Nana" });
+    expect(await openTextFlags()).toHaveLength(0);
+    expect((await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).cleared).toBe(true);
+
+    await updateCoverText(as(actors.parentA), ids.bookA, { title: "Pip goes to Testville Elementary" });
+    expect(await openTextFlags()).toMatchObject([{ field: "cover_title", category: "personal_info" }]);
   });
 });

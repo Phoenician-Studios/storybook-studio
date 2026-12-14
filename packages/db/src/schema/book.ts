@@ -166,6 +166,8 @@ export const page = sqliteTable(
     position: integer("position").notNull(),
     layout: text("layout", { enum: pageLayouts }).notNull().default("picture_top"),
     text: text("text").notNull().default(""),
+    /** When the text last changed (SS-106), for story-text review decisions. Layout and credit changes don't move it. */
+    textUpdatedAt: timestamp("text_updated_at"),
     drawingAssetId: text("drawing_asset_id").references(() => asset.id, { onDelete: "set null" }),
     narrationAssetId: text("narration_asset_id").references(() => asset.id, {
       onDelete: "set null",
@@ -195,6 +197,11 @@ export const cover = sqliteTable("cover", {
   title: text("title").notNull().default(""),
   backBlurb: text("back_blurb"),
   dedication: text("dedication"),
+  // When each field's text last changed (SS-106): a reviewer's decision on a
+  // story-text flag holds only for the words it reviewed, field by field.
+  titleUpdatedAt: timestamp("title_updated_at"),
+  backBlurbUpdatedAt: timestamp("back_blurb_updated_at"),
+  dedicationUpdatedAt: timestamp("dedication_updated_at"),
   frontImageAssetId: text("front_image_asset_id").references(() => asset.id, {
     onDelete: "set null",
   }),

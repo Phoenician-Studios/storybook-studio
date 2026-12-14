@@ -102,21 +102,20 @@ function sameTarget(target: StoryTextTarget): SQL {
  * What a scan was made from, so its statements only apply while that is
  * still what the book holds.
  *
- * - `save`: the text this batch itself writes. Every finding flags, even one
- *   a reviewer dismissed before: the words were just written again.
- * - `rescan`: text the release gate read earlier. Each statement re-checks in
- *   SQL that the stored text is still exactly `text`; if a save changed it in
- *   between, the statement does nothing (that save scanned and flagged its
- *   own text in its own batch, so nothing goes unchecked). A reviewer's
- *   decision (resolved or dismissed by someone other than the re-scan) made
- *   after the field last changed is kept: the same words aren't flagged again.
+ * - `stored`: text as stored in the book: just written by this batch (a
+ *   save) or read earlier (the release gate's re-scan). Each statement
+ *   re-checks in SQL that the stored text is still exactly `text`; if a save
+ *   changed it in between, the statement does nothing (that save scanned and
+ *   flagged its own text in its own batch, so nothing goes unchecked). A
+ *   reviewer's decision (resolved or dismissed by someone other than the
+ *   re-scan) made after the field's text last changed is kept: the same
+ *   words aren't flagged again. Each field has its own text timestamp, set
+ *   only when its value changes (see the save paths), so new words, and only
+ *   new words in that field, get a new check.
  * - `unstored`: text that isn't stored here (a suggestion before its feature
  *   saves it). Every finding flags.
  */
-export type ScanBasis =
-  | { readonly kind: "save" }
-  | { readonly kind: "rescan"; readonly text: string }
-  | { readonly kind: "unstored" };
+export type ScanBasis = { readonly kind: "stored"; readonly text: string } | { readonly kind: "unstored" };
 
 /** True while the field's stored text is still `text`. */
 function textStillIs(target: StoryTextTarget, text: string): SQL {
@@ -140,13 +139,15 @@ function textStillIs(target: StoryTextTarget, text: string): SQL {
 function fieldChangedAt(target: StoryTextTarget): SQL {
   switch (target.field) {
     case "page_text":
-      return sql`(SELECT updated_at FROM page WHERE id = ${target.pageId})`;
+      return sql`(SELECT coalesce(text_updated_at, 0) FROM page WHERE id = ${target.pageId})`;
     case "book_title":
       return sql`(SELECT coalesce(title_updated_at, 0) FROM book WHERE id = ${target.bookId})`;
     case "cover_title":
+      return sql`(SELECT coalesce(title_updated_at, 0) FROM cover WHERE book_id = ${target.bookId})`;
     case "back_blurb":
+      return sql`(SELECT coalesce(back_blurb_updated_at, 0) FROM cover WHERE book_id = ${target.bookId})`;
     case "dedication":
-      return sql`(SELECT updated_at FROM cover WHERE book_id = ${target.bookId})`;
+      return sql`(SELECT coalesce(dedication_updated_at, 0) FROM cover WHERE book_id = ${target.bookId})`;
     case "suggestion":
       // Not stored, so there's no revision to tie a decision to: never kept.
       return sql`NULL`;
@@ -159,7 +160,7 @@ function reviewedSinceChange(target: StoryTextTarget, category: TextModerationCa
     SELECT 1 FROM moderation_flag WHERE ${and(sameField(target), eq(moderationFlag.category, category))}
       AND status IN ('resolved', 'dismissed')
       AND (resolved_by IS NULL OR resolved_by <> ${rescanResolver})
-      AND resolved_at >= ${fieldChangedAt(target)}
+      AND resolved_at > ${fieldChangedAt(target)}
   )`;
 }
 
@@ -167,8 +168,9 @@ function reviewedSinceChange(target: StoryTextTarget, category: TextModerationCa
  * The statements that bring a field's text-filter flags in line with a scan:
  * one open flag per category found (an existing open one is kept, so saving
  * again doesn't pile up rows), and self-clearing categories that are no
- * longer found are resolved. A finding also sends an approved book back to
- * `review`, so a print order can't use an approval given before the flag.
+ * longer found are resolved. An open flag on the field also sends an
+ * approved book back to `review`, so a print order can't use an approval
+ * given before the flag.
  * Put them in the same batch as the save.
  * Authorize `storyText.flag` on the book first. Internal.
  */
@@ -180,9 +182,9 @@ export function flagStatements(
   basis: ScanBasis,
 ) {
   const at = now.getTime();
-  const current = basis.kind === "rescan" ? textStillIs(target, basis.text) : sql`1`;
+  const current = basis.kind === "stored" ? textStillIs(target, basis.text) : sql`1`;
   const statements = [...found].map((category) => {
-    const keepReview = basis.kind === "rescan" ? sql`AND NOT ${reviewedSinceChange(target, category)}` : sql``;
+    const keepReview = basis.kind === "stored" ? sql`AND NOT ${reviewedSinceChange(target, category)}` : sql``;
     // insert().select() lists every column in schema order (schema/safety.ts).
     return db.insert(moderationFlag).select(sql`
       SELECT ${crypto.randomUUID()}, ${target.familyId}, ${target.bookId}, ${target.pageId}, NULL,
@@ -208,7 +210,16 @@ export function flagStatements(
           db
             .update(book)
             .set({ status: "review" })
-            .where(and(eq(book.id, target.bookId), eq(book.status, "approved"), current)),
+            .where(
+              and(
+                eq(book.id, target.bookId),
+                eq(book.status, "approved"),
+                current,
+                // Only when a flag for this field is open after the inserts: a
+                // finding a reviewer already decided doesn't undo an approval.
+                sql`EXISTS (SELECT 1 FROM moderation_flag WHERE ${and(sameTarget(target), inArray(moderationFlag.category, [...found]))})`,
+              ),
+            ),
         ];
   return [...statements, ...resolve, ...unapprove];
 }

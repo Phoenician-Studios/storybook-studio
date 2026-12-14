@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { book, page, pageLayouts } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
@@ -54,9 +54,14 @@ export async function updatePageText(ctx: AccessContext, pageId: string, text: s
   const now = new Date();
   const target = { familyId: resource.book.family.familyId, bookId: resource.book.bookId, pageId, field: "page_text" } as const;
   const [rows] = await ctx.db.batch([
-    ctx.db.update(page).set({ text, updatedAt: now }).where(eq(page.id, pageId)).returning(viewColumns),
+    ctx.db
+      .update(page)
+      // The text's own timestamp moves only when the words change (storyText.ts ScanBasis).
+      .set({ text, textUpdatedAt: sql`CASE WHEN ${page.text} IS ${text} THEN ${page.textUpdatedAt} ELSE ${now.getTime()} END`, updatedAt: now })
+      .where(eq(page.id, pageId))
+      .returning(viewColumns),
     ctx.db.update(book).set({ lastEditedAt: now }).where(eq(book.id, resource.book.bookId)),
-    ...flagStatements(ctx.db, target, found, now, { kind: "save" }),
+    ...flagStatements(ctx.db, target, found, now, { kind: "stored", text }),
   ]);
   const [row] = rows;
   if (!row) throw new Error("Page disappeared after authorization");

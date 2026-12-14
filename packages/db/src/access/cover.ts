@@ -1,4 +1,5 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 import { book, cover } from "../schema";
 import { authorize } from "./authorize";
@@ -64,19 +65,31 @@ export async function updateCoverText(ctx: AccessContext, bookId: string, change
     if (text === undefined) return [];
     const found = scanStoryText(text ?? "");
     personalInfo ||= checkFor(found).personalInfo;
-    return flagStatements(ctx.db, { familyId: resource.family.familyId, bookId, pageId: null, field }, found, now, { kind: "save" });
+    return flagStatements(ctx.db, { familyId: resource.family.familyId, bookId, pageId: null, field }, found, now, { kind: "stored", text: text ?? "" });
   });
 
+  // Each field's text timestamp moves only when its value changes, so a
+  // reviewer's decision on one field survives saves of the others and saves
+  // that resend it unchanged (storyText.ts ScanBasis).
+  const at = now.getTime();
+  const changedAt = (column: AnySQLiteColumn, value: string | null, stamp: AnySQLiteColumn) =>
+    sql`CASE WHEN ${column} IS ${value} THEN ${stamp} ELSE ${at} END`;
+  const values = {
+    ...(title !== undefined && { title, titleUpdatedAt: now }),
+    ...(backBlurb !== undefined && { backBlurb, backBlurbUpdatedAt: now }),
+    ...(dedication !== undefined && { dedication, dedicationUpdatedAt: now }),
+    updatedAt: now,
+  };
   const set = {
-    ...(title !== undefined && { title }),
-    ...(backBlurb !== undefined && { backBlurb }),
-    ...(dedication !== undefined && { dedication }),
+    ...(title !== undefined && { title, titleUpdatedAt: changedAt(cover.title, title, cover.titleUpdatedAt) }),
+    ...(backBlurb !== undefined && { backBlurb, backBlurbUpdatedAt: changedAt(cover.backBlurb, backBlurb, cover.backBlurbUpdatedAt) }),
+    ...(dedication !== undefined && { dedication, dedicationUpdatedAt: changedAt(cover.dedication, dedication, cover.dedicationUpdatedAt) }),
     updatedAt: now,
   };
   const [rows] = await ctx.db.batch([
     ctx.db
       .insert(cover)
-      .values({ bookId, ...set })
+      .values({ bookId, ...values })
       .onConflictDoUpdate({ target: cover.bookId, set })
       .returning({ bookId: cover.bookId, title: cover.title, backBlurb: cover.backBlurb, dedication: cover.dedication }),
     ctx.db.update(book).set({ lastEditedAt: now }).where(eq(book.id, bookId)),

@@ -1,5 +1,5 @@
 import { decide, type PersonRef } from "@storybook-studio/policy";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { book, bookModes, contributor } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
@@ -129,8 +129,11 @@ export async function updateBookTitle(ctx: AccessContext, bookId: string, title:
   const now = new Date();
   const target = { familyId: resource.family.familyId, bookId, pageId: null, field: "book_title" } as const;
   await ctx.db.batch([
-    ctx.db.update(book).set({ title: clean, titleUpdatedAt: now, lastEditedAt: now }).where(eq(book.id, bookId)),
-    ...flagStatements(ctx.db, target, found, now, { kind: "save" }),
+    ctx.db
+      .update(book)
+      .set({ title: clean, titleUpdatedAt: sql`CASE WHEN ${book.title} IS ${clean} THEN ${book.titleUpdatedAt} ELSE ${now.getTime()} END`, lastEditedAt: now })
+      .where(eq(book.id, bookId)),
+    ...flagStatements(ctx.db, target, found, now, { kind: "stored", text: clean }),
   ]);
   return { ...(await getBook(ctx, bookId)), textCheck: checkFor(found) };
 }

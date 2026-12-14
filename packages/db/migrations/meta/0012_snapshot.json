@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ae5f53fc-2c92-4cb0-8aee-607281126f38",
+  "id": "ba9de64b-6dee-4262-97af-90582a75a1b6",
   "prevId": "641ced83-87c5-4675-a9d7-73bf19f2b761",
   "tables": {
     "address": {
@@ -1727,6 +1727,27 @@
           "notNull": false,
           "autoincrement": false
         },
+        "title_updated_at": {
+          "name": "title_updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "back_blurb_updated_at": {
+          "name": "back_blurb_updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dedication_updated_at": {
+          "name": "dedication_updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "front_image_asset_id": {
           "name": "front_image_asset_id",
           "type": "text",
@@ -2600,6 +2621,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": "''"
+        },
+        "text_updated_at": {
+          "name": "text_updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "drawing_asset_id": {
           "name": "drawing_asset_id",

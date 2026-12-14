@@ -82,7 +82,7 @@ export async function checkBookForRelease(ctx: AccessContext, bookId: string, ac
     );
   }
   const now = new Date();
-  const statements = texts.flatMap(([target, text]) => flagStatements(ctx.db, target, scanStoryText(text), now, { kind: "rescan", text }));
+  const statements = texts.flatMap(([target, text]) => flagStatements(ctx.db, target, scanStoryText(text), now, { kind: "stored", text }));
   const [first, ...rest] = statements;
   if (first !== undefined) await ctx.db.batch([first, ...rest]);
 
