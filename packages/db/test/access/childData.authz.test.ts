@@ -10,7 +10,7 @@ import {
   type Database,
   type MediaBucket,
 } from "../../src/access";
-import { asset, auditLog, book, childProfile, consentRecord, contributor, family, mediaDeletion, page, parentUser } from "../../src/schema";
+import { aiUseLog, asset, auditLog, book, childProfile, consentRecord, contributor, family, mediaDeletion, page, parentUser } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, child, grant, ids, parent, revoke, seed } from "./seed";
 
@@ -100,6 +100,29 @@ async function seedFamilyD() {
     { id: "p-shared-1", bookId: sharedBook, position: 1, text: "Synthetic", writerContributorId: "c-shared-2", drawingAssetId: "a-shared-2" },
     { id: "p-shared-2", bookId: sharedBook, position: 2, text: "Synthetic", writerContributorId: "c-shared-p", drawingAssetId: "a-shared-p" },
   ]);
+  // The AI-use log (SS-82): Kid D1's own call on their solo book, a parent's
+  // call on Kid D1's page in the shared book, Kid D2's call on their page,
+  // and a parent's call on the parent's own page.
+  const use = (id: string, bookId: string, pageId: string, who: string | null, minute: number) => ({
+    id,
+    familyId: famD,
+    bookId,
+    pageId,
+    actorType: who === null ? ("parent" as const) : ("child" as const),
+    childProfileId: who,
+    feature: "story_coach" as const,
+    provider: "anthropic",
+    model: "synthetic-model",
+    occurredAt: new Date(Date.UTC(2026, 11, 14, 12, minute)),
+  });
+  await db.insert(aiUseLog).values([
+    use("u-kid1-solo", soloBook, "p-solo-0", kidD1, 1),
+    use("u-parent-on-kid1", sharedBook, "p-shared-0", null, 2),
+    use("u-kid2", sharedBook, "p-shared-1", kidD2, 3),
+    use("u-parent-own", sharedBook, "p-shared-2", null, 4),
+    // Kid D2 uses a helper on Kid D1's page (contributing children may change each other's pages).
+    use("u-kid2-on-kid1", sharedBook, "p-shared-0", kidD2, 5),
+  ]);
   for (const k of Object.values(keys)) await put(k);
 }
 
@@ -134,7 +157,21 @@ describe("getChildDataOverview", () => {
     expect(books[soloBook]).toMatchObject({ pagesByChild: 2, onlyThisChild: true });
     expect(books[sharedBook]).toMatchObject({ pagesByChild: 1, onlyThisChild: false });
     expect(kid1.uploads.map((u) => u.id).sort()).toEqual(["a-solo-1", "a-solo-2", "a-upload-1"]);
-    expect(kid1.aiUse).toEqual({ built: false, entries: [] });
+    // The AI-use log (SS-82): the child's own calls and calls on their pages, newest first; never another child's or the parent's own.
+    expect(kid1.aiUse).toEqual({
+      built: true,
+      entries: [
+        { bookId: sharedBook, pageId: "p-shared-0", feature: "story_coach", provider: "anthropic", model: "synthetic-model", madeBy: "another_child", occurredAt: new Date(Date.UTC(2026, 11, 14, 12, 5)) },
+        { bookId: sharedBook, pageId: "p-shared-0", feature: "story_coach", provider: "anthropic", model: "synthetic-model", madeBy: "grown_up", occurredAt: new Date(Date.UTC(2026, 11, 14, 12, 2)) },
+        { bookId: soloBook, pageId: "p-solo-0", feature: "story_coach", provider: "anthropic", model: "synthetic-model", madeBy: "child", occurredAt: new Date(Date.UTC(2026, 11, 14, 12, 1)) },
+      ],
+    });
+    // Kid D2 sees their own two calls, both as theirs; no sibling ID in either child's entries.
+    expect(overview.children[1]!.aiUse.entries.map((e) => [e.pageId, e.madeBy])).toEqual([
+      ["p-shared-0", "child"],
+      ["p-shared-1", "child"],
+    ]);
+    expect(JSON.stringify(kid1.aiUse)).not.toContain(kidD2);
     expect(overview.children[1]!.books.map((b) => b.id)).toEqual([sharedBook]);
   });
 
@@ -205,6 +242,11 @@ describe("deleteChildProfile", () => {
       expect(await bucket.get(kept), kept).not.toBeNull();
     }
     expect(await db.select().from(mediaDeletion)).toHaveLength(0);
+    // The AI-use log of the deleted pages and book goes with them (SS-82); the sibling's and the parent's own stay.
+    expect((await db.select({ id: aiUseLog.id }).from(aiUseLog).where(eq(aiUseLog.familyId, famD))).map((r) => r.id).sort()).toEqual([
+      "u-kid2",
+      "u-parent-own",
+    ]);
 
     const [audit] = await db.select().from(auditLog).where(and(eq(auditLog.action, "child_profile.deleted"), eq(auditLog.resourceId, kidD1)));
     expect(audit).toMatchObject({ familyId: famD, actorType: "parent", actorId: parentD.parentUserId, metadata: { pages: 3, books: 1, files: 5 } });

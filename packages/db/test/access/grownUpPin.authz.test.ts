@@ -412,7 +412,7 @@ describe("gated actions with a real session (SS-65)", () => {
     const open = (await actorOf(fam.cookie))!;
     expect((await setChildAiLevel({ db, actor: open }, fam.childId, "light")).aiLevel).toBe("light");
     const audits = await db.select().from(auditLog).where(and(eq(auditLog.familyId, fam.familyId), eq(auditLog.action, "child_profile.ai_level_changed")));
-    expect(audits.map((a) => a.metadata)).toEqual([{ aiLevel: "light" }]);
+    expect(audits.map((a) => a.metadata)).toEqual([{ aiLevel: "light", previous: "off" }]);
 
     await lockGrownUpGate(auth, db, h(fam.cookie));
     const shut = (await actorOf(fam.cookie))!;

@@ -1,4 +1,4 @@
-import { ageBands, aiLevels, childAvatars, getConsentStatus, getGrownUpPinStatus, listChildProfiles } from "@storybook-studio/db/access";
+import { ageBands, aiLevels, childAvatars, defaultAiLevelByMode, getConsentStatus, getGrownUpPinStatus, listChildProfiles } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -13,6 +13,11 @@ export const metadata: Metadata = { title: "Your children" };
 
 // Per request: it depends on the session and the family's consent.
 export const dynamic = "force-dynamic";
+
+// Product plan §10 Q2 (open): no age mode has a default AI level yet, so the
+// parent must pick one (SS-63). Once a default is configured, the choice may
+// be left empty and the mode's default applies (SS-82).
+const aiLevelRequired = Object.values(defaultAiLevelByMode).every((level) => level === null);
 
 const errors: Record<string, string> = {
   invalid: "Check the details: a first name or nickname (letters only), an age group, an avatar, a 4-digit PIN and an AI level.",
@@ -33,6 +38,8 @@ const focus = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visi
 const field = `min-h-12 rounded-xl border-2 border-field bg-white px-3 text-lg text-ink ${focus}`;
 const choice = "flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border-2 border-line bg-white p-3 has-[:checked]:border-teal has-[:checked]:bg-teal-soft has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-marigold";
 const radio = "h-5 w-5 flex-none accent-teal";
+const segment =
+  "flex min-h-12 min-w-24 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 font-bold text-ink-muted has-[:checked]:bg-white has-[:checked]:text-teal has-[:checked]:shadow has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-marigold";
 
 // The family's child profiles and the form to add one (SS-63). A profile
 // holds only a nickname, an age band (Junior or Explorer mode), a preset
@@ -102,7 +109,12 @@ export default async function ChildrenPage({
               AI help for each child
             </h2>
             <p className="leading-relaxed text-ink-muted">
-              AI only ever works from your child’s own drawings and words. Changing a level needs your grown-up PIN.
+              AI only ever works from your child’s own drawings and words. It never writes a story for them, and every AI
+              result is labeled. Changing a level needs your grown-up PIN.
+            </p>
+            <p className="text-sm leading-relaxed text-ink-muted">
+              In a book a child is part of, the helpers follow that child’s level for everyone working on it, grown-ups
+              too. If two children share a book, the lower level applies.
             </p>
           </div>
           <p role="status" aria-live="polite" className="font-bold text-success empty:hidden">
@@ -111,17 +123,26 @@ export default async function ChildrenPage({
           <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
             {aiMessage ?? ""}
           </p>
-          {pin.unlocked ? (
-            <ul className="flex flex-col gap-3">
-              {children.map((child) => (
-                <li key={child.id} className="rounded-2xl border border-line p-4">
+          <ul className="flex flex-col gap-3">
+            {children.map((child) => (
+              <li key={child.id} className="flex flex-col gap-3 rounded-2xl border border-line p-4">
+                <div className="flex items-center gap-3">
+                  <ChildAvatar avatar={child.avatar} size={48} />
+                  <div>
+                    <div className="text-lg font-bold">{child.nickname}</div>
+                    <div className="text-sm text-ink-muted">
+                      {ageBandLabels[child.ageBand].mode} · {ageBandLabels[child.ageBand].ages}
+                    </div>
+                  </div>
+                </div>
+                {pin.unlocked ? (
                   <form action={setChildAiLevelAction} className="flex flex-col gap-3">
                     <input type="hidden" name="childProfileId" value={child.id} />
                     <fieldset className="flex flex-col gap-2">
                       <legend className="mb-1 font-bold">AI level for {child.nickname}</legend>
-                      <div className="grid gap-2 sm:grid-cols-3">
+                      <div className="flex flex-wrap gap-1 self-start rounded-2xl bg-[#f4eee3] p-1">
                         {aiLevels.map((level) => (
-                          <label key={level} className={choice}>
+                          <label key={level} className={segment}>
                             <input
                               type="radio"
                               name="aiLevel"
@@ -130,21 +151,42 @@ export default async function ChildrenPage({
                               required
                               className={radio}
                             />
-                            <span className="font-bold">{aiLevelLabels[level].name}</span>
+                            {aiLevelLabels[level].name}
                           </label>
                         ))}
                       </div>
                     </fieldset>
+                    <p className="rounded-xl bg-teal-soft px-4 py-3 leading-relaxed">
+                      <span className="font-bold">Now: {aiLevelLabels[child.aiLevel].name}.</span>{" "}
+                      {aiLevelLabels[child.aiLevel].description}
+                    </p>
                     <button type="submit" className={`min-h-12 self-start rounded-2xl bg-teal px-5 font-bold text-white ${focus}`}>
                       Save AI level for {child.nickname}
                     </button>
                   </form>
-                </li>
-              ))}
-            </ul>
-          ) : (
+                ) : (
+                  <p className="rounded-xl bg-teal-soft px-4 py-3 leading-relaxed">
+                    <span className="font-bold">AI level: {aiLevelLabels[child.aiLevel].name}.</span>{" "}
+                    {aiLevelLabels[child.aiLevel].description}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+          {pin.unlocked ? null : (
             <GrownUpPinGate id="ai-pin" status={pin} next="/family/children" purpose="change AI levels" error={pinError} />
           )}
+          <dl className="grid gap-2 text-sm leading-relaxed text-ink-muted sm:grid-cols-3">
+            {aiLevels.map((level) => (
+              <div key={level} className="rounded-xl bg-paper p-3">
+                <dt className="font-bold text-ink">{aiLevelLabels[level].name}</dt>
+                <dd>{aiLevelLabels[level].summary}</dd>
+              </div>
+            ))}
+          </dl>
+          <Link href="/settings/privacy" className="self-start font-bold text-teal">
+            See each child’s AI help log
+          </Link>
         </section>
       ) : null}
 
@@ -253,7 +295,7 @@ export default async function ChildrenPage({
               <div className="grid gap-2">
                 {aiLevels.map((level) => (
                   <label key={level} className={`${choice} items-start`}>
-                    <input type="radio" name="aiLevel" value={level} required className={`${radio} mt-0.5`} />
+                    <input type="radio" name="aiLevel" value={level} required={aiLevelRequired} className={`${radio} mt-0.5`} />
                     <span>
                       <span className="font-bold">{aiLevelLabels[level].name}</span>
                       <span className="block text-sm text-ink-muted">{aiLevelLabels[level].summary}</span>

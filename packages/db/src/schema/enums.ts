@@ -138,3 +138,13 @@ export const grownUpAttemptKinds = ["pin", "password"] as const;
  * on its books) or one child's (that child's own calls).
  */
 export const aiQuotaScopes = ["family", "child"] as const;
+
+/**
+ * The AI features a per-book AI-use log row can name (SS-82). The same closed
+ * list as `aiFeatures` in packages/ai (a test in apps/web keeps the two in
+ * step). A new AI feature needs a migration that widens the CHECK.
+ */
+export const aiUseFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish"] as const;
+
+/** Who made the AI call a log row records (SS-82): a parent (helping, or in parent mode) or a child in kid mode. */
+export const aiUseActorTypes = ["parent", "child"] as const;

@@ -138,7 +138,7 @@ export const disclosures: readonly Disclosure[] = [
     title: "AI helpers",
     summary:
       "Lets the AI helpers you choose for each child (Story Coach, spelling hints, Magic Polish, read-back) send that child’s own drawings and words to our AI providers. They don’t train on them or keep them.",
-    actions: ["aiQuota.consume", "aiAccess.read"],
+    actions: ["aiQuota.consume", "aiAccess.read", "aiUse.record"],
     otherGates: ["The AI client (packages/ai, SS-34) on every AI call: its access check reads this consent and the per-child AI level (SS-82)"],
   },
   {

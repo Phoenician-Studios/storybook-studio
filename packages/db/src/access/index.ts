@@ -11,12 +11,15 @@ export {
   childAvatars,
   childModes,
   createChildProfile,
+  defaultAiLevelByMode,
+  defaultAiLevelFor,
   getChildProfile,
   listChildProfiles,
   setChildAiLevel,
   type AgeBand,
   type AiLevel,
   type ChildAvatar,
+  type ChildMode,
   type ChildProfileView,
   type NewChildProfile,
 } from "./childProfiles";
@@ -159,3 +162,5 @@ export {
   type AiQuotaResult,
 } from "./aiQuota";
 export { getAiLevelForPage, type AiLevelForPage } from "./aiAccess";
+export { recordAiUse, type AiUseFeature, type NewAiUse } from "./aiUse";
+export { aiUseFeatures } from "../schema/enums";

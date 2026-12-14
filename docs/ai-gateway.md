@@ -40,7 +40,7 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 1. Validates the request: a known feature, the child's own input (their words or their drawing), a provider path (never a full URL).
 2. Refuses if the Worker has no gateway config (`APP_ENV` local, or the secrets aren't set).
 3. Refuses a provider that isn't both on the environment's `AI_ENABLED_PROVIDERS` list **and** recorded with signed terms in `packages/ai/src/providers.ts`.
-4. Asks the access check (SS-82: the family's `ai_features` consent and the child's AI level, from D1 through the policy layer), then checks the level against the feature itself. Off allows nothing; Light allows Story Coach, word help and read-aloud; Full adds Magic Polish.
+4. Asks the access check (SS-82: the family's `ai_features` consent and the AI level, from D1 through the policy layer, held to the lowest level of every child on the page and in the book; it also refuses a call whose context names another family, book or child than D1 gives the page), then checks the level against the feature itself. Off allows nothing; Light allows Story Coach, word help and read-aloud; Full adds Magic Polish.
 5. Checks the per-child (20 units a minute) and per-family (60 units a minute) rate limits, counted in D1 (`consumeAiQuota`, below). Magic Polish costs 5 units, read-aloud 2, the rest 1.
 6. Calls the gateway with payload logging off and the cache skipped.
 7. Moderates the output. If the moderator blocks it, throws or is missing, the output is held back.
@@ -52,10 +52,11 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 | Piece | Status |
 |---|---|
 | Gateways, client, allowlist, config vars | Done (SS-34) |
-| Access check (consent + AI level from D1, plus flags) | `createAiAccessCheck` and `getAiLevelForPage` (SS-36, [feature flags](feature-flags.md)). SS-82 wires them at the boundary with the parent's AI-level screen; until then the default denies every call |
-| AI-use log table | Interface only. SS-82 implements it; the default withholds every output |
+| Access check (consent + AI level from D1, plus flags) | Done and wired (SS-36, SS-82): `createAiAccessCheck` over `getAiLevelForPage`, built by `createServerAiClient` ([feature flags](feature-flags.md)) |
+| AI-use log table | Done (SS-82): `ai_use_log`, written by `recordAiUse` (`aiUse.record` on the page) through `d1UseRecorder`. Shown and exported on the privacy dashboard; deleted with the book, the page, the child or the family |
+| Wiring | Done (SS-82): every AI endpoint gets its client from `aiClientFor(actor)` (`apps/web/lib/ai/server.ts`), which calls `createServerAiClient` (`packages/ai/src/wiring.ts`) with the data-access functions bound to the verified session |
 | Moderation | Interface only. SS-83 brings the vendor; the default blocks every output |
-| Rate limits | Done: `consumeAiQuota` in `@storybook-studio/db/access`. The boundary wires it as the client's `AiRateLimiter` when the first endpoint lands (SS-77); without one the client refuses every call |
+| Rate limits | Done: `consumeAiQuota` in `@storybook-studio/db/access`, wired as the client's `AiRateLimiter` by `createServerAiClient` (`d1RateLimiter`, SS-82), so SS-77 and every later endpoint get it without wiring their own |
 | `AI_GATEWAY_ACCOUNT_ID`, `AI_GATEWAY_TOKEN` secrets | Not set. Set them with `wrangler secret put <NAME> --env <env>` when the first provider is enabled |
 | Providers | None enabled. Each needs signed terms (SS-116) |
 
@@ -65,13 +66,17 @@ Per-family and per-child limits are counted in D1, in fixed one-minute windows (
 
 The Workers Rate Limiting binding was not used. Its price isn't stated in Cloudflare's docs, its window is only 10 or 60 seconds, and it counts per Cloudflare location (approximately), so it can't hold a per-child quota. `bindingRateLimiter` in `packages/ai` keeps it available as an option. The 300-a-minute limit on each gateway stays as the backstop.
 
-The boundary wires it like this (SS-77):
+`createServerAiClient` wires it (SS-82, `d1RateLimiter` in `packages/ai/src/wiring.ts`): anything but an explicit `allowed: true`, or an error, counts as over the limit.
+
+## How an endpoint gets the client (SS-82)
 
 ```ts
-const rateLimiter: AiRateLimiter = {
-  consume: async (call, units) => (await consumeAiQuota(access, { pageId: call.pageId, units })).allowed,
-};
+const actor = await currentChild(); // or currentParent(): the verified session, never the request
+const client = await aiClientFor(actor); // apps/web/lib/ai/server.ts
+const out = await client.run({ context: { feature, familyId, childProfileId, bookId, pageId }, childInput, ... });
 ```
+
+`aiClientFor` binds `getAiLevelForPage`, `consumeAiQuota` and `recordAiUse` to `{ db, actor }`, reads the gateway and flag settings, and passes no moderator until SS-83 (every output blocked) and no flag provider until SS-169 (every flag off). So today every call is refused or withheld, as intended.
 
 ## Enabling the first provider
 

@@ -7,6 +7,8 @@ import {
   childModes,
   createBook,
   createChildProfile,
+  defaultAiLevelByMode,
+  defaultAiLevelFor,
   getBook,
   getChildProfile,
   InvalidInputError,
@@ -187,6 +189,22 @@ describe("createChildProfile (SS-63)", () => {
       await expect(createChildProfile(as(withPin(actors.parentA)), ids.famA, input as unknown as typeof valid)).rejects.toBeInstanceOf(InvalidInputError);
     }
     expect((await db.select({ id: childProfile.id }).from(childProfile)).length).toBe(before);
+  });
+
+  it("denied: no AI level and no default for the age mode (SS-82: Q2 open, the parent must pick)", async () => {
+    expect(defaultAiLevelByMode).toEqual({ junior: null, explorer: null });
+    const withoutLevel = { nickname: valid.nickname, ageBand: valid.ageBand, avatar: valid.avatar, pin: valid.pin };
+    const before = (await db.select({ id: childProfile.id }).from(childProfile)).length;
+    await expect(createChildProfile(as(withPin(actors.parentA)), ids.famA, withoutLevel)).rejects.toBeInstanceOf(InvalidInputError);
+    expect((await db.select({ id: childProfile.id }).from(childProfile)).length).toBe(before);
+  });
+
+  it("defaultAiLevelFor: reads the mode's default when one is configured (SS-82)", () => {
+    expect(defaultAiLevelFor("5-8")).toBeNull();
+    expect(defaultAiLevelFor("9-12")).toBeNull();
+    const configured = { junior: "light", explorer: "off" } as const;
+    expect(defaultAiLevelFor("5-8", configured)).toBe("light");
+    expect(defaultAiLevelFor("9-12", configured)).toBe("off");
   });
 
   it("allowed: accepts letters from any language, spaces, hyphens and apostrophes", async () => {

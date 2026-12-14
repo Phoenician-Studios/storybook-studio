@@ -15,6 +15,23 @@ export { ageBands, aiLevels };
 /** The age band sets the mode (product plan §1): Junior for 5–8, Explorer for 9–12. */
 export const childModes: Readonly<Record<AgeBand, "junior" | "explorer">> = { "5-8": "junior", "9-12": "explorer" };
 
+export type ChildMode = (typeof childModes)[AgeBand];
+
+/**
+ * The default AI level for each age mode (SS-82; product plan §10, open
+ * question 2, suggested Light for both). Null means no default: the parent
+ * must pick a level at creation, with nothing pre-selected, which is the
+ * interim decision (SS-63). When Q2 is decided, set the value here; a
+ * profile created without a level then gets its mode's default. Never set a
+ * default above "light" without a product and legal decision.
+ */
+export const defaultAiLevelByMode: Readonly<Record<ChildMode, AiLevel | null>> = { junior: null, explorer: null };
+
+/** The default AI level for a new child in `ageBand`, or null when the parent must choose. */
+export function defaultAiLevelFor(ageBand: AgeBand, defaults: Readonly<Record<ChildMode, AiLevel | null>> = defaultAiLevelByMode): AiLevel | null {
+  return defaults[childModes[ageBand]] ?? null;
+}
+
 /**
  * The preset avatars a parent picks from. An avatar is one of these keys,
  * never a photo or an upload (CLAUDE.md: no child photos).
@@ -76,8 +93,11 @@ export interface NewChildProfile {
   readonly avatar: string;
   /** The child's 4-digit PIN. Hashed here; only the hash is stored, and it is never returned or logged. */
   readonly pin: string;
-  /** Set by the parent at creation (SS-63). */
-  readonly aiLevel: AiLevel;
+  /**
+   * Set by the parent at creation (SS-63). Leave it out only when the age
+   * mode has a default (`defaultAiLevelByMode`, SS-82); otherwise it's refused.
+   */
+  readonly aiLevel?: AiLevel | undefined;
 }
 
 /**
@@ -99,7 +119,8 @@ export async function createChildProfile(
   if ([...nickname].length < 1 || nickname.length > 30 || !nicknamePattern.test(nickname)) throw new InvalidInputError("nickname");
   if (!ageBands.includes(input.ageBand)) throw new InvalidInputError("ageBand");
   if (!(childAvatars as readonly string[]).includes(input.avatar)) throw new InvalidInputError("avatar");
-  if (!aiLevels.includes(input.aiLevel)) throw new InvalidInputError("aiLevel");
+  const aiLevel = input.aiLevel ?? defaultAiLevelFor(input.ageBand);
+  if (aiLevel === null || !aiLevels.includes(aiLevel)) throw new InvalidInputError("aiLevel");
   if (!childPinPattern.test(input.pin)) throw new InvalidInputError("pin");
   // A child's PIN must differ from the grown-up PIN (SS-65), or the child could open the approval gate.
   if (await matchesFamilyGrownUpPin(ctx.db, familyId, input.pin)) throw new InvalidInputError("pinMatchesGrownUpPin");
@@ -114,11 +135,11 @@ export async function createChildProfile(
   // schema/safety.ts), so the SELECTs follow it. Both rows land only if the
   // family still has VPC when the batch runs.
   const profile = ctx.db.insert(childProfile).select(sql`
-    SELECT ${id}, ${familyId}, ${nickname}, ${input.ageBand}, ${input.avatar}, ${pinHash}, ${input.aiLevel}, ${now}, ${now}
+    SELECT ${id}, ${familyId}, ${nickname}, ${input.ageBand}, ${input.avatar}, ${pinHash}, ${aiLevel}, ${now}, ${now}
     WHERE ${vpc}`);
   const audit = ctx.db.insert(auditLog).select(sql`
     SELECT ${crypto.randomUUID()}, ${now}, ${familyId}, 'parent', ${parentUserId}, 'child_profile.created', 'child_profile', ${id},
-      json_object('aiLevel', ${input.aiLevel})
+      json_object('aiLevel', ${aiLevel})
     WHERE ${vpc}`);
   await ctx.db.batch([profile, audit]);
 
@@ -129,13 +150,18 @@ export async function createChildProfile(
 }
 
 /**
- * Change a child's AI level (Off / Light / Full) after creation (SS-65). The
- * policy needs the grown-up PIN (`childProfile.setAiLevel`), checked here on
- * the server. Writes the new level and an audit_log row (IDs and the level
- * only) together. SS-82 enforces the level on every AI endpoint.
+ * Change a child's AI level (Off / Light / Full) after creation (SS-65,
+ * SS-82). The policy needs the grown-up PIN (`childProfile.setAiLevel`),
+ * checked here on the server. Writes the new level and an audit_log row (IDs,
+ * the new level and the previous one) together. The AI client reads the
+ * level from D1 on every call (`getAiLevelForPage`), so a change applies to
+ * the very next AI call.
  */
 export async function setChildAiLevel(ctx: AccessContext, childProfileId: string, aiLevel: AiLevel): Promise<ChildProfileView> {
-  const [row] = await ctx.db.select({ familyId: childProfile.familyId }).from(childProfile).where(eq(childProfile.id, childProfileId));
+  const [row] = await ctx.db
+    .select({ familyId: childProfile.familyId, aiLevel: childProfile.aiLevel })
+    .from(childProfile)
+    .where(eq(childProfile.id, childProfileId));
   const resource = row
     ? ({ type: "childProfile", family: await loadFamilyScope(ctx.db, row.familyId), childProfileId } as const)
     : null;
@@ -156,7 +182,7 @@ export async function setChildAiLevel(ctx: AccessContext, childProfileId: string
       action: "child_profile.ai_level_changed",
       resourceType: "child_profile",
       resourceId: childProfileId,
-      metadata: { aiLevel },
+      metadata: { aiLevel, previous: row.aiLevel },
     }),
   ]);
   const [updated] = await ctx.db.select(viewColumns).from(childProfile).where(eq(childProfile.id, childProfileId));

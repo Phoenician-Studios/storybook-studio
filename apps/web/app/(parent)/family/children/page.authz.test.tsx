@@ -80,6 +80,13 @@ describe("/family/children", () => {
     expect(ai).toContain(`checked="" value="light"`);
     expect(ai).toContain("Saved.");
     expect(ai).not.toContain("Enter your grown-up PIN");
+    // SS-82: the current level's note, the three-level legend, the shared-book rule and the AI log link.
+    expect(ai).toContain("Now: Light.");
+    expect(ai).toContain("No AI calls at all.");
+    expect(ai).toContain("the lower level applies");
+    expect(ai).toContain('href="/settings/privacy"');
+    // 48 px targets: each level is a min-h-12 segment.
+    expect(ai.match(/min-h-12 min-w-24/g)?.length).toBe(3);
   });
 
   it("denied: without the grown-up PIN, the AI levels are behind the PIN gate, with no way to change them", async () => {
@@ -93,6 +100,8 @@ describe("/family/children", () => {
     expect(ai).toContain('name="next" value="/family/children"');
     expect(ai).toContain("isn’t your grown-up PIN");
     expect(ai).not.toContain('name="childProfileId"');
+    // The current level is still shown, read-only (SS-82).
+    expect(ai).toContain("AI level: Light.");
     // Adding a child is behind the gate too: no add form, so the child-PIN check can't be used to guess the PIN.
     expect(html).not.toContain('name="nickname"');
   });

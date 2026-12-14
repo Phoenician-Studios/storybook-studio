@@ -13,6 +13,7 @@ The one server-side AI client (SS-34): every AI provider call in the product goe
 | `src/gateway.ts` | The gateway URL and headers. Payload logging off, cache skipped, metadata = the feature name only. The only file that names the gateway host |
 | `src/access.ts` | `createAiAccessCheck` (SS-36): the `AiAccessCheck` every endpoint uses. The child's AI level from D1 (`getAiLevelForPage`), and the `ai-helpers` kill switch and the feature's flag (`aiFeatureFlags`), which can only turn AI off. Any failure refuses. See [docs/feature-flags.md](../../docs/feature-flags.md) |
 | `src/hooks.ts` | The plug points: `AiAccessCheck` and `AiUseRecorder` (SS-82), `AiModerator` (SS-83), `AiRateLimiter` (D1: `consumeAiQuota`). Defaults deny, block and refuse |
+| `src/wiring.ts` | `createServerAiClient` (SS-82): the client with the D1 access check (level and scope), D1 quota (`d1RateLimiter`) and the per-book AI-use log (`d1UseRecorder`), from data-access functions the boundary binds to the session. Moderation blocks until SS-83. `apps/web/lib/ai/server.ts` (`aiClientFor`) is its one caller in the app |
 | `src/rateLimits.ts` | The fail-closed limiter check, and `bindingRateLimiter` (the Workers binding option, not wired). The limits live with the D1 counter (`aiQuotaLimits`) |
 | `src/labels.ts` | The label and provenance on every output ("AI helper" / "A computer helped with this.", "Computer voice" for read-aloud) |
 | `src/errors.ts` | Typed errors with fixed reason codes. Boundaries map them to a generic response |
@@ -28,7 +29,8 @@ The one server-side AI client (SS-34): every AI provider call in the product goe
 - **Never log content.** Log the feature, provider, model, refusal reason, block category and error class names only. No family, child, book or page IDs in logs or gateway metadata.
 - **Fail closed.** A missing config, limiter, access check, moderator or AI-use log refuses or withholds; never add a default that allows.
 - **Label everything.** Callers show `label` with the output and keep `provenance` with it (C2PA and the print credit page build on it, SS-117).
-- The boundary builds `AiCallContext` from the verified session (`currentChild()` / `currentParent()`) and the loaded book, never from client input.
+- The boundary builds `AiCallContext` from the verified session (`currentChild()` / `currentParent()`) and the loaded book, never from client input. The access check refuses a context whose family, book or child differs from what D1 gives the page.
+- **Every endpoint uses `createServerAiClient`** (through `aiClientFor` in apps/web). Never build `createAiClient` with hand-made hooks in app code.
 
 ## Commands (run from the repo root)
 

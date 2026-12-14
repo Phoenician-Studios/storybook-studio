@@ -6,12 +6,19 @@ import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
 import { loadPageResource } from "./loaders";
 
-// The per-child AI level read path (SS-36). The AI client's access check
-// (packages/ai, wired by SS-82) calls `getAiLevelForPage` before every AI
-// call, so every AI endpoint reads the parent's setting from D1 through the
-// policy layer. The level is the parent's setting about a child: it stays
-// here, never in a feature-flag service. Flags (packages/flags) can only
-// lower it further.
+// The per-child AI level read path (SS-36, SS-82). The AI client's access
+// check (packages/ai, wired at the boundary by SS-82) calls
+// `getAiLevelForPage` before every AI call, so every AI endpoint reads the
+// parent's setting from D1 through the policy layer. The level is the
+// parent's setting about a child: it stays here, never in a feature-flag
+// service. Flags (packages/flags) can only lower it further.
+//
+// Whose level counts (SS-82, settling SS-36's open product choice, the
+// safest reading): the acting child, every child credited on the page, and
+// every child who is a contributor on the book. So a parent or an invited
+// co-author working anywhere in a book a child is part of is held to the
+// lowest level among those children, even on a page of their own or a page
+// nobody is credited on yet. Full only on a book with no child in it.
 //
 // The safest outcome wins: a child whose profile is missing, or a value that
 // isn't a known level, counts as Off.
@@ -25,10 +32,21 @@ const inputSchema = z.object({ pageId: z.string().min(1).max(64) }).strict();
 export interface AiLevelForPage {
   /**
    * The level that applies to an AI call on the page: the lowest of the
-   * acting child's level and the levels of every child credited on the page.
-   * "full" only when no child is involved (an adult's own page).
+   * acting child's level, the levels of every child credited on the page and
+   * of every child contributor on the book. "full" only when no child is
+   * involved (an adult's book).
    */
   readonly aiLevel: AiLevel;
+  /**
+   * Where the call lands, from D1 and the session, never from the caller:
+   * the page's book and that book's family, and the acting child (null for a
+   * parent). The AI access check refuses a call whose context disagrees.
+   */
+  readonly scope: {
+    readonly familyId: string;
+    readonly bookId: string;
+    readonly childProfileId: string | null;
+  };
 }
 
 function isAiLevel(value: unknown): value is AiLevel {
@@ -42,8 +60,9 @@ function isAiLevel(value: unknown): value is AiLevel {
  * audited); the AI client treats that as a refusal.
  *
  * The children whose level counts are taken from the session (the acting
- * child) and from the page's own credits, never from the caller, so a parent
- * can't use a helper on a child's page above that child's level.
+ * child), the page's credits and the book's contributors, never from the
+ * caller, so a parent can't use a helper in a child's book above that
+ * child's level.
  */
 export async function getAiLevelForPage(ctx: AccessContext, input: { readonly pageId: string }): Promise<AiLevelForPage> {
   const parsed = inputSchema.safeParse(input);
@@ -52,13 +71,16 @@ export async function getAiLevelForPage(ctx: AccessContext, input: { readonly pa
 
   const resource = await loadPageResource(ctx.db, pageId);
   await authorize(ctx, "aiAccess.read", resource, { type: "page", id: pageId });
-  if (resource === null) return { aiLevel: "off" }; // unreachable: authorize throws on null
+  if (resource === null) throw new Error("authorize() lets a missing page through");
 
   const familyId = resource.book.family.familyId;
+  const actingChild = ctx.actor.kind === "child" ? ctx.actor.childProfileId : null;
+  const scope = { familyId, bookId: resource.book.bookId, childProfileId: actingChild };
   const childIds = new Set<string>();
-  if (ctx.actor.kind === "child") childIds.add(ctx.actor.childProfileId);
+  if (actingChild !== null) childIds.add(actingChild);
   for (const credit of resource.credits) if (credit.kind === "child") childIds.add(credit.childProfileId);
-  if (childIds.size === 0) return { aiLevel: "full" };
+  for (const person of resource.book.contributors) if (person.kind === "child") childIds.add(person.childProfileId);
+  if (childIds.size === 0) return { aiLevel: "full", scope };
 
   const rows = await ctx.db
     .select({ id: childProfile.id, aiLevel: childProfile.aiLevel })
@@ -66,11 +88,11 @@ export async function getAiLevelForPage(ctx: AccessContext, input: { readonly pa
     .where(and(eq(childProfile.familyId, familyId), inArray(childProfile.id, [...childIds])));
 
   // A child we couldn't find in the page's family (deleted, or a data error) counts as Off.
-  if (rows.length !== childIds.size) return { aiLevel: "off" };
+  if (rows.length !== childIds.size) return { aiLevel: "off", scope };
   let lowest: AiLevel = "full";
   for (const row of rows) {
     const level: AiLevel = isAiLevel(row.aiLevel) ? row.aiLevel : "off";
     if (levelRank[level] < levelRank[lowest]) lowest = level;
   }
-  return { aiLevel: lowest };
+  return { aiLevel: lowest, scope };
 }

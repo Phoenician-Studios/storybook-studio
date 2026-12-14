@@ -106,6 +106,13 @@ export interface ActionResourceMap {
    * consent. The AI client's access check calls it before every AI call.
    */
   "aiAccess.read": PageResource;
+  /**
+   * Write one row of the book's AI-use log for an AI helper call on this page
+   * (SS-82): feature, page, model and time, never content. The same people as
+   * `aiAccess.read`, with VPC and the family's ai_features consent. The AI
+   * client writes it after moderation, before it releases the output.
+   */
+  "aiUse.record": PageResource;
 
   "asset.read": AssetResource;
   "asset.upload": BookResource;
@@ -175,6 +182,7 @@ const actionList = {
   "page.reassignCredit": true,
   "aiQuota.consume": true,
   "aiAccess.read": true,
+  "aiUse.record": true,
   "asset.read": true,
   "asset.upload": true,
   "asset.delete": true,

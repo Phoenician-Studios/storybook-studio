@@ -20,29 +20,35 @@ async function flagsWith(on: readonly string[]): Promise<FlagEvaluator> {
 
 const allOn = [aiKillSwitchFlag, ...Object.values(aiFeatureFlags)];
 
+/** What the D1 read gives for the synthetic call: the level, and the call's own family, book and child. */
+const scope = { familyId: "fam_test_1", bookId: "book_test_1", childProfileId: "kid_test_1" };
+function lvl(aiLevel: unknown, overrides: Partial<Record<keyof typeof scope, unknown>> = {}) {
+  return { aiLevel, scope: { ...scope, ...overrides } };
+}
+
 describe("createAiAccessCheck", () => {
   it("has a rollout flag for every AI feature", () => {
     for (const feature of aiFeatures) expect(aiFeatureFlags[feature]).toMatch(/^ai-/);
   });
 
   it("allows with the D1 level when the kill switch and the feature's flag are on", async () => {
-    const check = createAiAccessCheck({ readAiLevel: async () => ({ aiLevel: "light" }), flags: await flagsWith(allOn), logger: quiet });
+    const check = createAiAccessCheck({ readAiLevel: async () => lvl("light"), flags: await flagsWith(allOn), logger: quiet });
     expect(await check.authorize(context())).toEqual({ allowed: true, aiLevel: "light" });
   });
 
   it("never raises the level: flags all on, the parent's Off stays Off", async () => {
-    const check = createAiAccessCheck({ readAiLevel: async () => ({ aiLevel: "off" }), flags: await flagsWith(allOn), logger: quiet });
+    const check = createAiAccessCheck({ readAiLevel: async () => lvl("off"), flags: await flagsWith(allOn), logger: quiet });
     expect(await check.authorize(context())).toEqual({ allowed: false });
   });
 
   it("refuses every feature when the global kill switch is off", async () => {
-    const check = createAiAccessCheck({ readAiLevel: async () => ({ aiLevel: "full" }), flags: await flagsWith(Object.values(aiFeatureFlags)), logger: quiet });
+    const check = createAiAccessCheck({ readAiLevel: async () => lvl("full"), flags: await flagsWith(Object.values(aiFeatureFlags)), logger: quiet });
     for (const feature of aiFeatures) expect(await check.authorize(context(feature))).toEqual({ allowed: false });
   });
 
   it("refuses only the feature whose flag is off", async () => {
     const check = createAiAccessCheck({
-      readAiLevel: async () => ({ aiLevel: "full" }),
+      readAiLevel: async () => lvl("full"),
       flags: await flagsWith(allOn.filter((f) => f !== "ai-magic-polish")),
       logger: quiet,
     });
@@ -51,7 +57,7 @@ describe("createAiAccessCheck", () => {
   });
 
   it("refuses without flags configured", async () => {
-    const check = createAiAccessCheck({ readAiLevel: async () => ({ aiLevel: "full" }), flags: null, logger: quiet });
+    const check = createAiAccessCheck({ readAiLevel: async () => lvl("full"), flags: null, logger: quiet });
     expect(await check.authorize(context())).toEqual({ allowed: false });
   });
 
@@ -60,14 +66,34 @@ describe("createAiAccessCheck", () => {
     const throws = createAiAccessCheck({ readAiLevel: async () => { throw new Error("denied"); }, flags, logger: quiet });
     expect(await throws.authorize(context())).toEqual({ allowed: false });
     for (const aiLevel of [undefined, null, "FULL", "max", 2]) {
-      const odd = createAiAccessCheck({ readAiLevel: async () => ({ aiLevel }), flags, logger: quiet });
+      const odd = createAiAccessCheck({ readAiLevel: async () => lvl(aiLevel), flags, logger: quiet });
       expect(await odd.authorize(context())).toEqual({ allowed: false });
     }
   });
 
+  it("refuses a call whose context disagrees with where D1 says it lands (SS-82)", async () => {
+    const flags = await flagsWith(allOn);
+    for (const read of [
+      lvl("full", { familyId: "fam_other" }),
+      lvl("full", { bookId: "book_other" }),
+      lvl("full", { childProfileId: null }),
+      lvl("full", { childProfileId: "kid_other" }),
+      { aiLevel: "full" },
+      { aiLevel: "full", scope: null },
+      null,
+    ]) {
+      const check = createAiAccessCheck({ readAiLevel: async () => read as never, flags, logger: quiet });
+      expect(await check.authorize(context())).toEqual({ allowed: false });
+    }
+    // A parent's call (no acting child) matches a D1 scope with no child.
+    const parentCall = { ...context(), childProfileId: null };
+    const check = createAiAccessCheck({ readAiLevel: async () => lvl("light", { childProfileId: null }), flags, logger: quiet });
+    expect(await check.authorize(parentCall)).toEqual({ allowed: true, aiLevel: "light" });
+  });
+
   it("refuses when flag evaluation throws", async () => {
     const flags: FlagEvaluator = { isEnabled: async () => { throw new Error("boom"); } };
-    const check = createAiAccessCheck({ readAiLevel: async () => ({ aiLevel: "full" }), flags, logger: quiet });
+    const check = createAiAccessCheck({ readAiLevel: async () => lvl("full"), flags, logger: quiet });
     expect(await check.authorize(context())).toEqual({ allowed: false });
   });
 
@@ -83,7 +109,7 @@ describe("createAiAccessCheck", () => {
     const { calls, fetch } = recordingFetch();
     const client = createAiClient({
       config: syntheticConfig,
-      accessCheck: createAiAccessCheck({ readAiLevel: async () => ({ aiLevel: "light" }), flags: await flagsWith([aiKillSwitchFlag]), logger: quiet }),
+      accessCheck: createAiAccessCheck({ readAiLevel: async () => lvl("light"), flags: await flagsWith([aiKillSwitchFlag]), logger: quiet }),
       rateLimiter: unlimited,
       moderator: allowAll,
       useRecorder: memoryRecorder(),

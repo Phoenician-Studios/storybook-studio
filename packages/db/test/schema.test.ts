@@ -34,6 +34,7 @@ const coreTables = [
   "media_deletion",
   "withdrawal_deletion",
   "ai_quota_window",
+  "ai_use_log",
 ];
 
 describe("migrations", () => {
@@ -123,6 +124,32 @@ describe("data minimization", () => {
     );
     expect(() => insert.run("c2", ids.family, "", now, now)).toThrow(/CHECK constraint failed/);
     expect(() => insert.run("c3", ids.family, "x".repeat(31), now, now)).toThrow(/CHECK constraint failed/);
+  });
+});
+
+describe("ai_use_log (SS-82)", () => {
+  it("holds the feature, page, model, time and who made the call, never content", () => {
+    const db = migratedDb();
+    expect(columnsOf(db, "ai_use_log").sort()).toEqual(
+      ["id", "family_id", "book_id", "page_id", "actor_type", "child_profile_id", "feature", "provider", "model", "occurred_at"].sort(),
+    );
+  });
+
+  it("takes only known features, and a child row always names the child", () => {
+    const db = migratedDb();
+    const ids = seedFamily(db, "u");
+    db.prepare("INSERT INTO page (id, book_id, position, created_at, updated_at) VALUES ('u-page', ?, 0, ?, ?)").run(ids.book, now, now);
+    const insert = db.prepare(
+      "INSERT INTO ai_use_log (id, family_id, book_id, page_id, actor_type, child_profile_id, feature, provider, model, occurred_at) VALUES (?, ?, ?, 'u-page', ?, ?, ?, 'anthropic', 'synthetic-model', ?)",
+    );
+    insert.run("ok-child", ids.family, ids.book, "child", ids.child, "story_coach", now);
+    insert.run("ok-parent", ids.family, ids.book, "parent", null, "magic_polish", now);
+    expect(() => insert.run("bad-feature", ids.family, ids.book, "child", ids.child, "write_my_book", now)).toThrow(/CHECK/);
+    expect(() => insert.run("bad-child", ids.family, ids.book, "child", null, "story_coach", now)).toThrow(/CHECK/);
+    expect(() => insert.run("bad-parent", ids.family, ids.book, "parent", ids.child, "story_coach", now)).toThrow(/CHECK/);
+    // Deleting the page takes its log rows (the log is kept with the book, deleted with it).
+    db.prepare("DELETE FROM page WHERE id = 'u-page'").run();
+    expect(db.prepare("SELECT count(*) AS n FROM ai_use_log").get()).toEqual({ n: 0 });
   });
 });
 

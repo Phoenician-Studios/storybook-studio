@@ -40,28 +40,67 @@ beforeEach(async () => {
 
 describe("getAiLevelForPage: allowed", () => {
   it("gives a child their own level on their own page", async () => {
-    expect(await getAiLevelForPage(as(actors.childA), { pageId: ids.childPage })).toEqual({ aiLevel: "light" });
+    expect(await getAiLevelForPage(as(actors.childA), { pageId: ids.childPage })).toMatchObject({ aiLevel: "light" });
     await setLevel(ids.childA, "full");
-    expect(await getAiLevelForPage(as(actors.childA), { pageId: ids.childPage })).toEqual({ aiLevel: "full" });
+    expect(await getAiLevelForPage(as(actors.childA), { pageId: ids.childPage })).toMatchObject({ aiLevel: "full" });
   });
 
   it("gives Off when the parent set the child to Off", async () => {
     await setLevel(ids.childA, "off");
-    expect(await getAiLevelForPage(as(actors.childA), { pageId: ids.childPage })).toEqual({ aiLevel: "off" });
+    expect(await getAiLevelForPage(as(actors.childA), { pageId: ids.childPage })).toMatchObject({ aiLevel: "off" });
   });
 
   it("holds a parent on a child's page to that child's level", async () => {
-    expect(await getAiLevelForPage(as(actors.parentA), { pageId: ids.childPage })).toEqual({ aiLevel: "light" });
+    expect(await getAiLevelForPage(as(actors.parentA), { pageId: ids.childPage })).toMatchObject({ aiLevel: "light" });
     await setLevel(ids.childA, "off");
-    expect(await getAiLevelForPage(as(actors.parentA), { pageId: ids.childPage })).toEqual({ aiLevel: "off" });
+    expect(await getAiLevelForPage(as(actors.parentA), { pageId: ids.childPage })).toMatchObject({ aiLevel: "off" });
   });
 
-  it("gives Full on a page no child is credited on (parent mode)", async () => {
-    expect(await getAiLevelForPage(as(actors.parentA), { pageId: "page-parent" })).toEqual({ aiLevel: "full" });
+  it("gives Full on a parent-mode book with no child in it, and returns the scope from D1", async () => {
+    expect(await getAiLevelForPage(as(actors.parentA), { pageId: "page-parent" })).toEqual({
+      aiLevel: "full",
+      scope: { familyId: ids.famA, bookId: ids.bookA2, childProfileId: null },
+    });
   });
 
-  it("gives an invited co-author Full on their own page, and reads the owning family", async () => {
-    expect(await getAiLevelForPage(as(actors.coAuthorB), { pageId: ids.coAuthorPage })).toEqual({ aiLevel: "full" });
+  it("returns the acting child in the scope", async () => {
+    expect(await getAiLevelForPage(as(actors.childA), { pageId: ids.childPage })).toEqual({
+      aiLevel: "light",
+      scope: { familyId: ids.famA, bookId: ids.bookA, childProfileId: ids.childA },
+    });
+  });
+
+  it("holds an invited co-author on their own page to the level of the book's child (SS-82), in the owning family", async () => {
+    expect(await getAiLevelForPage(as(actors.coAuthorB), { pageId: ids.coAuthorPage })).toEqual({
+      aiLevel: "light",
+      scope: { familyId: ids.famA, bookId: ids.bookA, childProfileId: null },
+    });
+    await setLevel(ids.childA, "off");
+    expect(await getAiLevelForPage(as(actors.coAuthorB), { pageId: ids.coAuthorPage })).toMatchObject({ aiLevel: "off" });
+  });
+
+  it("holds a parent on a page nobody is credited on to the level of the book's children (SS-82)", async () => {
+    await db.insert(page).values({ id: "page-blank", bookId: ids.bookA, position: 7, text: "" });
+    try {
+      expect(await getAiLevelForPage(as(actors.parentA), { pageId: "page-blank" })).toMatchObject({ aiLevel: "light" });
+      await setLevel(ids.childA, "off");
+      expect(await getAiLevelForPage(as(actors.parentA), { pageId: "page-blank" })).toMatchObject({ aiLevel: "off" });
+    } finally {
+      await db.delete(page).where(eq(page.id, "page-blank"));
+    }
+  });
+
+  it("counts every child contributor on the book, not only the page's credits (SS-82)", async () => {
+    // The sibling joins book A as a contributor without being credited on the child's page.
+    await db.insert(contributor).values({ id: "contrib-sibling-a2", bookId: ids.bookA, childProfileId: ids.siblingA, role: "illustrator" });
+    try {
+      await setLevel(ids.childA, "full");
+      await setLevel(ids.siblingA, "light");
+      expect(await getAiLevelForPage(as(actors.childA), { pageId: ids.childPage })).toMatchObject({ aiLevel: "light" });
+      expect(await getAiLevelForPage(as(actors.parentA), { pageId: ids.childPage })).toMatchObject({ aiLevel: "light" });
+    } finally {
+      await db.delete(contributor).where(eq(contributor.id, "contrib-sibling-a2"));
+    }
   });
 
   it("takes the lowest level when the acting child isn't the credited child", async () => {
@@ -69,10 +108,10 @@ describe("getAiLevelForPage: allowed", () => {
     await db.insert(contributor).values({ id: "contrib-sibling-a", bookId: ids.bookA, childProfileId: ids.siblingA, role: "illustrator" });
     await db.update(page).set({ illustratorContributorId: "contrib-sibling-a" }).where(eq(page.id, ids.childPage));
     try {
-      expect(await getAiLevelForPage(as(actors.siblingA), { pageId: ids.childPage })).toEqual({ aiLevel: "light" });
+      expect(await getAiLevelForPage(as(actors.siblingA), { pageId: ids.childPage })).toMatchObject({ aiLevel: "light" });
       await setLevel(ids.childA, "full");
       await setLevel(ids.siblingA, "off");
-      expect(await getAiLevelForPage(as(actors.childA), { pageId: ids.childPage })).toEqual({ aiLevel: "off" });
+      expect(await getAiLevelForPage(as(actors.childA), { pageId: ids.childPage })).toMatchObject({ aiLevel: "off" });
     } finally {
       await db.update(page).set({ illustratorContributorId: null }).where(eq(page.id, ids.childPage));
       await db.delete(contributor).where(eq(contributor.id, "contrib-sibling-a"));
@@ -141,6 +180,6 @@ describe("getAiLevelForPage: the safest outcome wins", () => {
     await db.insert(book).values({ id: "book-a3", familyId: ids.famA, title: "Synthetic Book A3", mode: "kid" });
     await db.insert(contributor).values({ id: "contrib-child-b-on-a", bookId: "book-a3", childProfileId: ids.childB, role: "writer" });
     await db.insert(page).values({ id: "page-odd", bookId: "book-a3", position: 0, text: "Synthetic", writerContributorId: "contrib-child-b-on-a" });
-    expect(await getAiLevelForPage(as(actors.parentA), { pageId: "page-odd" })).toEqual({ aiLevel: "off" });
+    expect(await getAiLevelForPage(as(actors.parentA), { pageId: "page-odd" })).toMatchObject({ aiLevel: "off" });
   });
 });

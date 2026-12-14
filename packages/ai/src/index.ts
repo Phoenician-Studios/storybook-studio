@@ -1,7 +1,7 @@
 // The server-side AI client (SS-34). Server code only: a test fails if a
 // client component imports this package or any file outside it calls an AI
 // provider. See this package's CLAUDE.md and docs/ai-gateway.md.
-export { aiFeatureFlags, aiKillSwitchFlag, createAiAccessCheck, type AiAccessCheckDeps } from "./access";
+export { aiFeatureFlags, aiKillSwitchFlag, createAiAccessCheck, type AiAccessCheckDeps, type AiLevelRead } from "./access";
 export { childInputSchema, createAiClient, type AiClient, type AiClientDeps, type AiRunRequest, type ChildInput, type LabeledAiOutput } from "./client";
 export { deployedEnvironments, readAiGatewayConfig, type AiGatewayConfig } from "./config";
 export { aiRefusalReasons, AiOutputBlockedError, AiProviderError, AiRefusedError, AiUseLogError, type AiRefusalReason } from "./errors";
@@ -24,3 +24,4 @@ export {
 export { aiOutputLabel, type AiOutputLabel, type AiProvenance } from "./labels";
 export { aiProviderIds, isAiProviderId, isProviderEnabled, termsCleared, vendorTerms, type AiProviderId, type VendorTerms } from "./providers";
 export { bindingRateLimiter, rateLimitKeys, withinRateLimits, type RateLimitBinding } from "./rateLimits";
+export { createServerAiClient, d1RateLimiter, d1UseRecorder, type AiDataAccess, type ServerAiClientDeps } from "./wiring";
