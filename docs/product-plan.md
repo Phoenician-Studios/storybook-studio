@@ -249,7 +249,7 @@ These come after the core build work, not before it:
 
 ## 10. Open questions
 1. Final age range and whether teens (13+) get their own tier.
-2. Default AI level for each age mode (suggested: Junior = Light, Explorer = Light, parent can switch to Full), and whether Full AI is a premium tier. Until decided, the parent picks a level for each child at creation with nothing pre-selected, and the stored default is Off (SS-63, 2026-12-14). Since SS-82 (2026-12-14) the default per mode is configurable (`defaultAiLevelByMode` in `packages/db/src/access/childProfiles.ts`); both modes stay unset until this question is decided.
+2. ~~Default AI level for each age mode, and whether Full AI is a premium tier.~~ **Decided (user decision, 2026-12-14, SS-174):** every new child starts at **Off** in both Junior and Explorer mode (`defaultAiLevelByMode` in `packages/db/src/access/childProfiles.ts`, applied on the server). The parent can pick Light or Full when adding the child (behind the grown-up PIN) or raise it later per child. **Full is not a premium tier:** it is included at no extra cost, with no plan or payment check. Existing profiles keep their level. (Earlier: the parent picked a level at creation with nothing pre-selected, SS-63; SS-82 made the default per mode configurable.)
 3. Subscription vs. pay-per-book. This depends on the business proposal's pricing analysis.
 4. Brand name and domain.
 5. Build team: in-house vs. agency for the MVP.
