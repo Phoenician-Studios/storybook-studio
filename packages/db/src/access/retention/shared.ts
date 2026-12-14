@@ -40,6 +40,7 @@ export function cutoffs(now: number) {
     accountDeleteBy: now - daysToMs(retentionPeriods.inactiveAccountDays),
     rawUploadUnprocessedBy: now - daysToMs(retentionPeriods.rawUploadUnprocessedDays),
     moderationFlagBy: now - daysToMs(retentionPeriods.moderationFlagDays),
+    unresolvedFlagBy: now - daysToMs(retentionPeriods.moderationFlagUnresolvedDays),
     deletionTargetBy: now - daysToMs(retentionPeriods.deletionRequestTargetDays),
   };
 }

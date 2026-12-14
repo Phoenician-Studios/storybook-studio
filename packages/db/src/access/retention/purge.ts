@@ -215,11 +215,14 @@ function isGrantedOf(familyId: SQL): SQL {
 
 /**
  * Moderation flags resolved (or dismissed) more than `moderationFlagDays`
- * (12 months) ago. IDs only, no content. Retention job only.
+ * (12 months) ago, and, as a backstop while nothing resolves flags (SS-110),
+ * flags never resolved more than `moderationFlagUnresolvedDays` (24 months)
+ * after they were raised. IDs only, no content. Retention job only.
  */
 export async function purgeResolvedModerationFlags(ctx: AccessContext, now: number = Date.now()): Promise<RetentionPurgeResult> {
   const c = cutoffs(now);
-  const due = sql`${moderationFlag.status} <> 'open' AND ${moderationFlag.resolvedAt} <= ${c.moderationFlagBy}`;
+  const due = sql`((${moderationFlag.status} <> 'open' AND ${moderationFlag.resolvedAt} <= ${c.moderationFlagBy})
+    OR (${moderationFlag.resolvedAt} IS NULL AND ${moderationFlag.createdAt} <= ${c.unresolvedFlagBy}))`;
   const held = await heldCount(ctx, sql`SELECT f.legal_hold AS held FROM moderation_flag JOIN family f ON f.id = moderation_flag.family_id WHERE ${due}`);
   const families = await ctx.db
     .selectDistinct({ familyId: moderationFlag.familyId })

@@ -52,6 +52,14 @@ export const retentionPeriods = {
   narrationOffDays: 7,
   /** A resolved moderation flag is deleted this many days after it was resolved (12 months). */
   moderationFlagDays: 365,
+  /**
+   * Backstop: a flag never resolved is deleted this many days after it was
+   * raised (24 months), so none is kept forever while nothing resolves flags
+   * (staff review is SS-110). INTERIM, pending attorney review: twice the
+   * resolved period, so an open flag outlives any review that could act on
+   * it; a family on legal hold (NCMEC and abuse reports) keeps it regardless.
+   */
+  moderationFlagUnresolvedDays: 730,
   /** A parent's deletion request is done within this many days (posted), with this target. */
   deletionRequestMaxDays: 30,
   deletionRequestTargetDays: 7,
@@ -184,7 +192,7 @@ export const retentionSchedule: readonly RetentionRow[] = [
   {
     id: "moderation_flags",
     data: "Safety flags on content",
-    keptFor: "12 months after the flag is resolved",
+    keptFor: "12 months after the flag is resolved, or 24 months after it was raised if it is never resolved",
     deletion: "Deleted automatically, unless the law requires us to keep it",
   },
   {

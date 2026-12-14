@@ -223,7 +223,7 @@ export const narrationOffRule: RetentionRule = {
   },
 };
 
-/** Moderation flags resolved over 12 months ago (SS-115). */
+/** Moderation flags resolved over 12 months ago, or never resolved and over 24 months old (SS-115). */
 export const moderationFlagsRule: RetentionRule = {
   name: "moderation-flags",
   enforces: ["moderation_flags"],

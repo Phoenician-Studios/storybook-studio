@@ -62,6 +62,8 @@ describe("the retention schedule", () => {
       expect(byId.get("narration")?.deletion).toMatch(new RegExp(`within ${retentionPeriods.narrationOffDays} days`));
       expect(byId.get("moderation_flags")?.keptFor).toMatch(/12 months/);
       expect(Math.round(retentionPeriods.moderationFlagDays / month)).toBe(12);
+      expect(byId.get("moderation_flags")?.keptFor).toMatch(/24 months after it was raised/);
+      expect(Math.round(retentionPeriods.moderationFlagUnresolvedDays / month)).toBe(24);
       expect(byId.get("deletion_requests")?.deletion).toMatch(new RegExp(`within ${retentionPeriods.deletionRequestTargetDays} days`));
       expect(byId.get("deletion_requests")?.deletion).toMatch(new RegExp(`within ${retentionPeriods.deletionRequestMaxDays} days`));
       expect(byId.get("backups")?.keptFor).toBe(`${retentionPeriods.backupDays} days`);

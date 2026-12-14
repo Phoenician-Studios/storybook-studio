@@ -395,18 +395,34 @@ describe("narration after the toggle goes off (SS-115)", () => {
 });
 
 describe("resolved moderation flags (SS-115)", () => {
-  it("deletes flags resolved over 12 months ago, keeps open and recent ones; denied to others", async () => {
+  it("deletes flags resolved over 12 months ago and never-resolved ones over 24 months old; keeps the rest; denied to others", async () => {
     const a = await makeFamily("m1", t0);
     const now = t0 + 400 * day;
     await db.insert(moderationFlag).values([
       { id: "flag-old", familyId: a.fam, source: "text_filter", category: "profanity", status: "resolved", resolvedAt: new Date(now - 366 * day) },
       { id: "flag-recent", familyId: a.fam, source: "text_filter", category: "profanity", status: "dismissed", resolvedAt: new Date(now - 10 * day) },
-      { id: "flag-open", familyId: a.fam, source: "text_filter", category: "profanity", status: "open" },
+      { id: "flag-open", familyId: a.fam, source: "text_filter", category: "profanity", status: "open", createdAt: new Date(now - 700 * day) },
+      // Backstop: never resolved, raised over 24 months ago.
+      { id: "flag-stale-open", familyId: a.fam, source: "text_filter", category: "profanity", status: "open", createdAt: new Date(now - 731 * day) },
     ]);
     await expect(purgeResolvedModerationFlags(as(backupJob), now)).rejects.toMatchObject({ reason: "system_not_allowed" });
-    expect(await purgeResolvedModerationFlags(job(), now)).toMatchObject({ deleted: 1 });
+    expect(await purgeResolvedModerationFlags(job(), now)).toMatchObject({ deleted: 2 });
     const left = await db.select({ id: moderationFlag.id }).from(moderationFlag).where(eq(moderationFlag.familyId, a.fam));
     expect(left.map((r) => r.id).sort()).toEqual(["flag-open", "flag-recent"]);
+  });
+
+  it("legal hold keeps even a stale unresolved flag, and another family's flags are untouched", async () => {
+    const a = await makeFamily("m2", t0);
+    const b = await makeFamily("m2b", t0);
+    const now = t0 + 900 * day;
+    await db.insert(moderationFlag).values([
+      { id: "flag-held", familyId: a.fam, source: "user_report", category: "profanity", status: "open", createdAt: new Date(t0) },
+      { id: "flag-b-new", familyId: b.fam, source: "user_report", category: "profanity", status: "open", createdAt: new Date(now - day) },
+    ]);
+    await db.update(family).set({ legalHold: true }).where(eq(family.id, a.fam));
+    expect(await purgeResolvedModerationFlags(job(), now)).toMatchObject({ deleted: 0, held: 1 });
+    const left = await db.select({ id: moderationFlag.id }).from(moderationFlag);
+    expect(left.map((r) => r.id).sort()).toEqual(["flag-b-new", "flag-held"]);
   });
 });
 
