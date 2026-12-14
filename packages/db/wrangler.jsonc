@@ -17,5 +17,13 @@
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }
+  ],
+  // Local R2 (Miniflare, in memory in tests) for the media tests (SS-32).
+  // Not a real bucket; the real ones are in apps/web/wrangler.jsonc.
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "storybook-studio-local-media"
+    }
   ]
 }

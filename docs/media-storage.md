@@ -1,0 +1,70 @@
+# Media storage (R2) and signed URLs
+
+Set up with Jira **SS-32**. Drawings, uploads, narration audio and print PDFs live in R2, one private bucket per environment (see [environments.md](environments.md)). Nobody reaches a bucket directly: files are read and written only through signed, short-lived URLs that the app issues after an authorization check.
+
+## The buckets are private
+
+| Check | dev, staging and production (checked 2026-12-14) |
+|---|---|
+| Public `r2.dev` URL | Off |
+| Custom domains | None |
+| CORS rules | None |
+| Lifecycle rules | Abort incomplete multipart uploads after 7 days (Cloudflare default); **delete objects under `raw/` after 1 day** |
+
+Never turn on the `r2.dev` URL, attach a custom domain or add a CORS rule to these buckets. The Worker reaches them only through its `MEDIA` binding.
+
+## How a signed URL works
+
+A signed URL is a same-origin path, `/media/<token>`, served by `apps/web/app/media/[token]/route.ts`.
+
+1. **Issue.** A data-access function checks the policy, then signs a token:
+   - `issueAssetDownloadUrl(ctx, media, assetId)` after `asset.read`.
+   - `createAssetUpload(ctx, media, bookId, { kind, contentType, byteSize })` after `asset.upload`, which requires verifiable parental consent (`vpc`). It creates the `asset` row as `pending`.
+2. **Redeem.** The route passes the token to `readSignedMedia` (GET) or `writeSignedMedia` (PUT) in `@storybook-studio/db/access`. They check the HMAC signature, the expiry and the operation, then re-check the `asset` row, and only then stream from or write to R2 through the binding.
+
+| Property | Value |
+|---|---|
+| Lifetime | 5 minutes (`signedUrlTtlMs`). Tokens that claim more than 10 minutes are refused |
+| Scope | One object, one operation (`get` or `put`) |
+| Signature | HMAC-SHA256 with the `MEDIA_SIGNING_KEY` secret (WebCrypto). No R2 S3 access key is used |
+| Uploads | `drawing` and `upload` kinds only; PNG, JPEG or WebP (no SVG); at most 15 MB; content type and size must match what was issued; each upload URL works once |
+| Consent | Checked when the upload URL is issued and again when the bytes arrive |
+| Deleted assets | Stop being served at once: every download re-reads the `asset` row |
+| Refusals | Always a plain `404` (or `413` / `415` for a bad upload). The reason is never sent to the client |
+| Response headers | `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: same-origin`, `Referrer-Policy: no-referrer`. No cookies |
+| Missing or weak secret | Fails closed: nothing is issued or served (`503`) |
+
+Tokens are bearer credentials while they last. Don't log them, store them or put them in emails or share links.
+
+## Object keys
+
+Keys are a prefix and a random UUID, nothing else: no family, child or book IDs, nicknames, file names or dates. The key isn't the asset ID either. The mapping from asset to key is only in D1.
+
+| Prefix | What |
+|---|---|
+| `raw/` | Raw uploads (photos or scans of paper drawings, kind `upload`). Deleted after processing (SS-74). The asset row gets `delete_after` = 1 day, and the bucket's lifecycle rule deletes anything under `raw/` after 1 day as a backstop |
+| `media/` | Everything else: drawings, processed images, narration, snapshots, print PDFs |
+
+Deleting an `asset` row doesn't delete the R2 object: the retention jobs (SS-115) delete both.
+
+## The signing secret
+
+`MEDIA_SIGNING_KEY` is base64 of at least 32 random bytes, a different value in each environment:
+
+```
+openssl rand -base64 32 | npx wrangler secret put MEDIA_SIGNING_KEY --env <dev|staging|production>
+```
+
+Run from `apps/web`. Locally, put a value in `apps/web/.dev.vars` (see `.dev.vars.example`). Rotating the key invalidates every URL in flight, which only costs a reload: they last 5 minutes anyway.
+
+## Code
+
+| Path | What |
+|---|---|
+| `packages/db/src/access/media/keys.ts` | Object keys |
+| `packages/db/src/access/media/tokens.ts` | Signing and verifying tokens |
+| `packages/db/src/access/media/issue.ts` | Issuing URLs, after `authorize()` |
+| `packages/db/src/access/media/serve.ts` | Redeeming URLs |
+| `apps/web/lib/bindings.ts` | The only app module that reads the bindings |
+| `apps/web/app/media/[token]/route.ts` | The GET and PUT route |
+| `packages/db/test/access/media.authz.test.ts` | Allowed, denied and cross-family tests on a local D1 and R2 |

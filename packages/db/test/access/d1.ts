@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getPlatformProxy } from "wrangler";
-import { createDatabase, type D1Client, type Database } from "../../src/access";
+import { createDatabase, type D1Client, type Database, type MediaBucket } from "../../src/access";
 
 const packageDir = join(import.meta.dirname, "..", "..");
 const migrationsDir = join(packageDir, "migrations");
@@ -12,11 +12,12 @@ interface D1Like {
 
 /**
  * A fresh, in-memory local D1 (Miniflare, via Wrangler) with every migration
- * applied: the same engine the Worker runs on, with foreign keys on. Uses the
+ * applied, and a local in-memory R2 bucket: the same engines the Worker runs
+ * on, with foreign keys on. Uses the
  * local-only wrangler.jsonc in this package and never touches a real database.
  */
-export async function localD1(): Promise<{ db: Database; dispose: () => Promise<void> }> {
-  const proxy = await getPlatformProxy<{ DB: D1Like }>({
+export async function localD1(): Promise<{ db: Database; bucket: MediaBucket; dispose: () => Promise<void> }> {
+  const proxy = await getPlatformProxy<{ DB: D1Like; MEDIA: MediaBucket }>({
     configPath: join(packageDir, "wrangler.jsonc"),
     persist: false,
   });
@@ -30,5 +31,5 @@ export async function localD1(): Promise<{ db: Database; dispose: () => Promise<
       if (statement.trim()) await d1.prepare(statement).run();
     }
   }
-  return { db: createDatabase(d1 as D1Client), dispose: () => proxy.dispose() };
+  return { db: createDatabase(d1 as D1Client), bucket: proxy.env.MEDIA, dispose: () => proxy.dispose() };
 }

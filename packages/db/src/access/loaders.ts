@@ -1,4 +1,4 @@
-import type { BookResource, ConsentPurpose, FamilyScope, PageResource, PersonRef } from "@storybook-studio/policy";
+import type { AssetResource, BookResource, ConsentPurpose, FamilyScope, PageResource, PersonRef } from "@storybook-studio/policy";
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { asset, book, consentRecord, contributor, moderationFlag, orderItem, page, printJob } from "../schema";
 import type { Database } from "./db";
@@ -128,5 +128,35 @@ export async function loadPageResource(db: Database, pageId: string): Promise<Pa
     book: bookResource,
     pageId: row.id,
     credits: dedupe(credited.map(personRef).filter((p): p is PersonRef => p !== null)),
+  };
+}
+
+/** The asset as the policy sees it (with its book, if any, and its creator), or null. */
+export async function loadAssetResource(db: Database, assetId: string): Promise<AssetResource | null> {
+  const [row] = await db
+    .select({
+      id: asset.id,
+      familyId: asset.familyId,
+      bookId: asset.bookId,
+      parentUserId: asset.createdByParentUserId,
+      childProfileId: asset.createdByChildProfileId,
+    })
+    .from(asset)
+    .where(eq(asset.id, assetId));
+  if (!row) return null;
+
+  let bookResource: BookResource | null = null;
+  if (row.bookId !== null) {
+    bookResource = await loadBookResource(db, row.bookId);
+    // An asset filed under another family's book is a data error: treat it as missing.
+    if (bookResource === null || bookResource.family.familyId !== row.familyId) return null;
+  }
+
+  return {
+    type: "asset",
+    family: bookResource?.family ?? (await loadFamilyScope(db, row.familyId)),
+    assetId: row.id,
+    book: bookResource,
+    createdBy: personRef(row),
   };
 }

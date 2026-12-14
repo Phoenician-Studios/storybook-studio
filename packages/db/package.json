@@ -18,8 +18,9 @@
     "test:authz": "vitest run test/access"
   },
   "dependencies": {
+    "@storybook-studio/policy": "0.0.0",
     "drizzle-orm": "^0.45.4",
-    "@storybook-studio/policy": "0.0.0"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
