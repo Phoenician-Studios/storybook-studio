@@ -28,7 +28,7 @@ The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Work
 | `lib/log.ts` | `serverLog`: scrubbed structured logs for server code (SS-35). See [docs/observability.md](../../docs/observability.md) |
 | `app/media/[token]/route.ts` | Signed, short-lived media URLs (SS-32): serves and accepts R2 objects for a valid token only. See [docs/media-storage.md](../../docs/media-storage.md) |
 | `components/editor/` | Page editor (SS-71): `PageEditor` (layout picker and page), `PageTextBox` (TipTap text inside the layout's text box), `WordHelper` (spelling hint), `DrawingCanvas`, `ToolRail`, `PlacePanel` and `LayersPanel` (drawing) |
-| `lib/drawing/` | Drawing model and renderer (SS-73): layers of strokes, shapes and stickers in page inches, pure edits, undo history, brush textures, and the 300 DPI print export. One renderer draws both the screen and the export, one canvas or buffer per layer |
+| `lib/drawing/` | Drawing model and renderer (SS-73): layers of strokes, fills, shapes and stickers in page inches, pure edits, undo history, brush textures, and the 300 DPI print export. One renderer draws both the screen and the export, one canvas or buffer per layer |
 | `components/planner/`, `lib/planner/` | Story planner (SS-67): the Junior five-card spine and the `StoryPlan` model (matches the `story_plan` table) |
 | `lib/editor/` | Editor logic: gentle spellcheck (Hunspell in a web worker, decorations only), the fit-to-box guard that keeps text inside the safe area |
 | `scripts/smoke-staging.mjs` | Staging smoke check (SS-162): without an Access login every path must redirect to the Cloudflare Access login. `npm run smoke:staging`; CI runs it after each staging deploy |

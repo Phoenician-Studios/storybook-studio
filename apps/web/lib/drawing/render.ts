@@ -1,5 +1,6 @@
 import type { Box } from "@storybook-studio/book-layout";
 import { seededRandom, widthAt } from "./brushes";
+import { maskRects } from "./fill";
 import { drawSticker, traceShape } from "./shapes";
 import type { Item, Layer, Point, Stroke } from "./types";
 
@@ -67,6 +68,16 @@ export function renderItem(ctx: DrawingContext, item: Item, pxPerIn: number): vo
     case "stroke":
       renderStroke(ctx, item, pxPerIn);
       break;
+    case "fill": {
+      // One path of row spans, filled once: no seams between rows.
+      ctx.save();
+      ctx.fillStyle = item.color;
+      ctx.beginPath();
+      for (const r of maskRects(item.mask)) ctx.rect(r.x, r.y, r.width, r.height);
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
     case "shape":
       ctx.save();
       ctx.translate(item.x, item.y);

@@ -1,9 +1,15 @@
+import type { FillMask } from "./fill";
+
 /** Freehand tools in the tool rail (Editor mockup). */
 export const brushTools = ["crayon", "marker", "paint", "eraser"] as const;
 export type BrushTool = (typeof brushTools)[number];
 
+export function isBrushTool(tool: string): tool is BrushTool {
+  return (brushTools as readonly string[]).includes(tool);
+}
+
 /** Every tool: brushes, plus placing shapes and stickers (no freehand needed). */
-export type Tool = BrushTool | "shapes" | "stickers";
+export type Tool = BrushTool | "fill" | "shapes" | "stickers";
 
 /** A point on the page, in inches from the page's bleed edge (as in book-layout). */
 export interface Point {
@@ -49,8 +55,21 @@ export interface Sticker extends Placed {
   readonly sticker: StickerKind;
 }
 
-export type Item = Stroke | Shape | Sticker;
+/** A paint-bucket fill: the filled area as a run-length mask over the picture box (see fill.ts). */
+export interface Fill {
+  readonly kind: "fill";
+  readonly id: string;
+  readonly color: string;
+  readonly mask: FillMask;
+}
+
+export type Item = Stroke | Fill | Shape | Sticker;
 export type PlacedItem = Shape | Sticker;
+
+/** Shapes and stickers: the items that can be selected, moved and resized. */
+export function isPlaced(item: Item): item is PlacedItem {
+  return item.kind === "shape" || item.kind === "sticker";
+}
 
 export interface Layer {
   readonly id: string;
