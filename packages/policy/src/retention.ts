@@ -327,6 +327,8 @@ export const retentionSchedule: readonly RetentionRow[] = [
     id: "moderation_flags",
     data: "Safety flags on content",
     keptFor: "12 months after the flag is resolved, or 24 months after it was raised if it is never resolved",
+    // SS-173: a parent's keep for a private print (who, when, the field
+    // revision; no text) is stored on the flag and goes with it.
     // SS-110: a book whose unresolved flag the backstop deletes keeps a
     // `needs_review` hold (no content) until a reviewer clears it; the hold
     // goes with the book.

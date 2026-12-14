@@ -200,6 +200,12 @@ export default async function ReviewItemPage({
               </dd>
             </>
           ) : null}
+          {flag.keptForPrivatePrint ? (
+            <>
+              <dt className="font-bold">Parent</dt>
+              <dd>Kept it for a private print. Share links and the gallery still need your decision</dd>
+            </>
+          ) : null}
         </dl>
       ) : null}
       {held !== undefined ? (

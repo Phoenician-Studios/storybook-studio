@@ -1,6 +1,7 @@
 "use server";
 
-import { AccessDeniedError, InvalidInputError, createBook, saveStoryPlan } from "@storybook-studio/db/access";
+import { AccessDeniedError, InvalidInputError, createBook, createOutlinePages, saveStoryPlan } from "@storybook-studio/db/access";
+import { storyPageCounts } from "@storybook-studio/book-layout";
 import type { Actor } from "@storybook-studio/policy";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -71,6 +72,34 @@ export async function saveStoryPlanAction(input: unknown): Promise<SavePlanResul
   } catch (error) {
     if (error instanceof AccessDeniedError || error instanceof InvalidInputError) {
       serverLog.log("warn", "story_plan.save_refused", { error: errorName(error) });
+      return { ok: false, reason: "failed" };
+    }
+    throw error;
+  }
+}
+
+const pagesInput = z
+  .object({
+    bookId: z.string().min(1).max(64),
+    storyPages: z.literal(storyPageCounts),
+  })
+  .strict();
+
+export type MakePagesResult = { readonly ok: true; readonly storyPages: number } | { readonly ok: false; readonly reason: "signed_out" | "failed" };
+
+/** Make the book's story pages from the plan (SS-70): 12, 16 or 24 empty pages. */
+export async function makeOutlinePagesAction(input: unknown): Promise<MakePagesResult> {
+  const parsed = pagesInput.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: "failed" };
+  const actor = await sessionActor();
+  if (!actor) return { ok: false, reason: "signed_out" };
+  const { db } = await getBindings();
+  try {
+    const pages = await createOutlinePages({ db, actor }, parsed.data.bookId, parsed.data.storyPages);
+    return { ok: true, storyPages: pages.length };
+  } catch (error) {
+    if (error instanceof AccessDeniedError || error instanceof InvalidInputError) {
+      serverLog.log("warn", "story_plan.pages_refused", { error: errorName(error) });
       return { ok: false, reason: "failed" };
     }
     throw error;

@@ -130,6 +130,16 @@ export interface ActionResourceMap {
    */
   "storyText.flag": BookResource;
   /**
+   * Keep a personal-information flag on the book's story text for a private
+   * print only (SS-173): the parent says the words may stay in the copy
+   * shipped to the family. Never covers share links, the gallery or any
+   * public copy. Which flags a parent may keep (personal information only,
+   * never a child-safety, escalated or staff-decided flag, never under a
+   * review hold) lives in packages/db reviewRules.ts. The family's parent
+   * only, behind the grown-up PIN.
+   */
+  "storyText.keepForPrivatePrint": BookResource;
+  /**
    * Store an AI version of the page's picture (SS-86): a released, labelled
    * Magic Polish output (SS-83), next to the child's original, which it never
    * replaces. Never chosen on save. Whoever may change the page, with VPC and
@@ -325,6 +335,7 @@ const actionList = {
   "aiUse.record": true,
   "aiModeration.flag": true,
   "storyText.flag": true,
+  "storyText.keepForPrivatePrint": true,
   "aiVersion.save": true,
   "aiVersion.choose": true,
   "aiVersion.keepOriginal": true,

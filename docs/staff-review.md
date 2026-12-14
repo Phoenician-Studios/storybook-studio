@@ -53,9 +53,9 @@ Child-safety categories (possible abuse disclosure, grooming, sexual content, se
 
 Escalating doesn't put the family on legal hold. Staff set a hold separately when a report is made (SS-167, [legal-hold.md](legal-hold.md)).
 
-### Personal information: only a reviewer clears it
+### Personal information: a reviewer clears it; a parent may keep it for a private print
 
-Open product decision (SS-110), settled the safest way for now: a parent can't clear a personal-information flag, not even by taking the words out. The flag stays open until a reviewer approves it, so a person checks the book before it is printed or shared. Profanity still clears on a clean re-save. Interim, pending attorney review.
+SS-110 made a personal-information flag clearable only by a reviewer: not even taking the words out clears it. Since SS-173 (user decision, 2026-12-14, interim, pending attorney review), the family's parent may also **keep** one, behind the grown-up PIN, for a private print only (the copy shipped to the family). The flag stays open and in this queue (marked "Parent kept it for a private print"); share links and the gallery are still held until a reviewer decides or masking exists (SS-111 item 6). The parent rule is `parentKeepRefusal` in `reviewRules.ts`: personal information on stored story text only, never a child-safety, escalated or change-requested flag, never while the book has a review hold. A reviewer's later decision overrides a keep, and a change to the field's words lapses it. The table-driven test runs the parent's path against every provenance too. See [story-text-filters.md](story-text-filters.md#keeping-personal-information-in-a-private-print-ss-173). Profanity still clears on a clean re-save.
 
 ## Audit rows are filed under no family
 
@@ -74,6 +74,7 @@ Each resolution (approve or block on a flag, approve on a held book) records one
 | Data | Where | Kept |
 |---|---|---|
 | A flag's decision, who escalated it, when | `moderation_flag.decision`, `escalated_by`, `escalated_at`, `decided_at` (migration 0016) | With the flag: the `moderation_flags` row of the retention schedule |
+| A parent's keep for a private print (SS-173) | `moderation_flag.kept_for_print_by`, `kept_for_print_at`, `kept_for_print_revision` (migration 0018) | With the flag |
 | A book's review hold | `book.review_hold`, `review_hold_at`, `review_hold_by` (a staff ID or `job:retention`), `review_hold_two_reviewers` | With the book |
 | Views and decisions | `audit_log` (IDs, codes, times) | The `consent_records` row: while the account exists, plus 3 years |
 | Time to resolve | Analytics Engine, no IDs | Analytics Engine's own retention (no personal data) |

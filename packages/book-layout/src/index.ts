@@ -48,3 +48,12 @@ export {
   joinNames,
 } from "./keepsakes";
 export { aiHelpersCredit, bookCreditLine, pageCreditLine, type CreditInput } from "./credits";
+export {
+  storyPageCounts,
+  type StoryPageCount,
+  isStoryPageCount,
+  PRINTED_PAGES,
+  KEEPSAKE_PAGE_COUNT,
+  printedPages,
+  type PrintedPages,
+} from "./pageCounts";

@@ -145,6 +145,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "aiUse.record": coAuthorPage,
   "aiModeration.flag": coAuthorPage,
   "storyText.flag": bookA,
+  "storyText.keepForPrivatePrint": bookA,
   "aiVersion.save": coAuthorPage,
   "aiVersion.choose": coAuthorPage,
   "aiVersion.keepOriginal": coAuthorPage,

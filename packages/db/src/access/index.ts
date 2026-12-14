@@ -99,7 +99,7 @@ export {
   type DataExportPurgeResult,
 } from "./dataExport";
 export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook, type SavedBookView } from "./books";
-export { listPages, updatePageText, type PageView, type SavedPageView } from "./pages";
+export { createOutlinePages, listPages, updatePageText, type PageView, type SavedPageView } from "./pages";
 export {
   ConsentVerificationError,
   getConsentStatus,
@@ -254,11 +254,14 @@ export {
   approveBook,
   BookNeedsReviewError,
   checkBookForRelease,
+  releaseKindOf,
   type ChangeRequestSpot,
   type PersonalInfoSpot,
   type ReleaseAction,
   type ReleaseCheck,
+  type ReleaseKind,
 } from "./releaseGate";
+export { keepForPrivatePrint, KeepNotAllowedError, type KeepForPrivatePrintInput, type KeepOutcome } from "./keepForPrivatePrint";
 export { moderationFields } from "../schema/enums";
 export {
   bookDecisions,
