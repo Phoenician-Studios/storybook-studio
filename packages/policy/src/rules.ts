@@ -193,6 +193,7 @@ export const rules: Rules = {
   // The AI-use log row for a call on a page (SS-82): the same people as the
   // AI level read. VPC (childDataActions) and ai_features (disclosures.ts) too.
   "aiUse.record": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
+  "aiModeration.flag": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
 
   "asset.read": (actor, resource, relation) => {
     if (resource.book !== null) return readBook(resource.book, relation);

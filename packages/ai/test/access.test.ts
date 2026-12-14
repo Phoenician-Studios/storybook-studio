@@ -1,7 +1,7 @@
 import { createFamilyKeyer, createFlagEvaluator, createInMemoryFlagProvider, type FlagEvaluator } from "@storybook-studio/flags";
 import { describe, expect, it } from "vitest";
 import { aiFeatureFlags, aiFeatures, aiKillSwitchFlag, createAiAccessCheck, createAiClient, type AiCallContext, type AiFeature } from "../src";
-import { allowAll, memoryRecorder, recordingFetch, signedAnthropicRegistry, storyCoachRequest, syntheticConfig, unlimited } from "./helpers";
+import { allowAll, memoryFlagRecorder, memoryRecorder, recordingFetch, signedAnthropicRegistry, storyCoachRequest, syntheticConfig, unlimited } from "./helpers";
 
 // The AI access check (SS-36): the parent's AI level from D1, and the flags,
 // which can only turn AI off. Synthetic IDs only; no real flag provider.
@@ -112,6 +112,7 @@ describe("createAiAccessCheck", () => {
       accessCheck: createAiAccessCheck({ readAiLevel: async () => lvl("light"), flags: await flagsWith([aiKillSwitchFlag]), logger: quiet }),
       rateLimiter: unlimited,
       moderator: allowAll,
+      flagRecorder: memoryFlagRecorder(),
       useRecorder: memoryRecorder(),
       fetch,
       registry: signedAnthropicRegistry,

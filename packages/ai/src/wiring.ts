@@ -4,7 +4,10 @@ import { createAiAccessCheck, type AiLevelRead } from "./access";
 import { createAiClient, type AiClient } from "./client";
 import { readAiGatewayConfig } from "./config";
 import type { AiFeature } from "./features";
-import { blockAllModerator, type AiModerator, type AiRateLimiter, type AiUseRecorder } from "./hooks";
+import type { AiFlagRecorder, AiModerator, AiRateLimiter, AiUseRecorder } from "./hooks";
+import type { TextModerationCategory } from "./moderation/categories";
+import type { TextClassifier } from "./moderation/classifier";
+import { createTextModerator } from "./moderation/textModerator";
 import type { AiProviderId, VendorTerms } from "./providers";
 
 // The one way a boundary builds the AI client (SS-82). Every AI endpoint
@@ -16,12 +19,18 @@ import type { AiProviderId, VendorTerms } from "./providers";
 //     the policy layer: VPC, ai_features consent, may change the page), the
 //     scope check, and the flags, which can only turn AI off;
 //   - the rate limiter: D1's per-family and per-child quota (`consumeAiQuota`);
-//   - the AI-use log: one row per released output (`recordAiUse`).
+//   - moderation (SS-159): `createTextModerator` on every output, local
+//     checks plus the classifier when one is passed (none until a vendor is
+//     signed, SS-116); image and audio output stays withheld until its own
+//     moderation lands (SS-107);
+//   - the moderation-flag record for the admin review queue
+//     (`recordAiModerationFlag`, SS-110 reads it);
+//   - the AI-use log: one row per output the model returned (`recordAiUse`).
 //
 // The data-access functions come in as plain functions so this package
-// doesn't depend on packages/db. Moderation is blocked until SS-83 wires a
-// vendor, so no output is released yet; flags are all off until SS-169. Any
-// missing piece refuses or withholds (fail closed).
+// doesn't depend on packages/db. Flags are all off until SS-169 and no
+// provider is enabled (SS-116), so no output is released yet. Any missing
+// piece refuses or withholds (fail closed).
 
 /** The data-access functions the client needs, bound to `{ db, actor }` by the boundary. */
 export interface AiDataAccess {
@@ -37,6 +46,13 @@ export interface AiDataAccess {
     readonly model: string;
     readonly occurredAt: Date;
   }) => Promise<void>;
+  /** `recordAiModerationFlag(access, input)` from @storybook-studio/db/access. */
+  readonly recordAiModerationFlag: (input: {
+    readonly pageId: string;
+    readonly feature: AiFeature;
+    readonly category: TextModerationCategory;
+    readonly flaggedAt: Date;
+  }) => Promise<void>;
 }
 
 export interface ServerAiClientDeps {
@@ -45,7 +61,13 @@ export interface ServerAiClientDeps {
   /** From `createFlagEvaluatorFromEnv(env, provider)`. Null refuses every call. */
   readonly flags: FlagEvaluator | null;
   readonly data: AiDataAccess;
-  /** SS-83 passes the moderation vendor's moderator. Until then every output is blocked. */
+  /**
+   * The model-based moderation step (`createGatewayTextClassifier`), or null.
+   * Null until a classifier vendor's terms are signed (SS-116): the local
+   * checks then stand alone.
+   */
+  readonly classifier?: TextClassifier | null;
+  /** For tests only; production always uses `createTextModerator`. */
   readonly moderator?: AiModerator;
   readonly fetch?: typeof fetch;
   readonly now?: () => Date;
@@ -69,6 +91,14 @@ export function d1UseRecorder(data: Pick<AiDataAccess, "recordAiUse">): AiUseRec
   };
 }
 
+/** D1's `moderation_flag` table as the client's flag record. A failed write throws, so the output is withheld. */
+export function d1FlagRecorder(data: Pick<AiDataAccess, "recordAiModerationFlag">): AiFlagRecorder {
+  return {
+    record: (entry) =>
+      data.recordAiModerationFlag({ pageId: entry.pageId, feature: entry.feature, category: entry.category, flaggedAt: entry.at }),
+  };
+}
+
 export function createServerAiClient(deps: ServerAiClientDeps): AiClient {
   const accessCheck = createAiAccessCheck({
     readAiLevel: (call) => deps.data.getAiLevelForPage({ pageId: call.pageId }),
@@ -79,7 +109,8 @@ export function createServerAiClient(deps: ServerAiClientDeps): AiClient {
     config: readAiGatewayConfig(deps.env),
     accessCheck,
     rateLimiter: d1RateLimiter(deps.data),
-    moderator: deps.moderator ?? blockAllModerator,
+    moderator: deps.moderator ?? createTextModerator({ classifier: deps.classifier ?? null }),
+    flagRecorder: d1FlagRecorder(deps.data),
     useRecorder: d1UseRecorder(deps.data),
     ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
     ...(deps.now === undefined ? {} : { now: deps.now }),

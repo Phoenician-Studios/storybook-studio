@@ -43,9 +43,9 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 4. Asks the access check (SS-82: the family's `ai_features` consent and the AI level, from D1 through the policy layer, held to the lowest level of every child on the page and in the book; it also refuses a call whose context names another family, book or child than D1 gives the page), then checks the level against the feature itself. Off allows nothing; Light allows Story Coach, word help and read-aloud; Full adds Magic Polish.
 5. Checks the per-child (20 units a minute) and per-family (60 units a minute) rate limits, counted in D1 (`consumeAiQuota`, below). Magic Polish costs 5 units, read-aloud 2, the rest 1.
 6. Calls the gateway with payload logging off and the cache skipped.
-7. Moderates the output. If the moderator blocks it, throws or is missing, the output is held back.
-8. Writes the per-book AI-use log (feature, page, model, time; no content). If that fails, the output is held back.
-9. Returns the output with its label ("AI helper", kid text "A computer helped with this."; "Computer voice" for read-aloud) and provenance (feature, provider, model, time).
+7. Moderates the output ([below](#moderation-of-ai-text-ss-159)). A flagged output is dropped: the flag is recorded for the admin review queue and a text feature gets its safe fallback instead. If the moderator can't check the output, throws or is missing, or the flag can't be recorded, the output is held back.
+8. Writes the per-book AI-use log (feature, page, model, time; no content), for a replaced output too, since the model was called. If that fails, the output is held back.
+9. Returns `{ outcome: "released" }` with the output, its label ("AI helper", kid text "A computer helped with this."; "Computer voice" for read-aloud) and provenance (feature, provider, model, time), or `{ outcome: "replaced" }` with the fallback text and the label (no provenance: no model wrote it).
 
 ## What's wired today
 
@@ -55,7 +55,8 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 | Access check (consent + AI level from D1, plus flags) | Done and wired (SS-36, SS-82): `createAiAccessCheck` over `getAiLevelForPage`, built by `createServerAiClient` ([feature flags](feature-flags.md)) |
 | AI-use log table | Done (SS-82): `ai_use_log`, written by `recordAiUse` (`aiUse.record` on the page) through `d1UseRecorder`. Shown and exported on the privacy dashboard; deleted with the book, the page, the child or the family |
 | Wiring | Done (SS-82): every AI endpoint gets its client from `aiClientFor(actor)` (`apps/web/lib/ai/server.ts`), which calls `createServerAiClient` (`packages/ai/src/wiring.ts`) with the data-access functions bound to the verified session |
-| Moderation | Interface only. SS-83 brings the vendor; the default blocks every output |
+| Moderation | Done for text (SS-159): `createTextModerator`, wired by `createServerAiClient`. Local checks only; the classifier step stays off until a vendor is signed. Image and audio output is withheld until its moderation lands (SS-107) |
+| Moderation flags | Done (SS-159): `moderation_flag` rows (source `ai_output`), written by `recordAiModerationFlag` (`aiModeration.flag` on the page) through `d1FlagRecorder`. Read by the admin review queue (SS-110) |
 | Rate limits | Done: `consumeAiQuota` in `@storybook-studio/db/access`, wired as the client's `AiRateLimiter` by `createServerAiClient` (`d1RateLimiter`, SS-82), so SS-77 and every later endpoint get it without wiring their own |
 | `AI_GATEWAY_ACCOUNT_ID`, `AI_GATEWAY_TOKEN` secrets | Not set. Set them with `wrangler secret put <NAME> --env <env>` when the first provider is enabled |
 | Providers | None enabled. Each needs signed terms (SS-116) |
@@ -76,7 +77,32 @@ const client = await aiClientFor(actor); // apps/web/lib/ai/server.ts
 const out = await client.run({ context: { feature, familyId, childProfileId, bookId, pageId }, childInput, ... });
 ```
 
-`aiClientFor` binds `getAiLevelForPage`, `consumeAiQuota` and `recordAiUse` to `{ db, actor }`, reads the gateway and flag settings, and passes no moderator until SS-83 (every output blocked) and no flag provider until SS-169 (every flag off). So today every call is refused or withheld, as intended.
+`aiClientFor` binds `getAiLevelForPage`, `consumeAiQuota`, `recordAiUse` and `recordAiModerationFlag` to `{ db, actor }`, reads the gateway and flag settings, and passes no flag provider until SS-169 (every flag off) and no moderation classifier (none signed). So today every call is refused, as intended.
+
+## Moderation of AI text (SS-159)
+
+Every AI output passes `createTextModerator` (`packages/ai/src/moderation/`) before anyone sees it (CLAUDE.md: moderate all AI output).
+
+**Local checks** (`scan.ts`), on every text output, with no vendor involved, so they have to be safe alone:
+
+| Check | What it finds |
+|---|---|
+| Personal information (`personalInfo.ts`) | Phone numbers (7–15 digits with phone separators, or spelled out), emails, web addresses (and "name at mail dot com"), @handles, street addresses, PO boxes and ZIP codes, school names, first-plus-last names (a common given name followed by another capitalized word that isn't a title or creature), and questions that ask the child for any of these |
+| Word list (`wordList.ts`) | A maintained list of words and phrases, each with a category and a severity (low, medium, high): profanity, sexual content, graphic violence, self-harm, hate, dangerous activity (drugs, weapons, dangerous challenges) and grooming (secrecy, meeting up, asking for photos). It sees through letter swaps ("sh1t"), long runs, spaced-out letters, full-width letters and invisible characters, but never matches inside a longer word ("Scunthorpe"). Fantasy violence suitable for the age group is not on it |
+
+AI output is flagged at any severity. The same `scanText` can check a child's own story text (SS-109), where it is the whole check for a child with AI set to Off (keyword-only, the adopted founder default in the interim legal positions); that caller can choose a higher bar with `flagAtOrAbove`.
+
+No check uses a regex that can backtrack: the scanners walk the text once, word-list matching is Set lookups on words, and the few regexes test one short, whitespace-free chunk with anchors and non-overlapping classes. Text over 20,000 characters is withheld, not partly checked. Tests in `packages/ai/test/moderation.test.ts` time hostile inputs.
+
+**The classifier step** (`classifier.ts`, `createGatewayTextClassifier`) runs after the local checks pass, through AI Gateway like any AI call, only for a provider that is on the allowlist with signed terms. None is, so it returns null and isn't wired. Adding one is a new AI vendor use: terms check first (Legal Workplan §2.4, §2.8; it is a `safety_moderation` disclosure in `packages/policy/src/disclosures.ts`). A wired classifier that fails withholds the output.
+
+**When something is flagged**, the client:
+
+1. logs `ai.call.flagged` with the feature, category, severity and which step found it, never the text or IDs;
+2. writes a `moderation_flag` row: source `ai_output`, the category, the AI feature, the page (with its book and family) and the time, status `open`. If that fails, the output is withheld;
+3. returns the feature's safe fallback (`fallbacks.ts`): fixed text we wrote, a question for Story Coach, that never says why. A feature without text output has no fallback: its output is withheld.
+
+**Interim, pending attorney review: the flag doesn't store the output.** The review queue (SS-110) gets the category, feature, page and time only. Storing the dropped output would keep data that is most likely the very personal information or harm it was flagged for, about a child, for 12 months or more (`moderation_flags` retention row); the child never saw it; and a reviewer who needs context can read the page itself (staff may read a book while it has an open flag). Data minimization (COPPA §312.7 and §312.10) points the same way. If SS-110 finds it needs the text to tune the list, store it encrypted with its own short retention row and a deletion path, in a separate change.
 
 ## Enabling the first provider
 
