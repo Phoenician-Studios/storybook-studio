@@ -176,6 +176,17 @@ describe("listReviewQueue", () => {
     expect(await auditRows()).toMatchObject([{ actorType: "staff", actorId: "staff-1", action: "staffQueue.view" }]);
   });
 
+  // Regression (Codex review on PR #57): a job already rendered (SS-97) dropped out of the print-QA list
+  // when its book was flagged or held after rendering.
+  it("keeps a rendered print job of a held or flagged book in the print-order list", async () => {
+    await db.update(book).set({ reviewHold: "blocked", reviewHoldAt: new Date(), reviewHoldBy: "staff-2" }).where(eq(book.id, ids.bookA2));
+    await db.insert(order).values({ id: "order-r", familyId: ids.famA, placedByParentUserId: ids.parentA });
+    await db.insert(orderItem).values({ id: "item-r", orderId: "order-r", bookId: ids.bookA2, product: "softcover_8x8", unitPriceCents: 1000 });
+    await db.insert(printJob).values({ id: "job-rendered", orderItemId: "item-r", vendor: "synthetic", status: "rendered" });
+    const queue = await listReviewQueue(as(staff1));
+    expect(queue.printJobs.map((j) => [j.printJobId, j.reason])).toEqual([["job-rendered", "book_held"]]);
+  });
+
   it("puts child-safety categories first", async () => {
     await flagChildPage("flag-old", "profanity", new Date(Date.now() - 5000));
     await flagChildPage("flag-safety", "grooming", new Date(Date.now() - 1000));

@@ -265,7 +265,8 @@ export async function listReviewQueue(ctx: AccessContext): Promise<ReviewQueue> 
         or(
           eq(printJob.status, "preflight_failed"),
           and(
-            inArray(printJob.status, ["queued", "rendering", "submitted", "in_production"]),
+            // `rendered` (SS-97): the PDFs wait for submission, so a flag or hold must keep the job in view.
+            inArray(printJob.status, ["queued", "rendering", "rendered", "submitted", "in_production"]),
             or(isNotNull(book.reviewHold), sql`EXISTS (SELECT 1 FROM moderation_flag WHERE ${openBookFlagsWhere(sql`${orderItem.bookId}`)})`),
           ),
         ),
