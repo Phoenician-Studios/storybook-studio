@@ -2,13 +2,18 @@ import {
   PAGE_TEXT,
   aboutTheAuthorPage,
   assertSpecMatchesLayout,
+  backCoverText,
+  COVER_TYPE,
+  coverTitleBox,
   copyrightPage,
   coverGeometry,
   interiorPageSizeIn,
   isThemeId,
   planInterior,
   printFonts,
+  printFontWeights,
   printSpecs,
+  spineTextFits,
   themeIds,
   themes,
   type Author,
@@ -87,10 +92,7 @@ function fontStack(font: keyof typeof printFonts): string {
 }
 
 /** The weights the editor loads (apps/web/app/(editor)/layout.tsx): body text and titles, per font. */
-const fontWeights: Readonly<Record<keyof typeof printFonts, { readonly text: number; readonly title: number }>> = {
-  fredoka: { text: 500, title: 600 },
-  atkinson: { text: 400, title: 700 },
-};
+const fontWeights = printFontWeights;
 
 /**
  * The theme fonts, inline (fonts.generated.ts, from the @fontsource files the
@@ -121,9 +123,9 @@ html,body{background:#fff}
 .ai-icon{width:0.1in;height:0.1in;border-radius:50%;border:0.02in solid ${theme.pageTextColor};flex:none}
 .keepsake h1{font-family:${fontStack(theme.titleFont)};font-weight:${fontWeights[theme.titleFont].title};font-size:0.36in;margin-bottom:0.2in;color:${theme.pageTextColor}}
 .keepsake p{font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].text};font-size:0.2in;line-height:1.4;margin-bottom:0.12in;color:${theme.pageTextColor}}
-.cover-title{font-family:${fontStack(theme.titleFont)};font-weight:${fontWeights[theme.titleFont].title};color:${theme.coverTextColor};font-size:0.55in;line-height:1.15;text-align:center;overflow-wrap:break-word}
-.cover-text{font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].text};color:${theme.coverTextColor};font-size:0.2in;line-height:1.4;white-space:pre-wrap;overflow-wrap:break-word}
-.spine{writing-mode:vertical-rl;font-family:${fontStack(theme.titleFont)};font-weight:${fontWeights[theme.titleFont].title};color:${theme.coverTextColor};font-size:0.16in;display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap}`;
+.cover-title{font-family:${fontStack(theme.titleFont)};font-weight:${fontWeights[theme.titleFont].title};color:${theme.coverTextColor};font-size:${inches(COVER_TYPE.title.fontSizeIn)};line-height:${COVER_TYPE.title.lineHeight};text-align:center;overflow-wrap:break-word}
+.cover-text{font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].text};color:${theme.coverTextColor};font-size:${inches(COVER_TYPE.backText.fontSizeIn)};line-height:${COVER_TYPE.backText.lineHeight};white-space:pre-wrap;overflow-wrap:break-word}
+.spine{writing-mode:vertical-rl;font-family:${fontStack(theme.titleFont)};font-weight:${fontWeights[theme.titleFont].title};color:${theme.coverTextColor};font-size:${inches(COVER_TYPE.spine.fontSizeIn)};display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap}`;
 }
 
 function document(title: string, css: string, body: string): string {
@@ -201,12 +203,12 @@ export function buildPrintDocuments(input: PrintRenderInput, spec: PrintSpec = p
     const front: Box = { x: c.frontTrimBox.x, y: 0, width: c.sheetBox.width - c.frontTrimBox.x, height: c.sheetBox.height };
     coverParts.push(`<div class="box" style="${at(front)}"><img class="pic" alt="" src="${dataUri(input.cover.frontImage)}"></div>`);
   }
-  const titleBox: Box = { ...c.frontSafeBox, height: c.frontSafeBox.height / 2 };
+  const titleBox = coverTitleBox(c);
   coverParts.push(`<div class="box cover-title" data-fit style="${at(titleBox)};overflow:hidden">${escapeHtml(input.cover.title)}</div>`);
-  const back = [input.cover.backBlurb, input.cover.dedication].filter((t) => t.length > 0).join("\n\n");
+  const back = backCoverText(input.cover.backBlurb, input.cover.dedication);
   if (back) coverParts.push(`<div class="box cover-text" data-fit style="${at(c.backSafeBox)};overflow:hidden">${escapeHtml(back)}</div>`);
   // Text on the spine only when it is wide enough to read and to print safely.
-  if (c.spineWidthIn >= 0.25) coverParts.push(`<div class="box spine" data-fit style="${at(c.spineBox)}">${escapeHtml(input.cover.title)}</div>`);
+  if (spineTextFits(c.spineWidthIn)) coverParts.push(`<div class="box spine" data-fit style="${at(c.spineBox)}">${escapeHtml(input.cover.title)}</div>`);
   const coverHtml = document(input.title, styles(c.sheetBox.width, c.sheetBox.height, theme), `<section class="page" data-kind="cover">${coverParts.join("")}</section>`);
 
   // Every interior has keepsake pages (a title in the title font, lines in the text font).

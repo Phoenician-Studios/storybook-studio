@@ -25,6 +25,12 @@ export const printFonts = {
 } as const;
 export type PrintFont = keyof typeof printFonts;
 
+/** The weights each font prints at, for body text and for titles. Self-hosted and print-embedded at these weights only. */
+export const printFontWeights: Readonly<Record<PrintFont, { readonly text: number; readonly title: number }>> = {
+  fredoka: { text: 500, title: 600 },
+  atkinson: { text: 400, title: 700 },
+};
+
 export interface Theme {
   readonly id: ThemeId;
   readonly name: string;
