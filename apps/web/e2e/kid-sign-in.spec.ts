@@ -68,11 +68,11 @@ test("a child signs in with their pictures, and can't reach the parent area", as
   // The grown-up leaves kid mode with the grown-up PIN (SS-65). A child's PIN doesn't work.
   await page.getByRole("link", { name: "I’m a grown-up" }).click();
   await page.waitForURL("**/kids/grown-up");
-  await page.getByLabel("Grown-up PIN").fill(pin);
+  await page.getByLabel("Grown-up PIN", { exact: true }).fill(pin);
   await page.getByRole("button", { name: "Unlock" }).click();
   await page.waitForURL("**/kids/grown-up?error=wrong_pin");
   await expect(page.getByRole("alert").filter({ hasText: "That isn’t the grown-up PIN." })).toBeVisible();
-  await page.getByLabel("Grown-up PIN").fill(grownUpPin);
+  await page.getByLabel("Grown-up PIN", { exact: true }).fill(grownUpPin);
   await page.getByRole("button", { name: "Unlock" }).click();
   await page.waitForURL("**/family");
   await expect(page.getByRole("button", { name: "Start kid mode" })).toBeVisible();

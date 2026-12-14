@@ -53,10 +53,14 @@ export async function setGrownUpPin(page: Page, pin = grownUpPin) {
   await page.waitForURL(/\/(family|settings\/grown-up-pin\?saved=1)$/);
 }
 
-/** Enter the grown-up PIN at the approval gate on the current page. */
+/**
+ * Enter the grown-up PIN at the approval gate on the current page. A page can
+ * show more than one gate (one per gated control); they all open the same
+ * gate, so the first one does.
+ */
 export async function unlockGate(page: Page, pin = grownUpPin) {
-  await page.getByLabel("Grown-up PIN").fill(pin);
-  await page.getByRole("button", { name: "Unlock" }).click();
+  await page.getByLabel("Grown-up PIN", { exact: true }).first().fill(pin);
+  await page.getByRole("button", { name: "Unlock", exact: true }).first().click();
 }
 
 /** Give VPC with the local test verifier, setting the grown-up PIN first if needed (SS-65). */
