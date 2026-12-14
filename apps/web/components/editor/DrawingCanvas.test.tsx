@@ -77,7 +77,7 @@ describe("drawing canvas", () => {
   it("lets the child pick each tool and color from the keyboard-reachable rail", async () => {
     render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
     await screen.findByTestId("drawing-canvas");
-    for (const name of ["Shapes", "Stickers"]) {
+    for (const name of ["Fill", "Shapes", "Stickers"]) {
       fireEvent.click(screen.getByRole("button", { name }));
       expect(screen.getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true");
     }

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { brushWidths, pressureFrom } from "@/lib/drawing/brushes";
 import { itemCount } from "@/lib/drawing/edit";
 import { renderItem, renderLayer, renderStroke } from "@/lib/drawing/render";
-import type { Drawing, Layer, PlacedItem, Point, Stroke, Tool } from "@/lib/drawing/types";
+import { isBrushTool, isPlaced, type BrushTool, type Drawing, type Layer, type PlacedItem, type Point, type Stroke, type Tool } from "@/lib/drawing/types";
 
 /**
  * The drawing surface over the layout's picture box. Finger, mouse and
@@ -24,6 +24,7 @@ export function DrawingCanvas({
   disabled = false,
   onStroke,
   onPlace,
+  onFill,
   onSelect,
   onMove,
 }: {
@@ -40,6 +41,8 @@ export function DrawingCanvas({
   onStroke: (stroke: Stroke) => void;
   /** A tap with the shapes or stickers tool on an empty spot: place one there. */
   onPlace: (at: { x: number; y: number }) => void;
+  /** A tap with the fill tool: fill the area there. */
+  onFill: (at: { x: number; y: number }) => void;
   onSelect: (itemId: string | null) => void;
   /** A shape or sticker dragged to a new spot. */
   onMove: (itemId: string, to: { x: number; y: number }) => void;
@@ -57,10 +60,11 @@ export function DrawingCanvas({
   const height = box.height * pxPerIn;
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   const scale = pxPerIn * dpr;
-  const isBrush = tool !== "shapes" && tool !== "stickers";
+  const brush: BrushTool | null = isBrushTool(tool) ? tool : null;
+  const isBrush = brush !== null;
   const activeLayer = drawing.layers.find((l) => l.id === activeLayerId);
   const artworkAbove = hasArtworkAbove(drawing, activeLayerId);
-  const selected = activeLayer?.items.find((i): i is PlacedItem => i.id === selectedId && i.kind !== "stroke");
+  const selected = activeLayer?.items.find((i): i is PlacedItem => i.id === selectedId && isPlaced(i));
 
   // The selection outline sits on the live canvas.
   useEffect(() => {
@@ -73,8 +77,8 @@ export function DrawingCanvas({
   };
 
   const current = (): Stroke | null =>
-    points.current && isBrush
-      ? { kind: "stroke", id: strokeId.current, tool, color, width: brushWidths[tool], points: points.current }
+    points.current && brush
+      ? { kind: "stroke", id: strokeId.current, tool: brush, color, width: brushWidths[brush], points: points.current }
       : null;
 
   const drawLive = () => {
@@ -143,6 +147,12 @@ export function DrawingCanvas({
             // Some pointers can't be captured; drawing still works without it.
           }
           const at = pagePoint(e.clientX, e.clientY, e.currentTarget);
+          if (tool === "fill") {
+            activePointer.current = null;
+            onSelect(null);
+            onFill(at);
+            return;
+          }
           if (!isBrush) {
             const hit = activeLayer ? topPlacedAt(activeLayer, at) : undefined;
             if (hit) {
@@ -225,7 +235,7 @@ export function withPreview(layer: Layer, preview: { stroke?: Stroke; moved?: Pl
 export function topPlacedAt(layer: Layer, at: { x: number; y: number }): PlacedItem | undefined {
   for (let i = layer.items.length - 1; i >= 0; i--) {
     const item = layer.items[i];
-    if (!item || item.kind === "stroke") continue;
+    if (!item || !isPlaced(item)) continue;
     if (Math.abs(at.x - item.x) <= item.size / 2 && Math.abs(at.y - item.y) <= item.size / 2) return item;
   }
   return undefined;

@@ -4,9 +4,11 @@ import { BLEED_IN, pageGeometry, type Box, type LayoutId, type TrimId } from "@s
 import type { JSONContent } from "@tiptap/react";
 import { useState } from "react";
 import { addItem, addLayer, canAddLayer, findItem, removeItem, setLayerVisible, updatePlaced, itemCount } from "@/lib/drawing/edit";
+import { fillAt } from "@/lib/drawing/fill-raster";
 import { canRedo, canUndo, commit, redo, startHistory, undo, type History } from "@/lib/drawing/history";
 import {
   emptyDrawing,
+  isPlaced,
   type Drawing,
   type PlacedItem,
   type ShapeKind,
@@ -70,14 +72,14 @@ export function PageEditor({
   const picture = geometry.picture;
   // Undo can remove the selected item or the active layer: fall back gracefully.
   const selectedItem = selectedId ? findItem(drawing, selectedId) : undefined;
-  const selected: PlacedItem | undefined = selectedItem && selectedItem.kind !== "stroke" ? selectedItem : undefined;
+  const selected: PlacedItem | undefined = selectedItem && isPlaced(selectedItem) ? selectedItem : undefined;
   const activeLayer = drawing.layers.find((l) => l.id === activeLayerId) ?? drawing.layers.at(-1);
   const layerId = activeLayer?.id ?? "";
 
   const change = (edit: (d: Drawing) => Drawing) => setHistory((h) => commit(h, edit(h.present)));
   // Nothing can be drawn or added on a hidden layer: it wouldn't show, or print.
   const layerHidden = activeLayer ? !activeLayer.visible : false;
-  const placedOnLayer = (activeLayer?.items ?? []).filter((i): i is PlacedItem => i.kind !== "stroke");
+  const placedOnLayer = (activeLayer?.items ?? []).filter(isPlaced);
 
   const place = (at: { x: number; y: number }, kind: { shape: ShapeKind } | { sticker: StickerKind }) => {
     if (layerHidden) return;
@@ -202,6 +204,11 @@ export function PageEditor({
                     disabled={layerHidden}
                     onStroke={(stroke) => change((d) => addItem(d, layerId, stroke))}
                     onPlace={placeCurrent}
+                    onFill={(at) => {
+                      if (!activeLayer || layerHidden) return;
+                      const fill = fillAt(activeLayer, picture, at, color, crypto.randomUUID());
+                      if (fill) change((d) => addItem(d, layerId, fill));
+                    }}
                     onSelect={setSelectedId}
                     onMove={(id, to) => change((d) => updatePlaced(d, id, clampToBox(to, picture)))}
                   />

@@ -18,6 +18,7 @@ const toolLabels: Readonly<Record<Tool, string>> = {
   marker: "Marker",
   paint: "Paint",
   eraser: "Eraser",
+  fill: "Fill",
   shapes: "Shapes",
   stickers: "Stickers",
 };
@@ -43,6 +44,12 @@ const toolIcons: Readonly<Record<Tool, ReactNode>> = {
       <path d="M11 19h9" />
     </>,
   ),
+  fill: icon(
+    <>
+      <path d="M5 11l7-7 7 7-7 7z" />
+      <path d="M20 15s2 2.5 2 4a2 2 0 01-4 0c0-1.5 2-4 2-4z" />
+    </>,
+  ),
   shapes: icon(
     <>
       <circle cx="8" cy="8" r="4.5" />
@@ -52,7 +59,7 @@ const toolIcons: Readonly<Record<Tool, ReactNode>> = {
   stickers: icon(<path d="M12 2l2.6 5.6 6 .7-4.5 4.1 1.3 6L12 15.4 6.6 18.4l1.3-6L3.4 8.3l6-.7z" />),
 };
 
-const order: readonly Tool[] = ["crayon", "marker", "paint", "eraser", "shapes", "stickers"];
+const order: readonly Tool[] = ["crayon", "marker", "paint", "fill", "eraser", "shapes", "stickers"];
 
 /** Drawing tools and colors. Kid-sized: 74 px tool buttons, 48 px color swatches. */
 export function ToolRail({

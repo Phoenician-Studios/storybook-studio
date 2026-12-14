@@ -1,4 +1,4 @@
-import { MAX_LAYERS, type Drawing, type Item, type Layer, type PlacedItem } from "./types";
+import { isPlaced, MAX_LAYERS, type Drawing, type Item, type Layer, type PlacedItem } from "./types";
 
 /** Pure edits. Each returns a new drawing and leaves the old one untouched (for undo). */
 
@@ -7,7 +7,7 @@ export function addItem(drawing: Drawing, layerId: string, item: Item): Drawing 
 }
 
 export function updatePlaced(drawing: Drawing, itemId: string, patch: Partial<Pick<PlacedItem, "x" | "y" | "size">>): Drawing {
-  return mapItems(drawing, (item) => (item.id === itemId && item.kind !== "stroke" ? { ...item, ...patch } : item));
+  return mapItems(drawing, (item) => (item.id === itemId && isPlaced(item) ? { ...item, ...patch } : item));
 }
 
 export function removeItem(drawing: Drawing, itemId: string): Drawing {
