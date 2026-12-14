@@ -49,8 +49,12 @@ export interface AiUseEntry {
   readonly feature: string;
   readonly provider: string;
   readonly model: string;
-  /** Whether the child made the call in kid mode, or a grown-up did on the child's page. */
-  readonly madeBy: "child" | "grown_up";
+  /**
+   * Who made the call: this child (in kid mode), another child of the family
+   * on this child's page, or a grown-up on this child's page. Another child
+   * is never named here, so one child's entry doesn't carry a sibling's ID.
+   */
+  readonly madeBy: "child" | "another_child" | "grown_up";
   readonly occurredAt: Date;
 }
 
@@ -113,6 +117,7 @@ async function childView(ctx: AccessContext, profile: ChildProfileView): Promise
       provider: aiUseLog.provider,
       model: aiUseLog.model,
       actorType: aiUseLog.actorType,
+      actingChild: aiUseLog.childProfileId,
       occurredAt: aiUseLog.occurredAt,
     })
     .from(aiUseLog)
@@ -130,7 +135,10 @@ async function childView(ctx: AccessContext, profile: ChildProfileView): Promise
     // The per-book AI-use log (SS-82).
     aiUse: {
       built: true,
-      entries: aiUse.map(({ actorType, ...e }) => ({ ...e, madeBy: actorType === "child" ? "child" : "grown_up" })),
+      entries: aiUse.map(({ actorType, actingChild, ...e }) => ({
+        ...e,
+        madeBy: actorType !== "child" ? "grown_up" : actingChild === id ? "child" : "another_child",
+      })),
     },
   };
 }

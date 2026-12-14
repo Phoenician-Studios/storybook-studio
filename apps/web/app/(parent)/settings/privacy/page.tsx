@@ -129,7 +129,11 @@ function ChildData({ data, unlocked }: { readonly data: ChildDataView; readonly 
               {aiUse.entries.map((e, i) => (
                 <li key={i} className="flex flex-wrap gap-x-3">
                   <span className="font-bold">{aiFeatureLabels[e.feature] ?? e.feature}</span>
-                  <span className="text-ink-muted">{e.madeBy === "child" ? `used by ${profile.nickname}` : "used by a grown-up on their page"}</span>
+                  <span className="text-ink-muted">{e.madeBy === "child"
+                      ? `used by ${profile.nickname}`
+                      : e.madeBy === "another_child"
+                        ? "used by another child on their page"
+                        : "used by a grown-up on their page"}</span>
                   <span className="text-ink-muted">{e.model}</span>
                   <span className="text-ink-muted">{day(e.occurredAt)}</span>
                 </li>

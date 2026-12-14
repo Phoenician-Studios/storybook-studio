@@ -53,6 +53,7 @@ const overview = {
         entries: [
           { bookId: "book-a", pageId: "page-a", feature: "story_coach", provider: "anthropic", model: "synthetic-model", madeBy: "child", occurredAt: new Date(0) },
           { bookId: "book-a", pageId: "page-a", feature: "magic_polish", provider: "synthetic", model: "synthetic-image-model", madeBy: "grown_up", occurredAt: new Date(0) },
+          { bookId: "book-a", pageId: "page-a", feature: "word_helper", provider: "anthropic", model: "synthetic-model", madeBy: "another_child", occurredAt: new Date(0) },
         ],
       },
     },
@@ -84,6 +85,8 @@ describe("/settings/privacy", () => {
     expect(html).toContain("used by Kid A");
     expect(html).toContain("Magic Polish");
     expect(html).toContain("used by a grown-up on their page");
+    // A sibling's call on this child's page is never attributed to this child.
+    expect(html).toContain("used by another child on their page");
     expect(html).toContain("synthetic-image-model");
     expect(html).toContain('name="childProfileId" value="child-a"');
     expect(html).toContain('name="confirmDelete"');

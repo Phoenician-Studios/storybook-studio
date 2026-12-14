@@ -120,6 +120,8 @@ async function seedFamilyD() {
     use("u-parent-on-kid1", sharedBook, "p-shared-0", null, 2),
     use("u-kid2", sharedBook, "p-shared-1", kidD2, 3),
     use("u-parent-own", sharedBook, "p-shared-2", null, 4),
+    // Kid D2 uses a helper on Kid D1's page (contributing children may change each other's pages).
+    use("u-kid2-on-kid1", sharedBook, "p-shared-0", kidD2, 5),
   ]);
   for (const k of Object.values(keys)) await put(k);
 }
@@ -159,11 +161,17 @@ describe("getChildDataOverview", () => {
     expect(kid1.aiUse).toEqual({
       built: true,
       entries: [
+        { bookId: sharedBook, pageId: "p-shared-0", feature: "story_coach", provider: "anthropic", model: "synthetic-model", madeBy: "another_child", occurredAt: new Date(Date.UTC(2026, 11, 14, 12, 5)) },
         { bookId: sharedBook, pageId: "p-shared-0", feature: "story_coach", provider: "anthropic", model: "synthetic-model", madeBy: "grown_up", occurredAt: new Date(Date.UTC(2026, 11, 14, 12, 2)) },
         { bookId: soloBook, pageId: "p-solo-0", feature: "story_coach", provider: "anthropic", model: "synthetic-model", madeBy: "child", occurredAt: new Date(Date.UTC(2026, 11, 14, 12, 1)) },
       ],
     });
-    expect(overview.children[1]!.aiUse.entries.map((e) => e.pageId)).toEqual(["p-shared-1"]);
+    // Kid D2 sees their own two calls, both as theirs; no sibling ID in either child's entries.
+    expect(overview.children[1]!.aiUse.entries.map((e) => [e.pageId, e.madeBy])).toEqual([
+      ["p-shared-0", "child"],
+      ["p-shared-1", "child"],
+    ]);
+    expect(JSON.stringify(kid1.aiUse)).not.toContain(kidD2);
     expect(overview.children[1]!.books.map((b) => b.id)).toEqual([sharedBook]);
   });
 
