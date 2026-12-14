@@ -23,6 +23,7 @@ import {
   deletedMediaRule,
   handleRetention,
   legalHoldExpiryRule,
+  printFilesRule,
   RetentionRuleFailedError,
   retentionActor,
   withdrawalDeletionRule,
@@ -623,5 +624,67 @@ describe("retention sweep: whole-account deletions (SS-165)", () => {
     const broken = { ...env(), DB: { prepare: () => { throw new Error("synthetic D1 outage"); } } };
     await expect(createRetentionHandler([accountDeletionsRule])(job, { env: broken as Env, log: memoryLogger(), attempt: 1 })).rejects.toBeInstanceOf(RetentionRuleFailedError);
     await expect(createRetentionHandler([closedAccountsRule])(job, { env: broken as Env, log: memoryLogger(), attempt: 1 })).rejects.toBeInstanceOf(RetentionRuleFailedError);
+  });
+});
+
+describe("retention sweep: print files (SS-97)", () => {
+  /** A print file of a family's book, its object in R2, created `createdDaysAgo` days ago. */
+  async function printFile(tag: string, createdDaysAgo: number) {
+    const fam = `fam-p${tag}`;
+    const now = Date.now();
+    await exec("INSERT INTO family (id, legal_hold, created_at, updated_at) VALUES (?, 0, ?, ?)", fam, now, now);
+    await exec("INSERT INTO book (id, family_id, title, mode, status, last_edited_at, created_at, updated_at) VALUES (?, ?, 'Synthetic print P', 'kid', 'approved', ?, 0, 0)", `book-p${tag}`, fam, now);
+    const key = `media/00000000-0000-4000-9000-${tag.padStart(12, "0")}`;
+    await media.put(key, new Uint8Array([0x25]).buffer, { httpMetadata: { contentType: "application/pdf" }, onlyIf: { etagDoesNotMatch: "*" } });
+    await exec(
+      "INSERT INTO asset (id, family_id, book_id, kind, status, r2_key, content_type, created_at) VALUES (?, ?, ?, 'print_pdf', 'ready', ?, 'application/pdf', ?)",
+      `pdf-p${tag}`,
+      fam,
+      `book-p${tag}`,
+      key,
+      now - createdDaysAgo * day,
+    );
+    return { fam, key, asset: `pdf-p${tag}` };
+  }
+  const exists = async (assetId: string) => (await db.prepare("SELECT id FROM asset WHERE id = ?").bind(assetId).all()).results.length > 0;
+
+  it("enforces the print_files row", () => {
+    expect(printFilesRule.enforces).toEqual(["print_files"]);
+    expect(retentionRules).toContain(printFilesRule);
+  });
+
+  it("allowed: deletes a print file no job points at after a day, with its R2 object; a fresh one stays (cross-family)", async () => {
+    const old = await printFile("1", 3);
+    const fresh = await printFile("2", 0);
+    const log = memoryLogger();
+    await createRetentionHandler([printFilesRule])(job, { env: env(), log, attempt: 1 });
+    expect(await exists(old.asset)).toBe(false);
+    expect(await media.get(old.key)).toBeNull();
+    expect(await exists(fresh.asset)).toBe(true);
+    expect(await media.get(fresh.key)).not.toBeNull();
+    expect(log.entries.find((e) => e.event === "retention.rule.completed" && e.fields.rule === "print-files")).toMatchObject({ fields: { deleted: 1 } });
+    // Counts only: no family, book or key in the logs.
+    expect(JSON.stringify(log.entries)).not.toContain(old.fam);
+    expect(JSON.stringify(log.entries)).not.toContain(old.key);
+  });
+
+  it("a family on legal hold keeps its print files, with a warning", async () => {
+    const held = await printFile("3", 5);
+    await exec("UPDATE family SET legal_hold = 1 WHERE id = ?", held.fam);
+    const log = memoryLogger();
+    await createRetentionHandler([printFilesRule])(job, { env: env(), log, attempt: 1 });
+    expect(await exists(held.asset)).toBe(true);
+    expect(log.entries.find((e) => e.event === "retention.rule.held")).toMatchObject({ level: "warn", fields: { rule: "print-files", held: 1 } });
+    await exec("UPDATE family SET legal_hold = 0 WHERE id = ?", held.fam);
+  });
+
+  it("denied: run as the backup job or the print job, nothing is deleted", async () => {
+    const due = await printFile("4", 5);
+    const { createDatabase, purgeExpiredPrintFiles } = await import("@storybook-studio/db/access");
+    for (const job of ["backup", "print"] as const) {
+      const access = { db: createDatabase(db as never), actor: { kind: "system", job } as const };
+      await expect(purgeExpiredPrintFiles(access, media)).rejects.toMatchObject({ reason: "system_not_allowed" });
+    }
+    expect(await exists(due.asset)).toBe(true);
   });
 });

@@ -198,6 +198,7 @@ export {
   listRetentionNotices,
   purgeExpiredSessions,
   purgeIdleAiVersions,
+  purgeExpiredPrintFiles,
   purgeStaffAuthRecords,
   type StaffAuthPurgeResult,
   purgeInactiveAccounts,
@@ -304,3 +305,18 @@ export {
   type StoryPlanView,
 } from "./storyPlans";
 export { setPageDrawing, type PageDrawingView } from "./pageDrawing";
+export {
+  PrintImageMissingError,
+  PrintRenderBlockedError,
+  printRenderBlockReasons,
+  recordPrintPreflightFailure,
+  savePrintRender,
+  startPrintRender,
+  type PrintAuthor,
+  type PrintImage,
+  type PrintRenderBlockReason,
+  type PrintRenderInput,
+  type PrintRenderStart,
+  type PrintStoryPage,
+  type RenderedPdfs,
+} from "./printRender";

@@ -55,8 +55,9 @@ export function childPages(familyId: string, childProfileId: string): SQL {
 
 /**
  * Assets that go with the child: what they made, the files on their pages
- * (the AI versions of their drawings included, SS-86), and everything in
- * books only they worked on.
+ * (the AI versions of their drawings included, SS-86), everything in books
+ * only they worked on, and the print files (SS-97) of every book they worked
+ * on, since those PDFs hold their pages and their nickname.
  */
 export function childAssets(familyId: string, childProfileId: string): SQL {
   const pages = childPages(familyId, childProfileId);
@@ -65,7 +66,8 @@ export function childAssets(familyId: string, childProfileId: string): SQL {
     OR asset.book_id IN ${childOnlyBooks(familyId, childProfileId)}
     OR asset.id IN (SELECT drawing_asset_id FROM page WHERE id IN ${pages} AND drawing_asset_id IS NOT NULL)
     OR asset.id IN (SELECT narration_asset_id FROM page WHERE id IN ${pages} AND narration_asset_id IS NOT NULL)
-    OR asset.id IN (SELECT asset_id FROM ai_version WHERE page_id IN ${pages}))`;
+    OR asset.id IN (SELECT asset_id FROM ai_version WHERE page_id IN ${pages})
+    OR (asset.kind = 'print_pdf' AND asset.book_id IN (SELECT book_id FROM contributor WHERE child_profile_id = ${childProfileId})))`;
 }
 
 export interface ChildDeletion {

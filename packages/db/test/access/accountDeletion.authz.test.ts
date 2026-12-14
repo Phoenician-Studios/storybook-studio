@@ -292,6 +292,16 @@ describe("deleteFamilyAccount", () => {
     await expectIntact(other);
   });
 
+  it("allowed: the print files of the family's books (SS-97) go with the account, R2 objects included", async () => {
+    const fam = await makeFamily("print");
+    const r2Key = nextKey();
+    await bucket.put(r2Key, png, { httpMetadata: { contentType: "application/pdf" }, onlyIf: { etagDoesNotMatch: "*" } });
+    await db.insert(asset).values({ id: crypto.randomUUID(), familyId: fam.familyId, bookId: fam.books[2]!, kind: "print_pdf", status: "ready", r2Key, contentType: "application/pdf" });
+    expect((await deleteFamilyAccount(auth, db, media(), h(fam.cookie), { password })).status).toBe("deleted");
+    expect(await db.select().from(asset).where(eq(asset.r2Key, r2Key))).toEqual([]);
+    expect(await r2Has(r2Key)).toBe(false);
+  });
+
   it("allowed without VPC: a parent who withdrew consent can still delete, and a scheduled withdrawal deletion goes with the account", async () => {
     const fam = await makeFamily("novpc");
     await db.insert(consentRecord).values({ familyId: fam.familyId, parentUserId: fam.parentUserId, purpose: "vpc", action: "revoked", noticeVersion: "test-1" });

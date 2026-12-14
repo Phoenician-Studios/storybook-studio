@@ -17,7 +17,23 @@ A failed message is retried with exponential backoff (base delay × 2^(attempt �
 
 Messages hold IDs only (`workers/jobs/src/messages.ts`, strict zod schemas). Handlers load anything else through `@storybook-studio/db/access`. So no queue, DLQ or log line ever holds child content.
 
-The handlers for `print-render`, `vendor-submit` and `ai-jobs` are skeletons until their tickets land: a message sent to them today retries and dead-letters (and alerts). Nothing enqueues to them yet.
+The handlers for `vendor-submit` and `ai-jobs` are skeletons until their tickets land: a message sent to them today retries and dead-letters (and alerts). Nothing enqueues to them yet.
+
+## Print rendering (SS-97)
+
+`print-render.render` messages carry a `printJobId` only. The handler (`workers/jobs/src/handlers/print-render.ts`) acts as the `print` system actor, which the policy confines to `printJob.render` and refuses while the family has no VPC.
+
+1. **Gate, on the server, every run.** `startPrintRender` re-checks the book when the job runs, in the same UPDATE that claims it: the book is `approved` (or `printed`, for a reprint); no open moderation flag holds it (fan art, unsafe images, story text, user reports; a dropped AI output and a personal-information flag the parent kept for a private print, SS-173, don't); no staff review hold; the family isn't on legal hold. A blocked job is acked, logged as `print.render.blocked` (warn) with a reason code (`not_approved`, `flagged`, `review_hold`, `legal_hold`, `job_closed`), and stays `queued` for a later message. A denial (for example, consent withdrawn) is acked and alerts (`print.render.denied`).
+2. **Layout.** `src/print/html.ts` builds the interior and the one-piece cover from `packages/book-layout` only: `pageGeometry`, `planInterior` (the page order the flipbook preview, SS-94, must also use), `coverGeometry` (spine from the page count) and the keepsake pages. Pictures are inline; nothing is fetched. AI pictures carry the "AI helper" label; children appear by nickname and age band only, grown-ups as "A grown-up".
+3. **Render.** `src/print/renderer.ts`: Browser Rendering through the `BROWSER` binding, one browser per job for both documents, closed in `finally`; JavaScript off and every non-`data:` request refused. CI and unit tests use a fake renderer (`test/print-fakes.ts`) and never call the service.
+4. **Preflight** (`src/print/preflight.ts`, pdf-lib): page count, each page's size with bleed (to half a point), every font embedded. It then sets each page's TrimBox and BleedBox. A failure marks the job `preflight_failed` and alerts (`print.preflight_failed`, codes only).
+5. **Store.** `savePrintRender` writes both PDFs to R2 (random `media/` keys, read only through signed URLs), points `print_job.pdf_asset_id` and `cover_pdf_asset_id` at them and marks the job `rendered`, re-checking the gate in that same write. If a flag or hold landed while Chromium ran, the new files are deleted again.
+
+**The print spec** (`packages/book-layout/src/printSpec.ts`) is a typed config per product: trim, 300 DPI, 0.125 in bleed, safe area, page-count limits, spine per page and hardcover wrap. All values are **interim until the POD vendor is chosen (SS-99)**; the default is an 8.5 × 8.5 in square hardcover. Swap them for the vendor's in one PR; `assertSpecMatchesLayout` fails if the spec and the editor's layout stop agreeing.
+
+**Free-plan limits.** Browser Rendering's free plan gives 10 browser-minutes a day and 3 browsers at once. One browser per job and `max_concurrency: 2` on the queue keep within that. Past the daily allowance, launching fails, the message retries with backoff and then dead-letters (alert). Don't enable a paid plan to get past it; that is a product and cost decision.
+
+Nothing enqueues print jobs yet: checkout (a later ticket) creates the `print_job` row and sends the message.
 
 ## Retention cron
 

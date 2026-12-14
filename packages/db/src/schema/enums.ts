@@ -53,9 +53,14 @@ export const orderStatuses = [
 /** Print products. Product plan §5. */
 export const printProducts = ["softcover_8x8", "hardcover_8_5x8_5"] as const;
 
+/**
+ * A print job's state. `rendered` (SS-97): both print PDFs passed preflight
+ * and are stored; vendor submission (SS-99) picks it up from there.
+ */
 export const printJobStatuses = [
   "queued",
   "rendering",
+  "rendered",
   "preflight_failed",
   "submitted",
   "in_production",

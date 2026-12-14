@@ -50,6 +50,7 @@ describe("retention sweep", () => {
       "raw-uploads",
       "narration-off",
       "ai-versions",
+      "print-files",
       "moderation-flags",
       "sign-in-records",
       "staff-auth-records",

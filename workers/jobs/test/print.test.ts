@@ -1,0 +1,211 @@
+import { planInterior, printSpecs } from "@storybook-studio/book-layout";
+import type { PrintRenderInput } from "@storybook-studio/db/access";
+import { PDFDict, PDFDocument, PDFName, StandardFonts } from "pdf-lib";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildPrintDocuments, escapeHtml, PrintLayoutError, printAiLabel } from "../src/print/html";
+import { preflight } from "../src/print/preflight";
+import { createFakeRenderer, pageCountOf } from "./print-fakes";
+
+// Print rendering pieces (SS-97) without D1: the HTML built from the layout
+// module, preflight with pdf-lib, and the browser's lifecycle (one browser per
+// job, closed in finally). Browser Rendering is mocked; never called.
+// Synthetic content only.
+
+const png = { bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47]), contentType: "image/png" };
+
+function input(over: Partial<PrintRenderInput> = {}): PrintRenderInput {
+  return {
+    printJobId: "00000000-0000-4000-8000-000000000001",
+    product: "softcover_8x8",
+    title: "Synthetic Title",
+    pages: [
+      { layout: "picture_top", text: "Synthetic words <b>not markup</b> & more", picture: png, aiPicture: false },
+      { layout: "spread", text: "", picture: png, aiPicture: true },
+      { layout: "text_only", text: "Synthetic ending", picture: null, aiPicture: false },
+    ],
+    cover: { title: "Synthetic Cover", backBlurb: "Synthetic blurb", dedication: "", frontImage: png },
+    themeKey: "meadow",
+    authors: [{ kind: "child", nickname: "Kid Synth", ageBand: "5-8" }],
+    finishedOn: new Date("2026-12-01T00:00:00.000Z"),
+    usedAiHelpers: true,
+    ...over,
+  };
+}
+
+describe("print documents from the layout module", () => {
+  it("has one page per planned page, the same plan the preview uses, at trim plus bleed", () => {
+    const docs = buildPrintDocuments(input());
+    const plan = planInterior(input().pages, printSpecs.softcover_8x8);
+    expect(docs.interior.pageCount).toBe(plan.pages.length);
+    expect(pageCountOf(docs.interior.html)).toBe(plan.pages.length);
+    expect(docs.interior.widthIn).toBe(8.25);
+    expect(docs.interior.heightIn).toBe(8.25);
+    expect(pageCountOf(docs.cover.html)).toBe(1);
+    expect(docs.cover.widthIn).toBeCloseTo(2 * 8 + docs.cover.spineWidthIn + 0.25, 9);
+  });
+
+  it("escapes the child's words: text, never markup", () => {
+    const { html } = buildPrintDocuments(input()).interior;
+    expect(html).toContain("Synthetic words &lt;b&gt;not markup&lt;/b&gt; &amp; more");
+    expect(html).not.toContain("<b>not markup</b>");
+    expect(escapeHtml(`"'<>&`)).toBe("&quot;&#39;&lt;&gt;&amp;");
+  });
+
+  it("labels an AI picture, and says so on the copyright page", () => {
+    const { html } = buildPrintDocuments(input()).interior;
+    expect(html.split(printAiLabel).length - 1).toBe(2); // both halves of the AI spread
+    expect(html).toContain("Some pictures or words were polished with AI helpers.");
+    const noAi = buildPrintDocuments(input({ pages: [{ layout: "picture_top", text: "x", picture: png, aiPicture: false }], usedAiHelpers: false })).interior.html;
+    expect(noAi).not.toContain(printAiLabel);
+  });
+
+  it("shows the spread's halves side by side: the right half starts one trim width in", () => {
+    const { html } = buildPrintDocuments(input()).interior;
+    expect(html).toContain('class="canvas" style="left:0in;width:16.25in');
+    expect(html).toContain('class="canvas" style="left:-8in;width:16.25in');
+  });
+
+  it("is self-contained: no scripts and nothing fetched from anywhere", () => {
+    for (const html of [buildPrintDocuments(input()).interior.html, buildPrintDocuments(input()).cover.html]) {
+      expect(html).not.toMatch(/<script/i);
+      expect(html).not.toMatch(/https?:\/\//i);
+      expect(html).toContain("data:image/png;base64,");
+    }
+  });
+
+  it("names children by nickname and age band only", () => {
+    const { html } = buildPrintDocuments(input()).interior;
+    expect(html).toContain("Kid Synth made this book at age 5 to 8.");
+  });
+
+  it("refuses what it can't lay out: an unknown image type, no authors, too many pages, a spec for another product", () => {
+    expect(() => buildPrintDocuments(input({ cover: { ...input().cover, frontImage: { bytes: png.bytes, contentType: "image/svg+xml" } } }))).toThrow(PrintLayoutError);
+    expect(() => buildPrintDocuments(input({ authors: [] }))).toThrow(PrintLayoutError);
+    expect(() => buildPrintDocuments(input({ pages: Array.from({ length: 24 }, () => ({ layout: "spread" as const, text: "", picture: null, aiPicture: false })) }))).toThrow(PrintLayoutError);
+    expect(() => buildPrintDocuments(input(), printSpecs.hardcover_8_5x8_5)).toThrow(PrintLayoutError);
+  });
+});
+
+describe("preflight (pdf-lib)", () => {
+  const spec = { pageCount: 24, widthIn: 8.25, heightIn: 8.25, bleedIn: 0.125, wrapIn: 0 };
+  const render = async (options: Parameters<typeof createFakeRenderer>[0] = {}) => {
+    const docs = buildPrintDocuments(input());
+    const [pdf] = await createFakeRenderer(options).render([docs.interior]);
+    return pdf!;
+  };
+
+  it("passes a PDF of the right count and size, and stamps the trim and bleed boxes", async () => {
+    const result = await preflight(await render(), spec);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const pdf = await PDFDocument.load(result.pdf);
+    const page = pdf.getPage(0);
+    expect(page.getTrimBox()).toEqual({ x: 9, y: 9, width: 576, height: 576 });
+    expect(page.getBleedBox()).toEqual(page.getMediaBox());
+    expect(pdf.getTitle() ?? "").toBe("");
+  });
+
+  it("stamps a hardcover's trim box inside the wrap", async () => {
+    const pdf = await PDFDocument.create();
+    pdf.addPage([20 * 72, 10 * 72]);
+    const result = await preflight(await pdf.save(), { pageCount: 1, widthIn: 20, heightIn: 10, bleedIn: 0.125, wrapIn: 0.625 });
+    if (!result.ok) throw new Error("expected a pass");
+    const page = (await PDFDocument.load(result.pdf)).getPage(0);
+    expect(page.getTrimBox().x).toBeCloseTo(54, 6);
+    expect(page.getBleedBox().x).toBeCloseTo(45, 6);
+  });
+
+  it("fails a wrong page count, a wrong size, an unembedded font and an unreadable file, with codes only", async () => {
+    expect(await preflight(await render({ dropLastPage: true }), spec)).toEqual({ ok: false, failures: ["page_count"] });
+    expect(await preflight(await render({ widthErrorIn: 0.125 }), spec)).toEqual({ ok: false, failures: ["page_size"] });
+    expect(await preflight(await render({ unembeddedFont: true }), spec)).toEqual({ ok: false, failures: ["font_not_embedded"] });
+    expect(await preflight(new TextEncoder().encode("not a pdf"), spec)).toEqual({ ok: false, failures: ["unreadable"] });
+  });
+
+  it("passes a font whose descriptor carries the font file (as Chromium's subset fonts do), and a Type 0 font through its descendant", async () => {
+    const pdf = await PDFDocument.create();
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    const page = pdf.addPage([8.25 * 72, 8.25 * 72]);
+    page.drawText("x", { font, size: 10 });
+    await font.embed(); // pdf-lib writes the font dictionary on embed
+    // Give the font a descriptor with a FontFile2 stream: what an embedded TrueType font has.
+    const ctx = pdf.context;
+    const fontFile = ctx.register(ctx.stream(new Uint8Array([0, 1, 0, 0])));
+    const descriptor = ctx.register(ctx.obj({ Type: "FontDescriptor", FontName: "Synthetic", FontFile2: fontFile }));
+    const fontDict = ctx.lookup(font.ref, PDFDict);
+    fontDict.set(PDFName.of("FontDescriptor"), descriptor);
+    expect(await preflight(await pdf.save(), { ...spec, pageCount: 1 })).toMatchObject({ ok: true });
+
+    // The same font as a Type 0 font: the descriptor sits on its descendant.
+    const descendant = ctx.register(ctx.obj({ Type: "Font", Subtype: "CIDFontType2", FontDescriptor: descriptor }));
+    fontDict.set(PDFName.of("Subtype"), PDFName.of("Type0"));
+    fontDict.delete(PDFName.of("FontDescriptor"));
+    fontDict.set(PDFName.of("DescendantFonts"), ctx.obj([descendant]));
+    expect(await preflight(await pdf.save(), { ...spec, pageCount: 1 })).toMatchObject({ ok: true });
+  });
+});
+
+describe("the browser renderer's lifecycle (Browser Rendering mocked)", () => {
+  afterEach(() => {
+    vi.resetModules();
+    vi.doUnmock("@cloudflare/puppeteer");
+  });
+
+  async function withMockBrowser(pdf: () => Promise<Uint8Array>) {
+    const closed = { browser: 0, pages: 0, launches: 0 };
+    const requests: string[] = [];
+    vi.doMock("@cloudflare/puppeteer", () => ({
+      default: {
+        launch: async () => {
+          closed.launches++;
+          return {
+            newPage: async () => ({
+              setJavaScriptEnabled: async () => undefined,
+              setRequestInterception: async () => undefined,
+              on: (_event: string, handler: (r: { url(): string; continue(): Promise<void>; abort(): Promise<void> }) => void) => {
+                for (const url of ["data:image/png;base64,AA==", "https://example.test/tracker.js"]) {
+                  handler({ url: () => url, continue: async () => void requests.push(`continue ${url}`), abort: async () => void requests.push(`abort ${url}`) });
+                }
+              },
+              setContent: async () => undefined,
+              pdf,
+              close: async () => void closed.pages++,
+            }),
+            close: async () => void closed.browser++,
+          };
+        },
+      },
+    }));
+    const { createBrowserRenderer } = await import("../src/print/renderer");
+    return { renderer: createBrowserRenderer({ fetch } as never), closed, requests };
+  }
+
+  it("uses one browser for both documents and closes it", async () => {
+    const { renderer, closed, requests } = await withMockBrowser(async () => new Uint8Array([1]));
+    const out = await renderer.render([
+      { html: "<p>a</p>", widthIn: 1, heightIn: 1 },
+      { html: "<p>b</p>", widthIn: 1, heightIn: 1 },
+    ]);
+    expect(out).toHaveLength(2);
+    expect(closed).toEqual({ browser: 1, pages: 2, launches: 1 });
+    // Only inline data is loaded; any other request is refused.
+    expect(requests).toContain("continue data:image/png;base64,AA==");
+    expect(requests).toContain("abort https://example.test/tracker.js");
+  });
+
+  it("closes the browser even when a render fails", async () => {
+    const { renderer, closed } = await withMockBrowser(async () => Promise.reject(new Error("synthetic render failure")));
+    await expect(renderer.render([{ html: "<p>a</p>", widthIn: 1, heightIn: 1 }])).rejects.toThrow("synthetic render failure");
+    expect(closed.browser).toBe(1);
+    expect(closed.pages).toBe(1);
+  });
+});
+
+describe("Browser Rendering free-plan limits (SS-97)", () => {
+  it("renders one book per batch, with at most 3 jobs (so 3 browsers) at once", async () => {
+    const { queueSettings } = await import("../src/queues");
+    expect(queueSettings["print-render"].maxBatchSize).toBe(1);
+    expect(queueSettings["print-render"].maxConcurrency).toBeGreaterThanOrEqual(1);
+    expect(queueSettings["print-render"].maxConcurrency).toBeLessThanOrEqual(3);
+  });
+});

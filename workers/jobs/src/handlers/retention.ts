@@ -4,6 +4,7 @@ import {
   createDatabase,
   expireLegalHolds,
   purgeDeletedMedia,
+  purgeExpiredPrintFiles,
   purgeExpiredAiQuota,
   purgeExpiredSessions,
   purgeIdleAiVersions,
@@ -295,6 +296,21 @@ export const aiVersionsRule: RetentionRule = {
   },
 };
 
+/**
+ * Print files (SS-97): the interior and cover PDFs, 60 days after delivery,
+ * 90 after shipping when no delivery was recorded, 30 after a cancellation,
+ * and any no print job points at after a day. Files and R2 objects.
+ */
+export const printFilesRule: RetentionRule = {
+  name: "print-files",
+  enforces: ["print_files"],
+  async run(ctx) {
+    const r = await purgeExpiredPrintFiles(accessFor(ctx), ctx.env.MEDIA);
+    logHeld(ctx, "print-files", r.held, r.filesPending);
+    return { deleted: r.deleted, held: r.held, pending: r.filesPending };
+  },
+};
+
 /** Moderation flags resolved over 12 months ago, or never resolved and over 24 months old (SS-115). */
 export const moderationFlagsRule: RetentionRule = {
   name: "moderation-flags",
@@ -368,6 +384,7 @@ export const retentionRules: readonly RetentionRule[] = [
   rawUploadsRule,
   narrationOffRule,
   aiVersionsRule,
+  printFilesRule,
   moderationFlagsRule,
   signInRecordsRule,
   staffAuthRecordsRule,

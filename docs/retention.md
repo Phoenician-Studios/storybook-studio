@@ -30,6 +30,7 @@ The nightly retention sweep (cron `17 8 * * *`, the `retention` queue, `workers/
 | `inactive-accounts` | `books_and_account` | No grown-up sign-in for 24 months, warned at least 30 days before: every child profile and book of the family, with their files. The parent account, consent records and audit log stay | `purgeInactiveAccounts` | `retention.purgeFamilyData` |
 | `raw-uploads` | `raw_uploads` | Uploads past `delete_after` (processing sets it to 24 h after it finishes or fails), or never processed after 7 days | `purgeRawUploads` | `retention.purgeFamilyData` |
 | `narration-off` | `narration` | Narration recordings of families whose `narration` consent is off (within the posted 7 days; deleted with the book by cascade otherwise) | `purgeNarrationOff` | `retention.purgeNarration` (refused while narration is on) |
+| `print-files` | `print_files` | Print PDFs (interior and cover, SS-97): 60 days after delivery (`printFileAfterDeliveryDays`), 90 days after shipping when no delivery is recorded (`printFileAfterShipDays`), 30 days after the job is cancelled or fails (`printFileAfterCancelDays`), and a print file no job points at (a replaced or abandoned render) after a day. The file and its R2 object. Interim, pending attorney review (Confluence 6750209, SS-115 schedule) | `purgeExpiredPrintFiles` | `retention.purgeFamilyData` |
 | `moderation-flags` | `moderation_flags` | Flags resolved or dismissed over 12 months ago; backstop: flags never resolved, 24 months after they were raised (interim, pending attorney review). A book whose unresolved flag the backstop deletes gets a `needs_review` hold in the same batch, so it stays held until a reviewer clears it (SS-110, [staff-review.md](staff-review.md)) | `purgeResolvedModerationFlags` | `retention.purgeFamilyData` |
 | `sign-in-records` | `sign_in_records` | Expired parent sessions (and their kid-mode sessions and grown-up unlocks), expired verification tokens, child and grown-up PIN attempts older than their 15-minute windows (SS-64, SS-65) | `purgeExpiredSessions` | `retention.purgeSessions` |
 | `staff-auth-records` | `staff_accounts`, `staff_sessions`, `staff_sign_in_audit` (the internal staff schedule, `staffRetentionSchedule`, not shown to parents) | Expired staff sessions, second-factor challenges and enrollment links; staff accounts disabled, or never enrolled, for 30 days; staff sign-in audit events older than 1 year (SS-171, [staff-auth.md](staff-auth.md#retention-and-deletion)) | `purgeStaffAuthRecords` | `retention.purgeStaffAuth` |
@@ -40,7 +41,7 @@ The nightly retention sweep (cron `17 8 * * *`, the `retention` queue, `workers/
 | `deletion-window` | `deletion_requests` | Deletes nothing: alerts (`retention.deletion.overdue`, error) on any file queued past the 7-day target | `checkDeletionWindow` | `media.purge` |
 | backup cron (`41 9 * * *`) | `backups` | Exports older than 30 days (SS-35, [backups.md](backups.md)) | `runBackup` | `database.backup` |
 
-Rows with no rule, and why: `child_profile` (no period; deleted by the parent), `ai_use_log` (cascades with the book, page, child and family), `ai_request_logs` (AI Gateway's own setting), `print_files` (no print files until print rendering is built), `service_logs` (Workers Logs' platform retention). The reasons are in `retention.ts`.
+Rows with no rule, and why: `child_profile` (no period; deleted by the parent), `ai_use_log` (cascades with the book, page, child and family), `ai_request_logs` (AI Gateway's own setting), `service_logs` (Workers Logs' platform retention). The reasons are in `retention.ts`.
 
 ### Safe, idempotent batches
 
@@ -93,5 +94,5 @@ Deleted data can stay in the nightly D1 export and in D1 Time Travel for up to 3
 
 - **[ATTORNEY]** Every period, the 30-day warning floor, and the inactivity deletion keeping the parent account.
 - Email provider: the outbox waits for it (SS-170).
-- Print files: the rule comes with print rendering (see `notEnforcedByJob`).
+- Print files (SS-97, 2026-12-14): the `print-files` rule enforces our copy. **[ATTORNEY]** the 60/90/30-day periods. The print vendor's copy (at most 30 days after shipping) is a contract term for SS-99. Print files also go with the book, with the child's profile (every book the child worked on) and with the account. `delivered_at` is set by the vendor integration (SS-99); until then the 90-day shipping backstop applies.
 - Orders of open accounts: `orderRecordDays` (7 years) is enforced only for closed accounts (`closed-accounts`); the rule for open accounts comes with checkout, which creates the first orders. **[ATTORNEY]** the 7-year period is unverified.

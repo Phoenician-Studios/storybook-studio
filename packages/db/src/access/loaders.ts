@@ -8,7 +8,7 @@ import type { Database } from "./db";
 // return row data to callers. Internal to the data-access modules.
 
 /** Print-job statuses that put a book in the staff print-QA queue. */
-const activePrintStatuses = ["queued", "rendering", "preflight_failed", "submitted", "in_production"] as const;
+const activePrintStatuses = ["queued", "rendering", "rendered", "preflight_failed", "submitted", "in_production"] as const;
 
 /**
  * The family's current family-wide consents. Consent rows are append-only,
