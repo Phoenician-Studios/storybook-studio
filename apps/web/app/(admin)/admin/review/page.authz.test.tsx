@@ -45,7 +45,7 @@ const queue = {
       legalHold: false,
     },
   ],
-  heldBooks: [{ bookId: "book-b", hold: "needs_review", heldSince: new Date(0), legalHold: true, childSafety: true, heldByMe: false, awaitingEscalation: true }],
+  heldBooks: [{ bookId: "book-b", hold: "needs_review", heldSince: new Date(0), legalHold: true, twoReviewers: true, heldByMe: false, awaitingEscalation: true }],
   printJobs: [{ printJobId: "job-1", bookId: "book-c", status: "preflight_failed", reason: "preflight_failed", queuedAt: new Date(0) }],
 };
 
@@ -65,7 +65,7 @@ describe("/admin/review", () => {
     expect(html).toContain("/admin/review/flag/flag-1");
     expect(html).toContain("/admin/review/book/book-b");
     expect(html).toContain("Family on legal hold");
-    expect(html).toContain("Child-safety: two reviewers needed · escalate first");
+    expect(html).toContain("Two reviewers needed · escalate first");
     expect(html).toContain("Print file failed its checks");
   });
 

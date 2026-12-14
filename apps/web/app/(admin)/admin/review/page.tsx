@@ -82,9 +82,9 @@ export default async function ReviewQueuePage({ searchParams }: { searchParams: 
               <div className="flex flex-col gap-1">
                 <span className="font-bold">{holdLabels[b.hold] ?? b.hold}</span>
                 <span className="text-sm text-ink-muted">Held since {when(b.heldSince)}</span>
-                {b.childSafety ? (
+                {b.twoReviewers ? (
                   <span className="text-sm font-bold">
-                    Child-safety: two reviewers needed{b.awaitingEscalation ? " · escalate first" : b.heldByMe ? " · you set it: someone else must lift it" : ""}
+                    Two reviewers needed{b.awaitingEscalation ? " · escalate first" : b.heldByMe ? " · you set it: someone else must lift it" : ""}
                   </span>
                 ) : null}
                 {b.legalHold ? <span className="text-sm font-bold">Family on legal hold</span> : null}

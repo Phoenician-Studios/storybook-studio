@@ -53,7 +53,7 @@ const flag = {
 
 beforeEach(() => {
   for (const f of [currentStaff, listReviewQueue, viewReviewText, viewReviewPage, issueReviewPictureUrl]) f.mockReset();
-  listReviewQueue.mockResolvedValue({ flags: [flag], heldBooks: [{ bookId: "book-b", hold: "blocked", heldSince: new Date(0), legalHold: false, childSafety: false, heldByMe: false, awaitingEscalation: false }], printJobs: [] });
+  listReviewQueue.mockResolvedValue({ flags: [flag], heldBooks: [{ bookId: "book-b", hold: "blocked", heldSince: new Date(0), legalHold: false, twoReviewers: false, heldByMe: false, awaitingEscalation: false }], printJobs: [] });
 });
 
 describe("/admin/review/[kind]/[id]", () => {
@@ -142,7 +142,7 @@ describe("/admin/review/[kind]/[id]", () => {
 
   it("a child-safety hold: escalate first when the job set it, and no approve for whoever set it", async () => {
     currentStaff.mockResolvedValue(staff);
-    const base = { bookId: "book-b", heldSince: new Date(0), legalHold: false, childSafety: true };
+    const base = { bookId: "book-b", heldSince: new Date(0), legalHold: false, twoReviewers: true };
     listReviewQueue.mockResolvedValue({ flags: [], heldBooks: [{ ...base, hold: "needs_review", heldByMe: false, awaitingEscalation: true }], printJobs: [] });
     let html = renderToStaticMarkup(await Page(props("book", "book-b")));
     expect(html).toContain('name="decision" value="escalate"');

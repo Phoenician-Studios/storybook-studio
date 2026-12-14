@@ -247,25 +247,25 @@ export async function purgeResolvedModerationFlags(ctx: AccessContext, now: numb
     await authorizePurge(ctx, familyId, "moderation_flag", null);
     const safetyFlag = sql`EXISTS (SELECT 1 FROM moderation_flag f
       WHERE ${unresolvedFlagOfBook(familyId, c.unresolvedFlagBy)}
-        AND f.category IN (${sql.join(childSafetyCategories.map((cat) => sql`${cat}`), sql`, `)}))`;
+        AND (f.category IN (${sql.join(childSafetyCategories.map((cat) => sql`${cat}`), sql`, `)}) OR f.escalated_by IS NOT NULL))`;
     const [, , removed] = await ctx.db.batch([
       // A book already held for another reason keeps its hold, but an
-      // unreviewed child-safety flag deleted now adds the child-safety mark
+      // unreviewed child-safety or escalated flag deleted now adds the two-reviewer mark
       // and hands the hold back to the job: a reviewer escalates it and a
       // different one lifts it (Codex, PR #45). Runs before the new holds
       // below, which carry the mark themselves.
       ctx.db
         .update(book)
-        .set({ reviewHoldChildSafety: true, reviewHoldBy: retentionJobActorId })
-        .where(and(eq(book.familyId, familyId), isNotNull(book.reviewHold), eq(book.reviewHoldChildSafety, false), notOnLegalHold(familyId), safetyFlag)),
+        .set({ reviewHoldTwoReviewers: true, reviewHoldBy: retentionJobActorId })
+        .where(and(eq(book.familyId, familyId), isNotNull(book.reviewHold), eq(book.reviewHoldTwoReviewers, false), notOnLegalHold(familyId), safetyFlag)),
       ctx.db
         .update(book)
         .set({
           reviewHold: "needs_review",
           reviewHoldAt: new Date(now),
           reviewHoldBy: retentionJobActorId,
-          // A child-safety flag nobody reviewed keeps the second-reviewer rule on the hold (SS-109, staffReview.ts).
-          reviewHoldChildSafety: safetyFlag,
+          // A child-safety or escalated flag nobody resolved keeps the second-reviewer rule on the hold (SS-109, staffReview.ts).
+          reviewHoldTwoReviewers: safetyFlag,
         })
         .where(
           and(

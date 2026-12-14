@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "415894c6-dd46-4cca-bfd2-8e1159d72fcd",
+  "id": "54d83f2a-52c9-48c6-bcb8-fe102ff043f0",
   "prevId": "48833f0d-0742-4713-9e5f-848ea1637b06",
   "tables": {
     "address": {
@@ -1308,8 +1308,8 @@
           "notNull": false,
           "autoincrement": false
         },
-        "review_hold_child_safety": {
-          "name": "review_hold_child_safety",
+        "review_hold_two_reviewers": {
+          "name": "review_hold_two_reviewers",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

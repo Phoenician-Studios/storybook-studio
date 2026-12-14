@@ -158,11 +158,14 @@ export interface HeldBook {
   readonly hold: ReviewHold;
   readonly heldSince: Date | null;
   readonly legalHold: boolean;
-  /** A child-safety flag is behind the hold: two different reviewers are needed to lift it. */
-  readonly childSafety: boolean;
+  /**
+   * Two different reviewers are needed to lift the hold: a child-safety flag
+   * is behind it, or a flag that was escalated for a second opinion.
+   */
+  readonly twoReviewers: boolean;
   /** The current reviewer set it (blocked or escalated it), so someone else must lift it. */
   readonly heldByMe: boolean;
-  /** A child-safety hold the retention job set that no one has escalated yet. */
+  /** A two-reviewer hold the retention job set that no one has escalated yet. */
   readonly awaitingEscalation: boolean;
 }
 
@@ -231,7 +234,7 @@ export async function listReviewQueue(ctx: AccessContext): Promise<ReviewQueue> 
         hold: book.reviewHold,
         heldSince: book.reviewHoldAt,
         heldBy: book.reviewHoldBy,
-        childSafety: book.reviewHoldChildSafety,
+        twoReviewers: book.reviewHoldTwoReviewers,
         legalHold: family.legalHold,
       })
       .from(book)
@@ -288,9 +291,9 @@ export async function listReviewQueue(ctx: AccessContext): Promise<ReviewQueue> 
               hold: b.hold,
               heldSince: b.heldSince,
               legalHold: b.legalHold,
-              childSafety: b.childSafety,
+              twoReviewers: b.twoReviewers,
               heldByMe: b.heldBy === me.staffId,
-              awaitingEscalation: b.childSafety && b.heldBy === retentionJobActorId,
+              awaitingEscalation: b.twoReviewers && b.heldBy === retentionJobActorId,
             },
           ],
     ),
@@ -729,7 +732,10 @@ export async function decideReviewItem(ctx: AccessContext, input: ReviewDecision
         decisionAudit(ctx, me.staffId, familyId, ref, "block", metadata, at, flagLanded(flag.id, "blocked", at, resolver)),
         ctx.db
           .update(book)
-          .set(blockHold(me.staffId, now, isProtected))
+          // An escalated flag asked for a second opinion, whatever its category:
+          // the hold it leaves needs a second reviewer to lift, as a
+          // child-safety block does (Codex, PR #45).
+          .set(blockHold(me.staffId, now, isProtected || flag.escalatedBy !== null))
           .where(and(eq(book.id, bookId), sql`${flagLanded(flag.id, "blocked", at, resolver)}`)),
         unapprove(ctx, bookId, flagLanded(flag.id, "blocked", at, resolver)),
       ]);
@@ -786,18 +792,18 @@ function secondReviewer(heldBy: string | null, staffId: string): boolean {
  * drop it), so the second-reviewer rule can't be reset by blocking again. A
  * block that adds the mark records its own reviewer as the setter.
  */
-function blockHold(staffId: string, now: Date, childSafety: boolean) {
+function blockHold(staffId: string, now: Date, twoReviewers: boolean) {
   return {
     reviewHold: "blocked" as const,
     reviewHoldAt: sql`CASE WHEN ${book.reviewHold} = 'blocked' THEN ${book.reviewHoldAt} ELSE ${now.getTime()} END`,
     // The first blocker stays, unless this block brings in the child-safety
     // mark: then this reviewer is the one who reviewed the safety flag, and a
     // different reviewer must lift it (Codex, PR #45).
-    reviewHoldBy: childSafety
-      ? sql`CASE WHEN ${book.reviewHold} = 'blocked' AND ${book.reviewHoldChildSafety} THEN ${book.reviewHoldBy} ELSE ${staffId} END`
+    reviewHoldBy: twoReviewers
+      ? sql`CASE WHEN ${book.reviewHold} = 'blocked' AND ${book.reviewHoldTwoReviewers} THEN ${book.reviewHoldBy} ELSE ${staffId} END`
       : sql`CASE WHEN ${book.reviewHold} = 'blocked' THEN ${book.reviewHoldBy} ELSE ${staffId} END`,
     // Never dropped while a hold is on: a child-safety `needs_review` hold that is blocked stays child-safety.
-    reviewHoldChildSafety: sql`(${book.reviewHoldChildSafety} OR ${childSafety ? 1 : 0})`,
+    reviewHoldTwoReviewers: sql`(${book.reviewHoldTwoReviewers} OR ${twoReviewers ? 1 : 0})`,
   };
 }
 
@@ -811,7 +817,7 @@ async function decideBook(
   now: Date,
 ): Promise<ReviewOutcome> {
   const [row] = await ctx.db
-    .select({ hold: book.reviewHold, heldSince: book.reviewHoldAt, heldBy: book.reviewHoldBy, childSafety: book.reviewHoldChildSafety })
+    .select({ hold: book.reviewHold, heldSince: book.reviewHoldAt, heldBy: book.reviewHoldBy, twoReviewers: book.reviewHoldTwoReviewers })
     .from(book)
     .where(eq(book.id, bookId));
   if (!row) throw new Error("Book disappeared after authorization");
@@ -822,7 +828,7 @@ async function decideBook(
     // A child-safety hold needs two people (SS-109): the one who set it (a
     // blocking reviewer, or one who escalated a hold the retention job set)
     // and a different one who lifts it.
-    if (row.childSafety && !secondReviewer(row.heldBy, staffId)) throw new ReviewNotAllowedError("second_reviewer_required");
+    if (row.twoReviewers && !secondReviewer(row.heldBy, staffId)) throw new ReviewNotAllowedError("second_reviewer_required");
     const hold = row.hold;
     // Lifting a hold accepts the book's words as they are now, so it is bound
     // to the revisions the reviewer read: any change since refuses it. The
@@ -848,13 +854,13 @@ async function decideBook(
     const [updated] = await ctx.db.batch([
       ctx.db
         .update(book)
-        .set({ reviewHold: null, reviewHoldAt: null, reviewHoldBy: null, reviewHoldChildSafety: false })
+        .set({ reviewHold: null, reviewHoldAt: null, reviewHoldBy: null, reviewHoldTwoReviewers: false })
         .where(
           and(
             eq(book.id, bookId),
             eq(book.reviewHold, hold),
             // Re-checked in the write: a child-safety block set in between by this reviewer still needs someone else.
-            sql`(NOT ${book.reviewHoldChildSafety} OR (${book.reviewHoldBy} IS NOT NULL AND ${book.reviewHoldBy} <> ${retentionJobActorId} AND ${book.reviewHoldBy} <> ${staffId}))`,
+            sql`(NOT ${book.reviewHoldTwoReviewers} OR (${book.reviewHoldBy} IS NOT NULL AND ${book.reviewHoldBy} <> ${retentionJobActorId} AND ${book.reviewHoldBy} <> ${staffId}))`,
             unchanged,
           ),
         )
@@ -875,13 +881,13 @@ async function decideBook(
 
   if (decision.decision === "escalate") {
     if (row.hold === null) throw new ReviewNotAllowedError("not_held");
-    if (!row.childSafety) throw new ReviewNotAllowedError("not_for_this_category");
+    if (!row.twoReviewers) throw new ReviewNotAllowedError("not_for_this_category");
     if (row.heldBy !== retentionJobActorId) throw new ReviewNotAllowedError("already_escalated");
     const [updated] = await ctx.db.batch([
       ctx.db
         .update(book)
         .set({ reviewHoldBy: staffId })
-        .where(and(eq(book.id, bookId), isNotNull(book.reviewHold), eq(book.reviewHoldChildSafety, true), eq(book.reviewHoldBy, retentionJobActorId)))
+        .where(and(eq(book.id, bookId), isNotNull(book.reviewHold), eq(book.reviewHoldTwoReviewers, true), eq(book.reviewHoldBy, retentionJobActorId)))
         .returning({ id: book.id }),
       decisionAudit(ctx, staffId, familyId, ref, "escalate", metadata, now.getTime(), sql`EXISTS (SELECT 1 FROM book WHERE id = ${bookId} AND review_hold_by = ${staffId})`),
     ]);

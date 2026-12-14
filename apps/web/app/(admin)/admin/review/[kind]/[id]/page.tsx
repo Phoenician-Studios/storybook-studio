@@ -132,9 +132,9 @@ export default async function ReviewItemPage({
   const textBound = flag !== undefined && flag.field !== null && flag.field !== "suggestion";
   const shownRevision = shown?.kind === "text" ? shown.texts[0]?.revision : undefined;
   const safetyFlag = flag !== undefined && childSafetyCategories.includes(flag.category);
-  // A held book with a child-safety mark needs two reviewers: whoever set it can't lift it,
+  // A held book marked for two reviewers needs two reviewers: whoever set it can't lift it,
   // and a hold the retention job set must be escalated first.
-  const liftBlocked = held !== undefined && held.childSafety && (held.heldByMe || held.awaitingEscalation);
+  const liftBlocked = held !== undefined && held.twoReviewers && (held.heldByMe || held.awaitingEscalation);
   // Lifting a hold accepts every word of the book as it is: the form carries
   // the revision of each text field on screen, and the data-access layer
   // refuses if any changed.
@@ -155,7 +155,7 @@ export default async function ReviewItemPage({
       ? "Show the text first: approving needs the words on screen."
       : liftBlocked
         ? held?.awaitingEscalation
-          ? "A child-safety flag expired unreviewed: escalate first, then a second reviewer can lift the hold."
+          ? "A child-safety or escalated flag expired unresolved: escalate first, then a second reviewer can lift the hold."
           : "You set this hold: a second reviewer must lift it."
         : item.kind === "book" && held !== undefined && bookRevisions === undefined
           ? "Show the text first: lifting the hold accepts the book’s words as they are on screen."
@@ -205,7 +205,7 @@ export default async function ReviewItemPage({
       {held !== undefined ? (
         <p className="rounded-[16px] border border-line bg-white p-4">
           {holdLabels[held.hold] ?? held.hold}, since {when(held.heldSince)}
-          {held.childSafety ? " · child-safety: two reviewers needed" : ""}
+          {held.twoReviewers ? " · two reviewers needed" : ""}
         </p>
       ) : null}
       {printJobs.length > 0 ? (
