@@ -14,6 +14,8 @@ export interface PageView {
   readonly text: string;
   readonly writerContributorId: string | null;
   readonly illustratorContributorId: string | null;
+  /** The page's drawing (SS-73): read it through `issueAssetDownloadUrl`. */
+  readonly drawingAssetId: string | null;
 }
 
 const viewColumns = {
@@ -24,6 +26,7 @@ const viewColumns = {
   text: page.text,
   writerContributorId: page.writerContributorId,
   illustratorContributorId: page.illustratorContributorId,
+  drawingAssetId: page.drawingAssetId,
 };
 
 const maxPageTextLength = 2000;
@@ -33,6 +36,26 @@ export async function listPages(ctx: AccessContext, bookId: string): Promise<Pag
   const resource = await loadBookResource(ctx.db, bookId);
   await authorize(ctx, "book.read", resource, { type: "book", id: bookId });
   return ctx.db.select(viewColumns).from(page).where(eq(page.bookId, bookId)).orderBy(asc(page.position));
+}
+
+/** Change a page's layout (SS-70), as `page.update`. The words and the drawing stay. */
+export async function updatePageLayout(ctx: AccessContext, pageId: string, layout: string): Promise<PageView> {
+  const resource = await loadPageResource(ctx.db, pageId);
+  await authorize(ctx, "page.update", resource, { type: "page", id: pageId });
+  if (!(pageLayouts as readonly string[]).includes(layout)) throw new InvalidInputError("layout");
+  if (resource === null) throw new Error("authorize() lets a missing page through");
+  const now = new Date();
+  const [rows] = await ctx.db.batch([
+    ctx.db
+      .update(page)
+      .set({ layout: layout as (typeof pageLayouts)[number], updatedAt: now })
+      .where(eq(page.id, pageId))
+      .returning(viewColumns),
+    ctx.db.update(book).set({ lastEditedAt: now }).where(eq(book.id, resource.book.bookId)),
+  ]);
+  const [row] = rows;
+  if (!row) throw new Error("Page disappeared after authorization");
+  return row;
 }
 
 /** A saved page, with what the story-text filter found (SS-106). */

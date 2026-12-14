@@ -22,6 +22,7 @@ import type { AiLabelView } from "@/components/ai/types";
 import { browserSpeller } from "@/lib/editor/worker-speller";
 import { DrawingCanvas } from "./DrawingCanvas";
 import { useDrawingAutosave, type SaveDrawing } from "./useDrawingAutosave";
+import { textToContent } from "@/lib/editor/plainText";
 import { LayersPanel } from "./LayersPanel";
 import { LayoutPicker } from "./LayoutPicker";
 import { PageTextBox } from "./PageTextBox";
@@ -62,6 +63,9 @@ export function PageEditor({
   speller: providedSpeller,
   onSaveText,
   onSaveDrawing,
+  initialText,
+  savedPictureUrl,
+  onLayoutChange,
   saveDelayMs = SAVE_DELAY_MS,
   aiPicture,
 }: {
@@ -83,6 +87,15 @@ export function PageEditor({
    * Without it nothing is saved.
    */
   onSaveDrawing?: SaveDrawing;
+  /** The page's saved words (SS-70), one paragraph per line, exactly as written. */
+  initialText?: string;
+  /**
+   * The page's saved picture (a signed URL, SS-73). Shown under the drawing
+   * tools, and kept under anything drawn on top when the picture is saved again.
+   */
+  savedPictureUrl?: string;
+  /** Saves a new layout for the page (SS-70). */
+  onLayoutChange?: (layout: LayoutId) => void;
   saveDelayMs?: number;
   /**
    * An AI version is in the book in place of the child's drawing (SS-86):
@@ -92,7 +105,7 @@ export function PageEditor({
   aiPicture?: { readonly imageUrl: string; readonly label: AiLabelView; readonly busy?: boolean; readonly onKeepOriginal: () => void };
 }) {
   const [layout, setLayout] = useState<LayoutId>(initialLayout);
-  const [content, setContent] = useState<JSONContent | undefined>(undefined);
+  const [content, setContent] = useState<JSONContent | undefined>(() => (initialText ? textToContent(initialText) : undefined));
   // The prompt shows when a save finds personal information, and stays away
   // once dismissed until a save finds none and a later one finds some again.
   const [personalInfo, setPersonalInfo] = useState<"none" | "showing" | "dismissed">("none");
@@ -131,17 +144,44 @@ export function PageEditor({
           inFlight.current = false;
           const next = queued.current;
           queued.current = null;
-          if (next !== null && mounted.current) start(next);
+          // Newer words still go after the editor closes (the child moved to another page).
+          if (next !== null) start(next);
         });
     };
     if (inFlight.current) queued.current = first;
     else start(first);
   }, []);
+  // The words it opened with aren't saved again; a change waits for a pause,
+  // and is sent at once if the editor closes or the tab is hidden first.
+  const [openedContent] = useState(content);
+  const waitingText = useRef<string | null>(null);
   useEffect(() => {
-    if (content === undefined || saveRef.current === undefined) return;
-    const timer = setTimeout(() => runSave(plainText(content)), saveDelayMs);
+    if (content === undefined || content === openedContent || saveRef.current === undefined) return;
+    const text = plainText(content);
+    waitingText.current = text;
+    const timer = setTimeout(() => {
+      waitingText.current = null;
+      runSave(text);
+    }, saveDelayMs);
     return () => clearTimeout(timer);
-  }, [content, saveDelayMs, runSave]);
+  }, [content, openedContent, saveDelayMs, runSave]);
+  useEffect(() => {
+    const sendWaiting = () => {
+      const text = waitingText.current;
+      waitingText.current = null;
+      if (text !== null) runSave(text);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") sendWaiting();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", sendWaiting);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", sendWaiting);
+      sendWaiting();
+    };
+  }, [runSave]);
   const [history, setHistory] = useState<History>(() => startHistory(emptyDrawing));
   const [tool, setTool] = useState<Tool>("crayon");
   const [color, setColor] = useState<string>(crayonColors[0].value);
@@ -150,7 +190,28 @@ export function PageEditor({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeLayerId, setActiveLayerId] = useState<string>(emptyDrawing.layers[0]?.id ?? "");
   const drawing = history.present;
-  useDrawingAutosave({ drawing, trim, layout, save: onSaveDrawing });
+  useDrawingAutosave({ drawing, trim, layout, save: onSaveDrawing, baseUrl: savedPictureUrl });
+  // The saved picture's signed URL stops working once a save replaces it, so
+  // the preview shows a copy kept in this tab (a blob: URL) as soon as it's loaded.
+  const [pictureCopy, setPictureCopy] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (!savedPictureUrl) return;
+    let objectUrl: string | undefined;
+    let cancelled = false;
+    fetch(savedPictureUrl, { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.blob() : null))
+      .then((blob) => {
+        if (cancelled || !blob) return;
+        objectUrl = URL.createObjectURL(blob);
+        setPictureCopy(objectUrl);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [savedPictureUrl]);
+  const shownPicture = pictureCopy ?? savedPictureUrl;
   // While an AI version is in the book (SS-86), the child's drawing is kept
   // untouched under it: no tool, panel, undo or key may change it unseen.
   const drawingLocked = aiPicture !== undefined;
@@ -282,8 +343,24 @@ export function PageEditor({
                       height: picture.height * pxPerIn,
                     }}
                   >
-                    {itemCount(drawing) === 0 ? "Draw your picture here" : null}
+                    {itemCount(drawing) === 0 && !savedPictureUrl ? "Draw your picture here" : null}
                   </div>
+                  {savedPictureUrl ? (
+                    <div
+                      className="absolute overflow-hidden"
+                      style={{ left: picture.x * pxPerIn, top: picture.y * pxPerIn, width: picture.width * pxPerIn, height: picture.height * pxPerIn }}
+                    >
+                      {/* The saved print PNG starts at the page's top-left bleed corner, at the page's height: offset it so the picture lines up. */}
+                      {/* eslint-disable-next-line @next/next/no-img-element -- a same-origin signed URL; next/image optimisation doesn't run on Workers */}
+                      <img
+                        src={shownPicture}
+                        alt="Your saved picture"
+                        data-testid="saved-picture"
+                        className="absolute max-w-none"
+                        style={{ left: -picture.x * pxPerIn, top: -picture.y * pxPerIn, width: "auto", height: geometry.bleedBox.height * pxPerIn }}
+                      />
+                    </div>
+                  ) : null}
                   <DrawingCanvas
                     box={picture}
                     pxPerIn={pxPerIn}
@@ -351,7 +428,13 @@ export function PageEditor({
       <div className="flex flex-col gap-4">
         {personalInfo === "showing" ? <PersonalInfoPrompt onDismiss={() => setPersonalInfo("dismissed")} /> : null}
         <aside className="w-[320px] rounded-[20px] bg-white p-[18px]">
-          <LayoutPicker value={layout} onChange={setLayout} />
+          <LayoutPicker
+            value={layout}
+            onChange={(next) => {
+              setLayout(next);
+              onLayoutChange?.(next);
+            }}
+          />
         </aside>
         {picture && !drawingLocked && (tool === "shapes" || tool === "stickers") ? (
           <PlacePanel

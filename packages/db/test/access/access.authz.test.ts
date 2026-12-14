@@ -17,6 +17,7 @@ import {
   listFamilyBooks,
   listPages,
   updateBookTitle,
+  updatePageLayout,
   updatePageText,
   type AccessContext,
   type Database,
@@ -367,6 +368,18 @@ describe("pages", () => {
     await expectDenied(() => updatePageText(as(actors.siblingA), ids.childPage, "x"), "not_a_contributor", { type: "page", id: ids.childPage }, ids.siblingA);
     await expectDenied(() => updatePageText(as(actors.parentC), ids.childPage, "x"), "outside_family", { type: "page", id: ids.childPage }, ids.parentC);
     await expectDenied(() => updatePageText(as(actors.parentA), "no-such-page", "x"), "not_found", { type: "page", id: "no-such-page" }, ids.parentA);
+  });
+
+  it("changes a page's layout for whoever may change the page, keeping its words", async () => {
+    const changed = await updatePageLayout(as(actors.childA), ids.childPage, "full_bleed");
+    expect(changed).toMatchObject({ id: ids.childPage, layout: "full_bleed", text: "New synthetic text" });
+    await expect(updatePageLayout(as(actors.childA), ids.childPage, "sideways")).rejects.toBeInstanceOf(InvalidInputError);
+    await expectDenied(() => updatePageLayout(as(actors.coAuthorB), ids.childPage, "text_only"), "co_author_not_allowed", { type: "page", id: ids.childPage }, ids.parentB);
+    await expectDenied(() => updatePageLayout(as(actors.siblingA), ids.childPage, "text_only"), "not_a_contributor", { type: "page", id: ids.childPage }, ids.siblingA);
+    await expectDenied(() => updatePageLayout(as(actors.parentC), ids.childPage, "text_only"), "outside_family", { type: "page", id: ids.childPage }, ids.parentC);
+    const [row] = await db.select({ layout: page.layout }).from(page).where(eq(page.id, ids.childPage));
+    expect(row?.layout).toBe("full_bleed");
+    await updatePageLayout(as(actors.parentA), ids.childPage, "picture_top");
   });
 });
 

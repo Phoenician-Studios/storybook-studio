@@ -1,0 +1,99 @@
+"use client";
+
+import type { LayoutId, TrimId } from "@storybook-studio/book-layout";
+import Link from "next/link";
+import { useState } from "react";
+import type { AiLabelView } from "@/components/ai/types";
+import { keepOriginalDrawingAction } from "@/lib/aiVersions/actions";
+import { setPageDrawingAction, startDrawingUploadAction } from "@/lib/editor/drawingActions";
+import { savePageLayoutAction, savePageTextAction } from "@/lib/editor/pageActions";
+import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
+import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
+
+const focus = "focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold";
+
+export interface BookPageView {
+  readonly bookId: string;
+  readonly pageId: string;
+  /** 1-based, as the child sees it. */
+  readonly number: number;
+  readonly pageCount: number;
+  readonly layout: LayoutId;
+  readonly text: string;
+  readonly savedPictureUrl?: string;
+  /** The AI version chosen for the book (SS-86), shown over the drawing until the child keeps their own. */
+  readonly aiPicture?: { readonly imageUrl: string; readonly label: AiLabelView };
+  /** The outline's note for this page (SS-70), if the pages came from a plan. */
+  readonly note?: string;
+}
+
+/**
+ * One page of a saved book (SS-70): the page editor wired to the server
+ * actions that save its words, layout and drawing, with the outline's note
+ * above it and links to the pages around it.
+ */
+export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim: TrimId; mode: EditorMode }) {
+  const [aiPicture, setAiPicture] = useState(page.aiPicture);
+  const [keeping, setKeeping] = useState(false);
+  const keepMine = async () => {
+    setKeeping(true);
+    try {
+      const result = await keepOriginalDrawingAction({ pageId: page.pageId });
+      if (result.ok && result.picture.shownVersionId === null) setAiPicture(undefined);
+    } finally {
+      setKeeping(false);
+    }
+  };
+  const saveText = async (text: string): Promise<SaveTextResult> => {
+    const result = await savePageTextAction({ pageId: page.pageId, text });
+    // A refused save leaves the words on screen; the next change tries again.
+    if (!result.ok) throw new Error("Page text not saved");
+    return { personalInfo: result.personalInfo };
+  };
+  const saveDrawing = (png: Blob) =>
+    saveDrawingPng(png, { bookId: page.bookId, pageId: page.pageId }, { startUpload: startDrawingUploadAction, setDrawing: setPageDrawingAction, put: putPng });
+  const saveLayout = (layout: LayoutId) => void savePageLayoutAction({ pageId: page.pageId, layout });
+
+  const base = `/books/${encodeURIComponent(page.bookId)}`;
+  const link = `inline-flex min-h-14 items-center gap-2 rounded-2xl border-2 border-sand bg-white px-5 text-lg font-bold text-ink ${focus}`;
+  return (
+    <div className="flex flex-col gap-4">
+      <nav aria-label="Pages" className="flex flex-wrap items-center gap-3">
+        <Link href={`${base}/plan`} className={link}>
+          My plan
+        </Link>
+        {page.number > 1 ? (
+          <Link href={`${base}/pages/${page.number - 1}`} className={link}>
+            Back a page
+          </Link>
+        ) : null}
+        <span className="text-lg font-bold" aria-current="page">
+          Page {page.number} of {page.pageCount}
+        </span>
+        {page.number < page.pageCount ? (
+          <Link href={`${base}/pages/${page.number + 1}`} className={link}>
+            Next page
+          </Link>
+        ) : null}
+      </nav>
+      {page.note ? (
+        <p className="rounded-[18px] bg-white p-4 font-story text-[20px]">
+          <span className="block text-[14px] font-bold text-teal">Your plan says</span>
+          {page.note}
+        </p>
+      ) : null}
+      <PageEditor
+        key={page.pageId}
+        trim={trim}
+        mode={mode}
+        initialLayout={page.layout}
+        initialText={page.text}
+        savedPictureUrl={page.savedPictureUrl}
+        aiPicture={aiPicture ? { ...aiPicture, busy: keeping, onKeepOriginal: () => void keepMine() } : undefined}
+        onSaveText={saveText}
+        onSaveDrawing={saveDrawing}
+        onLayoutChange={saveLayout}
+      />
+    </div>
+  );
+}

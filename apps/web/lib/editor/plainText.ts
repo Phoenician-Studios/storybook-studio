@@ -11,3 +11,11 @@ export function plainText(content: JSONContent): string {
   const children = (content.content ?? []).map(plainText);
   return content.type === "doc" ? children.join("\n") : children.join("");
 }
+
+/** Saved words back into the editor: one paragraph per line, characters unchanged. */
+export function textToContent(text: string): JSONContent {
+  return {
+    type: "doc",
+    content: text.split("\n").map((line) => (line === "" ? { type: "paragraph" } : { type: "paragraph", content: [{ type: "text", text: line }] })),
+  };
+}
