@@ -119,7 +119,14 @@
       "workers_dev": false,
       "preview_urls": false,
       "vars": {
-        "APP_ENV": "dev"
+        "APP_ENV": "dev",
+        // AI Gateway (SS-34, docs/ai-gateway.md). Each environment has its own
+        // gateway. No provider is enabled until its no-training terms are
+        // signed (packages/ai/src/providers.ts). AI_GATEWAY_ACCOUNT_ID and
+        // AI_GATEWAY_TOKEN are Worker secrets; until they are set the AI
+        // client refuses every call.
+        "AI_GATEWAY_ID": "storybook-studio-dev",
+        "AI_ENABLED_PROVIDERS": ""
       },
       "services": [
         {
@@ -173,6 +180,13 @@
       "preview_urls": false,
       "vars": {
         "APP_ENV": "staging",
+        // AI Gateway (SS-34, docs/ai-gateway.md). Each environment has its own
+        // gateway. No provider is enabled until its no-training terms are
+        // signed (packages/ai/src/providers.ts). AI_GATEWAY_ACCOUNT_ID and
+        // AI_GATEWAY_TOKEN are Worker secrets; until they are set the AI
+        // client refuses every call.
+        "AI_GATEWAY_ID": "storybook-studio-staging",
+        "AI_ENABLED_PROVIDERS": "",
         "APP_URL": "https://storybook-studio-web-staging.storybook-studio-app.workers.dev",
         // Public site key of the staging Turnstile widget (that hostname only).
         // Its secret is the TURNSTILE_SECRET_KEY Worker secret.
@@ -228,7 +242,14 @@
       "workers_dev": false,
       "preview_urls": false,
       "vars": {
-        "APP_ENV": "production"
+        "APP_ENV": "production",
+        // AI Gateway (SS-34, docs/ai-gateway.md). Each environment has its own
+        // gateway. No provider is enabled until its no-training terms are
+        // signed (packages/ai/src/providers.ts). AI_GATEWAY_ACCOUNT_ID and
+        // AI_GATEWAY_TOKEN are Worker secrets; until they are set the AI
+        // client refuses every call.
+        "AI_GATEWAY_ID": "storybook-studio-production",
+        "AI_ENABLED_PROVIDERS": ""
       },
       "services": [
         {

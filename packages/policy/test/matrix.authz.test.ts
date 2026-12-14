@@ -260,6 +260,16 @@ const cases: Case[] = [
   c("media.purge", backupJob, database, "system_not_allowed", "the backup job"),
   c("media.purge", parentAWithPin, database, "system_only", "a parent"),
   c("media.purge", admin, database, "system_only", "staff"),
+
+  // AI rate-limit quota (SS-34): whoever may change the page, with VPC and ai_features.
+  c("aiQuota.consume", childA, childPage, true, "child's AI call on their own page"),
+  c("aiQuota.consume", parentA, childPage, true, "parent helps on the page"),
+  c("aiQuota.consume", siblingA, childPage, "not_a_contributor", "non-contributing child"),
+  c("aiQuota.consume", childB, childPage, "outside_family", "cross-family child"),
+  c("aiQuota.consume", retentionJob, childPage, "system_not_allowed", "the retention job"),
+  c("aiQuota.purgeExpired", retentionJob, database, true, "the nightly retention job"),
+  c("aiQuota.purgeExpired", backupJob, database, "system_not_allowed", "the backup job"),
+  c("aiQuota.purgeExpired", parentAWithPin, database, "system_only", "a parent"),
   c("database.backup", retentionJob, database, "system_not_allowed", "the retention job can't export the database"),
   c("childProfile.delete", retentionJob, childProfileA, "system_not_allowed", "the retention job can't use parent actions"),
 
@@ -306,11 +316,11 @@ describe("authorization matrix", () => {
     expect(missing).toEqual([]);
   });
 
-  // Not family-scoped: the staff queue, the whole-database backup (SS-35) and the media deletion queue (SS-66).
+  // Not family-scoped: the staff queue, the whole-database backup (SS-35) the media deletion queue (SS-66) and the AI rate-limit purge (SS-34).
   // The withdrawal-deletion actions (SS-66) are family-scoped but job-only:
   // every person, other families included, gets system_only (checked below).
   const jobOnly: readonly Action[] = ["childData.remindWithdrawn", "childData.purgeWithdrawn"];
-  const familyScoped = actions.filter((a) => a !== "staffQueue.review" && a !== "database.backup" && a !== "media.purge" && !jobOnly.includes(a));
+  const familyScoped = actions.filter((a) => a !== "staffQueue.review" && a !== "database.backup" && a !== "media.purge" && a !== "aiQuota.purgeExpired" && !jobOnly.includes(a));
 
   it.each(jobOnly)("%s: denies another family's parent and child (system_only)", (action) => {
     expect(decide(parentC, action, samples[action] as never)).toEqual({ allowed: false, reason: "system_only" });

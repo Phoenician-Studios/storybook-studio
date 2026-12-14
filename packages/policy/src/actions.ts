@@ -93,6 +93,12 @@ export interface ActionResourceMap {
   "page.update": PageResource;
   "page.delete": PageResource;
   "page.reassignCredit": PageResource;
+  /**
+   * Use AI rate-limit quota for one AI helper call on this page (SS-34): the
+   * page's family's window and, for a child, the child's own. Whoever may
+   * change the page, with VPC and the family's ai_features consent.
+   */
+  "aiQuota.consume": PageResource;
 
   "asset.read": AssetResource;
   "asset.upload": BookResource;
@@ -113,6 +119,8 @@ export interface ActionResourceMap {
    * media deletion queue holds R2 keys only, no family. The retention job only.
    */
   "media.purge": DatabaseResource;
+  /** Delete expired AI rate-limit windows (SS-34): IDs and counts only. The retention job only. */
+  "aiQuota.purgeExpired": DatabaseResource;
 }
 
 export type Action = keyof ActionResourceMap;
@@ -158,6 +166,7 @@ const actionList = {
   "page.update": true,
   "page.delete": true,
   "page.reassignCredit": true,
+  "aiQuota.consume": true,
   "asset.read": true,
   "asset.upload": true,
   "asset.delete": true,
@@ -168,6 +177,7 @@ const actionList = {
   "staffQueue.review": true,
   "database.backup": true,
   "media.purge": true,
+  "aiQuota.purgeExpired": true,
 } satisfies Record<Action, true>;
 
 /** All actions, for tests and audit metadata. */

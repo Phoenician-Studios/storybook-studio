@@ -132,3 +132,9 @@ export const actorTypes = ["parent", "child", "staff", "system"] as const;
  * entered to set or change the PIN.
  */
 export const grownUpAttemptKinds = ["pin", "password"] as const;
+
+/**
+ * Whose AI rate-limit window a row counts (SS-34): the family's (every call
+ * on its books) or one child's (that child's own calls).
+ */
+export const aiQuotaScopes = ["family", "child"] as const;

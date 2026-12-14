@@ -35,8 +35,8 @@ describe("nightly retention cron", () => {
 describe("retention sweep", () => {
   const ctx = () => ({ env: env(), log: memoryLogger(), attempt: 1 });
 
-  it("runs the withdrawal deletions, the reminders and the media purge, in that order (SS-66); SS-115 adds the rest", () => {
-    expect(retentionRules.map((r) => r.name)).toEqual(["withdrawal-deletions", "withdrawal-reminders", "deleted-media"]);
+  it("runs the withdrawal deletions, the reminders, the media purge (SS-66) and the AI rate-limit windows (SS-34), in that order; SS-115 adds the rest", () => {
+    expect(retentionRules.map((r) => r.name)).toEqual(["withdrawal-deletions", "withdrawal-reminders", "deleted-media", "ai-quota-windows"]);
   });
 
   it("completes with no rules", async () => {

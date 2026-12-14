@@ -85,6 +85,15 @@ export const retentionSchedule: readonly RetentionRow[] = [
     deletion: "Deleted automatically",
   },
   {
+    // SS-34: the per-family and per-child AI rate-limit counters. One-minute
+    // windows; a window is useless once it ends, so each nightly retention
+    // sweep deletes every window that has ended. None outlives the next sweep.
+    id: "ai_rate_limits",
+    data: "Counts of AI helper use per minute, to stop overuse (IDs and counts only, never content)",
+    keptFor: "Until the next nightly clean-up, about a day at most",
+    deletion: "Every finished count is deleted automatically each night",
+  },
+  {
     id: "moderation_flags",
     data: "Safety flags on content",
     keptFor: "12 months after the flag is resolved",

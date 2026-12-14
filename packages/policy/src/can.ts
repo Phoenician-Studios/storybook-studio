@@ -33,13 +33,14 @@ export const childDataActions: readonly Action[] = [
   "page.create",
   "page.update",
   "page.reassignCredit",
+  "aiQuota.consume",
   "asset.upload",
   "order.create",
 ];
 
 export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Action[] } = {
   backup: ["database.backup"],
-  retention: ["media.purge", "childData.remindWithdrawn", "childData.purgeWithdrawn"],
+  retention: ["media.purge", "childData.remindWithdrawn", "childData.purgeWithdrawn", "aiQuota.purgeExpired"],
 };
 
 /**

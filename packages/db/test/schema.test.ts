@@ -33,6 +33,7 @@ const coreTables = [
   "grown_up_attempt",
   "media_deletion",
   "withdrawal_deletion",
+  "ai_quota_window",
 ];
 
 describe("migrations", () => {

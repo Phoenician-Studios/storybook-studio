@@ -57,6 +57,13 @@
       "when": 1797232333996,
       "tag": "0007_add_withdrawal_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797256156741,
+      "tag": "0008_add_ai_quota_window",
+      "breakpoints": true
     }
   ]
 }

@@ -22,9 +22,15 @@ describe("the retention schedule", () => {
 
   it("covers the data the interim schedule names", () => {
     const ids = retentionSchedule.map((row) => row.id);
-    for (const id of ["raw_uploads", "untouched_drafts", "books_and_account", "narration", "child_profile", "ai_use_log", "ai_request_logs", "moderation_flags", "safety_holds", "print_files", "consent_records", "service_logs", "backups", "withdrawn_consent"]) {
+    for (const id of ["raw_uploads", "untouched_drafts", "books_and_account", "narration", "child_profile", "ai_use_log", "ai_request_logs", "ai_rate_limits", "moderation_flags", "safety_holds", "print_files", "consent_records", "service_logs", "backups", "withdrawn_consent"]) {
       expect(ids).toContain(id);
     }
+  });
+
+  it("keeps AI rate-limit windows only until the next nightly clean-up (SS-34)", () => {
+    const row = retentionSchedule.find((r) => r.id === "ai_rate_limits");
+    expect(row?.keptFor).toMatch(/next nightly clean-up/);
+    expect(row?.data).toMatch(/never content/);
   });
 
   it("deletes raw uploads after processing and narration with its book", () => {

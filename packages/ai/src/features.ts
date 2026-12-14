@@ -1,0 +1,42 @@
+// The closed list of AI features (product plan §3.3a, §3.3b). Every AI call
+// names one. A feature fixes the AI level it needs, the kind of output it
+// returns and how much of the rate limit one call uses.
+//
+// AI levels (product plan §1, "Parents decide"): Off, Light (clean-up and
+// coaching), Full (illustration enhancement and animation). The parent sets
+// the level per child; the server enforces it on every call (CLAUDE.md).
+
+export const aiLevels = ["off", "light", "full"] as const;
+export type AiLevel = (typeof aiLevels)[number];
+
+export const aiFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish"] as const;
+export type AiFeature = (typeof aiFeatures)[number];
+
+export type AiOutputKind = "text" | "image" | "audio";
+
+export interface AiFeatureSpec {
+  /** The lowest AI level that allows this feature. Never "off". */
+  readonly minimumLevel: Exclude<AiLevel, "off">;
+  readonly outputKind: AiOutputKind;
+  /** Rate-limit units one call uses (image generation costs more). */
+  readonly rateLimitCost: number;
+}
+
+export const aiFeatureSpecs: Readonly<Record<AiFeature, AiFeatureSpec>> = {
+  // Questions only, never the child's sentence (SS-77).
+  story_coach: { minimumLevel: "light", outputKind: "text", rateLimitCost: 1 },
+  // Spelling and "a stronger word" suggestions the child taps to accept.
+  word_helper: { minimumLevel: "light", outputKind: "text", rateLimitCost: 1 },
+  // Reads the child's own page aloud ("Computer voice").
+  read_aloud: { minimumLevel: "light", outputKind: "audio", rateLimitCost: 2 },
+  // Polished versions of the child's drawing; the original is always kept (SS-83).
+  magic_polish: { minimumLevel: "full", outputKind: "image", rateLimitCost: 5 },
+};
+
+const levelRank: Readonly<Record<AiLevel, number>> = { off: 0, light: 1, full: 2 };
+
+/** True when a child at `level` may use `feature`. "off" allows nothing. */
+export function aiLevelAllows(level: AiLevel, feature: AiFeature): boolean {
+  if (level === "off") return false;
+  return levelRank[level] >= levelRank[aiFeatureSpecs[feature].minimumLevel];
+}

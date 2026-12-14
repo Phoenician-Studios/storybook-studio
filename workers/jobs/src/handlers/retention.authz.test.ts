@@ -8,6 +8,7 @@ import type { Env, MediaR2Binding } from "../runtime";
 import { memoryLogger, retentionBody } from "../../test/helpers";
 import type { EmailSender, OutgoingEmail } from "@storybook-studio/db/access";
 import {
+  aiQuotaWindowsRule,
   createRetentionHandler,
   createWithdrawalReminderRule,
   deletedMediaRule,
@@ -232,5 +233,56 @@ describe("retention sweep: deletion after a consent withdrawal (SS-66)", () => {
       reason: "system_not_allowed",
     });
     expect(await childCount(w.fam)).toBe(1);
+  });
+});
+
+describe("retention sweep: AI rate-limit windows (SS-34)", () => {
+  const hour = 3_600_000;
+
+  async function windows(): Promise<unknown[]> {
+    return (await db.prepare("SELECT id FROM ai_quota_window ORDER BY id").bind().all()).results;
+  }
+
+  beforeAll(async () => {
+    await db.prepare("INSERT OR IGNORE INTO family (id, created_at, updated_at) VALUES (?, ?, ?)").bind("fam-quota", Date.now(), Date.now()).run();
+  });
+
+  async function addWindow(id: string, windowStart: number) {
+    await db
+      .prepare("INSERT INTO ai_quota_window (id, family_id, child_profile_id, scope, subject_id, window_start, units) VALUES (?, ?, NULL, 'family', ?, ?, 3)")
+      .bind(id, "fam-quota", "fam-quota", windowStart)
+      .run();
+  }
+
+  it("allowed: deletes every ended window (an hour ago included) and keeps the current one", async () => {
+    await addWindow("win-old", Date.now() - 30 * hour);
+    await addWindow("win-hour", Date.now() - hour);
+    // The next minute's window, so the test never straddles a minute boundary.
+    await addWindow("win-new", Math.floor(Date.now() / 60_000) * 60_000 + 60_000);
+    const log = memoryLogger();
+    await createRetentionHandler([aiQuotaWindowsRule])(job, { env: env(), log, attempt: 1 });
+    expect(await windows()).toEqual([{ id: "win-new" }]);
+    expect(log.entries.find((e) => e.event === "retention.rule.completed" && e.fields.rule === "ai-quota-windows")).toMatchObject({ fields: { deleted: 2 } });
+  });
+
+  it("denied: run as the backup job, the purge is refused and deletes nothing", async () => {
+    await addWindow("win-old-2", Date.now() - 30 * hour);
+    const { createDatabase, purgeExpiredAiQuota } = await import("@storybook-studio/db/access");
+    const access = { db: createDatabase(db as never), actor: { kind: "system", job: "backup" } as const };
+    await expect(purgeExpiredAiQuota(access)).rejects.toMatchObject({ reason: "system_not_allowed" });
+    expect(await windows()).toContainEqual({ id: "win-old-2" });
+  });
+
+  it("cross-family: a parent of any family can't run it", async () => {
+    const { createDatabase, purgeExpiredAiQuota } = await import("@storybook-studio/db/access");
+    const access = { db: createDatabase(db as never), actor: { kind: "parent", parentUserId: "parent-x", familyId: "fam-quota", grownUpPinVerified: true } as const };
+    await expect(purgeExpiredAiQuota(access)).rejects.toMatchObject({ reason: "system_only" });
+  });
+
+  it("a D1 failure fails the sweep (retry, then alert)", async () => {
+    const broken = { prepare: () => { throw new Error("synthetic D1 outage"); } };
+    const log = memoryLogger();
+    await expect(createRetentionHandler([aiQuotaWindowsRule])(job, { env: { ...env(), DB: broken as never }, log, attempt: 1 })).rejects.toBeInstanceOf(RetentionRuleFailedError);
+    expect(log.entries.find((e) => e.event === "retention.rule.failed")).toMatchObject({ level: "error", fields: { rule: "ai-quota-windows", alert: true } });
   });
 });
