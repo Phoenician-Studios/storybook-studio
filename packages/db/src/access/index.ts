@@ -164,12 +164,29 @@ export {
 export { getAiLevelForPage, type AiLevelForPage } from "./aiAccess";
 export { recordAiUse, type AiUseFeature, type NewAiUse } from "./aiUse";
 export { recordAiModerationFlag, type NewAiModerationFlag } from "./aiModeration";
+export {
+  chooseAiVersion,
+  getBookAiState,
+  keepOriginalDrawing,
+  listAiVersions,
+  saveAiVersion,
+  type AiVersionFeature,
+  type AiVersionProvenance,
+  type AiVersionSlot,
+  type AiVersionView,
+  type BookAiState,
+  type NewAiVersion,
+  type PageAiState,
+  type PageAiVersions,
+  type ShownPicture,
+} from "./aiVersions";
 export { aiUseFeatures, moderationCategories } from "../schema/enums";
 export {
   checkDeletionWindow,
   keepDraft,
   listRetentionNotices,
   purgeExpiredSessions,
+  purgeIdleAiVersions,
   purgeInactiveAccounts,
   purgeNarrationOff,
   purgeRawUploads,

@@ -13,3 +13,4 @@ export { grownUpUnlock, grownUpAttempt } from "./grownUpPin";
 export { mediaDeletion, retentionWarning, withdrawalDeletion } from "./retention";
 export { aiQuotaWindow } from "./aiQuota";
 export { aiUseLog } from "./aiUse";
+export { aiVersion } from "./aiVersion";

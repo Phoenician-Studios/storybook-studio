@@ -85,6 +85,13 @@
       "when": 1797263336737,
       "tag": "0011_add_retention_warning",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797264587031,
+      "tag": "0012_add_ai_version",
+      "breakpoints": true
     }
   ]
 }

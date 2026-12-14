@@ -55,6 +55,7 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 | Access check (consent + AI level from D1, plus flags) | Done and wired (SS-36, SS-82): `createAiAccessCheck` over `getAiLevelForPage`, built by `createServerAiClient` ([feature flags](feature-flags.md)) |
 | AI-use log table | Done (SS-82): `ai_use_log`, written by `recordAiUse` (`aiUse.record` on the page) through `d1UseRecorder`. Shown and exported on the privacy dashboard; deleted with the book, the page, the child or the family |
 | Wiring | Done (SS-82): every AI endpoint gets its client from `aiClientFor(actor)` (`apps/web/lib/ai/server.ts`), which calls `createServerAiClient` (`packages/ai/src/wiring.ts`) with the data-access functions bound to the verified session |
+| AI versions, labels, undo, credit | Done (SS-86): see [below](#ai-versions-labels-undo-and-the-credit-ss-86) |
 | Moderation | Done for text (SS-159): `createTextModerator`, wired by `createServerAiClient`. Local checks only; the classifier step stays off until a vendor is signed. Image and audio output is withheld until its moderation lands (SS-107) |
 | Moderation flags | Done (SS-159): `moderation_flag` rows (source `ai_output`), written by `recordAiModerationFlag` (`aiModeration.flag` on the page) through `d1FlagRecorder`. Read by the admin review queue (SS-110) |
 | Rate limits | Done: `consumeAiQuota` in `@storybook-studio/db/access`, wired as the client's `AiRateLimiter` by `createServerAiClient` (`d1RateLimiter`, SS-82), so SS-77 and every later endpoint get it without wiring their own |
@@ -105,6 +106,25 @@ No check uses a regex that can backtrack: the scanners walk the text once, word-
 3. returns the feature's safe fallback (`fallbacks.ts`): fixed text we wrote, a question for Story Coach, that never says why. A feature without text output has no fallback: its output is withheld.
 
 **Interim, pending attorney review: the flag doesn't store the output.** The review queue (SS-110) gets the category, feature, page and time only. Storing the dropped output would keep data that is most likely the very personal information or harm it was flagged for, about a child, for 12 months or more (`moderation_flags` retention row); the child never saw it; and a reviewer who needs context can read the page itself (staff may read a book while it has an open flag). Data minimization (COPPA §312.7 and §312.10) points the same way. If SS-110 finds it needs the text to tune the list, store it encrypted with its own short retention row and a deletion path, in a separate change.
+
+## AI versions, labels, undo and the credit (SS-86)
+
+The shared pieces Story Coach (SS-77), Magic Polish (SS-83) and the author credits (SS-92) build on. Interim, pending attorney review where marked.
+
+| Piece | Where | What it guarantees |
+|---|---|---|
+| AI-version model | `ai_version` (D1) and the AI image as a book `asset` (R2), `packages/db/src/access/aiVersions.ts` | The child's original stays `page.drawing_asset_id` and nothing changes it. `saveAiVersion` (`aiVersion.save`) stores a released Magic Polish output next to it, never chosen. It refuses a version not made from the page's current original drawing, or with no matching row in the AI-use log, so every stored version was moderated, logged and counts in the credit |
+| Choosing and undo | `chooseAiVersion` (`aiVersion.choose`, needs ai_features), `keepOriginalDrawing` (`aiVersion.keepOriginal`, VPC only), server actions in `apps/web/lib/aiVersions/actions.ts` | One chosen version per page. Undo is one tap and works even after the parent turns the AI helpers off. A version made from an older drawing is never shown or chosen |
+| Labels | `components/ai/AiHelperLabel.tsx` (text from `aiOutputLabel` in `labels.ts`, passed in by the server) | Icon plus "AI helper", never color alone; screen readers and kid screens get "A computer helped with this." Shown on every AI version in the picker, on the picture in the editor (`PageEditor`'s `aiPicture`, with the undo) and in the preview (`PagePreview`). Never on the child's own work |
+| Picker | `components/ai/AiVersionPicker.tsx` | Opens with "Keep my drawing" selected every time, even when an AI version is in the book; the original is framed as the child's and "Always kept" |
+| Per-book AI state | `getBookAiState` (`book.read`) | Per page: whether a credited helper is in the AI-use log, and which picture it shows (original or AI version, with provenance). For the book: `polishedWithAiHelpers` |
+| Credit | `bookCreditLine`, `pageCreditLine` (`packages/book-layout/src/credits.ts`), `copyrightPage` | "… · polished with AI helpers" whenever the log has a credited helper. Generated only: no input can set or clear it |
+
+**Which helpers count for the credit (interim, open product decision).** Every logged helper that can shape the book's words or pictures: Story Coach, the word helper and Magic Polish. Read-aloud alone doesn't, because it never changes the book and has its own "Computer voice" label. Undo doesn't clear the credit, because the helper was used. This follows the plan (§1: the credit shows "when AI was used") over the Magic Polish board, which shows the credit following the picked picture. It over-discloses rather than under-discloses (Interim legal positions SS-117, rule 6: never say "made by your child" about polished art).
+
+**Retention** (`ai_versions` row, interim): the chosen version stays with the book; the others go 30 days after they were made or taken out of the book; any whose page or original is gone goes at the next nightly sweep. Book, family and child deletions take them like any book file (child deletion includes the AI versions of the child's pages).
+
+**Not yet built here:** C2PA manifests on polished images and the print PDF (SS-117, with SS-83 and print rendering), the flipbook and print renderers' use of `getBookAiState` (SS-94, SS-97), and image moderation, which still withholds every image output (SS-107).
 
 ## Enabling the first provider
 

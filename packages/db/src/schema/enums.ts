@@ -166,5 +166,15 @@ export const aiQuotaScopes = ["family", "child"] as const;
  */
 export const aiUseFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish"] as const;
 
+/**
+ * What an AI version replaces on its page (SS-86). Only the picture today:
+ * Magic Polish (SS-83). Story Coach only asks and the word helper changes a
+ * word only when the child taps it, so neither makes a version.
+ */
+export const aiVersionSlots = ["drawing"] as const;
+
+/** The AI features that make AI versions (SS-86). Each slot accepts only its own feature (src/access/aiVersions.ts). */
+export const aiVersionFeatures = ["magic_polish"] as const;
+
 /** Who made the AI call a log row records (SS-82): a parent (helping, or in parent mode) or a child in kid mode. */
 export const aiUseActorTypes = ["parent", "child"] as const;

@@ -5,6 +5,7 @@ import {
   purgeDeletedMedia,
   purgeExpiredAiQuota,
   purgeExpiredSessions,
+  purgeIdleAiVersions,
   purgeInactiveAccounts,
   purgeNarrationOff,
   purgeRawUploads,
@@ -223,6 +224,21 @@ export const narrationOffRule: RetentionRule = {
   },
 };
 
+/**
+ * AI versions of pictures (SS-86): those not in the book for 30 days, and
+ * any whose page or original drawing is gone. The child's original is never
+ * touched. Files and R2 objects.
+ */
+export const aiVersionsRule: RetentionRule = {
+  name: "ai-versions",
+  enforces: ["ai_versions"],
+  async run(ctx) {
+    const r = await purgeIdleAiVersions(accessFor(ctx), ctx.env.MEDIA);
+    logHeld(ctx, "ai-versions", r.held, r.filesPending);
+    return { deleted: r.deleted, held: r.held, pending: r.filesPending };
+  },
+};
+
 /** Moderation flags resolved over 12 months ago, or never resolved and over 24 months old (SS-115). */
 export const moderationFlagsRule: RetentionRule = {
   name: "moderation-flags",
@@ -275,6 +291,7 @@ export const retentionRules: readonly RetentionRule[] = [
   inactiveAccountsRule,
   rawUploadsRule,
   narrationOffRule,
+  aiVersionsRule,
   moderationFlagsRule,
   signInRecordsRule,
   aiQuotaWindowsRule,

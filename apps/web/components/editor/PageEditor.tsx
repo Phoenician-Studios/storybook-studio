@@ -16,6 +16,8 @@ import {
   type Tool,
 } from "@/lib/drawing/types";
 import type { Speller } from "@/lib/editor/speller";
+import { AiPictureOverlay } from "@/components/ai/AiPictureOverlay";
+import type { AiLabelView } from "@/components/ai/types";
 import { browserSpeller } from "@/lib/editor/worker-speller";
 import { DrawingCanvas } from "./DrawingCanvas";
 import { LayersPanel } from "./LayersPanel";
@@ -46,6 +48,7 @@ export function PageEditor({
   initialLayout = "picture_top",
   mode = "junior",
   speller: providedSpeller,
+  aiPicture,
 }: {
   trim: TrimId;
   initialLayout?: LayoutId;
@@ -53,6 +56,12 @@ export function PageEditor({
   mode?: EditorMode;
   /** Tests pass a speller; the app uses the dictionary in a web worker. */
   speller?: Speller;
+  /**
+   * An AI version is in the book in place of the child's drawing (SS-86):
+   * shown with its "AI helper" label and the one-tap undo. The drawing stays
+   * here, kept, under it.
+   */
+  aiPicture?: { readonly imageUrl: string; readonly label: AiLabelView; readonly busy?: boolean; readonly onKeepOriginal: () => void };
 }) {
   const [layout, setLayout] = useState<LayoutId>(initialLayout);
   const [content, setContent] = useState<JSONContent | undefined>(undefined);
@@ -212,6 +221,14 @@ export function PageEditor({
                     onSelect={setSelectedId}
                     onMove={(id, to) => change((d) => updatePlaced(d, id, clampToBox(to, picture)))}
                   />
+                  {aiPicture ? (
+                    <div
+                      className="absolute"
+                      style={{ left: picture.x * pxPerIn, top: picture.y * pxPerIn, width: picture.width * pxPerIn, height: picture.height * pxPerIn }}
+                    >
+                      <AiPictureOverlay imageUrl={aiPicture.imageUrl} label={aiPicture.label} busy={aiPicture.busy} onKeepOriginal={aiPicture.onKeepOriginal} />
+                    </div>
+                  ) : null}
                 </>
               ) : null}
               {geometry.gutterX ? (
