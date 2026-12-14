@@ -226,11 +226,14 @@ export {
   approveBook,
   BookNeedsReviewError,
   checkBookForRelease,
+  releaseKindOf,
   type ChangeRequestSpot,
   type PersonalInfoSpot,
   type ReleaseAction,
   type ReleaseCheck,
+  type ReleaseKind,
 } from "./releaseGate";
+export { keepForPrivatePrint, KeepNotAllowedError, type KeepForPrivatePrintInput, type KeepOutcome } from "./keepForPrivatePrint";
 export { moderationFields } from "../schema/enums";
 export {
   bookDecisions,

@@ -48,6 +48,7 @@ const flag = {
   decision: null,
   escalatedByMe: false,
   changedSinceDecision: false,
+  keptForPrivatePrint: false,
   legalHold: false,
 };
 

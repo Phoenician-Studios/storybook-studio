@@ -61,6 +61,7 @@ export default async function ReviewQueuePage({ searchParams }: { searchParams: 
                     {f.changedSinceDecision ? " · words changed since: ready to look again" : ""}
                   </span>
                 ) : null}
+                {f.keptForPrivatePrint ? <span className="text-sm font-bold">Parent kept it for a private print (still held for sharing)</span> : null}
                 {f.legalHold ? <span className="text-sm font-bold">Family on legal hold</span> : null}
               </div>
               <Link className={linkClass} href={`/admin/review/flag/${encodeURIComponent(f.flagId)}`}>
