@@ -328,7 +328,7 @@ describe("getParentActor (authorization)", () => {
     // Their own new family is empty, and no child profile can be added before consent (SS-61).
     expect(await listChildProfiles({ db, actor: actorA! }, actorA!.familyId)).toEqual([]);
     await expect(
-      createChildProfile({ db, actor: actorA! }, actorA!.familyId, { nickname: "Kid", ageBand: "5-8", avatar: "avatar-fox", pinHash: "hash:synthetic" }),
+      createChildProfile({ db, actor: actorA! }, actorA!.familyId, { nickname: "Kid", ageBand: "5-8", avatar: "avatar-fox", pin: "2468", aiLevel: "off" }),
     ).rejects.toBeInstanceOf(AccessDeniedError);
   });
 

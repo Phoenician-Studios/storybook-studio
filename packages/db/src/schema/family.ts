@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { id, oneOf, timestamps } from "./columns";
-import { ageBands, parentRoles } from "./enums";
+import { ageBands, aiLevels, parentRoles } from "./enums";
 
 /**
  * The family account. Everything a family owns hangs off this row and is
@@ -44,11 +44,15 @@ export const parentUser = sqliteTable(
 /**
  * A child creator. Data minimization (CLAUDE.md, product plan §6): a child
  * profile holds ONLY a nickname, an age band, an avatar and a PIN hash, plus
- * the keys and timestamps every row has. No email, password, surname,
- * birthday, school, photo or location. A test fails if a column is added.
+ * the parent's AI-level setting and the keys and timestamps every row has. No
+ * email, password, surname, birthday, school, photo or location. A test fails
+ * if a column is added.
  *
+ * - `age_band` sets the mode: 5-8 is Junior, 9-12 is Explorer.
  * - `avatar` is the key of a preset avatar, never a photo or an upload.
  * - `pin_hash` is the hash of the child's PIN or picture-password sequence.
+ * - `ai_level` is the parent's setting, not data about the child (SS-63).
+ *   Off by default, so a row that somehow lacks one gets no AI.
  */
 export const childProfile = sqliteTable(
   "child_profile",
@@ -61,11 +65,13 @@ export const childProfile = sqliteTable(
     ageBand: text("age_band", { enum: ageBands }).notNull(),
     avatar: text("avatar").notNull(),
     pinHash: text("pin_hash").notNull(),
+    aiLevel: text("ai_level", { enum: aiLevels }).notNull().default("off"),
     ...timestamps(),
   },
   (t) => [
     index("child_profile_family_idx").on(t.familyId),
     check("child_profile_age_band_check", oneOf(t.ageBand, ageBands)),
+    check("child_profile_ai_level_check", oneOf(t.aiLevel, aiLevels)),
     check("child_profile_nickname_length_check", sql`length(${t.nickname}) between 1 and 30`),
   ],
 );

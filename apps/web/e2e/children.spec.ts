@@ -1,0 +1,58 @@
+import { expect, test } from "@playwright/test";
+import { giveConsent, signUpAndVerify } from "./helpers";
+
+// E2E: child profile creation (SS-63). Before consent the parent can't add a
+// child; after consent they add one with only a nickname, an age group, a
+// preset avatar, a PIN and an AI level, and see its mode and AI level.
+// Synthetic data only.
+
+test("a parent adds a child profile only after giving consent", async ({ page }) => {
+  await signUpAndVerify(page, `e2e-${crypto.randomUUID()}@example.test`);
+
+  // Before consent: no form, only the way to consent.
+  await page.goto("/family/children");
+  await expect(page.getByRole("heading", { name: "Give consent first" })).toBeVisible();
+  await expect(page.getByLabel("First name or nickname")).toHaveCount(0);
+
+  await giveConsent(page);
+  await page.getByRole("link", { name: "Your children and their AI help" }).click();
+  await page.waitForURL("**/family/children");
+  await expect(page.getByText("No children yet.")).toBeVisible();
+
+  // The form asks only for the minimal fields, and no AI level is pre-selected.
+  const form = page.getByRole("region", { name: "Add a child" });
+  await expect(form.getByRole("radio", { checked: true })).toHaveCount(0);
+  await form.getByLabel("First name or nickname").fill("Pip");
+  await form.getByRole("radio", { name: /Explorer/ }).check();
+  await form.getByRole("radio", { name: "Owl" }).check();
+  await form.getByLabel("PIN", { exact: true }).fill("2468");
+  await form.getByLabel("Type it again").fill("1357");
+  await form.getByRole("radio", { name: /^Light/ }).check();
+  await form.getByRole("button", { name: "Add child" }).click();
+
+  // Mismatched PINs are refused, and nothing is added.
+  await page.waitForURL("**/family/children?error=pin_mismatch*");
+  await expect(page.getByRole("alert").filter({ hasText: "The two PINs don’t match" })).toBeVisible();
+  await expect(page.getByText("No children yet.")).toBeVisible();
+
+  await form.getByLabel("First name or nickname").fill("Pip");
+  await form.getByRole("radio", { name: /Explorer/ }).check();
+  await form.getByRole("radio", { name: "Owl" }).check();
+  await form.getByLabel("PIN", { exact: true }).fill("2468");
+  await form.getByLabel("Type it again").fill("2468");
+  await form.getByRole("radio", { name: /^Light/ }).check();
+  await form.getByRole("button", { name: "Add child" }).click();
+
+  await page.waitForURL("**/family/children?added=1");
+  await expect(page.getByText("Profile added.")).toBeVisible();
+  const list = page.getByRole("region", { name: "Children" });
+  await expect(list.getByText("Pip")).toBeVisible();
+  await expect(list.getByText(/Explorer · ages 9–12 · AI help: Light/)).toBeVisible();
+  // The PIN is never shown back.
+  await expect(page.getByText("2468")).toHaveCount(0);
+});
+
+test("the children page is for signed-in parents only", async ({ page }) => {
+  await page.goto("/family/children");
+  await page.waitForURL("**/sign-in");
+});

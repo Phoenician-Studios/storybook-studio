@@ -1,17 +1,42 @@
-import { asc, eq } from "drizzle-orm";
-import { ageBands, childProfile } from "../schema";
+import { asc, eq, sql } from "drizzle-orm";
+import { ageBands, aiLevels, auditLog, childProfile } from "../schema";
 import { authorize } from "./authorize";
+import { childPinPattern, hashChildPin } from "./childPin";
+import { isGranted } from "./consent/writes";
 import type { AccessContext } from "./context";
-import { InvalidInputError } from "./errors";
+import { AccessDeniedError, InvalidInputError } from "./errors";
 import { loadFamilyScope } from "./loaders";
+
+export type AgeBand = (typeof ageBands)[number];
+export type AiLevel = (typeof aiLevels)[number];
+export { ageBands, aiLevels };
+
+/** The age band sets the mode (product plan §1): Junior for 5–8, Explorer for 9–12. */
+export const childModes: Readonly<Record<AgeBand, "junior" | "explorer">> = { "5-8": "junior", "9-12": "explorer" };
+
+/**
+ * The preset avatars a parent picks from. An avatar is one of these keys,
+ * never a photo or an upload (CLAUDE.md: no child photos).
+ */
+export const childAvatars = ["avatar-fox", "avatar-bear", "avatar-owl", "avatar-cat", "avatar-bunny", "avatar-frog"] as const;
+export type ChildAvatar = (typeof childAvatars)[number];
+
+/**
+ * A first name or nickname: letters, with spaces, hyphens, apostrophes and
+ * full stops between them. No digits or symbols, so an email address, phone
+ * number or link can't be stored as a nickname (data minimization, §6).
+ */
+const nicknamePattern = /^\p{L}[\p{L}\p{M} '’.-]*$/u;
 
 /** What callers get back about a child. Never the PIN hash. */
 export interface ChildProfileView {
   readonly id: string;
   readonly familyId: string;
   readonly nickname: string;
-  readonly ageBand: (typeof ageBands)[number];
+  readonly ageBand: AgeBand;
   readonly avatar: string;
+  /** The parent's AI setting for this child. Enforced on every AI endpoint by SS-82. */
+  readonly aiLevel: AiLevel;
 }
 
 const viewColumns = {
@@ -20,6 +45,7 @@ const viewColumns = {
   nickname: childProfile.nickname,
   ageBand: childProfile.ageBand,
   avatar: childProfile.avatar,
+  aiLevel: childProfile.aiLevel,
 };
 
 export async function listChildProfiles(ctx: AccessContext, familyId: string): Promise<ChildProfileView[]> {
@@ -44,16 +70,21 @@ export async function getChildProfile(ctx: AccessContext, childProfileId: string
 
 export interface NewChildProfile {
   readonly nickname: string;
-  readonly ageBand: (typeof ageBands)[number];
-  /** The key of a preset avatar. Never a photo or an upload. */
+  readonly ageBand: AgeBand;
+  /** One of `childAvatars`. Never a photo or an upload. */
   readonly avatar: string;
-  /** The hash of the child's PIN or picture password, from the auth layer. Never the PIN itself. */
-  readonly pinHash: string;
+  /** The child's 4-digit PIN. Hashed here; only the hash is stored, and it is never returned or logged. */
+  readonly pin: string;
+  /** Set by the parent at creation (SS-63). */
+  readonly aiLevel: AiLevel;
 }
 
 /**
  * Create a child profile. The policy refuses it until the family has
- * verifiable parental consent on record (CLAUDE.md), checked here on the server.
+ * verifiable parental consent on record (CLAUDE.md), checked here on the
+ * server. The insert re-checks VPC in SQL when it runs, so a withdrawal that
+ * lands between the check and the write still stops it. An audit_log row
+ * (IDs only) is written with the profile.
  */
 export async function createChildProfile(
   ctx: AccessContext,
@@ -63,16 +94,33 @@ export async function createChildProfile(
   const family = await loadFamilyScope(ctx.db, familyId);
   await authorize(ctx, "childProfile.create", { type: "family", family }, { type: "family", id: familyId });
 
-  const nickname = input.nickname.trim();
-  if (nickname.length < 1 || nickname.length > 30) throw new InvalidInputError("nickname");
+  const nickname = input.nickname.normalize("NFC").trim().replace(/\s+/g, " ");
+  if ([...nickname].length < 1 || nickname.length > 30 || !nicknamePattern.test(nickname)) throw new InvalidInputError("nickname");
   if (!ageBands.includes(input.ageBand)) throw new InvalidInputError("ageBand");
-  if (!/^[a-z0-9-]{1,40}$/.test(input.avatar)) throw new InvalidInputError("avatar");
-  if (input.pinHash.length === 0) throw new InvalidInputError("pinHash");
+  if (!(childAvatars as readonly string[]).includes(input.avatar)) throw new InvalidInputError("avatar");
+  if (!aiLevels.includes(input.aiLevel)) throw new InvalidInputError("aiLevel");
+  if (!childPinPattern.test(input.pin)) throw new InvalidInputError("pin");
 
-  const [row] = await ctx.db
-    .insert(childProfile)
-    .values({ familyId, nickname, ageBand: input.ageBand, avatar: input.avatar, pinHash: input.pinHash })
-    .returning(viewColumns);
-  if (!row) throw new Error("Insert returned no row");
+  const pinHash = await hashChildPin(input.pin);
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  const parentUserId = ctx.actor.kind === "parent" ? ctx.actor.parentUserId : null;
+  const vpc = isGranted(familyId, "vpc");
+
+  // insert().select() lists every column in schema order (schema/family.ts,
+  // schema/safety.ts), so the SELECTs follow it. Both rows land only if the
+  // family still has VPC when the batch runs.
+  const profile = ctx.db.insert(childProfile).select(sql`
+    SELECT ${id}, ${familyId}, ${nickname}, ${input.ageBand}, ${input.avatar}, ${pinHash}, ${input.aiLevel}, ${now}, ${now}
+    WHERE ${vpc}`);
+  const audit = ctx.db.insert(auditLog).select(sql`
+    SELECT ${crypto.randomUUID()}, ${now}, ${familyId}, 'parent', ${parentUserId}, 'child_profile.created', 'child_profile', ${id},
+      json_object('aiLevel', ${input.aiLevel})
+    WHERE ${vpc}`);
+  await ctx.db.batch([profile, audit]);
+
+  const [row] = await ctx.db.select(viewColumns).from(childProfile).where(eq(childProfile.id, id));
+  // VPC was withdrawn after authorize() and before the batch: nothing was written.
+  if (!row) throw new AccessDeniedError("consent_required");
   return row;
 }

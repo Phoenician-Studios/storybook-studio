@@ -33,6 +33,9 @@ export default async function FamilyPage({ searchParams }: { readonly searchPara
             </p>
           ) : null}
           <p className="text-sm text-ink-muted">You’re signed in. The family bookshelf comes with a later ticket.</p>
+          <Link href="/family/children" className="self-start font-bold text-teal">
+            Your children and their AI help
+          </Link>
         </>
       ) : (
         <section aria-labelledby="consent-h" className="flex flex-col gap-2 rounded-2xl border-2 border-teal bg-white p-5">

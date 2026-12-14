@@ -22,6 +22,13 @@
       "when": 1797217680210,
       "tag": "0002_add_consent_local_test_method",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797220170712,
+      "tag": "0003_add_child_ai_level",
+      "breakpoints": true
     }
   ]
 }

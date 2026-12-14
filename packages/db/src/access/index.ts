@@ -5,7 +5,20 @@
 export { createDatabase, type D1Client, type Database } from "./db";
 export type { AccessContext } from "./context";
 export { AccessDeniedError, InvalidInputError } from "./errors";
-export { createChildProfile, getChildProfile, listChildProfiles, type ChildProfileView, type NewChildProfile } from "./childProfiles";
+export {
+  ageBands,
+  aiLevels,
+  childAvatars,
+  childModes,
+  createChildProfile,
+  getChildProfile,
+  listChildProfiles,
+  type AgeBand,
+  type AiLevel,
+  type ChildAvatar,
+  type ChildProfileView,
+  type NewChildProfile,
+} from "./childProfiles";
 export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook } from "./books";
 export { listPages, updatePageText, type PageView } from "./pages";
 export {

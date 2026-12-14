@@ -184,7 +184,7 @@ We build on **Cloudflare's developer platform**: Workers, D1, R2, Durable Object
 ### Core data model
 ```
 Family (account) ─┬─ ParentUser (+ consent records)
-                  ├─ ChildProfile (nickname, age_band, avatar, pin)
+                  ├─ ChildProfile (nickname, age_band, avatar, pin, ai_level)
                   └─ Address
 Book ─┬─ owner_family, mode (kid | parent | co), status (draft|review|approved|printed)
       ├─ Contributor (user|child, role: writer/illustrator/editor, invited_by)
@@ -246,7 +246,7 @@ These come after the core build work, not before it:
 
 ## 10. Open questions
 1. Final age range and whether teens (13+) get their own tier.
-2. Default AI level for each age mode (suggested: Junior = Light, Explorer = Light, parent can switch to Full), and whether Full AI is a premium tier.
+2. Default AI level for each age mode (suggested: Junior = Light, Explorer = Light, parent can switch to Full), and whether Full AI is a premium tier. Until decided, the parent picks a level for each child at creation with nothing pre-selected, and the stored default is Off (SS-63, 2026-12-14).
 3. Subscription vs. pay-per-book. This depends on the business proposal's pricing analysis.
 4. Brand name and domain.
 5. Build team: in-house vs. agency for the MVP.

@@ -5,6 +5,14 @@
 /** Junior (5–8) and Explorer (9–12) age modes. Product plan §1. */
 export const ageBands = ["5-8", "9-12"] as const;
 
+/**
+ * How much AI help a child gets, set by the parent per child (product plan
+ * §1 "Parents decide", §6). Off: no AI calls. Light: clean-up and coaching.
+ * Full: also illustration enhancement and animation. Stored with the profile
+ * (SS-63); every AI endpoint enforces it on the server (SS-82).
+ */
+export const aiLevels = ["off", "light", "full"] as const;
+
 export const parentRoles = ["owner", "guardian"] as const;
 
 /** kid-authored, parent-authored, co-authored (family book). Product plan §2. */

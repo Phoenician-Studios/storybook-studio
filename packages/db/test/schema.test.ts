@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { getTableColumns, getTableName } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as schema from "../src/schema";
@@ -53,11 +54,31 @@ describe("migrations", () => {
 });
 
 describe("data minimization", () => {
-  it("child_profile holds only nickname, age band, avatar and PIN hash (plus keys and timestamps)", () => {
+  it("child_profile holds only nickname, age band, avatar and PIN hash, plus the parent's AI level (and keys and timestamps)", () => {
     const db = migratedDb();
+    // ai_level (SS-63) is the parent's setting, not data about the child.
     expect(columnsOf(db, "child_profile").sort()).toEqual(
-      ["id", "family_id", "nickname", "age_band", "avatar", "pin_hash", "created_at", "updated_at"].sort(),
+      ["id", "family_id", "nickname", "age_band", "avatar", "pin_hash", "ai_level", "created_at", "updated_at"].sort(),
     );
+  });
+
+  it("ai_level is off unless the parent sets it, and only off, light or full", () => {
+    const db = migratedDb();
+    const ids = seedFamily(db, "a");
+    db.prepare(
+      "INSERT INTO child_profile (id, family_id, nickname, age_band, avatar, pin_hash, created_at, updated_at) VALUES ('c-default', ?, 'Kid D', '5-8', 'avatar-owl', 'hash:x', ?, ?)",
+    ).run(ids.family, now, now);
+    expect(db.prepare("SELECT ai_level FROM child_profile WHERE id = 'c-default'").get()).toEqual({ ai_level: "off" });
+    const insert = db.prepare(
+      "INSERT INTO child_profile (id, family_id, nickname, age_band, avatar, pin_hash, ai_level, created_at, updated_at) VALUES (?, ?, 'Kid L', '9-12', 'avatar-owl', 'hash:x', ?, ?, ?)",
+    );
+    for (const level of ["off", "light", "full"]) insert.run(`c-${level}`, ids.family, level, now, now);
+    expect(() => insert.run("c-bad", ids.family, "max", now, now)).toThrow(/CHECK constraint failed/);
+  });
+
+  it("adding ai_level kept the child rows and everything that points at them (no table rebuild)", () => {
+    const sql = readFileSync(new URL("../migrations/0003_add_child_ai_level.sql", import.meta.url), "utf8");
+    expect(sql).not.toMatch(/DROP TABLE/i);
   });
 
   it("addresses belong to the family and never reference a child", () => {
