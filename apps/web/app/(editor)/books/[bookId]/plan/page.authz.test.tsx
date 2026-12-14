@@ -49,7 +49,7 @@ describe("/books/[bookId]/plan", () => {
   it("allowed: the kid-mode child opens their book's saved plan, read as that child", async () => {
     currentChild.mockResolvedValue(childA);
     currentParent.mockResolvedValue(parentA);
-    getStoryPlan.mockResolvedValue({ bookId: "book-a", structure: "junior_spine", answers: { hero: { kind: "typed", text: "Pip" } }, updatedAt: new Date(0) });
+    getStoryPlan.mockResolvedValue({ bookId: "book-a", structure: "junior_spine", answers: { hero: { kind: "typed", text: "Pip" } }, pageCount: null, updatedAt: new Date(0) });
     const html = renderToStaticMarkup(await Page({ params: params("book-a") }));
     expect(getStoryPlan).toHaveBeenCalledWith({ db, actor: childA }, "book-a");
     expect(html).toContain("Pip");
