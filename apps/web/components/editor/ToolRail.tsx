@@ -1,6 +1,6 @@
 "use client";
 
-import type { BrushTool } from "@/lib/drawing/types";
+import type { Tool } from "@/lib/drawing/types";
 import type { ReactNode } from "react";
 
 /** The crayon colors from the Editor mockup. */
@@ -13,11 +13,13 @@ export const crayonColors = [
   { name: "Black", value: "#1E2740" },
 ] as const;
 
-const toolLabels: Readonly<Record<BrushTool, string>> = {
+const toolLabels: Readonly<Record<Tool, string>> = {
   crayon: "Crayon",
   marker: "Marker",
   paint: "Paint",
   eraser: "Eraser",
+  shapes: "Shapes",
+  stickers: "Stickers",
 };
 
 const icon = (path: ReactNode) => (
@@ -26,7 +28,7 @@ const icon = (path: ReactNode) => (
   </svg>
 );
 
-const toolIcons: Readonly<Record<BrushTool, ReactNode>> = {
+const toolIcons: Readonly<Record<Tool, ReactNode>> = {
   crayon: icon(
     <>
       <path d="M14 4l6 6-9 9H5v-6z" />
@@ -41,9 +43,16 @@ const toolIcons: Readonly<Record<BrushTool, ReactNode>> = {
       <path d="M11 19h9" />
     </>,
   ),
+  shapes: icon(
+    <>
+      <circle cx="8" cy="8" r="4.5" />
+      <rect x="12" y="12" width="8" height="8" rx="1" />
+    </>,
+  ),
+  stickers: icon(<path d="M12 2l2.6 5.6 6 .7-4.5 4.1 1.3 6L12 15.4 6.6 18.4l1.3-6L3.4 8.3l6-.7z" />),
 };
 
-const order: readonly BrushTool[] = ["crayon", "marker", "paint", "eraser"];
+const order: readonly Tool[] = ["crayon", "marker", "paint", "eraser", "shapes", "stickers"];
 
 /** Drawing tools and colors. Kid-sized: 74 px tool buttons, 48 px color swatches. */
 export function ToolRail({
@@ -52,9 +61,9 @@ export function ToolRail({
   onToolChange,
   onColorChange,
 }: {
-  tool: BrushTool;
+  tool: Tool;
   color: string;
-  onToolChange: (tool: BrushTool) => void;
+  onToolChange: (tool: Tool) => void;
   onColorChange: (color: string) => void;
 }) {
   return (

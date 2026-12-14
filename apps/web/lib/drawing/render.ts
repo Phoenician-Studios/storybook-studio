@@ -1,6 +1,7 @@
 import type { Box } from "@storybook-studio/book-layout";
 import { seededRandom, widthAt } from "./brushes";
-import type { Drawing, Point, Stroke } from "./types";
+import { drawSticker, traceShape } from "./shapes";
+import type { Item, Layer, Point, Stroke } from "./types";
 
 /** The parts of CanvasRenderingContext2D the renderer uses. */
 export type DrawingContext = Pick<
@@ -8,8 +9,10 @@ export type DrawingContext = Pick<
   | "save"
   | "restore"
   | "beginPath"
+  | "closePath"
   | "moveTo"
   | "lineTo"
+  | "bezierCurveTo"
   | "arc"
   | "rect"
   | "clip"
@@ -17,6 +20,8 @@ export type DrawingContext = Pick<
   | "fill"
   | "clearRect"
   | "setTransform"
+  | "translate"
+  | "scale"
   | "lineWidth"
   | "lineCap"
   | "lineJoin"
@@ -28,17 +33,23 @@ export type DrawingContext = Pick<
   | "shadowColor"
 >;
 
+/** How a canvas maps to the page. */
+export interface View {
+  /** Canvas pixels per inch, device pixel ratio included. */
+  readonly pxPerIn: number;
+  /** The page point (in inches) drawn at the canvas's top-left corner. */
+  readonly origin: { readonly x: number; readonly y: number };
+  /** Limits drawing to a box, in page inches. */
+  readonly clip?: Box;
+}
+
 /**
- * Draws a drawing. The screen and the print export both use this, so the
- * printed picture matches what the child drew, texture included.
- * `pxPerIn` scales inches to pixels; `origin` is the page point (in inches)
- * drawn at the canvas's top-left corner; `clip` limits drawing to a box.
+ * Draws one layer. Each layer gets its own canvas (on screen) or buffer (in
+ * the print export), so the eraser only cuts into its own layer. The screen
+ * and the export both use this, so the printed picture matches.
  */
-export function renderDrawing(
-  ctx: DrawingContext,
-  drawing: Drawing,
-  view: { readonly pxPerIn: number; readonly origin: { x: number; y: number }; readonly clip?: Box },
-): void {
+export function renderLayer(ctx: DrawingContext, layer: Layer, view: View): void {
+  if (!layer.visible) return;
   ctx.save();
   ctx.setTransform(view.pxPerIn, 0, 0, view.pxPerIn, -view.origin.x * view.pxPerIn, -view.origin.y * view.pxPerIn);
   if (view.clip) {
@@ -46,8 +57,33 @@ export function renderDrawing(
     ctx.rect(view.clip.x, view.clip.y, view.clip.width, view.clip.height);
     ctx.clip();
   }
-  for (const stroke of drawing.strokes) renderStroke(ctx, stroke, view.pxPerIn);
+  for (const item of layer.items) renderItem(ctx, item, view.pxPerIn);
   ctx.restore();
+}
+
+/** Draws one item, in page inches (the caller sets the transform). */
+export function renderItem(ctx: DrawingContext, item: Item, pxPerIn: number): void {
+  switch (item.kind) {
+    case "stroke":
+      renderStroke(ctx, item, pxPerIn);
+      break;
+    case "shape":
+      ctx.save();
+      ctx.translate(item.x, item.y);
+      ctx.scale(item.size, item.size);
+      ctx.fillStyle = item.color;
+      traceShape(ctx, item.shape);
+      ctx.fill();
+      ctx.restore();
+      break;
+    case "sticker":
+      ctx.save();
+      ctx.translate(item.x, item.y);
+      ctx.scale(item.size, item.size);
+      drawSticker(ctx, item.sticker);
+      ctx.restore();
+      break;
+  }
 }
 
 /** Soft edge of watercolor paint, in inches, so it looks the same on screen and in print. */
@@ -65,7 +101,8 @@ export function renderStroke(ctx: DrawingContext, stroke: Stroke, pxPerIn: numbe
   ctx.lineJoin = "round";
   switch (stroke.tool) {
     case "marker":
-      ctx.globalAlpha = 0.92;
+      // Fully opaque: the stroke is drawn segment by segment, and any see-through
+      // would darken every joint into a dot.
       ctx.strokeStyle = stroke.color;
       ctx.fillStyle = stroke.color;
       drawVariableWidth(ctx, stroke);
