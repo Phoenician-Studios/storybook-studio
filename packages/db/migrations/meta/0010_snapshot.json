@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1fc5c16d-84db-42ff-baf5-02500dfbfb73",
+  "id": "aba61b0e-dba8-4333-81aa-33fe46c34765",
   "prevId": "ee1a3e94-3fca-4a5e-bab9-31a121cfbf06",
   "tables": {
     "address": {
@@ -2128,6 +2128,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "ai_feature": {
+          "name": "ai_feature",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "status": {
           "name": "status",
           "type": "text",
@@ -2238,11 +2245,15 @@
         },
         "moderation_flag_category_check": {
           "name": "moderation_flag_category_check",
-          "value": "\"moderation_flag\".\"category\" in ('personal_info', 'profanity', 'unsafe_image', 'fan_art', 'abuse_disclosure', 'other')"
+          "value": "\"moderation_flag\".\"category\" in ('personal_info', 'profanity', 'unsafe_image', 'fan_art', 'abuse_disclosure', 'other', 'sexual_content', 'violence', 'self_harm', 'hate', 'dangerous_activity', 'grooming')"
         },
         "moderation_flag_status_check": {
           "name": "moderation_flag_status_check",
           "value": "\"moderation_flag\".\"status\" in ('open', 'resolved', 'dismissed')"
+        },
+        "moderation_flag_ai_feature_check": {
+          "name": "moderation_flag_ai_feature_check",
+          "value": "\"moderation_flag\".\"ai_feature\" in ('story_coach', 'word_helper', 'read_aloud', 'magic_polish')"
         }
       }
     },
@@ -2779,13 +2790,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "last_signed_in_at": {
-          "name": "last_signed_in_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -2968,145 +2972,6 @@
         "print_job_status_check": {
           "name": "print_job_status_check",
           "value": "\"print_job\".\"status\" in ('queued', 'rendering', 'preflight_failed', 'submitted', 'in_production', 'shipped', 'delivered', 'failed', 'cancelled')"
-        }
-      }
-    },
-    "retention_warning": {
-      "name": "retention_warning",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "family_id": {
-          "name": "family_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "book_id": {
-          "name": "book_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "stage": {
-          "name": "stage",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "recorded_at": {
-          "name": "recorded_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "deletes_after": {
-          "name": "deletes_after",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "emailed_at": {
-          "name": "emailed_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "retention_warning_book_stage_unique": {
-          "name": "retention_warning_book_stage_unique",
-          "columns": [
-            "book_id",
-            "stage"
-          ],
-          "isUnique": true,
-          "where": "\"retention_warning\".\"book_id\" is not null"
-        },
-        "retention_warning_family_stage_unique": {
-          "name": "retention_warning_family_stage_unique",
-          "columns": [
-            "family_id",
-            "stage"
-          ],
-          "isUnique": true,
-          "where": "\"retention_warning\".\"book_id\" is null"
-        },
-        "retention_warning_family_idx": {
-          "name": "retention_warning_family_idx",
-          "columns": [
-            "family_id"
-          ],
-          "isUnique": false
-        },
-        "retention_warning_outbox_idx": {
-          "name": "retention_warning_outbox_idx",
-          "columns": [
-            "emailed_at"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "retention_warning_family_id_family_id_fk": {
-          "name": "retention_warning_family_id_family_id_fk",
-          "tableFrom": "retention_warning",
-          "tableTo": "family",
-          "columnsFrom": [
-            "family_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "retention_warning_book_id_book_id_fk": {
-          "name": "retention_warning_book_id_book_id_fk",
-          "tableFrom": "retention_warning",
-          "tableTo": "book",
-          "columnsFrom": [
-            "book_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "retention_warning_kind_check": {
-          "name": "retention_warning_kind_check",
-          "value": "\"retention_warning\".\"kind\" in ('untouched_draft', 'inactive_account')"
-        },
-        "retention_warning_stage_check": {
-          "name": "retention_warning_stage_check",
-          "value": "\"retention_warning\".\"stage\" in ('draft_11_months', 'account_60_days', 'account_30_days')"
-        },
-        "retention_warning_book_check": {
-          "name": "retention_warning_book_check",
-          "value": "(\"retention_warning\".\"kind\" = 'untouched_draft') = (\"retention_warning\".\"book_id\" is not null)"
         }
       }
     },

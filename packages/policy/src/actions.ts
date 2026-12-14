@@ -113,6 +113,13 @@ export interface ActionResourceMap {
    * client writes it after moderation, before it releases the output.
    */
   "aiUse.record": PageResource;
+  /**
+   * Record a moderation flag on AI output for this page (SS-159): the
+   * category, the AI feature, the page and the time, never content. Written
+   * by the AI client when moderation drops an output; the admin review queue
+   * (SS-110) reads it. The same people as `aiUse.record`.
+   */
+  "aiModeration.flag": PageResource;
 
   "asset.read": AssetResource;
   "asset.upload": BookResource;
@@ -214,6 +221,7 @@ const actionList = {
   "aiQuota.consume": true,
   "aiAccess.read": true,
   "aiUse.record": true,
+  "aiModeration.flag": true,
   "asset.read": true,
   "asset.upload": true,
   "asset.delete": true,

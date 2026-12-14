@@ -8,16 +8,18 @@ const getBindings = vi.fn();
 const getAiLevelForPage = vi.fn();
 const consumeAiQuota = vi.fn();
 const recordAiUse = vi.fn();
+const recordAiModerationFlag = vi.fn();
 vi.mock("@/lib/bindings", () => ({ getBindings: () => getBindings() }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   getAiLevelForPage: (...args: unknown[]) => getAiLevelForPage(...args),
   consumeAiQuota: (...args: unknown[]) => consumeAiQuota(...args),
   recordAiUse: (...args: unknown[]) => recordAiUse(...args),
+  recordAiModerationFlag: (...args: unknown[]) => recordAiModerationFlag(...args),
 }));
 
-const { aiFeatures } = await import("@storybook-studio/ai");
-const { aiUseFeatures } = await import("@storybook-studio/db/access");
+const { aiFeatures, textModerationCategories } = await import("@storybook-studio/ai");
+const { aiUseFeatures, moderationCategories } = await import("@storybook-studio/db/access");
 const { aiClientFor, aiDataAccessFor } = await import("./server");
 
 const db = { synthetic: true };
@@ -32,7 +34,7 @@ const settings = {
 };
 
 beforeEach(() => {
-  for (const fn of [getBindings, getAiLevelForPage, consumeAiQuota, recordAiUse]) fn.mockReset();
+  for (const fn of [getBindings, getAiLevelForPage, consumeAiQuota, recordAiUse, recordAiModerationFlag]) fn.mockReset();
   getBindings.mockResolvedValue({ db, aiSettings: settings });
   getAiLevelForPage.mockResolvedValue({ aiLevel: "full", scope: { familyId: "fam-a", bookId: "book-a", childProfileId: "child-a" } });
 });
@@ -40,6 +42,10 @@ beforeEach(() => {
 describe("AI client wiring (SS-82)", () => {
   it("the AI-use log takes exactly the AI client's features", () => {
     expect([...aiUseFeatures].sort()).toEqual([...aiFeatures].sort());
+  });
+
+  it("every AI text moderation category can be stored as a moderation flag (SS-159)", () => {
+    for (const category of textModerationCategories) expect(moderationCategories).toContain(category);
   });
 
   it("binds every data-access function to the verified actor and this request's database", async () => {
@@ -51,6 +57,8 @@ describe("AI client wiring (SS-82)", () => {
     expect(getAiLevelForPage).toHaveBeenCalledWith({ db, actor: childA }, { pageId: "page-a" });
     expect(consumeAiQuota).toHaveBeenCalledWith({ db, actor: childA }, { pageId: "page-a", units: 1 });
     expect(recordAiUse).toHaveBeenCalledWith({ db, actor: childA }, { pageId: "page-a", feature: "story_coach", provider: "anthropic", model: "m", occurredAt });
+    await data.recordAiModerationFlag({ pageId: "page-a", feature: "word_helper", category: "profanity", flaggedAt: occurredAt });
+    expect(recordAiModerationFlag).toHaveBeenCalledWith({ db, actor: childA }, { pageId: "page-a", feature: "word_helper", category: "profanity", flaggedAt: occurredAt });
   });
 
   it("refuses every call today (no vendor with signed terms, SS-116; no flag provider, SS-169) before any quota, log or model call", async () => {
@@ -69,6 +77,7 @@ describe("AI client wiring (SS-82)", () => {
     ).rejects.toMatchObject({ reason: "provider_not_enabled" });
     expect(consumeAiQuota).not.toHaveBeenCalled();
     expect(recordAiUse).not.toHaveBeenCalled();
+    expect(recordAiModerationFlag).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });

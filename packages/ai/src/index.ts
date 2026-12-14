@@ -10,10 +10,13 @@ export { buildGatewayRequest, gatewayOrigin, isSafeProviderPath, type GatewayReq
 export {
   blockAllModerator,
   denyAllAccessCheck,
+  unavailableFlagRecorder,
   unavailableUseRecorder,
   type AiAccessCheck,
   type AiAccessDecision,
   type AiCallContext,
+  type AiFlagRecorder,
+  type AiModerationFlagEntry,
   type AiModerator,
   type AiOutputContent,
   type AiRateLimiter,
@@ -24,4 +27,5 @@ export {
 export { aiOutputLabel, type AiOutputLabel, type AiProvenance } from "./labels";
 export { aiProviderIds, isAiProviderId, isProviderEnabled, termsCleared, vendorTerms, type AiProviderId, type VendorTerms } from "./providers";
 export { bindingRateLimiter, rateLimitKeys, withinRateLimits, type RateLimitBinding } from "./rateLimits";
-export { createServerAiClient, d1RateLimiter, d1UseRecorder, type AiDataAccess, type ServerAiClientDeps } from "./wiring";
+export * from "./moderation";
+export { createServerAiClient, d1FlagRecorder, d1RateLimiter, d1UseRecorder, type AiDataAccess, type ServerAiClientDeps } from "./wiring";

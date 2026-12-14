@@ -73,6 +73,11 @@ export const moderationSources = [
   "staff",
 ] as const;
 
+/**
+ * What a moderation flag is about. The text categories after `other` come
+ * from AI text moderation (SS-159, packages/ai `textModerationCategories`,
+ * which a test keeps inside this list).
+ */
 export const moderationCategories = [
   "personal_info",
   "profanity",
@@ -80,6 +85,12 @@ export const moderationCategories = [
   "fan_art",
   "abuse_disclosure",
   "other",
+  "sexual_content",
+  "violence",
+  "self_harm",
+  "hate",
+  "dangerous_activity",
+  "grooming",
 ] as const;
 
 export const moderationStatuses = ["open", "resolved", "dismissed"] as const;

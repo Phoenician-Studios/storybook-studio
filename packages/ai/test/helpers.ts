@@ -1,6 +1,6 @@
 import type { AiClientDeps, AiRunRequest } from "../src/client";
 import type { AiGatewayConfig } from "../src/config";
-import type { AiAccessCheck, AiModerator, AiRateLimiter, AiUseEntry, AiUseRecorder } from "../src/hooks";
+import type { AiAccessCheck, AiFlagRecorder, AiModerationFlagEntry, AiModerator, AiRateLimiter, AiUseEntry, AiUseRecorder } from "../src/hooks";
 import { vendorTerms, type AiProviderId, type VendorTerms } from "../src/providers";
 
 // Synthetic data only (CLAUDE.md). The IDs, words and token are made up.
@@ -44,6 +44,11 @@ export function memoryRecorder(): AiUseRecorder & { entries: AiUseEntry[] } {
   return { entries, record: async (entry) => void entries.push(entry) };
 }
 
+export function memoryFlagRecorder(): AiFlagRecorder & { entries: AiModerationFlagEntry[] } {
+  const entries: AiModerationFlagEntry[] = [];
+  return { entries, record: async (entry) => void entries.push(entry) };
+}
+
 export interface FetchCall {
   url: string;
   init: RequestInit;
@@ -75,6 +80,7 @@ export function baseDeps(overrides: Partial<AiClientDeps> = {}): AiClientDeps {
     accessCheck: allowLight,
     rateLimiter: unlimited,
     moderator: allowAll,
+    flagRecorder: memoryFlagRecorder(),
     useRecorder: memoryRecorder(),
     registry: signedAnthropicRegistry,
     now: () => new Date("2026-12-14T12:00:00Z"),

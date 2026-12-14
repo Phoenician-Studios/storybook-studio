@@ -7,12 +7,14 @@ import { buildGatewayRequest, isSafeProviderPath } from "./gateway";
 import type {
   AiAccessCheck,
   AiCallContext,
+  AiFlagRecorder,
   AiModerator,
   AiOutputContent,
   AiRateLimiter,
   AiUseRecorder,
 } from "./hooks";
 import { aiOutputLabel, type AiOutputLabel, type AiProvenance } from "./labels";
+import { safeTextFallback } from "./moderation/fallbacks";
 import { isProviderEnabled, vendorTerms, type AiProviderId, type VendorTerms } from "./providers";
 import { withinRateLimits } from "./rateLimits";
 
@@ -27,10 +29,15 @@ import { withinRateLimits } from "./rateLimits";
 //      then the AI level against the feature, here as well;
 //   5. per-child and per-family rate limits;
 //   6. call the gateway (payload logging off, cache skipped);
-//   7. moderate the output; any failure blocks it (fail closed);
-//   8. write the per-book AI-use log (feature, page, model, time); if that
-//      fails, the output is withheld;
-//   9. return the output with its label and provenance.
+//   7. moderate the output (SS-159). A flagged output is dropped: the flag
+//      is recorded for the admin review queue (category, feature, page,
+//      time; never content) and a text feature gets its safe fallback
+//      instead; anything else is withheld. A moderator that can't check the
+//      output, or throws, withholds it (fail closed);
+//   8. write the per-book AI-use log (feature, page, model, time), for a
+//      replaced output too, since the model was called; if that fails, the
+//      output is withheld;
+//   9. return the output with its label and provenance, or the fallback.
 //
 // Nothing here logs content, prompts, outputs or IDs: only the feature,
 // provider, model, refusal reason or block category, and error class names.
@@ -77,11 +84,24 @@ export interface AiRunRequest {
   readonly readOutput: (response: Response) => Promise<AiOutputContent>;
 }
 
-export interface LabeledAiOutput {
-  readonly content: AiOutputContent;
-  readonly label: AiOutputLabel;
-  readonly provenance: AiProvenance;
-}
+export type LabeledAiOutput =
+  /** The model's output, moderated and allowed. Show `label` with it and keep `provenance`. */
+  | {
+      readonly outcome: "released";
+      readonly content: AiOutputContent;
+      readonly label: AiOutputLabel;
+      readonly provenance: AiProvenance;
+    }
+  /**
+   * Moderation dropped the model's text and this fixed, safe fallback takes
+   * its place (SS-159). Show it like any helper answer, with `label`; it has
+   * no provenance because no model wrote it. Never tell the child why.
+   */
+  | {
+      readonly outcome: "replaced";
+      readonly content: { readonly kind: "text"; readonly text: string };
+      readonly label: AiOutputLabel;
+    };
 
 export interface AiClientDeps {
   /** From `readAiGatewayConfig(env)`; null refuses every call. */
@@ -90,6 +110,8 @@ export interface AiClientDeps {
   /** Per-family and per-child limits; null refuses every call. */
   readonly rateLimiter: AiRateLimiter | null;
   readonly moderator: AiModerator;
+  /** Records a flagged output for the admin review queue (SS-110). A failure withholds the output. */
+  readonly flagRecorder: AiFlagRecorder;
   readonly useRecorder: AiUseRecorder;
   readonly fetch?: typeof fetch;
   readonly now?: () => Date;
@@ -177,7 +199,22 @@ export function createAiClient(deps: AiClientDeps): AiClient {
         log.log("error", "ai.moderation.failed", { feature, error: errorName(error) });
         block(feature, "moderation_unavailable");
       }
-      if (verdict.decision !== "allow") block(feature, verdict.category);
+      if (verdict.decision === "block") block(feature, verdict.category);
+
+      let fallback: string | null = null;
+      if (verdict.decision === "flag") {
+        log.log("warn", "ai.call.flagged", { feature, category: verdict.category, severity: verdict.severity, source: verdict.source });
+        try {
+          await deps.flagRecorder.record({ feature, pageId: context.pageId, category: verdict.category, at: now() });
+        } catch (error) {
+          log.log("error", "ai.moderation_flag.failed", { feature, error: errorName(error) });
+          block(feature, "flag_record_failed");
+        }
+        fallback = content.kind === "text" ? safeTextFallback(feature) : null;
+        if (fallback === null) block(feature, verdict.category);
+      } else if (verdict.decision !== "allow") {
+        block(feature, "unknown_verdict");
+      }
 
       const at = now();
       try {
@@ -196,8 +233,14 @@ export function createAiClient(deps: AiClientDeps): AiClient {
         throw new AiUseLogError();
       }
 
+      if (fallback !== null) {
+        log.log("info", "ai.call.replaced", { feature, provider: providerId, model });
+        return { outcome: "replaced", content: { kind: "text", text: fallback }, label: aiOutputLabel(feature) };
+      }
+
       log.log("info", "ai.call.completed", { feature, provider: providerId, model });
       return {
+        outcome: "released",
         content,
         label: aiOutputLabel(feature),
         provenance: { feature, provider: providerId, model, generatedAt: at.toISOString() },

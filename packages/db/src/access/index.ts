@@ -163,7 +163,8 @@ export {
 } from "./aiQuota";
 export { getAiLevelForPage, type AiLevelForPage } from "./aiAccess";
 export { recordAiUse, type AiUseFeature, type NewAiUse } from "./aiUse";
-export { aiUseFeatures } from "../schema/enums";
+export { recordAiModerationFlag, type NewAiModerationFlag } from "./aiModeration";
+export { aiUseFeatures, moderationCategories } from "../schema/enums";
 export {
   checkDeletionWindow,
   keepDraft,

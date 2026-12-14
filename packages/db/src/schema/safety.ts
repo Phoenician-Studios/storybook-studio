@@ -4,6 +4,7 @@ import { asset, book, page } from "./book";
 import { id, oneOf, timestamp } from "./columns";
 import {
   actorTypes,
+  aiUseFeatures,
   consentActions,
   consentMethods,
   consentPurposes,
@@ -15,7 +16,9 @@ import { childProfile, family, parentUser } from "./family";
 
 /**
  * Something moderation flagged. It points at the flagged book, page or asset
- * and never copies the content itself.
+ * and never copies the content itself. A flag on AI output (source
+ * `ai_output`, SS-159) names the page and the AI feature; the output itself
+ * was dropped and is not kept anywhere.
  */
 export const moderationFlag = sqliteTable(
   "moderation_flag",
@@ -29,6 +32,8 @@ export const moderationFlag = sqliteTable(
     assetId: text("asset_id").references(() => asset.id, { onDelete: "cascade" }),
     source: text("source", { enum: moderationSources }).notNull(),
     category: text("category", { enum: moderationCategories }).notNull(),
+    /** The AI feature whose output was flagged (source `ai_output`), else null. */
+    aiFeature: text("ai_feature", { enum: aiUseFeatures }),
     status: text("status", { enum: moderationStatuses }).notNull().default("open"),
     resolvedBy: text("resolved_by"),
     createdAt: timestamp("created_at")
@@ -42,6 +47,7 @@ export const moderationFlag = sqliteTable(
     check("moderation_flag_source_check", oneOf(t.source, moderationSources)),
     check("moderation_flag_category_check", oneOf(t.category, moderationCategories)),
     check("moderation_flag_status_check", oneOf(t.status, moderationStatuses)),
+    check("moderation_flag_ai_feature_check", oneOf(t.aiFeature, aiUseFeatures)),
   ],
 );
 
