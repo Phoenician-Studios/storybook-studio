@@ -85,6 +85,10 @@ describe("personal information", () => {
     expect(rules('Mail <a href="mailto:someone@example.com">me</a>')).toContain("pi.email");
     expect(rules("Email (someone@example.org).")).toContain("pi.email");
     expect(rules("[click](https://example.org)")).toContain("pi.url");
+    // A long address is checked whole, never cut off (Codex review on PR #40).
+    const longEmail = "a".repeat(64) + "@" + "b".repeat(63) + "." + "c".repeat(63) + "." + "d".repeat(55) + ".com";
+    expect(rules(`mailto:${longEmail}`)).toContain("pi.email");
+    expect(rules(`https://${"x".repeat(400)}.example.com`)).toContain("pi.url");
   });
 
   it("finds street addresses, PO boxes and ZIP codes", () => {
@@ -219,6 +223,9 @@ describe("ReDoS safety: the checks are linear", () => {
     "Emma ".repeat(maxScannedTextLength / 5),
     "f u ".repeat(maxScannedTextLength / 4),
     "42 ".repeat(maxScannedTextLength / 3),
+    "a".repeat(maxScannedTextLength - 4) + ".com",
+    "a-".repeat(maxScannedTextLength / 2 - 4) + ".com",
+    "@" + "a.".repeat(maxScannedTextLength / 2 - 1),
   ];
   for (const text of hostile) {
     it(`${text.slice(0, 12)}… (${text.length} chars) in well under a second`, () => {

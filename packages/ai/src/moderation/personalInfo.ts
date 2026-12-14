@@ -9,14 +9,12 @@ import type { Finding } from "./unsafeContent";
 //
 // ReDoS: there are no regexes with repetition over the whole text here. The
 // scanners walk the text once; the few regexes test one short, whitespace-free
-// chunk (at most `maxChunk` characters), are anchored, and use character
+// chunk, are anchored at the start, and use character
 // classes that can't overlap, so they can't backtrack badly.
 //
 // Every detector errs towards flagging: a false positive replaces one helpful
 // answer with the safe fallback; a false negative shows a child someone's
 // contact details.
-
-const maxChunk = 256;
 
 const pi = (rule: string): Finding => ({ category: "personal_info", severity: "high", rule: `pi.${rule}` });
 
@@ -80,7 +78,8 @@ export function hasSpelledOutNumber(words: readonly string[]): boolean {
 /**
  * Chunks for the contact checks: split at whitespace and at markup
  * delimiters (Markdown and HTML links: "[a@b.example](mailto:a@b.example)"),
- * surrounding punctuation trimmed, lowercased, each at most `maxChunk` long.
+ * surrounding punctuation trimmed, lowercased. Never truncated: a long chunk
+ * is checked whole (the checks are linear), so nothing is cut off unchecked.
  */
 function chunks(text: string): string[] {
   const out: string[] = [];
@@ -91,7 +90,7 @@ function chunks(text: string): string[] {
     const trim = "\"'()[]{}<>,;:!?.“”‘’«»*";
     while (a < b && trim.includes(piece[a]!)) a++;
     while (b > a && trim.includes(piece[b - 1]!)) b--;
-    if (a < b) out.push(piece.slice(a, Math.min(b, a + maxChunk)).toLowerCase());
+    if (a < b) out.push(piece.slice(a, b).toLowerCase());
   }
   return out;
 }
