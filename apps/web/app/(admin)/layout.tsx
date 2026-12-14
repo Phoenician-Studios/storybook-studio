@@ -14,9 +14,8 @@ export const dynamic = "force-dynamic";
 // Route group for the staff admin surface (SS-110): the moderation and
 // print-QA review queue. Only a verified staff session gets in (currentStaff,
 // SS-171), checked on the server; everyone else, parents and kid mode
-// included, gets a plain 404, so the surface doesn't announce itself. Until
-// staff sign-in lands (SS-171) currentStaff is always null and so is this
-// whole group. On staging it is also behind the Cloudflare Access
+// included, gets a plain 404, so the surface doesn't announce itself. Staff
+// sign in under the (staff) group (/admin/sign-in). On staging it is also behind the Cloudflare Access
 // application that covers the host. Each page still goes through the policy
 // layer for everything it loads. Staff-only: no child-facing screen here, and
 // no third-party scripts.

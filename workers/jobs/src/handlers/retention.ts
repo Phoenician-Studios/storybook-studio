@@ -12,6 +12,7 @@ import {
   purgeNarrationOff,
   purgeRawUploads,
   purgeResolvedModerationFlags,
+  purgeStaffAuthRecords,
   purgeUntouchedDrafts,
   purgeWithdrawnChildData,
   recordRetentionWarnings,
@@ -53,7 +54,7 @@ export interface RetentionRuleResult {
   readonly pending?: number;
 }
 
-/** A row id of the published retention schedule (packages/policy). */
+/** A row id of the published retention schedule, or of the internal staff schedule (packages/policy). */
 export type RetentionRowId = string;
 
 export interface RetentionRule {
@@ -283,6 +284,22 @@ export const signInRecordsRule: RetentionRule = {
 };
 
 /**
+ * Staff sign-in records (SS-171), the internal staff schedule
+ * (packages/policy staffRetention.ts): expired staff sessions, challenges and
+ * enrollment links, accounts disabled or never enrolled for 30 days, audit
+ * events older than a year. Counts only in the log.
+ */
+export const staffAuthRecordsRule: RetentionRule = {
+  name: "staff-auth-records",
+  enforces: ["staff_accounts", "staff_sessions", "staff_sign_in_audit"],
+  async run(ctx) {
+    const r = await purgeStaffAuthRecords(accessFor(ctx));
+    ctx.log.log("info", "retention.staff_auth_records", { ...r });
+    return { deleted: r.sessions + r.challenges + r.enrollmentLinks + r.accounts + r.auditEvents };
+  },
+};
+
+/**
  * The deletion window (SS-115): files a deletion left in the queue past the
  * 7-day target alert (error level) every night until they're gone. The rows
  * themselves are deleted at once; this watches storage, the slow part.
@@ -317,6 +334,7 @@ export const retentionRules: readonly RetentionRule[] = [
   aiVersionsRule,
   moderationFlagsRule,
   signInRecordsRule,
+  staffAuthRecordsRule,
   aiQuotaWindowsRule,
   deletedMediaRule,
   deletionWindowRule,

@@ -247,6 +247,12 @@ const cases: Case[] = [
   c("staffReview.decide", childA, bookAUnderReview, "child_not_allowed", "child"),
   c("staffReview.decide", coAuthorB, bookAUnderReview, "co_author_not_allowed", "co-author"),
   c("staffReview.decide", retentionJob, bookAUnderReview, "system_not_allowed", "no job decides a review"),
+  // SS-171: the staff admin surface. Staff only.
+  c("staffArea.enter", admin, staffQueue, true, "a verified staff member"),
+  c("staffArea.enter", parentAWithPin, staffQueue, "staff_only", "a parent, even with the grown-up PIN"),
+  c("staffArea.enter", parentC, staffQueue, "staff_only", "a parent of another family"),
+  c("staffArea.enter", childA, staffQueue, "staff_only", "a child"),
+  c("staffArea.enter", retentionJob, staffQueue, "system_not_allowed", "a job is not staff"),
 
   // The privacy dashboard (SS-66).
   c("childData.review", parentA, familyA, true, "parent, no PIN needed to look"),
@@ -369,6 +375,11 @@ const cases: Case[] = [
   c("retention.purgeSessions", retentionJob, database, true, "the nightly retention job"),
   c("retention.purgeSessions", backupJob, database, "system_not_allowed", "the backup job"),
   c("retention.purgeSessions", parentAWithPin, database, "system_only", "a parent"),
+  // SS-171: staff sign-in records, the retention job only.
+  c("retention.purgeStaffAuth", retentionJob, database, true, "the nightly retention job"),
+  c("retention.purgeStaffAuth", backupJob, database, "system_not_allowed", "the backup job"),
+  c("retention.purgeStaffAuth", admin, database, "system_only", "staff can't delete the staff audit trail"),
+  c("retention.purgeStaffAuth", parentAWithPin, database, "system_only", "a parent"),
   c("retentionNotice.read", parentA, familyA, true, "parent, no PIN needed"),
   c("retentionNotice.read", parentA, familyANoConsent, true, "parent, before or after consent"),
   c("retentionNotice.read", childA, familyA, "child_not_allowed", "a child"),
@@ -458,7 +469,7 @@ describe("authorization matrix", () => {
   ];
   // Legal holds (SS-167): family-scoped but staff-only, so other families get staff_only too.
   const staffOnly: readonly Action[] = ["legalHold.read", "legalHold.set", "legalHold.clear"];
-  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions", "legalHold.list", "legalHold.purgeRecords"];
+  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions", "retention.purgeStaffAuth", "staffArea.enter", "legalHold.list", "legalHold.purgeRecords"];
   const familyScoped = actions.filter((a) => !notFamilyScoped.includes(a) && !jobOnly.includes(a) && !staffOnly.includes(a));
 
   it.each(staffOnly)("%s: denies every parent and child, another family's included (staff_only)", (action) => {

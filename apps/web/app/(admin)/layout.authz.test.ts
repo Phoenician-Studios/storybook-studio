@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Route authorization test for the (admin) layout (SS-110): only a verified
 // staff session gets into the admin surface; everyone else gets a plain 404.
-// Until staff sign-in lands (SS-171) currentStaff is always null, so the real
-// seam denies everyone (the last case). Synthetic data only.
+// currentStaff (SS-171) builds the staff actor only from a staff session; a
+// parent or kid-mode session is null there (tested with getStaffActor in
+// packages/db). Synthetic data only.
 
 const currentStaff = vi.fn();
 vi.mock("@/lib/staff/session", () => ({ currentStaff: () => currentStaff() }));
@@ -38,11 +39,5 @@ describe("(admin) layout", () => {
     currentStaff.mockResolvedValue(staff);
     const element = await AdminLayout({ children: "page" });
     expect(JSON.stringify(element.props)).not.toContain("fam-");
-  });
-
-  it("with the real seam (no staff sign-in until SS-171), every request is a 404", async () => {
-    const real = await vi.importActual<typeof import("@/lib/staff/session")>("@/lib/staff/session");
-    currentStaff.mockImplementation(() => real.currentStaff());
-    await expect(AdminLayout({ children: "queue" })).rejects.toBeInstanceOf(NotFound);
   });
 });

@@ -1,12 +1,15 @@
 import { legalHoldTerms, type AdminActor } from "@storybook-studio/policy";
 import { parseArgs } from "node:util";
+import { cliEnvs } from "../shared/d1";
 import { z } from "zod";
 import {
   clearLegalHold,
   getFamilyLegalHolds,
+  isActiveStaffHandle,
   legalHoldReasonCode,
   legalHoldStaffClearReason,
   listActiveLegalHolds,
+  listStaffAccounts,
   setLegalHold,
   type Database,
   type LegalHoldView,
@@ -15,13 +18,15 @@ import {
 // The staff legal-hold CLI (SS-167): argument parsing and the commands, kept
 // apart from the connection (main.ts) so they can be tested on a local D1.
 // Every command goes through the data-access layer as a staff (admin) actor,
-// so the policy decides, as for any other caller. There is no staff sign-in
-// yet (SS-110): who may run this is whoever holds Cloudflare credentials
+// so the policy decides, as for any other caller. The CLI has no staff
+// sign-in of its own (that is the web app's, SS-171): who may run this is whoever holds Cloudflare credentials
 // with D1 access to the environment (docs/legal-hold.md); `--staff` records
-// which staff member it was. Output holds IDs, codes and dates only.
+// which staff member it was. Since SS-171 the handle must be an active staff
+// account in that environment (`checkStaffHandle`), which catches a mistyped
+// or made-up handle; it still doesn't prove who is typing. Output holds IDs,
+// codes and dates only.
 
-export const cliEnvs = ["local", "dev", "staging", "production"] as const;
-export type CliEnv = (typeof cliEnvs)[number];
+export { cliEnvs, type CliEnv } from "../shared/d1";
 
 /** A staff handle from the staff roster: short, lowercase, never a name or an email. */
 export const staffIdPattern = /^[a-z][a-z0-9-]{2,31}$/;
@@ -155,8 +160,30 @@ function holdLine(h: LegalHoldView): string {
   return `${h.familyId}  ${h.reasonCode}  set ${day(h.setAt)} by ${h.setBy}  expires ${day(h.expiresAt)}`;
 }
 
+/** Printed when the environment has no staff accounts yet, so the handle can't be checked. */
+export const noRosterWarning =
+  "Warning: this environment has no staff accounts yet, so --staff wasn't checked. Create yours with npm run staff-account (docs/staff-auth.md).";
+
+/**
+ * Check `--staff` against the environment's staff accounts (SS-171). Refuses
+ * a handle that isn't an active (enrolled, not disabled) staff account. While
+ * the environment has no staff accounts at all, the run goes ahead with a
+ * warning, so a hold can still be set where staff sign-in isn't deployed.
+ */
+export async function checkStaffHandle(db: Database, handle: string): Promise<"active" | "no_roster"> {
+  if (await isActiveStaffHandle(db, handle)) return "active";
+  if ((await listStaffAccounts(db)).length === 0) return "no_roster";
+  throw new CliUsageError(`--staff ${handle} isn't an active staff account in this environment (npm run staff-account -- list)`);
+}
+
 /** Run one command as the staff actor. Returns the lines to print. Errors from the data-access layer propagate. */
 export async function runCliCommand(db: Database, cmd: CliCommand, now: number = Date.now()): Promise<string[]> {
+  const roster = await checkStaffHandle(db, cmd.staff);
+  const lines = await runChecked(db, cmd, now);
+  return roster === "no_roster" ? [...lines, noRosterWarning] : lines;
+}
+
+async function runChecked(db: Database, cmd: CliCommand, now: number): Promise<string[]> {
   const ctx = { db, actor: staffActor(cmd) };
   switch (cmd.command) {
     case "list": {

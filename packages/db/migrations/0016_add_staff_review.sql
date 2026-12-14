@@ -1,4 +1,4 @@
--- SS-110: the staff review queue (0015; 0014 is SS-167's legal hold).
+-- SS-110: the staff review queue (0016; 0014 is SS-167's legal hold, 0015 SS-171's staff auth).
 -- book.review_hold / review_hold_at: a review hold apart from open flags
 -- (`needs_review`, set by the retention backstop when it deletes a flag
 -- nobody resolved; `blocked`, set by a reviewer). The release gate refuses

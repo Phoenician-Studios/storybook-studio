@@ -175,6 +175,12 @@ export interface ActionResourceMap {
    * while the book is under staff review.
    */
   "staffReview.decide": BookResource;
+  /**
+   * Open the staff admin surface (SS-171): the signed-in staff account page
+   * and, with SS-110, the review queue. Staff only. The staff session layer
+   * (`getStaffActor`) builds the admin actor; this is the check its pages run.
+   */
+  "staffArea.enter": StaffQueueResource;
 
   /** Export the whole database to the private backup bucket (SS-35). The backup job only. */
   "database.backup": DatabaseResource;
@@ -216,6 +222,14 @@ export interface ActionResourceMap {
    * which drafts will be deleted, and when. The family's parents.
    */
   "retentionNotice.read": FamilyResource;
+  /**
+   * Delete expired staff sign-in records (SS-171): staff sessions and
+   * one-time challenges past their expiry, enrollment links that ran out,
+   * staff accounts disabled or never enrolled for 30 days, and staff
+   * sign-in audit events older than a year. No family data. The retention
+   * job only.
+   */
+  "retention.purgeStaffAuth": DatabaseResource;
 
   /**
    * See a family's legal holds (SS-167): which reason codes, set by whom,
@@ -307,6 +321,7 @@ const actionList = {
   "staffQueue.review": true,
   "staffReview.viewContext": true,
   "staffReview.decide": true,
+  "staffArea.enter": true,
   "database.backup": true,
   "media.purge": true,
   "aiQuota.purgeExpired": true,
@@ -315,6 +330,7 @@ const actionList = {
   "retention.purgeNarration": true,
   "retention.purgeSessions": true,
   "retentionNotice.read": true,
+  "retention.purgeStaffAuth": true,
   "legalHold.read": true,
   "legalHold.list": true,
   "legalHold.set": true,

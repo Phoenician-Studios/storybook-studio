@@ -25,6 +25,12 @@ export interface Bindings {
    * (secrets). Never log these.
    */
   readonly authSettings: Readonly<Record<string, unknown>>;
+  /**
+   * Raw settings for staff auth (SS-171), validated by parseStaffAuthConfig:
+   * APP_ENV and APP_URL (vars), STAFF_AUTH_SECRET and TURNSTILE_SECRET_KEY
+   * (secrets), and BETTER_AUTH_SECRET only to check the two differ. Never log these.
+   */
+  readonly staffAuthSettings: Readonly<Record<string, unknown>>;
   /** TURNSTILE_SITE_KEY (a public var): the widget's site key, for the sign-up and sign-in pages. */
   readonly turnstileSiteKey: string | undefined;
   /**
@@ -73,6 +79,13 @@ export async function getBindings(): Promise<Bindings> {
       APP_URL: raw.APP_URL,
       BETTER_AUTH_SECRET: raw.BETTER_AUTH_SECRET,
       TURNSTILE_SECRET_KEY: raw.TURNSTILE_SECRET_KEY,
+    },
+    staffAuthSettings: {
+      APP_ENV: raw.APP_ENV,
+      APP_URL: raw.APP_URL,
+      STAFF_AUTH_SECRET: raw.STAFF_AUTH_SECRET,
+      TURNSTILE_SECRET_KEY: raw.TURNSTILE_SECRET_KEY,
+      BETTER_AUTH_SECRET: raw.BETTER_AUTH_SECRET,
     },
     aiSettings: {
       APP_ENV: raw.APP_ENV,

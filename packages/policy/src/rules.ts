@@ -279,6 +279,9 @@ export const rules: Rules = {
   // work, and it must stay possible after a family withdraws consent.
   "staffReview.viewContext": (_actor, resource, relation) => staffOnBookInReview(resource, relation),
   "staffReview.decide": (_actor, resource, relation) => staffOnBookInReview(resource, relation),
+  // The staff admin surface (SS-171): a verified staff session only. Parents,
+  // children and jobs never reach it.
+  "staffArea.enter": staffOnly,
 
   // The nightly backup (SS-35): the whole database, exported to a private
   // bucket with a retention limit. Only the backup job; no person, staff
@@ -309,6 +312,8 @@ export const rules: Rules = {
   },
   // The dashboard notice of a coming retention deletion: the family's parents, no PIN.
   "retentionNotice.read": parentOnly(ownFamily),
+  // Staff sign-in records (SS-171): only the nightly retention job.
+  "retention.purgeStaffAuth": retentionJobOnly,
 
   // Legal holds (SS-167): staff set, clear and see them; the retention job
   // ends expired ones and deletes old records. Never gated on consent: a

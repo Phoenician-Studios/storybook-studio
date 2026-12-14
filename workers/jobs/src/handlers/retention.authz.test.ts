@@ -15,6 +15,7 @@ import {
   retentionRules,
   retentionWarningsRule,
   signInRecordsRule,
+  staffAuthRecordsRule,
   untouchedDraftsRule,
   createWithdrawalReminderRule,
   deletedMediaRule,
@@ -407,6 +408,23 @@ describe("retention sweep: the SS-115 schedule rules", () => {
     await createRetentionHandler([signInRecordsRule])(job, { env: env(), log, attempt: 1 });
     expect((await db.prepare("SELECT id FROM auth_session WHERE id = 'sess-r6'").bind().all()).results).toEqual([]);
     expect(f.fam).toBe("fam-r6");
+  });
+
+  // SS-171: the staff sign-in records rule, in the sweep, as the retention job.
+  it("the staff auth records rule deletes expired staff sessions and old audit events, and keeps live ones", async () => {
+    const now = Date.now();
+    await exec("INSERT INTO staff_user (id, handle, name, email, email_verified, role, two_factor_enabled, created_at, updated_at) VALUES ('staff-r1', 'staff-r1', 'staff-r1', 'staff-r1@example.test', 1, 'admin', 1, 0, 0)");
+    await exec("INSERT INTO staff_auth_session (id, staff_user_id, token, expires_at, created_at, updated_at) VALUES ('ssess-old', 'staff-r1', 'tok-staff-old', ?, 0, 0)", now - 1);
+    await exec("INSERT INTO staff_auth_session (id, staff_user_id, token, expires_at, created_at, updated_at) VALUES ('ssess-live', 'staff-r1', 'tok-staff-live', ?, 0, 0)", now + 3_600_000);
+    await exec("INSERT INTO staff_auth_event (id, staff_handle, kind, occurred_at) VALUES ('sev-old', 'staff-r1', 'sign_in', ?)", now - 366 * 86_400_000);
+    await exec("INSERT INTO staff_auth_event (id, staff_handle, kind, occurred_at) VALUES ('sev-new', 'staff-r1', 'sign_in', ?)", now - 86_400_000);
+    const log = memoryLogger();
+    await createRetentionHandler([staffAuthRecordsRule])(job, { env: env(), log, attempt: 1 });
+    const sessions = (await db.prepare("SELECT id FROM staff_auth_session ORDER BY id").bind().all()).results;
+    expect(sessions).toEqual([{ id: "ssess-live" }]);
+    const events = (await db.prepare("SELECT id FROM staff_auth_event WHERE id IN ('sev-old', 'sev-new')").bind().all()).results;
+    expect(events).toEqual([{ id: "sev-new" }]);
+    expect(staffAuthRecordsRule.enforces).toEqual(["staff_accounts", "staff_sessions", "staff_sign_in_audit"]);
   });
 
   it("the deletion window alerts on files queued past the 7-day target", async () => {

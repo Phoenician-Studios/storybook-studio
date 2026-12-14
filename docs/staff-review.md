@@ -9,7 +9,7 @@ The admin moderation and print-QA queue (product plan §2 Admin / moderator, §6
 | Layer | What it does |
 |---|---|
 | Cloudflare Access (staging) | The Access application on the staging host covers `/admin` too ([environments.md](environments.md#the-staff-admin-surface-ss-110)). Production needs its own application on `/admin` before it opens |
-| `currentStaff()` (`apps/web/lib/staff/session.ts`) | The one seam: the verified staff session with the admin role, as an `AdminActor`. **Staff sign-in is SS-171.** Until it lands this returns null, so every `/admin` page is a 404 and every decision is refused |
+| `currentStaff()` (`apps/web/lib/staff/session.ts`, SS-171) | The verified staff session (password and TOTP) of an enrolled, enabled admin, as an `AdminActor`; null for everyone else, parents and kid mode included. See [staff-auth.md](staff-auth.md) |
 | `(admin)` layout and each page | 404 without a staff actor, before anything loads. A parent or kid-mode session is never staff |
 | Policy (`packages/policy`) | `staffQueue.review` (the queue), `staffReview.viewContext` and `staffReview.decide`: staff only, and only on a book that is under staff review (an open flag, a review hold or an active print job). Parents, children, co-authors, other families and jobs are denied |
 
@@ -71,7 +71,7 @@ Each resolution (approve or block on a flag, approve on a held book) records one
 
 | Data | Where | Kept |
 |---|---|---|
-| A flag's decision, who escalated it, when | `moderation_flag.decision`, `escalated_by`, `escalated_at`, `decided_at` (migration 0015) | With the flag: the `moderation_flags` row of the retention schedule |
+| A flag's decision, who escalated it, when | `moderation_flag.decision`, `escalated_by`, `escalated_at`, `decided_at` (migration 0016) | With the flag: the `moderation_flags` row of the retention schedule |
 | A book's review hold | `book.review_hold`, `review_hold_at`, `review_hold_by` (a staff ID or `job:retention`), `review_hold_child_safety` | With the book |
 | Views and decisions | `audit_log` (IDs, codes, times) | The `consent_records` row: while the account exists, plus 3 years |
 | Time to resolve | Analytics Engine, no IDs | Analytics Engine's own retention (no personal data) |
