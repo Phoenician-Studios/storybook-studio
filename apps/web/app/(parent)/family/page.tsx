@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { SignOutButton } from "@/components/account/SignOutButton";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
+import { startKidModeAction } from "@/lib/kids/actions";
 
 export const metadata: Metadata = { title: "Family" };
 
@@ -36,6 +37,23 @@ export default async function FamilyPage({ searchParams }: { readonly searchPara
           <Link href="/family/children" className="self-start font-bold text-teal">
             Your children and their AI help
           </Link>
+          <section aria-labelledby="kid-mode-h" className="flex flex-col gap-2 rounded-2xl border border-line bg-white p-5">
+            <h2 id="kid-mode-h" className="text-lg font-semibold">
+              Hand this device to your child
+            </h2>
+            <p className="leading-relaxed text-ink-muted">
+              Your child signs in with their avatar and PIN or secret pictures. Your settings, orders and sharing stay locked
+              on this device until you sign in again.
+            </p>
+            <form action={startKidModeAction}>
+              <button
+                type="submit"
+                className="min-h-12 rounded-2xl bg-teal px-5 font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+              >
+                Start kid mode
+              </button>
+            </form>
+          </section>
         </>
       ) : (
         <section aria-labelledby="consent-h" className="flex flex-col gap-2 rounded-2xl border-2 border-teal bg-white p-5">

@@ -1,25 +1,39 @@
-import type { ParentActor } from "@storybook-studio/policy";
-import { eq } from "drizzle-orm";
-import { parentUser } from "../../schema";
+import type { ChildActor, ParentActor } from "@storybook-studio/policy";
+import { and, eq, isNotNull } from "drizzle-orm";
+import { childSession, parentUser } from "../../schema";
 import type { Database } from "../db";
+import { loadFamilyScope } from "../loaders";
 import type { ParentAuth } from "./parentAuth";
 
 /**
- * The verified parent behind a request, as a policy actor, or null.
- *
- * Null when there is no valid session cookie, the session has expired, or the
- * parent hasn't verified their email (acceptance criterion: the account isn't
- * usable before that, checked here on the server as well as at sign-in).
- * The family ID comes from the database row, never from the request.
- * `grownUpPinVerified` is always false here: the grown-up PIN gate is a
- * separate, later check.
+ * A verified parent session, before kid mode is taken into account. Internal
+ * to the data-access modules: app code only ever sees the actor that
+ * `getParentActor` or `getChildActor` returns.
+ */
+export interface VerifiedSession {
+  /** Better Auth's session ID (`auth_session.id`). Never sent to the client. */
+  readonly sessionId: string;
+  readonly parent: ParentActor;
+  /**
+   * The kid-mode row on this session, or null when kid mode is off. Its
+   * `childProfileId` is null while no child is signed in, and also while the
+   * family has no VPC on record.
+   */
+  readonly kidMode: { readonly id: string; readonly childProfileId: string | null } | null;
+}
+
+/**
+ * Resolve the request's parent session. Null when there is no valid session
+ * cookie, the session has expired, or the parent hasn't verified their email
+ * (SS-60: the account isn't usable before that). The family ID comes from the
+ * database row, never from the request.
  *
  * Read-only: this never extends the session (`disableRefresh`). Server
  * Components can't set cookies, so extending the database row here would
  * leave the browser's cookie behind. Renewal happens only through the auth
  * route (`GET /api/auth/get-session`), which sends the refreshed cookie.
  */
-export async function getParentActor(auth: ParentAuth, db: Database, headers: Headers): Promise<ParentActor | null> {
+export async function resolveSession(auth: ParentAuth, db: Database, headers: Headers): Promise<VerifiedSession | null> {
   const session = await auth.api.getSession({ headers, query: { disableRefresh: true } });
   if (!session) return null;
   const [row] = await db
@@ -27,5 +41,107 @@ export async function getParentActor(auth: ParentAuth, db: Database, headers: He
     .from(parentUser)
     .where(eq(parentUser.id, session.user.id));
   if (!row || !row.emailVerified) return null;
-  return { kind: "parent", parentUserId: row.id, familyId: row.familyId, grownUpPinVerified: false };
+  const [kid] = await db
+    .select({ id: childSession.id, childProfileId: childSession.childProfileId })
+    .from(childSession)
+    .where(and(eq(childSession.authSessionId, session.session.id), eq(childSession.familyId, row.familyId)));
+  // A child acts only while the family has VPC (SS-61). If it was withdrawn
+  // while a child was signed in, the device drops back to the picker (still
+  // locked), where "I'm a grown-up" is always reachable.
+  const childProfileId =
+    kid?.childProfileId && (await loadFamilyScope(db, row.familyId)).consents.has("vpc") ? kid.childProfileId : null;
+  return {
+    sessionId: session.session.id,
+    parent: { kind: "parent", parentUserId: row.id, familyId: row.familyId, grownUpPinVerified: false },
+    kidMode: kid ? { id: kid.id, childProfileId } : null,
+  };
+}
+
+/**
+ * The verified parent behind a request, as a policy actor, or null.
+ *
+ * Null when there is no verified session (see `resolveSession`), and while
+ * the session is in kid mode (SS-64): a device handed to a child has no
+ * parent actor at all, so parent settings, checkout and sharing are closed on
+ * it until the grown-up signs in again. `grownUpPinVerified` is always false
+ * here: the grown-up PIN gate is a separate, later check.
+ */
+export async function getParentActor(auth: ParentAuth, db: Database, headers: Headers): Promise<ParentActor | null> {
+  const session = await resolveSession(auth, db, headers);
+  if (!session || session.kidMode) return null;
+  return session.parent;
+}
+
+/**
+ * The child signed in on this device, as a policy actor, or null (SS-64).
+ * A child actor exists only inside a verified parent session in kid mode,
+ * for a child of that parent's family. Children have no session, email or
+ * password of their own.
+ */
+export async function getChildActor(auth: ParentAuth, db: Database, headers: Headers): Promise<ChildActor | null> {
+  const session = await resolveSession(auth, db, headers);
+  const childProfileId = session?.kidMode?.childProfileId;
+  if (!session || !childProfileId) return null;
+  return {
+    kind: "child",
+    childProfileId,
+    familyId: session.parent.familyId,
+    parentUserId: session.parent.parentUserId,
+  };
+}
+
+/** Where a request's session stands: no parent session, a parent, or kid mode (with or without a child signed in). */
+export type KidModeState =
+  | { readonly state: "signed_out" }
+  | { readonly state: "parent" }
+  | { readonly state: "kid_mode"; readonly child: ChildActor | null };
+
+export async function getKidModeState(auth: ParentAuth, db: Database, headers: Headers): Promise<KidModeState> {
+  const session = await resolveSession(auth, db, headers);
+  if (!session) return { state: "signed_out" };
+  if (!session.kidMode) return { state: "parent" };
+  const { childProfileId } = session.kidMode;
+  return {
+    state: "kid_mode",
+    child:
+      childProfileId === null
+        ? null
+        : { kind: "child", childProfileId, familyId: session.parent.familyId, parentUserId: session.parent.parentUserId },
+  };
+}
+
+/**
+ * Turn kid mode on for this parent session (SS-64). Session bookkeeping, like
+ * Better Auth's own sign-in: it needs a verified parent who isn't already in
+ * kid mode, and writes only the kid-mode row of the caller's own session, in
+ * the caller's own family. No child is signed in yet. Returns false when there
+ * is no verified, unlocked parent session.
+ *
+ * Kid mode ends only when the parent signs out (the auth_session row and this
+ * row with it), so a child can't turn it off.
+ */
+export async function startKidMode(auth: ParentAuth, db: Database, headers: Headers): Promise<boolean> {
+  const session = await resolveSession(auth, db, headers);
+  if (!session) return false;
+  if (session.kidMode) return true;
+  await db
+    .insert(childSession)
+    .values({ authSessionId: session.sessionId, familyId: session.parent.familyId })
+    .onConflictDoNothing({ target: childSession.authSessionId });
+  return true;
+}
+
+/**
+ * Sign the current child out, back to the "who's making a book" picker. Kid
+ * mode stays on: the device stays locked to the parent area. Touches only the
+ * caller's own session row. Returns false when there was no child to sign out.
+ */
+export async function endChildSession(auth: ParentAuth, db: Database, headers: Headers): Promise<boolean> {
+  const session = await resolveSession(auth, db, headers);
+  if (!session?.kidMode?.childProfileId) return false;
+  await db
+    .update(childSession)
+    .set({ childProfileId: null, childSignedInAt: null, updatedAt: new Date() })
+    .where(and(eq(childSession.id, session.kidMode.id), isNotNull(childSession.childProfileId)));
+  return true;
 }

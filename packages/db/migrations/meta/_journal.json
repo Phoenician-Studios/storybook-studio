@@ -29,6 +29,13 @@
       "when": 1797220170712,
       "tag": "0003_add_child_ai_level",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797221531865,
+      "tag": "0004_add_kid_mode",
+      "breakpoints": true
     }
   ]
 }

@@ -22,6 +22,7 @@ import { rules } from "./rules";
 export const childDataActions: readonly Action[] = [
   "childProfile.create",
   "childProfile.update",
+  "childProfile.signIn",
   "book.create",
   "book.update",
   "book.submitForReview",

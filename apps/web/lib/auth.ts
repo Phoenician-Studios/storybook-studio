@@ -1,5 +1,16 @@
-import { createParentAuth, getParentActor, parseParentAuthConfig, type Database, type ParentAuth } from "@storybook-studio/db/access";
-import type { ParentActor } from "@storybook-studio/policy";
+import {
+  createParentAuth,
+  getChildActor,
+  getKidModeState,
+  getParentActor,
+  listKidModeProfiles,
+  parseParentAuthConfig,
+  type Database,
+  type KidModeProfile,
+  type KidModeState,
+  type ParentAuth,
+} from "@storybook-studio/db/access";
+import type { ChildActor, ParentActor } from "@storybook-studio/policy";
 import { headers } from "next/headers";
 import { getBindings } from "./bindings";
 import { emailSenderFor } from "./email";
@@ -19,7 +30,7 @@ export async function getParentAuth(): Promise<{ auth: ParentAuth; db: Database 
 
 /**
  * The verified parent for this request, or null: not signed in, email not
- * verified, or auth not configured. Build the policy actor from this, never
+ * verified, auth not configured, or the device is in kid mode (SS-64). Build the policy actor from this, never
  * from anything the client sends.
  */
 export async function currentParent(): Promise<ParentActor | null> {
@@ -37,4 +48,47 @@ export async function currentParent(): Promise<ParentActor | null> {
 /** The Turnstile site key (public) for the sign-up and sign-in widgets, or undefined if unset. */
 export async function turnstileSiteKey(): Promise<string | undefined> {
   return (await getBindings()).turnstileSiteKey;
+}
+
+/**
+ * Where this request's session stands (SS-64): signed out, a parent, or kid
+ * mode with or without a child signed in. Fails closed to signed out.
+ */
+export async function currentKidMode(): Promise<KidModeState> {
+  const requestHeaders = await headers();
+  try {
+    const { auth, db } = await getParentAuth();
+    return await getKidModeState(auth, db, requestHeaders);
+  } catch (error) {
+    serverLog.log("warn", "auth.kid_mode_failed", { error: error instanceof Error ? error.name : "unknown" });
+    return { state: "signed_out" };
+  }
+}
+
+/**
+ * The child signed in on this device under the parent's session, or null
+ * (SS-64). Build a child's policy actor from this, never from anything the
+ * client sends.
+ */
+export async function currentChild(): Promise<ChildActor | null> {
+  const requestHeaders = await headers();
+  try {
+    const { auth, db } = await getParentAuth();
+    return await getChildActor(auth, db, requestHeaders);
+  } catch (error) {
+    serverLog.log("warn", "auth.current_child_failed", { error: error instanceof Error ? error.name : "unknown" });
+    return null;
+  }
+}
+
+/** The family's children for the kid-mode picker on this device (SS-64): empty unless the session is in kid mode. */
+export async function kidModeProfiles(): Promise<KidModeProfile[]> {
+  const requestHeaders = await headers();
+  try {
+    const { auth, db } = await getParentAuth();
+    return await listKidModeProfiles(auth, db, requestHeaders);
+  } catch (error) {
+    serverLog.log("warn", "auth.kid_mode_profiles_failed", { error: error instanceof Error ? error.name : "unknown" });
+    return [];
+  }
 }

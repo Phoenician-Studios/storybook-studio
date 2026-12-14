@@ -114,6 +114,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "childProfile.read": childProfileA,
   "childProfile.update": childProfileA,
   "childProfile.delete": childProfileA,
+  "childProfile.signIn": childProfileA,
   "book.list": familyA,
   "book.create": familyA,
   "book.read": bookA,

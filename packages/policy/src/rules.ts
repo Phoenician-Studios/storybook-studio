@@ -126,6 +126,8 @@ export const rules: Rules = {
   },
   "childProfile.update": parentOnly(ownFamily),
   "childProfile.delete": parentOnly(ownFamily),
+  // A child signs in only under a parent session of their own family, and only after VPC (SS-64).
+  "childProfile.signIn": parentOnly(ownFamily, { consents: ["vpc"] }),
 
   "book.list": (_actor, _resource, relation) =>
     relation === "familyParent" || relation === "familyChild" ? allow : deny(notAllowed[relation]),
