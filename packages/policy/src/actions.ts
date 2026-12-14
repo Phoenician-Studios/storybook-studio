@@ -120,6 +120,15 @@ export interface ActionResourceMap {
    * (SS-110) reads it. The same people as `aiUse.record`.
    */
   "aiModeration.flag": PageResource;
+  /**
+   * Record a moderation flag on the book's own story text (SS-106): page
+   * text, the title, cover text, the dedication or a suggestion. The flag
+   * holds the category, the field, the page (if any) and the time, never the
+   * text. Written by the data-access layer when a save, or the release gate
+   * before print or publish, finds something with the local text checks (no
+   * vendor). Whoever works on the book's content, with VPC.
+   */
+  "storyText.flag": BookResource;
 
   "asset.read": AssetResource;
   "asset.upload": BookResource;
@@ -222,6 +231,7 @@ const actionList = {
   "aiAccess.read": true,
   "aiUse.record": true,
   "aiModeration.flag": true,
+  "storyText.flag": true,
   "asset.read": true,
   "asset.upload": true,
   "asset.delete": true,

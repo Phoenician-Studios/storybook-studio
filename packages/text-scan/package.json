@@ -1,0 +1,24 @@
+{
+  "name": "@storybook-studio/text-scan",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The local text checks (SS-159, shared since SS-106): normalisation, personal-information detection and the maintained word list. Pure, linear-time, no vendor. Used by AI output moderation (packages/ai) and story-text filters (packages/db).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./normalize": "./src/normalize.ts",
+    "./personalInfo": "./src/personalInfo.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

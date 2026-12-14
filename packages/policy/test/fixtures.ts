@@ -144,6 +144,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "aiAccess.read": coAuthorPage,
   "aiUse.record": coAuthorPage,
   "aiModeration.flag": coAuthorPage,
+  "storyText.flag": bookA,
   "asset.read": bookAssetByChild,
   "asset.upload": bookA,
   "asset.delete": bookAssetByChild,

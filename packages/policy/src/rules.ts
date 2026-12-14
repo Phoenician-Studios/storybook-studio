@@ -199,6 +199,10 @@ export const rules: Rules = {
   // AI level read. VPC (childDataActions) and ai_features (disclosures.ts) too.
   "aiUse.record": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
   "aiModeration.flag": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
+  // A flag on the book's own story text (SS-106): whoever works on the book's
+  // content, as page.create. Co-authors included, since their own page text
+  // and suggestions are scanned too. VPC (childDataActions) is checked in decide.
+  "storyText.flag": (actor, resource, relation) => contributeToBook(actor, resource, relation),
 
   "asset.read": (actor, resource, relation) => {
     if (resource.book !== null) return readBook(resource.book, relation);

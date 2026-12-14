@@ -2,7 +2,7 @@
 
 import { BLEED_IN, pageGeometry, type Box, type LayoutId, type TrimId } from "@storybook-studio/book-layout";
 import type { JSONContent } from "@tiptap/react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { addItem, addLayer, canAddLayer, findItem, removeItem, setLayerVisible, updatePlaced, itemCount } from "@/lib/drawing/edit";
 import { fillAt } from "@/lib/drawing/fill-raster";
 import { canRedo, canUndo, commit, redo, startHistory, undo, type History } from "@/lib/drawing/history";
@@ -15,12 +15,14 @@ import {
   type StickerKind,
   type Tool,
 } from "@/lib/drawing/types";
+import { plainText } from "@/lib/editor/plainText";
 import type { Speller } from "@/lib/editor/speller";
 import { browserSpeller } from "@/lib/editor/worker-speller";
 import { DrawingCanvas } from "./DrawingCanvas";
 import { LayersPanel } from "./LayersPanel";
 import { LayoutPicker } from "./LayoutPicker";
 import { PageTextBox } from "./PageTextBox";
+import { PersonalInfoPrompt } from "./PersonalInfoPrompt";
 import { PlacePanel } from "./PlacePanel";
 import { crayonColors, ToolRail } from "./ToolRail";
 
@@ -33,19 +35,30 @@ const NUDGE_IN = 0.25;
 const MIN_SIZE_IN = 0.4;
 const MAX_SIZE_IN = 6;
 
+/** How long the words rest before they're saved. */
+const SAVE_DELAY_MS = 1200;
+
+/** What saving the page's words tells the editor (the story-text filter, SS-106). */
+export interface SaveTextResult {
+  readonly personalInfo: boolean;
+}
+
 /** Junior (5–8) or Explorer (9–12). Comes from the child profile once SS-63 lands. */
 export type EditorMode = "junior" | "explorer";
 
 /**
- * One page of the book: its layout, its words and its picture. Nothing is
- * saved yet: saving pages waits for child profiles and consent (Wave 2 of the
- * plan), so everything lives only in this browser tab.
+ * One page of the book: its layout, its words and its picture. The words are
+ * saved through `onSaveText` when the caller passes one (SS-106); the editor
+ * route doesn't yet, as it loads no book, so there everything lives only in
+ * this browser tab.
  */
 export function PageEditor({
   trim,
   initialLayout = "picture_top",
   mode = "junior",
   speller: providedSpeller,
+  onSaveText,
+  saveDelayMs = SAVE_DELAY_MS,
 }: {
   trim: TrimId;
   initialLayout?: LayoutId;
@@ -53,9 +66,42 @@ export function PageEditor({
   mode?: EditorMode;
   /** Tests pass a speller; the app uses the dictionary in a web worker. */
   speller?: Speller;
+  /**
+   * Saves the page's words on the server, exactly as written (a server action
+   * calling `updatePageText`). When it reports personal information, the
+   * gentle prompt shows. Without it nothing is saved (no book loaded yet).
+   */
+  onSaveText?: (text: string) => Promise<SaveTextResult>;
+  saveDelayMs?: number;
 }) {
   const [layout, setLayout] = useState<LayoutId>(initialLayout);
   const [content, setContent] = useState<JSONContent | undefined>(undefined);
+  // The prompt shows when a save finds personal information, and stays away
+  // once dismissed until a save finds none and a later one finds some again.
+  const [personalInfo, setPersonalInfo] = useState<"none" | "showing" | "dismissed">("none");
+  const saveRef = useRef(onSaveText);
+  useEffect(() => {
+    saveRef.current = onSaveText;
+  }, [onSaveText]);
+  useEffect(() => {
+    const save = saveRef.current;
+    if (content === undefined || save === undefined) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      save(plainText(content)).then(
+        (result) => {
+          if (!current) return;
+          setPersonalInfo((was) => (!result.personalInfo ? "none" : was === "dismissed" ? "dismissed" : "showing"));
+        },
+        // A failed save leaves the words on screen; the next change tries again.
+        () => undefined,
+      );
+    }, saveDelayMs);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [content, saveDelayMs]);
   const [history, setHistory] = useState<History>(() => startHistory(emptyDrawing));
   const [tool, setTool] = useState<Tool>("crayon");
   const [color, setColor] = useState<string>(crayonColors[0].value);
@@ -250,6 +296,7 @@ export function PageEditor({
         </div>
       </div>
       <div className="flex flex-col gap-4">
+        {personalInfo === "showing" ? <PersonalInfoPrompt onDismiss={() => setPersonalInfo("dismissed")} /> : null}
         <aside className="w-[320px] rounded-[20px] bg-white p-[18px]">
           <LayoutPicker value={layout} onChange={setLayout} />
         </aside>

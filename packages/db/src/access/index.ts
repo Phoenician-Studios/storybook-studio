@@ -70,8 +70,8 @@ export {
   type ChildUploadView,
   type PlannedSection,
 } from "./childData";
-export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook } from "./books";
-export { listPages, updatePageText, type PageView } from "./pages";
+export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook, type SavedBookView } from "./books";
+export { listPages, updatePageText, type PageView, type SavedPageView } from "./pages";
 export {
   ConsentVerificationError,
   getConsentStatus,
@@ -185,3 +185,29 @@ export {
   type RetentionWarningResult,
   type SessionPurgeResult,
 } from "./retention";
+export {
+  cleanCheck,
+  rescanResolver,
+  screenSuggestionText,
+  storyTextFlagThreshold,
+  type StoryTextCheck,
+  type StoryTextField,
+  type SuggestionText,
+} from "./storyText";
+export {
+  maxBackBlurbLength,
+  maxCoverTitleLength,
+  maxDedicationLength,
+  updateCoverText,
+  type CoverTextChange,
+  type CoverTextView,
+} from "./cover";
+export {
+  approveBook,
+  BookNeedsReviewError,
+  checkBookForRelease,
+  type PersonalInfoSpot,
+  type ReleaseAction,
+  type ReleaseCheck,
+} from "./releaseGate";
+export { moderationFields } from "../schema/enums";

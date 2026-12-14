@@ -5,6 +5,7 @@ import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
 import { loadBookResource, loadFamilyScope } from "./loaders";
+import { authorizeFlagging, checkFor, flagStatements, scanStoryText, type StoryTextCheck } from "./storyText";
 
 export interface BookView {
   readonly id: string;
@@ -112,10 +113,24 @@ export async function createBook(ctx: AccessContext, familyId: string, input: Ne
   return getBook(ctx, bookId);
 }
 
-export async function updateBookTitle(ctx: AccessContext, bookId: string, title: string): Promise<BookView> {
+/** A saved book, with what the story-text filter found in its title (SS-106). */
+export type SavedBookView = BookView & { readonly textCheck: StoryTextCheck };
+
+/** Rename the book. The story-text filter (SS-106) scans the title in the same batch. */
+export async function updateBookTitle(ctx: AccessContext, bookId: string, title: string): Promise<SavedBookView> {
   const resource = await loadBookResource(ctx.db, bookId);
   await authorize(ctx, "book.update", resource, { type: "book", id: bookId });
+  if (typeof title !== "string") throw new InvalidInputError("title");
   const clean = cleanTitle(title);
-  await ctx.db.update(book).set({ title: clean, lastEditedAt: new Date() }).where(eq(book.id, bookId));
-  return getBook(ctx, bookId);
+  if (resource === null) throw new Error("authorize() lets a missing book through");
+  await authorizeFlagging(ctx, resource, bookId);
+
+  const found = scanStoryText(clean);
+  const now = new Date();
+  const target = { familyId: resource.family.familyId, bookId, pageId: null, field: "book_title" } as const;
+  await ctx.db.batch([
+    ctx.db.update(book).set({ title: clean, lastEditedAt: now }).where(eq(book.id, bookId)),
+    ...flagStatements(ctx.db, target, found, now),
+  ]);
+  return { ...(await getBook(ctx, bookId)), textCheck: checkFor(found) };
 }

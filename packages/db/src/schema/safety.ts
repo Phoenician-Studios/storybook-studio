@@ -9,6 +9,7 @@ import {
   consentMethods,
   consentPurposes,
   moderationCategories,
+  moderationFields,
   moderationSources,
   moderationStatuses,
 } from "./enums";
@@ -18,7 +19,9 @@ import { childProfile, family, parentUser } from "./family";
  * Something moderation flagged. It points at the flagged book, page or asset
  * and never copies the content itself. A flag on AI output (source
  * `ai_output`, SS-159) names the page and the AI feature; the output itself
- * was dropped and is not kept anywhere.
+ * was dropped and is not kept anywhere. A flag on the book's own story text
+ * (source `text_filter`, SS-106) names the field and, for page text and
+ * suggestions, the page; the text stays where it is and is never copied.
  */
 export const moderationFlag = sqliteTable(
   "moderation_flag",
@@ -34,6 +37,8 @@ export const moderationFlag = sqliteTable(
     category: text("category", { enum: moderationCategories }).notNull(),
     /** The AI feature whose output was flagged (source `ai_output`), else null. */
     aiFeature: text("ai_feature", { enum: aiUseFeatures }),
+    /** The story-text field a text-filter flag is about (source `text_filter`, SS-106), else null. */
+    field: text("field", { enum: moderationFields }),
     status: text("status", { enum: moderationStatuses }).notNull().default("open"),
     resolvedBy: text("resolved_by"),
     createdAt: timestamp("created_at")
@@ -48,6 +53,7 @@ export const moderationFlag = sqliteTable(
     check("moderation_flag_category_check", oneOf(t.category, moderationCategories)),
     check("moderation_flag_status_check", oneOf(t.status, moderationStatuses)),
     check("moderation_flag_ai_feature_check", oneOf(t.aiFeature, aiUseFeatures)),
+    check("moderation_flag_field_check", oneOf(t.field, moderationFields)),
   ],
 );
 

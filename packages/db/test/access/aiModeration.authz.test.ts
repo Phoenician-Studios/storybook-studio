@@ -66,7 +66,7 @@ describe("recordAiModerationFlag: allowed", () => {
     });
     // No content: no column could hold the output or the child's words.
     expect(Object.keys(rows[0]!).sort()).toEqual(
-      ["aiFeature", "assetId", "bookId", "category", "createdAt", "familyId", "id", "pageId", "resolvedAt", "resolvedBy", "source", "status"].sort(),
+      ["aiFeature", "assetId", "bookId", "category", "createdAt", "familyId", "field", "id", "pageId", "resolvedAt", "resolvedBy", "source", "status"].sort(),
     );
   });
 
