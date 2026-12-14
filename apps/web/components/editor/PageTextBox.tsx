@@ -173,7 +173,7 @@ export function PageTextBox({
       <div
         ref={frame}
         data-testid="page-text-box"
-        className="absolute overflow-hidden"
+        className="pointer-events-auto absolute overflow-hidden"
         style={{
           left: box.x * pxPerIn,
           top: box.y * pxPerIn,
@@ -194,7 +194,7 @@ export function PageTextBox({
           style={{ height: "auto", whiteSpace: "break-spaces", overflowWrap: "break-word", fontVariantLigatures: "none" }}
         />
       </div>
-      <div className="absolute left-0 right-0 top-full mt-3 flex flex-col items-center gap-2">
+      <div className="pointer-events-auto absolute left-0 right-0 top-full mt-3 flex flex-col items-center gap-2">
         <p aria-live="polite" className="text-[15px] font-bold text-error">
           {full ? "This page is full. Make it shorter or pick the “Words only” layout." : ""}
         </p>
