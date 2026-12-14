@@ -171,7 +171,16 @@ export function touchedPages(doc: Y.Doc, update: Uint8Array): Set<string> | null
   }
 
   for (const [client, ranges] of decoded.ds.clients) {
+    // What the room can see of this client: the document's structs (0 up to
+    // its state) and this update's own, where they continue from there. A
+    // deletion reaching past that is refused: Yjs would keep it pending and
+    // apply it to structs that arrive later, which nobody authorized it for.
+    let known = Y.getState(doc.store, client);
+    for (const s of local.get(client) ?? []) {
+      if (s.id.clock <= known) known = Math.max(known, s.id.clock + s.length);
+    }
     for (const { clock, len } of ranges) {
+      if (clock + len > known) return null;
       const mine = local.get(client) ?? [];
       for (const s of mine) {
         if (s.id.clock + s.length <= clock || s.id.clock >= clock + len || !(s instanceof Y.Item)) continue;
@@ -195,6 +204,16 @@ export function touchedPages(doc: Y.Doc, update: Uint8Array): Set<string> | null
     pages.add(id);
   }
   return pages;
+}
+
+/** Whether an update carries nothing: no new structs and no deletions (a sync reply from someone with nothing new). */
+export function isEmptyUpdate(update: Uint8Array): boolean {
+  try {
+    const decoded = Y.decodeUpdate(update);
+    return decoded.structs.length === 0 && decoded.ds.clients.size === 0;
+  } catch {
+    return false;
+  }
 }
 
 /** The pages (roots) a local transaction changed, for crediting the change to its sender. */

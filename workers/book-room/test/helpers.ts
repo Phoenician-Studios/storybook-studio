@@ -31,7 +31,7 @@ export function parentTicket(id = "parent-a", sessionId = `session-${id}`): Book
 }
 
 export function childTicket(id = "child-a"): BookRoomTicket {
-  return { sessionId: "session-parent-a-kid", actor: { kind: "child", childProfileId: id, familyId: "fam-a", parentUserId: "parent-a" } };
+  return { sessionId: `session-kid-${id}`, actor: { kind: "child", childProfileId: id, familyId: "fam-a", parentUserId: "parent-a" } };
 }
 
 export function accessFor(editable: readonly string[], texts: Readonly<Record<string, string>> = {}): BookRoomAccess {
@@ -63,6 +63,8 @@ export class TestRoom {
   readonly writeBacks: { ticket: BookRoomTicket; pageId: string; text: string }[] = [];
   alarm: number | null = null;
   failWriteBacks = false;
+  /** While set, write-backs wait for it (a slow D1). */
+  writeBackGate: Promise<void> | null = null;
   wiped = 0;
   /** What `access.check` answers for a ticket's session (or throws). */
   checks = new Map<string, () => BookRoomAccess>();
@@ -76,6 +78,7 @@ export class TestRoom {
     },
     writeBack: async (ticket, pageId, text) => {
       if (this.failWriteBacks) throw new Error("synthetic d1 outage");
+      if (this.writeBackGate !== null) await this.writeBackGate;
       this.writeBacks.push({ ticket, pageId, text });
     },
   };

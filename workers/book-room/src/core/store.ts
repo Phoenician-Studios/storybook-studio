@@ -157,6 +157,11 @@ export class RoomStore {
     );
   }
 
+  /** Record what reached D1 but keep the page pending (it changed again meanwhile). */
+  setWrittenKeepEditor(pageId: string, written: string): void {
+    this.sql.exec(`UPDATE page_sync SET written = ? WHERE page_id = ?`, written, pageId);
+  }
+
   setEditor(pageId: string, editor: BookRoomTicket): void {
     this.sql.exec(`UPDATE page_sync SET editor = ? WHERE page_id = ?`, JSON.stringify(editor), pageId);
   }

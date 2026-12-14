@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 import type { BookRoomAccess, BookRoomPage, BookRoomTicket } from "@storybook-studio/db/access/book-room";
-import { changedPages, clearPage, documentPageIds, pageText, setPageText, touchedPages } from "./document";
+import { changedPages, clearPage, documentPageIds, isEmptyUpdate, pageText, setPageText, touchedPages } from "./document";
 import {
   chunkBytes,
   compactAfterUpdates,
@@ -301,6 +301,12 @@ export class RoomCore {
       socket.send(encodeSync({ kind: "step2", update }));
       return;
     }
+    if (!counted.canEdit) {
+      // Someone who may only watch sends nothing but empty sync replies.
+      if (isEmptyUpdate(message.update)) return;
+      this.send(socket, { type: "notice", code: "read_only" });
+      return;
+    }
     const touched = touchedPages(doc, message.update);
     if (touched === null) {
       this.send(socket, { type: "notice", code: "refused" });
@@ -309,10 +315,6 @@ export class RoomCore {
     }
     if (touched.size === 0) {
       Y.applyUpdate(doc, message.update, socket);
-      return;
-    }
-    if (!counted.canEdit) {
-      this.send(socket, { type: "notice", code: "read_only" });
       return;
     }
     const editable = new Set(counted.editable);
@@ -484,7 +486,9 @@ export class RoomCore {
       for (const ticket of candidates) {
         try {
           await this.access.writeBack(ticket, row.pageId, text);
-          this.store.setWritten(row.pageId, text);
+          // Changes that arrived while D1 was writing keep the page pending.
+          if (pageText(this.ensureDoc(), row.pageId) === text && !this.editors.has(row.pageId)) this.store.setWritten(row.pageId, text);
+          else this.store.setWrittenKeepEditor(row.pageId, text);
           done = true;
           break;
         } catch {

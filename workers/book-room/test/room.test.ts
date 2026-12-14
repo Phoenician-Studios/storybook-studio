@@ -120,6 +120,32 @@ describe("who may change what", () => {
     expect(writer.doc.getXmlFragment(`page:${pageChild}`).length).toBe(1);
   });
 
+  it("someone who may only watch can't send a deletion aimed at changes still on their way (it would erase them later)", async () => {
+    const room = new TestRoom();
+    const child = room.device(childTicket(), accessFor([pageChild, pageParent], { [pageChild]: "Mine" }));
+    const sibling = room.device(childTicket("sibling-a"), accessFor([], { [pageChild]: "Mine" }));
+    child.connect();
+    sibling.connect();
+    await room.drain();
+    // The sibling learns the child's next words out of band and deletes them before they arrive.
+    const scratch = new Y.Doc();
+    Y.applyUpdate(scratch, Y.encodeStateAsUpdate(child.doc));
+    child.type(pageChild, " and more");
+    Y.applyUpdate(scratch, Y.encodeStateAsUpdate(child.doc));
+    const sv = Y.encodeStateVector(scratch);
+    ((scratch.getXmlFragment(`page:${pageChild}`).get(0) as Y.XmlElement).get(0) as Y.XmlText).delete(4, 9);
+    sibling.socket?.send(encodeSync({ kind: "update", update: Y.encodeStateAsUpdate(scratch, sv) }));
+    await room.drain();
+    expect(sibling.states.at(-1)?.notice).toBe("read_only");
+    expect(child.text(pageChild)).toBe("Mine and more");
+    await room.runTimers(); // the flush (a pending flush keeps the object in memory)
+    room.hibernate();
+    const reader = room.device(parentTicket("parent-a", "s-reader"), accessFor([pageChild, pageParent], { [pageChild]: "Mine" }));
+    reader.connect();
+    await room.drain();
+    expect(reader.text(pageChild)).toBe("Mine and more");
+  });
+
   it("an invited co-author may change their own page but not the child's", async () => {
     const room = new TestRoom();
     const child = room.device(childTicket(), accessFor([pageChild, pageParent]));
@@ -327,6 +353,35 @@ describe("snapshots and the write-back to D1", () => {
     await room.core.alarm();
     expect(room.writeBacks.map((w) => w.text)).toEqual(["Must reach D1", "Must reach D1 again"]);
     expect(room.alarm).toBeNull();
+  });
+
+  it("keeps a page pending when it changes while its write-back is in flight", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild, pageParent]));
+    a.connect();
+    await room.drain();
+    a.type(pageParent, "First");
+    await room.drain();
+    let release: () => void = () => undefined;
+    room.writeBackGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    room.clock.t += snapshotIntervalMs;
+    const snapshot = room.core.snapshot();
+    await new Promise((r) => setTimeout(r, 0));
+    // Meanwhile: another change, flushed.
+    a.type(pageParent, " second");
+    await room.drain();
+    await room.runTimers();
+    release();
+    room.writeBackGate = null;
+    await snapshot;
+    expect(room.writeBacks.map((w) => w.text)).toEqual(["First"]);
+    // D1 now holds what the first write-back wrote.
+    room.checks.set(a.ticket.sessionId, () => accessFor([pageChild, pageParent], { [pageParent]: "First" }));
+    room.clock.t += recheckIntervalMs;
+    await room.core.alarm();
+    expect(room.writeBacks.map((w) => w.text)).toEqual(["First", "First second"]);
   });
 
   it("stops retrying a write-back while idle after the limit, until someone connects", async () => {

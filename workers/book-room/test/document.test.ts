@@ -37,6 +37,9 @@ describe("touchedPages", () => {
     expect(touchedPages(server, typed)).toEqual(new Set(["p1"]));
     const added = edit((doc) => doc.getXmlFragment("page:p2").insert(0, [new Y.XmlElement("paragraph")]));
     expect(touchedPages(server, added)).toEqual(new Set(["p2"]));
+    // The room has the changes above by the time a deletion of them arrives.
+    Y.applyUpdate(server, typed);
+    Y.applyUpdate(server, added);
     const deleted = edit((doc) => doc.getXmlFragment("page:p1").delete(0, 1));
     expect(touchedPages(server, deleted)).toEqual(new Set(["p1"]));
   });
@@ -73,6 +76,34 @@ describe("touchedPages", () => {
     const { server: s2, edit: e2 } = setup();
     expect(touchedPages(s2, e2((doc) => doc.getArray("page:p1").insert(0, [new Y.Doc()])))).toBeNull();
     expect(touchedPages(s2, e2((doc) => doc.getArray("page:p2").insert(0, [new Uint8Array([1, 2])])))).toBeNull();
+  });
+
+  it("refuses a deletion that reaches past what the room has (it would apply to later, unchecked changes)", () => {
+    const { server } = setup((doc) => setPageText(doc, "p1", "Hello", "seed"));
+    const author = new Y.Doc();
+    Y.applyUpdate(author, Y.encodeStateAsUpdate(server));
+    // The author types more; the room hasn't received it yet.
+    const before = Y.encodeStateVector(author);
+    ((author.getXmlFragment("page:p1").get(0) as Y.XmlElement).get(0) as Y.XmlText).insert(5, " later words");
+    const future = Y.encodeStateAsUpdate(author, before);
+    const decoded = Y.decodeUpdate(future);
+    const item = decoded.structs[0] as Y.Item;
+    // A deletion-only update for those not-yet-known clocks.
+    const ds = new Y.Doc();
+    const deletion = (() => {
+      const scratch = new Y.Doc();
+      Y.applyUpdate(scratch, Y.encodeStateAsUpdate(author));
+      const sv = Y.encodeStateVector(scratch);
+      ((scratch.getXmlFragment("page:p1").get(0) as Y.XmlElement).get(0) as Y.XmlText).delete(5, 12);
+      return Y.encodeStateAsUpdate(scratch, sv);
+    })();
+    void ds;
+    expect(item.id.clock).toBeGreaterThanOrEqual(Y.getState(server.store, item.id.client));
+    expect(Y.decodeUpdate(deletion).ds.clients.size).toBe(1);
+    expect(touchedPages(server, deletion)).toBeNull();
+    // Once the room has the words, the same deletion is placeable (on p1).
+    Y.applyUpdate(server, future);
+    expect(touchedPages(server, deletion)).toEqual(new Set(["p1"]));
   });
 
   it("refuses garbage and accepts an empty update", () => {
