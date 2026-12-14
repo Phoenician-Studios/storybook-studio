@@ -19,7 +19,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   createChildDataArchive: (...args: unknown[]) => createChildDataArchive(...args),
 }));
 
-const { AccessDeniedError, ArchiveRateLimitedError, ArchiveTooLargeError } = await import("@storybook-studio/db/access");
+const { AccessDeniedError, ArchiveInterruptedError, ArchiveRateLimitedError, ArchiveTooLargeError } = await import("@storybook-studio/db/access");
 const { POST } = await import("./route");
 
 const origin = "http://localhost:3000";
@@ -84,5 +84,7 @@ describe("POST /settings/privacy/export/archive", () => {
     expect((await POST(request())).headers.get("Location")).toBe(`${origin}/settings/privacy?exportError=too_large#download`);
     createChildDataArchive.mockRejectedValueOnce(new ArchiveRateLimitedError());
     expect((await POST(request())).headers.get("Location")).toBe(`${origin}/settings/privacy?exportError=rate_limited#download`);
+    createChildDataArchive.mockRejectedValueOnce(new ArchiveInterruptedError());
+    expect((await POST(request())).headers.get("Location")).toBe(`${origin}/settings/privacy?exportError=failed#download`);
   });
 });

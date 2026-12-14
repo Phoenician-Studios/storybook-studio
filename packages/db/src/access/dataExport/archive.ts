@@ -1,5 +1,6 @@
+import { retentionPeriods } from "@storybook-studio/policy";
 import { and, asc, count, eq, gt, sql } from "drizzle-orm";
-import { asset, auditLog, dataExport } from "../../schema";
+import { asset, auditLog, dataExport, mediaDeletion } from "../../schema";
 import { authorize } from "../authorize";
 import { childPages, notOnLegalHold } from "../childDeletion";
 import { exportChildData, type ChildDataExport } from "../childData";
@@ -9,7 +10,7 @@ import { clock, type MediaBucket, type MediaContext } from "../media/context";
 import { newExportKey } from "../media/keys";
 import { purgeQueuedMedia } from "../media/purge";
 import { importSigningKey, signedUrlTtlMs, signGrant } from "../media/tokens";
-import { ArchiveRateLimitedError, ArchiveTooLargeError } from "./errors";
+import { ArchiveInterruptedError, ArchiveRateLimitedError, ArchiveTooLargeError } from "./errors";
 import { dataExportDeletionStatements } from "./store";
 import { zipLength, zipStream, type ZipEntry } from "./zip";
 
@@ -38,8 +39,17 @@ export const maxArchiveBytes = 250 * 1024 * 1024;
 /** Most ZIPs a family can make in 24 hours. Each one reads every drawing again. */
 export const maxArchivesPerDay = 10;
 
-/** How long a ZIP is kept at most (retention schedule row `data_exports`). */
-export const dataExportTtlMs = 24 * 60 * 60 * 1000;
+const hourMs = 60 * 60 * 1000;
+
+/**
+ * When a ZIP expires: the posted maximum (retention schedule row
+ * `data_exports`, 24 hours) less one run of the hourly clean-up, so the run
+ * after expiry deletes it within the 24 hours (SS-166).
+ */
+export const dataExportTtlMs = (retentionPeriods.dataExportHours - retentionPeriods.dataExportSweepHours) * hourMs;
+
+/** The rate-limit window: one day. */
+const rateWindowMs = 24 * hourMs;
 
 
 const extensions: Record<string, string> = {
@@ -181,7 +191,7 @@ export async function createChildDataArchive(ctx: AccessContext, media: MediaCon
   const [recent] = await ctx.db
     .select({ n: count() })
     .from(auditLog)
-    .where(and(eq(auditLog.familyId, familyId), eq(auditLog.action, "child_data.archived"), gt(auditLog.occurredAt, new Date(now - dataExportTtlMs))));
+    .where(and(eq(auditLog.familyId, familyId), eq(auditLog.action, "child_data.archived"), gt(auditLog.occurredAt, new Date(now - rateWindowMs))));
   if (Number(recent?.n ?? 0) >= maxArchivesPerDay) throw new ArchiveRateLimitedError();
 
   const data = await exportChildData(ctx, familyId);
@@ -268,6 +278,18 @@ export async function createChildDataArchive(ctx: AccessContext, media: MediaCon
       .where(eq(dataExport.id, exportId))
       .catch(() => undefined);
     throw error;
+  }
+
+  // A deletion of the family's data, or a newer ZIP, may have removed the row
+  // while the bytes were in flight; it purged the key before the object
+  // existed. Queue the key again and delete it now, so no ZIP is left in R2
+  // untracked (the nightly media rule retries if R2 fails here).
+  const [still] = await ctx.db.select({ id: dataExport.id }).from(dataExport).where(eq(dataExport.id, exportId));
+  if (!still) {
+    const requestId = crypto.randomUUID();
+    await ctx.db.insert(mediaDeletion).values({ r2Key, requestId, familyId }).onConflictDoNothing({ target: mediaDeletion.r2Key });
+    await purgeQueuedMedia(ctx.db, bucket, requestId);
+    throw new ArchiveInterruptedError();
   }
 
   await ctx.db.insert(auditLog).values({

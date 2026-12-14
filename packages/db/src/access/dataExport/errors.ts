@@ -16,3 +16,14 @@ export class ArchiveRateLimitedError extends Error {
     super("Too many downloads today");
   }
 }
+
+/**
+ * The family's data was deleted (or a newer ZIP replaced this one) while the
+ * ZIP was being written. Its object is deleted too; nothing is kept.
+ */
+export class ArchiveInterruptedError extends Error {
+  override readonly name = "ArchiveInterruptedError";
+  constructor() {
+    super("The download was replaced or its data deleted while it was being made");
+  }
+}

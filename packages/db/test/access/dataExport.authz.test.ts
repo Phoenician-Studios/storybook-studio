@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   AccessDeniedError,
+  ArchiveInterruptedError,
   ArchiveRateLimitedError,
   ArchiveTooLargeError,
   createChildDataArchive,
@@ -194,7 +195,8 @@ describe("createChildDataArchive (childData.export, grown-up PIN)", () => {
     const { row, bytes } = await storedZip(famX);
     expect(row.r2Key).toMatch(/^export\/[0-9a-f-]{36}$/);
     expect(row.byteSize).toBe(bytes.byteLength);
-    expect(row.expiresAt.getTime() - row.createdAt.getTime()).toBe(24 * 60 * 60 * 1000);
+    // 23 hours: the hourly clean-up after expiry deletes it within the posted 24 (SS-166 review).
+    expect(row.expiresAt.getTime() - row.createdAt.getTime()).toBe(23 * 60 * 60 * 1000);
 
     const files = readZip(bytes);
     const names = [...files.keys()];
@@ -352,6 +354,31 @@ describe("readDataExport (the signed URL, one download)", () => {
     now = issuedAt;
     await db.update(dataExport).set({ expiresAt: new Date(now - 1) });
     expect(await download(withPin(parentX), token)).toMatchObject({ ok: false, reason: "export_gone" });
+  });
+});
+
+describe("a deletion while the ZIP is being written (SS-166 review)", () => {
+  it("a child deleted mid-upload leaves no ZIP in R2: the object is queued again and deleted", async () => {
+    await db.insert(childProfile).values({ id: "kid-x4", familyId: famX, nickname: "Kid X Four", ageBand: "5-8", avatar: "avatar-cat", pinHash: "hash:synthetic" });
+    let writtenKey: string | null = null;
+    // R2 that runs the parent's deletion of a child (which removes the family's ZIP rows) just before the ZIP lands.
+    const racing: MediaBucket = {
+      get: (k) => bucket.get(k),
+      delete: (k) => bucket.delete(k),
+      put: async (k, value, options) => {
+        if (k.startsWith("export/")) {
+          writtenKey = k;
+          await deleteChildProfile(as(withPin(parentX)), media(), "kid-x4");
+        }
+        return bucket.put(k, value, options);
+      },
+    };
+    await expect(createChildDataArchive(as(withPin(parentX)), { ...media(), bucket: racing }, famX)).rejects.toBeInstanceOf(ArchiveInterruptedError);
+    expect(writtenKey).not.toBeNull();
+    expect(await bucket.get(writtenKey!)).toBeNull();
+    expect(await db.select().from(dataExport)).toEqual([]);
+    expect(await db.select().from(mediaDeletion).where(eq(mediaDeletion.r2Key, writtenKey!))).toEqual([]);
+    expect(await db.select().from(auditLog).where(and(eq(auditLog.familyId, famX), eq(auditLog.action, "child_data.archived")))).toEqual([]);
   });
 });
 

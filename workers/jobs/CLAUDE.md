@@ -10,7 +10,7 @@ The background jobs Worker (SS-33): queue consumers for print rendering, vendor 
 | `src/messages.ts` | zod schemas for every queue message (IDs only, strict). `@storybook-studio/jobs/messages` for producers |
 | `src/consumer.ts` | Validates each message, runs its handler, acks or retries it with exponential backoff |
 | `src/index.ts` | Worker entry: routes a batch by queue name, and the cron to `handlers/retention-cron.ts` |
-| `src/handlers/` | One module per job type, plus `dead-letter.ts` (alerts), `retention-cron.ts` and `backup-cron.ts` (the nightly D1 export, as the backup system actor) |
+| `src/handlers/` | One module per job type, plus `dead-letter.ts` (alerts), `retention-cron.ts`, `backup-cron.ts` (the nightly D1 export, as the backup system actor) and `data-export-cron.ts` (the hourly clean-up of the parents' download ZIPs, SS-166, as the retention system actor) |
 | `src/runtime.ts` | Structural types for the Workers runtime pieces used (batches, messages, producers, `Env`) |
 | `src/log.ts` | Structured JSON logs, scrubbed by `@storybook-studio/observability`; error level is what alerts |
 | `wrangler.jsonc` | Consumers, DLQs, the crons, the retention producer, the D1 binding, the backups bucket, the media bucket (SS-66) and the `RETENTION_METRICS` Analytics Engine dataset (SS-115), per environment (local, dev, staging, production) |

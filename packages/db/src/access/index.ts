@@ -81,6 +81,7 @@ export {
   type PlannedSection,
 } from "./childData";
 export {
+  ArchiveInterruptedError,
   ArchiveRateLimitedError,
   ArchiveTooLargeError,
   createChildDataArchive,

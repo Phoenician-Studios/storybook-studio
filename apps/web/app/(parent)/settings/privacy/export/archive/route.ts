@@ -1,4 +1,4 @@
-import { AccessDeniedError, ArchiveRateLimitedError, ArchiveTooLargeError, createChildDataArchive } from "@storybook-studio/db/access";
+import { AccessDeniedError, ArchiveInterruptedError, ArchiveRateLimitedError, ArchiveTooLargeError, createChildDataArchive } from "@storybook-studio/db/access";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { errorName, serverLog } from "@/lib/log";
@@ -37,6 +37,8 @@ export async function POST(request: Request): Promise<Response> {
     }
     if (error instanceof ArchiveTooLargeError) return failed(request, "too_large");
     if (error instanceof ArchiveRateLimitedError) return failed(request, "rate_limited");
+    // The family's data was deleted, or a newer ZIP made, at the same moment: nothing was kept.
+    if (error instanceof ArchiveInterruptedError) return failed(request, "failed");
     serverLog.log("error", "privacy.archive_failed", { error: errorName(error), alert: true });
     return failed(request, "failed");
   }

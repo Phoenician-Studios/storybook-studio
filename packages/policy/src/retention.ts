@@ -95,6 +95,13 @@ export const retentionPeriods = {
    * taken (COPPA §312.10), and a day covers a slow or interrupted download.
    */
   dataExportHours: 24,
+  /**
+   * How often the download-ZIP clean-up runs (workers/jobs, hourly). A ZIP
+   * expires `dataExportHours - dataExportSweepHours` after it was made, so the
+   * next run deletes it within `dataExportHours` even if it was never
+   * downloaded (SS-166).
+   */
+  dataExportSweepHours: 1,
 } as const;
 
 /**

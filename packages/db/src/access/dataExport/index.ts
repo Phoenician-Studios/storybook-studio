@@ -12,5 +12,5 @@ export {
   type ChildDataArchiveIndex,
 } from "./archive";
 export { readDataExport, type DataExportDownload } from "./download";
-export { ArchiveRateLimitedError, ArchiveTooLargeError } from "./errors";
+export { ArchiveInterruptedError, ArchiveRateLimitedError, ArchiveTooLargeError } from "./errors";
 export { purgeDataExports, type DataExportPurgeResult } from "./store";
