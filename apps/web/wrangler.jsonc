@@ -18,9 +18,15 @@
 // Object namespaces belong to the Worker that declares the class, so each
 // environment gets its own as soon as a class ships (workers/book-room).
 //
-// workers_dev and preview_urls are off: the account has no workers.dev
-// subdomain yet, and no environment is public until routes or custom domains
-// are chosen. Secrets: `wrangler secret put <NAME> --env <env>`, a separate
+// Public access (SS-162): only staging is reachable, on its workers.dev URL
+// (https://storybook-studio-web-staging.storybook-studio-app.workers.dev),
+// and only through the Cloudflare Access application in front of that
+// hostname, which lets in members of the Storybook Studio team Access group.
+// The Access application was created before workers_dev was turned on here;
+// never turn workers_dev on for an environment without one. Local, dev and
+// production keep workers_dev off, and preview_urls stay off everywhere
+// (preview hostnames aren't covered by the Access application). The
+// production domain is still open (SS-47). Secrets: `wrangler secret put <NAME> --env <env>`, a separate
 // value per environment; locally, .dev.vars (gitignored).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
@@ -53,9 +59,9 @@
   "vars": {
     "APP_ENV": "local",
     // Turnstile (SS-60). Locally: Cloudflare's published test site key, which
-    // always passes. Deployed environments get their widget's site key here
-    // once a hostname is chosen (docs/auth.md); until then sign-up and
-    // sign-in are unavailable there (fail closed). APP_URL comes from
+    // always passes. Staging has its own widget's site key (SS-162); dev
+    // and production get theirs once they have a hostname (docs/auth.md), and
+    // until then sign-up and sign-in are unavailable there (fail closed). APP_URL comes from
     // .dev.vars locally and is set per environment with its hostname.
     "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
   },
@@ -162,10 +168,15 @@
     },
     "staging": {
       "name": "storybook-studio-web-staging",
-      "workers_dev": false,
+      // Behind Cloudflare Access (SS-162): team only. Synthetic data only.
+      "workers_dev": true,
       "preview_urls": false,
       "vars": {
-        "APP_ENV": "staging"
+        "APP_ENV": "staging",
+        "APP_URL": "https://storybook-studio-web-staging.storybook-studio-app.workers.dev",
+        // Public site key of the staging Turnstile widget (that hostname only).
+        // Its secret is the TURNSTILE_SECRET_KEY Worker secret.
+        "TURNSTILE_SITE_KEY": "0x4AAAAAAGui3VR3umtvKJpz"
       },
       "services": [
         {

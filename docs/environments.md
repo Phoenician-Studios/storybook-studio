@@ -15,14 +15,43 @@ Set up with Jira **SS-29**. Each environment has its own Worker, D1 database, R2
 | Backups bucket (SS-35, private, 30-day expiry) | `storybook-studio-dev-backups` | `storybook-studio-staging-backups` | `storybook-studio-production-backups` |
 | Analytics Engine dataset (SS-35, binding `ANALYTICS`) | `storybook_studio_dev_product_events` | `storybook_studio_staging_product_events` | `storybook_studio_production_product_events` |
 | `APP_ENV` var | `dev` | `staging` | `production` |
+| Reachable at | nowhere (closed) | `https://storybook-studio-web-staging.storybook-studio-app.workers.dev`, team only, behind Cloudflare Access | nowhere (closed, domain is SS-47) |
 | Deployed by | manual run of the Deploy workflow (any branch) | CI on every merge to `main` | manual run of the Deploy workflow from `main` |
 
 The top level of `wrangler.jsonc` is **local only** (`npm run preview`, `wrangler dev`, the dry run). Its D1 ID is an all-zero placeholder, so `wrangler deploy` without `--env` fails rather than creating a fourth Worker.
 
 - **Durable Objects:** a namespace belongs to the Worker that declares the class, and each environment has its own Worker, so each gets its own namespace when the first class ships (`workers/book-room`). Add the binding and the migration to every environment then.
 - **Queues:** the four job queues, their dead-letter queues, retries and the nightly retention cron are described in [background-jobs.md](background-jobs.md) (SS-33). `workers/jobs` consumes them; `apps/web` produces to `print-render`, `vendor-submit` and `ai-jobs`. The original `storybook-studio-<env>-jobs` and `-jobs-dlq` queues from SS-29 are no longer bound to anything.
-- **Public access:** `workers_dev` and `preview_urls` are off and there are no routes yet, so no environment is reachable from the internet. Choosing a custom domain or the account's `workers.dev` subdomain is a separate decision. Production must stay closed to real families until the consent flow is reviewed and live (product plan, section 8).
+- **Public access:** only **staging** is reachable, on its `workers.dev` URL and only through Cloudflare Access (SS-162, see [Staging access](#staging-access) below). Dev and production keep `workers_dev` off and have no routes, so they are not reachable from the internet. `preview_urls` are off everywhere. The production domain is still open (SS-47). Production must stay closed to real families until the consent flow is reviewed and live (product plan, section 8).
 - **R2** buckets are private (no public bucket or `r2.dev` URL). Files are served through signed, short-lived URLs only; see [media-storage.md](media-storage.md) (SS-32), including the `raw/` lifecycle rule.
+
+## Staging access
+
+Staging is for the team only (SS-162). A Cloudflare Access application covers its `workers.dev` hostname and lets in **only members of the Storybook Studio team Access group, managed in the Zero Trust dashboard** (Zero Trust → Access → Access groups). Everyone else is stopped at the Access login before any request reaches the Worker. Sessions last about 24 hours.
+
+**Only synthetic data on staging.** Staging has real sign-up and child-profile screens, but it is a test environment. Never enter a real child's name, photo, voice, drawing or details, or a real family's address. Use made-up names (for example "Test Parent", "Pip") and an email address you own.
+
+### How a team member signs in
+
+1. Open https://storybook-studio-web-staging.storybook-studio-app.workers.dev. You land on the Cloudflare Access login.
+2. Choose **One-time PIN** and enter your email address, or choose **Cloudflare** if you are a member of the Cloudflare account.
+3. For a one-time PIN, open the email from Cloudflare Access and enter the code. It only works for addresses in the team group; other addresses get no usable code.
+4. You are now on staging for about 24 hours. To sign out of Access, open `/cdn-cgi/access/logout` on the staging URL.
+
+To add or remove a person, edit the Storybook Studio team Access group in the Zero Trust dashboard. Don't add emails to the Access application's policy directly, and don't write the group's addresses in this repo, Jira or PRs.
+
+### What protects it
+
+| Piece | Where |
+|---|---|
+| Access application "Storybook Studio staging" (self-hosted, the staging `workers.dev` hostname), identity providers One-time PIN and Cloudflare, session 24 h | Zero Trust → Access → Applications |
+| Its one policy: Allow, include the Storybook Studio team group (by reference) | The application's Policies tab |
+| `workers_dev: true` for `env.staging` only; `preview_urls: false` everywhere | `apps/web/wrangler.jsonc` |
+| Smoke check: without an Access login, `/`, `/sign-up`, `/sign-in`, `/api/auth/get-session`, `/family` and `/media/…` must each redirect to the Access login | `npm run smoke:staging` (`apps/web/scripts/smoke-staging.mjs`); CI runs it after every staging deploy |
+
+The Access application must exist before `workers_dev` is turned on for any environment, and it must keep covering the hostname. Preview URLs (`<version>-storybook-studio-web-staging.…workers.dev`) are not covered by it, which is why they stay off. If the smoke check fails, treat staging as public: turn `workers_dev` off for staging (or fix the Access application) first, then investigate.
+
+The smoke check can't sign in, so it doesn't prove what a team member sees. After a change to Access, a team member signs in as above and opens `/sign-in`.
 
 ## Deploying and migrating
 
@@ -49,7 +78,7 @@ The commands CI runs, from the repo root:
 - App secrets (auth keys, Stripe, AI Gateway and so on) are set per environment with `wrangler secret put <NAME> --env <dev|staging|production>`, from `apps/web`, with a different value in each environment. Never reuse a key across environments.
 - `D1_EXPORT_API_TOKEN` (jobs Worker, set from `workers/jobs`) lets the nightly backup call the D1 export API (SS-35). A token with **Account → D1 → Edit** only. Until it is set, the backup fails closed and alerts. See [backups.md](backups.md).
 - `MEDIA_SIGNING_KEY` signs the media URLs (SS-32). Each environment needs its own; until it is set, media fails closed. See [media-storage.md](media-storage.md).
-- `BETTER_AUTH_SECRET` and `TURNSTILE_SECRET_KEY` (SS-60) sign parent sessions and check Turnstile. With the `APP_URL` and `TURNSTILE_SITE_KEY` vars and an email sender, they turn on parent sign-up and sign-in. Until all are set, auth fails closed (503). See [auth.md](auth.md).
+- `BETTER_AUTH_SECRET` and `TURNSTILE_SECRET_KEY` (SS-60) sign parent sessions and check Turnstile. With the `APP_URL` and `TURNSTILE_SITE_KEY` vars and an email sender, they turn on parent sign-up and sign-in. Until all are set, auth fails closed (503). Staging has all of them except the email sender (SS-162). See [auth.md](auth.md).
 - Locally, use `apps/web/.dev.vars` (gitignored). Commit only `.dev.vars.example` with placeholders.
 - Deploy tokens: the deploy jobs read `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Today they are repository secrets, shared by all three environments. To give each environment its own token, add a secret with the same name to the GitHub Environment (`dev`, `staging`, `production`); it overrides the repository secret for that job.
 - The PR access check never runs in a GitHub Environment, so PR code never gets an environment's deploy token. It reads `CLOUDFLARE_READONLY_API_TOKEN` (a repository secret with **D1 Read** only) and falls back to the repository `CLOUDFLARE_API_TOKEN`. Add the read-only token before you remove the shared repository token.

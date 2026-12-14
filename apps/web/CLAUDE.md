@@ -12,7 +12,7 @@ The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Work
 | `app/(editor)/` | Book editor, kid and parent modes, for example `/editor`. Child-facing. Not indexed |
 | `app/(kids)/` | Kid sign-in (`/kids`) and the signed-in child's home (`/kids/home`), SS-64. Child-facing; only under a parent session in kid mode. Not indexed |
 | `app/layout.tsx` | Root layout shared by every group |
-| `wrangler.jsonc` | Worker config: entry `.open-next/worker.js`, assets in `.open-next/assets`. Top level is local only; `env.dev`, `env.staging` and `env.production` hold each environment's bindings ([docs/environments.md](../../docs/environments.md)) |
+| `wrangler.jsonc` | Worker config: entry `.open-next/worker.js`, assets in `.open-next/assets`. Top level is local only; `env.dev`, `env.staging` and `env.production` hold each environment's bindings ([docs/environments.md](../../docs/environments.md)). Only staging has `workers_dev` on, behind Cloudflare Access (SS-162) |
 | `open-next.config.ts` | OpenNext adapter config |
 | `lib/bindings.ts` | The only module that reads Cloudflare bindings (D1, the `MEDIA` R2 bucket, the `MEDIA_SIGNING_KEY` secret, the `ANALYTICS` dataset), for `@storybook-studio/db/access` and `recordProductEvent` |
 | `lib/auth.ts` | `currentParent()`: the verified parent for this request as a policy actor (or null, also in kid mode), `currentChild()` and `currentKidMode()` for kid mode (SS-64), and `getParentAuth()` for the auth route. See [docs/auth.md](../../docs/auth.md) |
@@ -31,6 +31,7 @@ The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Work
 | `lib/drawing/` | Drawing model and renderer (SS-73): layers of strokes, shapes and stickers in page inches, pure edits, undo history, brush textures, and the 300 DPI print export. One renderer draws both the screen and the export, one canvas or buffer per layer |
 | `components/planner/`, `lib/planner/` | Story planner (SS-67): the Junior five-card spine and the `StoryPlan` model (matches the `story_plan` table) |
 | `lib/editor/` | Editor logic: gentle spellcheck (Hunspell in a web worker, decorations only), the fit-to-box guard that keeps text inside the safe area |
+| `scripts/smoke-staging.mjs` | Staging smoke check (SS-162): without an Access login every path must redirect to the Cloudflare Access login. `npm run smoke:staging`; CI runs it after each staging deploy |
 | `scripts/copy-dictionary.mjs` | Copies the en-US dictionary into `public/dictionaries/` (gitignored) before `dev` and `build` |
 | `authz-exempt.json` | Routes with no authorization test because they never touch family data, each with a reason |
 | `vitest.config.ts` | Runs the colocated tests: `*.authz.test.ts` route tests and component tests (`// @vitest-environment jsdom`) |
@@ -64,3 +65,4 @@ Route groups (folders in parentheses) don't add a URL segment, so two groups can
 | Check the Worker bundle without deploying | `npm run check:worker` (after `build:worker`; every environment) |
 | Remote migrations and deploys | CI only, see [docs/environments.md](../../docs/environments.md) |
 | Run the built Worker locally (workerd) | `npm run preview` |
+| Check staging is behind Cloudflare Access | `npm run smoke:staging` (needs internet access to the staging URL) |
