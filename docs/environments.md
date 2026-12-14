@@ -28,7 +28,7 @@ Deploys and remote migrations run in CI only, with the `CLOUDFLARE_API_TOKEN` an
 
 | When | What runs |
 |---|---|
-| Every same-repo pull request | Read-only access check: lists pending D1 migrations in each environment. Nothing is changed |
+| Every same-repo pull request | Read-only access check: one `SELECT` on each environment's D1 schema. Nothing is written |
 | Merge to `main` | Build, apply D1 migrations, deploy **staging** |
 | Actions → Deploy → Run workflow → `production` (from `main`) | Build, apply D1 migrations, deploy **production** (the manual promotion) |
 | Actions → Deploy → Run workflow → `dev` (any branch) | Build, apply D1 migrations, deploy **dev** |
