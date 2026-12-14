@@ -266,6 +266,27 @@ describe("sign-in", () => {
     }
   });
 
+  it("renews the session only through the auth route, which sends the refreshed cookie", async () => {
+    const cookie = await verifiedParent("renew@example.test");
+    const token = decodeURIComponent(cookie.split("session_token=")[1] ?? "").split(".")[0] ?? "";
+    const expiry = async () => (await db.select().from(authSession).where(eq(authSession.token, token)))[0]?.expiresAt.getTime();
+    const before = await expiry();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2 * 24 * 60 * 60 * 1000 });
+    try {
+      const instance = auth(db, config());
+      // Server Components resolve the actor without touching the session...
+      expect(await getParentActor(instance, db, new Headers({ cookie }))).not.toBeNull();
+      expect(await expiry()).toBe(before);
+      // ...and the auth route extends it and sends the new cookie to the browser.
+      const response = await instance.handler(new Request(`${origin}/api/auth/get-session`, { headers: { cookie, origin } }));
+      expect(response.status).toBe(200);
+      expect(response.headers.getSetCookie().some((c) => c.startsWith(`${cookiePrefixFor("local")}.session_token=`) && /Max-Age=604800/i.test(c))).toBe(true);
+      expect(await expiry()).toBeGreaterThan(before!);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("signs out: the session no longer resolves", async () => {
     const cookie = await verifiedParent("signout@example.test");
     const instance = auth(db, config());

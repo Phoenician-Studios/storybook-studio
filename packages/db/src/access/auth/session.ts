@@ -13,9 +13,14 @@ import type { ParentAuth } from "./parentAuth";
  * The family ID comes from the database row, never from the request.
  * `grownUpPinVerified` is always false here: the grown-up PIN gate is a
  * separate, later check.
+ *
+ * Read-only: this never extends the session (`disableRefresh`). Server
+ * Components can't set cookies, so extending the database row here would
+ * leave the browser's cookie behind. Renewal happens only through the auth
+ * route (`GET /api/auth/get-session`), which sends the refreshed cookie.
  */
 export async function getParentActor(auth: ParentAuth, db: Database, headers: Headers): Promise<ParentActor | null> {
-  const session = await auth.api.getSession({ headers });
+  const session = await auth.api.getSession({ headers, query: { disableRefresh: true } });
   if (!session) return null;
   const [row] = await db
     .select({ id: parentUser.id, familyId: parentUser.familyId, emailVerified: parentUser.emailVerified })

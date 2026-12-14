@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { SessionKeepAlive } from "@/components/account/SessionKeepAlive";
 import { currentParent } from "@/lib/auth";
 
 export const metadata: Metadata = {
@@ -15,5 +16,10 @@ export const dynamic = "force-dynamic";
 // still go through the policy layer for every family resource they load.
 export default async function ParentLayout({ children }: { children: ReactNode }) {
   if (!(await currentParent())) redirect("/sign-in");
-  return <div data-route-group="parent">{children}</div>;
+  return (
+    <div data-route-group="parent">
+      <SessionKeepAlive />
+      {children}
+    </div>
+  );
 }

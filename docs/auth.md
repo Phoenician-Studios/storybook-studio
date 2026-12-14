@@ -18,7 +18,7 @@ Parents (account owners) sign up and sign in with email and password. It runs on
 
 - The session cookie is **HTTP-only**, **SameSite=Lax**, host-only (no `Domain`) and, outside local development, **Secure** with the `__Secure-` prefix.
 - **Scoped per environment:** the cookie is named `storybook-<env>.session_token`, and each environment has its own `BETTER_AUTH_SECRET` and its own D1. A cookie from one environment is never read by another.
-- Sessions last 7 days and are extended at most once a day while in use. Sign-out deletes the session row.
+- Sessions last 7 days. While a parent uses the parent area, `SessionKeepAlive` calls `GET /api/auth/get-session` on load and every 6 hours; once a session is more than a day old, that call extends it and sends the refreshed cookie. `currentParent()` never extends a session, because Server Components can't set cookies. Sign-out deletes the session row.
 - The origin check and CSRF check are on everywhere; only `APP_URL` is a trusted origin.
 - No IP address or user agent is stored with a session (data minimization).
 - Rate limits per client: sign-up 5 a minute, sign-in 10 a minute, resending verification 3 a minute. The limiter keeps counts in each Worker instance's memory, so it is a first line only; Turnstile is the main bot protection.

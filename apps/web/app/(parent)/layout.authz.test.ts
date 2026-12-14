@@ -31,7 +31,7 @@ describe("(parent) layout", () => {
   it("allowed: renders the parent area for a verified parent", async () => {
     currentParent.mockResolvedValue(parentA);
     const element = await ParentLayout({ children: "family content" });
-    expect(element.props.children).toBe("family content");
+    expect(element.props.children).toContain("family content");
   });
 
   it("denied: sends anyone without a verified session to sign-in", async () => {
@@ -42,6 +42,8 @@ describe("(parent) layout", () => {
   it("cross-family: the layout passes no family data down; each page asks the policy layer with its own actor", async () => {
     currentParent.mockResolvedValue(parentB);
     const element = await ParentLayout({ children: "page" });
-    expect(element.props).toEqual({ "data-route-group": "parent", children: "page" });
+    expect(element.props["data-route-group"]).toBe("parent");
+    expect(Object.keys(element.props).sort()).toEqual(["children", "data-route-group"]);
+    expect(JSON.stringify(element.props.children)).not.toContain("fam-");
   });
 });
