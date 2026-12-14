@@ -12,8 +12,8 @@ export interface ExportCanvas<C> {
  * 2,625 × 2,625 px for 8.5 in), clipped to the layout's picture box, and
  * blank on a layout with no picture. Each visible layer is drawn on its own
  * buffer and stacked, as on screen, so the eraser only cuts its own layer.
- * Hidden layers aren't printed. Saving the result to R2 is the next step of
- * the plan (SS-73, after SS-32 and SS-61).
+ * Hidden layers aren't printed. The editor saves this PNG as the page's
+ * drawing (`useDrawingAutosave`, SS-73 step 4).
  */
 export function renderForPrint<C extends ExportCanvas<C>>(
   createCanvas: (width: number, height: number) => C,
