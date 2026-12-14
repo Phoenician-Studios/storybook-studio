@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "08555826-0602-44ac-8ecc-7b496a12963f",
+  "id": "641847e2-4f90-4ca6-b263-fe5176f23948",
   "prevId": "09d9f1f8-956e-4c70-b530-8c17c573157f",
   "tables": {
     "account_deletion": {
@@ -2178,6 +2178,106 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "data_export": {
+      "name": "data_export",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "r2_key": {
+          "name": "r2_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "byte_size": {
+          "name": "byte_size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "downloaded_at": {
+          "name": "downloaded_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "data_export_r2_key_unique": {
+          "name": "data_export_r2_key_unique",
+          "columns": [
+            "r2_key"
+          ],
+          "isUnique": true
+        },
+        "data_export_family_idx": {
+          "name": "data_export_family_idx",
+          "columns": [
+            "family_id"
+          ],
+          "isUnique": false
+        },
+        "data_export_expires_idx": {
+          "name": "data_export_expires_idx",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "data_export_family_id_family_id_fk": {
+          "name": "data_export_family_id_family_id_fk",
+          "tableFrom": "data_export",
+          "tableTo": "family",
+          "columnsFrom": [
+            "family_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "data_export_byte_size_check": {
+          "name": "data_export_byte_size_check",
+          "value": "\"data_export\".\"byte_size\" > 0"
+        }
+      }
+    },
     "family": {
       "name": "family",
       "columns": {
@@ -3622,20 +3722,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "cover_pdf_asset_id": {
-          "name": "cover_pdf_asset_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "rendered_at": {
-          "name": "rendered_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "carrier": {
           "name": "carrier",
           "type": "text",
@@ -3659,13 +3745,6 @@
         },
         "shipped_at": {
           "name": "shipped_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "delivered_at": {
-          "name": "delivered_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
@@ -3729,19 +3808,6 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
-        },
-        "print_job_cover_pdf_asset_id_asset_id_fk": {
-          "name": "print_job_cover_pdf_asset_id_asset_id_fk",
-          "tableFrom": "print_job",
-          "tableTo": "asset",
-          "columnsFrom": [
-            "cover_pdf_asset_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3749,7 +3815,7 @@
       "checkConstraints": {
         "print_job_status_check": {
           "name": "print_job_status_check",
-          "value": "\"print_job\".\"status\" in ('queued', 'rendering', 'rendered', 'preflight_failed', 'submitted', 'in_production', 'shipped', 'delivered', 'failed', 'cancelled')"
+          "value": "\"print_job\".\"status\" in ('queued', 'rendering', 'preflight_failed', 'submitted', 'in_production', 'shipped', 'delivered', 'failed', 'cancelled')"
         }
       }
     },

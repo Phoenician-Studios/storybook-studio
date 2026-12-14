@@ -20,6 +20,7 @@ import {
   staffAuthRecordsRule,
   untouchedDraftsRule,
   createWithdrawalReminderRule,
+  dataExportsRule,
   deletedMediaRule,
   handleRetention,
   legalHoldExpiryRule,
@@ -686,5 +687,63 @@ describe("retention sweep: print files (SS-97)", () => {
       await expect(purgeExpiredPrintFiles(access, media)).rejects.toMatchObject({ reason: "system_not_allowed" });
     }
     expect(await exists(due.asset)).toBe(true);
+  });
+});
+
+// SS-166: the parents' download ZIPs, in R2 under export/ with a data_export row each.
+describe("retention sweep: download ZIPs (SS-166)", () => {
+  const exportKey = (n: number) => `export/00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+  async function zip(n: number, familyId: string, { expiresAt, downloadedAt = null }: { expiresAt: number; downloadedAt?: number | null }) {
+    await media.put(exportKey(n), new Uint8Array([1]).buffer, { httpMetadata: { contentType: "application/zip" }, onlyIf: { etagDoesNotMatch: "*" } });
+    await exec(
+      "INSERT INTO data_export (id, family_id, r2_key, byte_size, created_at, expires_at, downloaded_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      `zip-${n}`,
+      familyId,
+      exportKey(n),
+      1,
+      expiresAt - day,
+      expiresAt,
+      downloadedAt,
+    );
+  }
+
+  async function zipRows(): Promise<unknown[]> {
+    return (await db.prepare("SELECT id FROM data_export ORDER BY id").bind().all()).results;
+  }
+
+  it("allowed: deletes downloaded and 24-hour-old ZIPs (object and row), keeps fresh ones and a held family's", async () => {
+    await exec("INSERT INTO family (id, legal_hold, created_at, updated_at) VALUES (?, 0, 0, 0), (?, 0, 0, 0), (?, 1, 0, 0)", "fam-z1", "fam-z2", "fam-z3");
+    await zip(1, "fam-z1", { expiresAt: Date.now() - 1 });
+    await zip(2, "fam-z2", { expiresAt: Date.now() + day, downloadedAt: Date.now() });
+    await zip(3, "fam-z2", { expiresAt: Date.now() + day });
+    await zip(4, "fam-z3", { expiresAt: Date.now() - 1 });
+    const log = memoryLogger();
+    await createRetentionHandler([dataExportsRule])(job, { env: env(), log, attempt: 1 });
+    expect(await zipRows()).toEqual([{ id: "zip-3" }, { id: "zip-4" }]);
+    expect(await media.get(exportKey(1))).toBeNull();
+    expect(await media.get(exportKey(2))).toBeNull();
+    expect(await media.get(exportKey(3))).not.toBeNull();
+    expect(await media.get(exportKey(4))).not.toBeNull();
+    expect(log.entries.find((e) => e.event === "retention.rule.completed" && e.fields.rule === "data-exports")).toMatchObject({ fields: { deleted: 2 } });
+  });
+
+  it("an R2 failure fails the sweep and keeps the row", async () => {
+    await exec("INSERT INTO family (id, legal_hold, created_at, updated_at) VALUES (?, 0, 0, 0)", "fam-z4");
+    await zip(5, "fam-z4", { expiresAt: Date.now() - 1 });
+    const broken: MediaR2Binding = { ...media, get: (k) => media.get(k), put: (...a) => media.put(...a), delete: () => Promise.reject(new Error("synthetic R2 outage")) };
+    await expect(createRetentionHandler([dataExportsRule])(job, { env: { ...env(), MEDIA: broken }, log: memoryLogger(), attempt: 1 })).rejects.toBeInstanceOf(RetentionRuleFailedError);
+    expect(await zipRows()).toContainEqual({ id: "zip-5" });
+  });
+
+  it("denied: the rule's function as the backup job, or as a parent of another family, deletes nothing", async () => {
+    const { createDatabase, purgeDataExports } = await import("@storybook-studio/db/access");
+    const database = createDatabase(db as never);
+    await exec("INSERT INTO family (id, legal_hold, created_at, updated_at) VALUES (?, 0, 0, 0)", "fam-other");
+    await expect(purgeDataExports({ db: database, actor: { kind: "system", job: "backup" } }, media)).rejects.toMatchObject({ reason: "system_not_allowed" });
+    await expect(
+      purgeDataExports({ db: database, actor: { kind: "parent", parentUserId: "parent-z", familyId: "fam-other", grownUpPinVerified: true } }, media),
+    ).rejects.toMatchObject({ reason: "system_only" });
+    expect(await zipRows()).toContainEqual({ id: "zip-5" });
   });
 });

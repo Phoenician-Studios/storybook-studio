@@ -2,6 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { asset, auditLog, book, childProfile, family, page, printJob } from "../schema";
 import { and, eq } from "drizzle-orm";
 import type { Database } from "./db";
+import { dataExportDeletionStatements } from "./dataExport/store";
 import { queueAssetMedia } from "./media/purge";
 
 // Deleting one child's data (SS-66), shared by the parent's own deletion
@@ -91,7 +92,8 @@ export interface ChildDeletion {
  * the pages, the books only the child worked on, and the profile (whose
  * cascade takes contributors, consents, sign-in attempts and kid-mode
  * sign-ins). Pages and books are found through the child's contributor rows,
- * so the profile goes last.
+ * so the profile goes last. The family's download ZIPs (SS-166) go too: they
+ * hold copies of the child's drawings and recordings.
  */
 export function childDeletionStatements(db: Database, d: ChildDeletion) {
   const { familyId, childProfileId, guard } = d;
@@ -122,6 +124,7 @@ export function childDeletionStatements(db: Database, d: ChildDeletion) {
           WHERE b.family_id = ${familyId} AND oi.book_id IN (SELECT book_id FROM contributor WHERE child_profile_id = ${childProfileId})) AND ${guard}`,
       ),
     queueAssetMedia(db, d.requestId, sql`(${assets}) AND ${guard}`),
+    ...dataExportDeletionStatements(db, familyId, d.requestId, guard),
     db.delete(asset).where(sql`(${assets}) AND ${guard}`),
     db.delete(page).where(sql`${page.id} IN ${pages} AND ${guard}`),
     db.delete(book).where(sql`${book.id} IN ${books} AND ${guard}`),

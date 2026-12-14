@@ -50,7 +50,7 @@
   // Nightly retention sweep at 08:17 UTC, then the database backup at 09:41
   // UTC (src/queues.ts retentionCron, backupCron).
   "triggers": {
-    "crons": ["17 8 * * *", "41 9 * * *"]
+    "crons": ["17 8 * * *", "41 9 * * *", "53 * * * *"]
   },
   "d1_databases": [
     {
@@ -177,7 +177,7 @@
         "D1_DATABASE_ID": "b55af0f6-27d7-4f7f-a8f3-7fd0def514e3"
       },
       "triggers": {
-        "crons": ["17 8 * * *", "41 9 * * *"]
+        "crons": ["17 8 * * *", "41 9 * * *", "53 * * * *"]
       },
       "d1_databases": [
         {
@@ -303,7 +303,7 @@
         "D1_DATABASE_ID": "ef29a0da-2345-45dd-9eec-e07df5f99a34"
       },
       "triggers": {
-        "crons": ["17 8 * * *", "41 9 * * *"]
+        "crons": ["17 8 * * *", "41 9 * * *", "53 * * * *"]
       },
       "d1_databases": [
         {
@@ -429,7 +429,7 @@
         "D1_DATABASE_ID": "153a1e4b-3beb-4934-9703-3f85495fc332"
       },
       "triggers": {
-        "crons": ["17 8 * * *", "41 9 * * *"]
+        "crons": ["17 8 * * *", "41 9 * * *", "53 * * * *"]
       },
       "d1_databases": [
         {

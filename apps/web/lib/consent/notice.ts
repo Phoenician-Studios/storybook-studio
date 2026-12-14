@@ -26,12 +26,16 @@ import { disclosures, retentionSchedule, type RetentionRow } from "@storybook-st
 // period, says normal deletion resumes when a hold ends, and that the record
 // of a hold (dates only) is deleted 3 years after.
 //
-// interim-8 (SS-97): the print files row gets its periods (60 days after
-// delivery, 90 after shipping, 30 after a cancellation) and deletion with the
-// book, the child's profile or the account.
 // interim-7 (SS-165): the retention schedule adds deleting the whole account
 // (at once; consent records and the audit log kept 3 years, order records 7
 // years), and the consent-records row is now enforced after an account closes.
+//
+// interim-8 (SS-166): the retention schedule adds the download ZIP (the
+// children's data with their drawings and recordings), deleted as soon as the
+// download finishes and never kept more than 24 hours.
+// interim-9 (SS-97): the print files row gets its periods (60 days after
+// delivery, 90 after shipping, 30 after a cancellation) and deletion with the
+// book, the child's profile or the account.
 //
 // INTERIM, pending attorney review. The content follows the interim legal
 // positions (Confluence, "Interim legal positions (pre-attorney)", SS-112 and
@@ -72,7 +76,7 @@ const optionalRecipients = disclosures.filter((row) => row.class === "separate")
 const neverAllowed = disclosures.filter((row) => row.class === "prohibited").map((row) => row.notice);
 
 export const directNotice: DirectNotice = {
-  version: "direct-notice-2026-12-interim-8",
+  version: "direct-notice-2026-12-interim-9",
   draft: true,
   title: "Notice to parents: what we collect about your child, and why",
   intro:

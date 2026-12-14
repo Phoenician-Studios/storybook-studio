@@ -56,6 +56,7 @@ describe("retention sweep", () => {
       "staff-auth-records",
       "ai-quota-windows",
       "closed-accounts",
+      "data-exports",
       "deleted-media",
       "deletion-window",
     ]);

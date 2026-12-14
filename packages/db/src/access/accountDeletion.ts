@@ -32,6 +32,7 @@ import { closingConsentRevocations } from "./consent/writes";
 import { checkAccountPassword } from "./grownUpPin";
 import { loadFamilyScope } from "./loaders";
 import type { MediaBucket } from "./media/context";
+import { dataExportDeletionStatements } from "./dataExport/store";
 import { purgeQueuedMedia, queueAssetMedia } from "./media/purge";
 import { nightlyLimit, retentionJobActorId } from "./retention/shared";
 
@@ -155,6 +156,8 @@ function accountDeletionStatements(db: Database, run: AccountDeletionRun, kids: 
     db.delete(childProfile).where(and(eq(childProfile.familyId, familyId), guard)),
     queueAssetMedia(db, mediaRequestId, familyAssets),
     db.delete(asset).where(familyAssets),
+    // The download ZIPs (SS-166), also when the family has no child left.
+    ...dataExportDeletionStatements(db, familyId, mediaRequestId, guard),
     db.delete(book).where(and(eq(book.familyId, familyId), guard)),
     db.delete(aiUseLog).where(and(eq(aiUseLog.familyId, familyId), guard)),
     db.delete(aiVersion).where(and(eq(aiVersion.familyId, familyId), guard)),

@@ -437,6 +437,10 @@ const cases: Case[] = [
   c("legalHold.purgeRecords", retentionJob, database, true, "the retention job"),
   c("legalHold.purgeRecords", admin, database, "system_only", "staff can't delete hold records"),
   c("legalHold.purgeRecords", backupJob, database, "system_not_allowed", "the backup job"),
+  c("retention.purgeDataExports", retentionJob, database, true, "the retention job"),
+  c("retention.purgeDataExports", parentAWithPin, database, "system_only", "a parent, even with the PIN"),
+  c("retention.purgeDataExports", admin, database, "system_only", "staff"),
+  c("retention.purgeDataExports", backupJob, database, "system_not_allowed", "the backup job"),
 
   // Print rendering (SS-97): the print job only, and only while the family has VPC.
   c("printJob.render", printJob, bookA, true, "the print job, family with VPC"),
@@ -507,7 +511,7 @@ describe("authorization matrix", () => {
   ];
   // Legal holds (SS-167): family-scoped but staff-only, so other families get staff_only too.
   const staffOnly: readonly Action[] = ["legalHold.read", "legalHold.set", "legalHold.clear"];
-  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions", "retention.purgeStaffAuth", "staffArea.enter", "legalHold.list", "legalHold.purgeRecords"];
+  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions", "retention.purgeStaffAuth", "staffArea.enter", "legalHold.list", "legalHold.purgeRecords", "retention.purgeDataExports"];
   const familyScoped = actions.filter((a) => !notFamilyScoped.includes(a) && !jobOnly.includes(a) && !staffOnly.includes(a));
 
   it.each(staffOnly)("%s: denies every parent and child, another family's included (staff_only)", (action) => {

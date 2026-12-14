@@ -1,4 +1,4 @@
--- SS-97 (0019; 0018 is SS-173): print rendering. Rebuilds print_job (SQLite
+-- SS-97 (0020; 0019 is SS-166): print rendering. Rebuilds print_job (SQLite
 -- can't change a CHECK in place) to add the `rendered` status, and adds
 -- cover_pdf_asset_id (the cover PDF; pdf_asset_id is the interior),
 -- rendered_at and delivered_at (the print files' retention clock). Safe to
