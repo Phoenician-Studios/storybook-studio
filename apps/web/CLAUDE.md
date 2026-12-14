@@ -20,8 +20,11 @@ The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Work
 | `components/account/` | Sign-up and sign-in forms, the Turnstile widget and the set-up stepper |
 | `lib/log.ts` | `serverLog`: scrubbed structured logs for server code (SS-35). See [docs/observability.md](../../docs/observability.md) |
 | `app/media/[token]/route.ts` | Signed, short-lived media URLs (SS-32): serves and accepts R2 objects for a valid token only. See [docs/media-storage.md](../../docs/media-storage.md) |
+| `components/editor/` | Page editor (SS-71): `PageEditor` (layout picker and page), `PageTextBox` (TipTap text inside the layout's text box), `WordHelper` (spelling hint) |
+| `lib/editor/` | Editor logic: gentle spellcheck (Hunspell in a web worker, decorations only), the fit-to-box guard that keeps text inside the safe area |
+| `scripts/copy-dictionary.mjs` | Copies the en-US dictionary into `public/dictionaries/` (gitignored) before `dev` and `build` |
 | `authz-exempt.json` | Routes with no authorization test because they never touch family data, each with a reason |
-| `vitest.config.ts` | Runs the colocated `*.authz.test.ts` route tests |
+| `vitest.config.ts` | Runs the colocated tests: `*.authz.test.ts` route tests and component tests (`// @vitest-environment jsdom`) |
 
 Route groups (folders in parentheses) don't add a URL segment, so two groups can't both define the same path.
 
@@ -30,6 +33,7 @@ Route groups (folders in parentheses) don't add a URL segment, so two groups can
 - **Adapter-supported features only.** Check the OpenNext Cloudflare docs before using a Next.js feature that needs a Node server (for example `next/image` optimisation with a custom loader, ISR, `after()`, middleware with Node APIs). If unsure, run `npm run build:worker` and `npm run preview` before pushing. CI runs the adapter build on every PR.
 - **Don't use the Edge runtime** (`export const runtime = "edge"`). OpenNext runs everything on the Node.js-compatible Workers runtime.
 - **No third-party scripts, fonts, pixels or SDKs** in the root layout or any child-facing group. That includes `next/font/google` and hosted analytics. Use the system font stack or self-hosted fonts in `public/`. Product analytics are server side only (`recordProductEvent`, Analytics Engine).
+- **Nothing changes the child's words on its own.** The editor turns off browser spellcheck, autocorrect, autocapitalize and Grammarly (some browsers spellcheck in the cloud). Spellcheck runs on the device and only underlines; a word changes only when the child taps a suggestion.
 - **Log through `serverLog`** (`lib/log.ts`), never `console` directly with request data: it scrubs every line. Invocation logs are off for this Worker because media URLs carry tokens in the path; keep them off.
 - **Build the actor from `currentParent()`**, never from a family or user ID in the request. It returns null until the parent has verified their email.
 - **No cookies or child data before consent.** Pages in `(parent)` and `(editor)` must check consent and the policy layer on the server once those land; the UI check alone is never enough.

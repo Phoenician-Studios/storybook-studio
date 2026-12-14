@@ -17,6 +17,14 @@
   --color-marigold: #f4b23e;
   --color-error: #b8432a;
   --color-success: #2e7d4f;
+
+  /* Editor: kid ground, art colors, and fonts self-hosted from npm
+     (@fontsource), loaded by app/(editor)/layout.tsx. */
+  --color-paper-kid: #fff4e2;
+  --color-sand: #c9bba3;
+  --color-coral: #e8613c;
+  --font-story: "Fredoka", ui-rounded, system-ui, sans-serif;
+  --font-body: "Atkinson Hyperlegible", ui-sans-serif, system-ui, sans-serif;
 }
 
 :root {
@@ -25,4 +33,29 @@
 
 body {
   @apply bg-white text-slate-900 antialiased;
+}
+
+/* Page text in the editor: rounded story font, sized by the page (PAGE_TEXT). */
+.story-text {
+  font-family: var(--font-story);
+  font-weight: 500;
+  color: var(--color-ink);
+  height: 100%;
+}
+.story-text p {
+  margin: 0;
+}
+.story-text p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--color-ink-muted);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Gentle spellcheck: a dotted underline, never a change to the word. */
+.gentle-misspelled {
+  text-decoration: underline dotted var(--color-coral) 3px;
+  text-underline-offset: 6px;
+  cursor: pointer;
 }

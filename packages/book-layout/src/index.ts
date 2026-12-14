@@ -7,6 +7,7 @@ export {
   trimSizes,
   BLEED_IN,
   SAFE_INSET_IN,
+  PAGE_TEXT,
   isTrimId,
 } from "./trim";
 export {
