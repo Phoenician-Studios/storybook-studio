@@ -1,6 +1,6 @@
 import { lte, sql, type SQL } from "drizzle-orm";
 import type { SQLiteTable } from "drizzle-orm/sqlite-core";
-import { authSession, authVerification, childSession, childSignInAttempt, grownUpAttempt, grownUpUnlock } from "../../schema";
+import { authSession, authVerification, childSession, childSignInAttempt, grownUpAttempt, grownUpUnlock, parentUser } from "../../schema";
 import { authorize } from "../authorize";
 import type { AccessContext } from "../context";
 import type { Database } from "../db";
@@ -57,6 +57,16 @@ export async function purgeExpiredSessions(ctx: AccessContext, now: number = Dat
     .from(childSession)
     .where(sql`${childSession.authSessionId} IN (SELECT id FROM auth_session WHERE expires_at <= ${now})`);
   const grownUpUnlocks = await deleteInChunks(ctx.db, grownUpUnlock, lte(grownUpUnlock.expiresAt, at));
+  // An expiring session is evidence of a sign-in. Keep it in last_signed_in_at
+  // before the session goes, so the inactive-account rule never loses it
+  // (parents from before that column have no other record).
+  await ctx.db
+    .update(parentUser)
+    .set({
+      lastSignedInAt: sql`MAX(COALESCE(${parentUser.lastSignedInAt}, 0),
+        (SELECT max(s.created_at) FROM auth_session s WHERE s.parent_user_id = ${parentUser.id} AND s.expires_at <= ${now}))`,
+    })
+    .where(sql`${parentUser.id} IN (SELECT parent_user_id FROM auth_session WHERE expires_at <= ${now})`);
   const authSessions = await deleteInChunks(ctx.db, authSession, lte(authSession.expiresAt, at));
   const verifications = await deleteInChunks(ctx.db, authVerification, lte(authVerification.expiresAt, at));
   const childSignInAttempts = await deleteInChunks(ctx.db, childSignInAttempt, lte(childSignInAttempt.createdAt, new Date(now - signInWindowMs)));

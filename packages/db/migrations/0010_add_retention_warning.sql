@@ -18,4 +18,6 @@ CREATE UNIQUE INDEX `retention_warning_book_stage_unique` ON `retention_warning`
 CREATE UNIQUE INDEX `retention_warning_family_stage_unique` ON `retention_warning` (`family_id`,`stage`) WHERE "retention_warning"."book_id" is null;--> statement-breakpoint
 CREATE INDEX `retention_warning_family_idx` ON `retention_warning` (`family_id`);--> statement-breakpoint
 CREATE INDEX `retention_warning_outbox_idx` ON `retention_warning` (`emailed_at`);--> statement-breakpoint
-ALTER TABLE `parent_user` ADD `last_signed_in_at` integer;
+ALTER TABLE `parent_user` ADD `last_signed_in_at` integer;--> statement-breakpoint
+-- SS-115: backfill from the sessions on record, the only sign-in evidence for existing parents.
+UPDATE `parent_user` SET `last_signed_in_at` = (SELECT max(`created_at`) FROM `auth_session` WHERE `auth_session`.`parent_user_id` = `parent_user`.`id`);

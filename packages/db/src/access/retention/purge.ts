@@ -77,7 +77,8 @@ export async function purgeRawUploads(ctx: AccessContext, bucket: MediaBucket, n
 export async function purgeUntouchedDrafts(ctx: AccessContext, bucket: MediaBucket, now: number = Date.now()): Promise<RetentionPurgeResult> {
   const c = cutoffs(now);
   const dueBook = (bookId: SQL) => sql`EXISTS (SELECT 1 FROM book b WHERE b.id = ${bookId} AND b.status = 'draft' AND b.last_edited_at <= ${c.draftDeleteBy}
-    AND EXISTS (SELECT 1 FROM retention_warning w WHERE w.book_id = b.id AND w.recorded_at > b.last_edited_at AND w.recorded_at <= ${c.warnedBy}))`;
+    AND EXISTS (SELECT 1 FROM retention_warning w WHERE w.book_id = b.id AND w.recorded_at > b.last_edited_at AND w.recorded_at <= ${c.warnedBy})
+    AND NOT EXISTS (SELECT 1 FROM retention_warning w WHERE w.book_id = b.id AND w.recorded_at > b.last_edited_at AND w.deletes_after > ${now}))`;
   const held = await heldCount(ctx, sql`SELECT f.legal_hold AS held FROM book JOIN family f ON f.id = book.family_id WHERE ${dueBook(sql`book.id`)}`);
   const books = await ctx.db
     .select({ id: book.id, familyId: book.familyId })
@@ -119,9 +120,13 @@ export async function purgeUntouchedDrafts(ctx: AccessContext, bucket: MediaBuck
  */
 export async function purgeInactiveAccounts(ctx: AccessContext, bucket: MediaBucket, now: number = Date.now()): Promise<RetentionPurgeResult & { readonly families: number }> {
   const c = cutoffs(now);
+  // Warned long enough, and no current warning promises a later date (a late
+  // final warning moves the deletion back to what it told the parent).
   const dueFamily = (familyId: SQL) => sql`${lastGrownUpActivity(familyId)} <= ${c.accountDeleteBy} AND ${hasChildDataOrBooks(familyId)}
     AND EXISTS (SELECT 1 FROM retention_warning w WHERE w.family_id = ${familyId} AND w.kind = 'inactive_account'
-      AND w.recorded_at > ${lastGrownUpActivity(familyId)} AND w.recorded_at <= ${c.warnedBy})`;
+      AND w.recorded_at > ${lastGrownUpActivity(familyId)} AND w.recorded_at <= ${c.warnedBy})
+    AND NOT EXISTS (SELECT 1 FROM retention_warning w WHERE w.family_id = ${familyId} AND w.kind = 'inactive_account'
+      AND w.recorded_at > ${lastGrownUpActivity(familyId)} AND w.deletes_after > ${now})`;
   const held = await heldCount(ctx, sql`SELECT f.legal_hold AS held FROM family f WHERE ${dueFamily(sql`f.id`)}`);
   const due = await ctx.db
     .select({ id: family.id })

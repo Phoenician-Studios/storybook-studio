@@ -62,7 +62,7 @@ async function deleteStale(ctx: AccessContext): Promise<number> {
  * retention job only (`retention.warnFamily`). Idempotent: a warning already
  * recorded is kept as it is. Throws on a D1 error, so the sweep alerts.
  */
-export async function recordRetentionWarnings(ctx: AccessContext, now: number = Date.now()): Promise<RetentionWarningResult> {
+export async function recordRetentionWarnings(ctx: AccessContext, now: number = Date.now(), limit: number = nightlyLimit): Promise<RetentionWarningResult> {
   const c = cutoffs(now);
   const stale = await deleteStale(ctx);
 
@@ -75,7 +75,7 @@ export async function recordRetentionWarnings(ctx: AccessContext, now: number = 
         AND NOT EXISTS (SELECT 1 FROM retention_warning w WHERE w.book_id = ${book.id} AND w.stage = 'draft_11_months')`,
     )
     .orderBy(asc(book.lastEditedAt))
-    .limit(nightlyLimit);
+    .limit(limit);
   let draftCount = 0;
   for (const draft of drafts) {
     await authorizeWarn(ctx, draft.familyId);
@@ -95,12 +95,18 @@ export async function recordRetentionWarnings(ctx: AccessContext, now: number = 
   }
 
   const lastActive = lastGrownUpActivity(sql`${family.id}`);
+  // The stage due now; families that already have it are left out before the
+  // limit, so a long queue moves forward night by night.
+  const dueStage = sql`CASE WHEN ${lastActive} <= ${accountWarnBy(now, finalAccountWarning)} THEN 'account_30_days' ELSE 'account_60_days' END`;
   const families = await ctx.db
     .select({ familyId: family.id, lastActive: sql<number>`${lastActive}` })
     .from(family)
-    .where(sql`NOT ${family.legalHold} AND ${lastActive} <= ${accountWarnBy(now, firstAccountWarning)} AND ${hasChildDataOrBooks(sql`${family.id}`)}`)
+    .where(
+      sql`NOT ${family.legalHold} AND ${lastActive} <= ${accountWarnBy(now, firstAccountWarning)} AND ${hasChildDataOrBooks(sql`${family.id}`)}
+        AND NOT EXISTS (SELECT 1 FROM retention_warning w WHERE w.family_id = ${family.id} AND w.book_id IS NULL AND w.stage = ${dueStage})`,
+    )
     .orderBy(asc(lastActive))
-    .limit(nightlyLimit);
+    .limit(limit);
   let accountCount = 0;
   for (const row of families) {
     const last = Number(row.lastActive);

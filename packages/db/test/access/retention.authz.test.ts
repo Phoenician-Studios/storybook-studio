@@ -293,6 +293,41 @@ describe("inactive accounts: warned at 60 and 30 days, cleared at 24 months (SS-
     expect(await exists(childProfile, a.kid)).toBe(false);
   });
 
+  it("a late final warning moves the deletion back to the date it promised (Codex P2)", async () => {
+    const a = await makeFamily("i5", t0);
+    // 60-day warning on time (day 670); the 30-day one recorded late, on day 720.
+    await recordRetentionWarnings(job(), t0 + 670 * day);
+    await recordRetentionWarnings(job(), t0 + 720 * day);
+    const [final] = await db.select().from(retentionWarning).where(eq(retentionWarning.stage, "account_30_days"));
+    expect(final?.deletesAfter).toEqual(new Date(t0 + 750 * day));
+    expect(await purgeInactiveAccounts(job(), bucket, t0 + 730 * day)).toMatchObject({ families: 0 });
+    expect(await exists(childProfile, a.kid)).toBe(true);
+    expect(await purgeInactiveAccounts(job(), bucket, t0 + 750 * day)).toMatchObject({ families: 1 });
+  });
+
+  it("a long queue moves forward: families already warned at the due stage don't take the night's places (Codex P2)", async () => {
+    const a = await makeFamily("i6a", t0);
+    const b = await makeFamily("i6b", t0 + day);
+    const night = t0 + 675 * day;
+    expect(await recordRetentionWarnings(job(), night, 1)).toMatchObject({ accounts: 1 });
+    expect(await recordRetentionWarnings(job(), night + day, 1)).toMatchObject({ accounts: 1 });
+    const warned = await db.select({ familyId: retentionWarning.familyId }).from(retentionWarning);
+    expect(warned.map((w) => w.familyId).sort()).toEqual([a.fam, b.fam].sort());
+  });
+
+  it("the session sweep keeps the sign-in an expiring session proves, so a legacy parent isn't counted inactive (Codex P1)", async () => {
+    // An account created long ago (over 24 months), whose only sign-in evidence is a recent session.
+    const a = await makeFamily("i7", Date.now() - 1000 * day);
+    // A parent from before last_signed_in_at, who signed in recently: the session is the only evidence.
+    await db.update(parentUser).set({ lastSignedInAt: null }).where(eq(parentUser.familyId, a.fam));
+    const recent = Date.now() - 40 * day;
+    await db.insert(authSession).values({ id: "sess-i7", parentUserId: a.par.parentUserId, token: "tok-i7-synthetic", expiresAt: new Date(Date.now() - day), createdAt: new Date(recent) });
+    await purgeExpiredSessions(job(), Date.now());
+    const [row] = await db.select({ at: parentUser.lastSignedInAt }).from(parentUser).where(eq(parentUser.familyId, a.fam));
+    expect(row?.at).toEqual(new Date(recent));
+    expect(await recordRetentionWarnings(job(), Date.now())).toMatchObject({ accounts: 0 });
+  });
+
   it("denied: the backup job and a parent; legal hold pauses it", async () => {
     const a = await makeFamily("i4", t0);
     await recordRetentionWarnings(job(), t0 + (retentionPeriods.inactiveAccountDays - 60) * day);
