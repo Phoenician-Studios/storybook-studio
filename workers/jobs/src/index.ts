@@ -1,17 +1,19 @@
 import { runJobBatch, type JobHandlers } from "./consumer";
 import { handleAiJob } from "./handlers/ai-jobs";
+import { handleBackupCron } from "./handlers/backup-cron";
 import { handleDeadLetters } from "./handlers/dead-letter";
 import { handlePrintRender } from "./handlers/print-render";
 import { handleRetention } from "./handlers/retention";
 import { handleCron } from "./handlers/retention-cron";
 import { handleVendorSubmit } from "./handlers/vendor-submit";
 import { consoleLogger, type Logger } from "./log";
-import { parseQueueName } from "./queues";
+import { backupCron, parseQueueName } from "./queues";
 import type { CronEvent, Env, QueueBatch } from "./runtime";
 
 // Background jobs Worker (SS-33): consumes the print-render, vendor-submit,
 // ai-jobs and retention queues and their dead-letter queues, and runs the
-// nightly retention cron. Queue and retry settings: queues.ts, wrangler.jsonc.
+// nightly retention cron, and the nightly database backup (SS-35). Queue,
+// retry and cron settings: queues.ts, wrangler.jsonc.
 
 export const handlers: JobHandlers = {
   "print-render": handlePrintRender,
@@ -51,6 +53,8 @@ export default {
     await dispatchBatch(batch, env, consoleLogger);
   },
   async scheduled(event: CronEvent, env: Env): Promise<void> {
+    if (event.cron === backupCron) return handleBackupCron(event, env, consoleLogger);
+    // The retention cron; anything else is logged and thrown as cron.unknown.
     await handleCron(event, env, consoleLogger);
   },
 };

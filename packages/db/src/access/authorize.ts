@@ -57,7 +57,7 @@ async function recordDenial(
 }
 
 function auditActor(actor: Actor): {
-  actorType: "parent" | "child" | "staff";
+  actorType: "parent" | "child" | "staff" | "system";
   actorId: string;
   familyId: string | null;
 } {
@@ -68,5 +68,7 @@ function auditActor(actor: Actor): {
       return { actorType: "child", actorId: actor.childProfileId, familyId: actor.familyId };
     case "admin":
       return { actorType: "staff", actorId: actor.staffId, familyId: null };
+    case "system":
+      return { actorType: "system", actorId: `job:${actor.job}`, familyId: null };
   }
 }

@@ -12,6 +12,8 @@ Set up with Jira **SS-29**. Each environment has its own Worker, D1 database, R2
 | R2 (binding `MEDIA`, private) | `storybook-studio-dev-media` | `storybook-studio-staging-media` | `storybook-studio-production-media` |
 | Jobs Worker (SS-33) | `storybook-studio-jobs-dev` | `storybook-studio-jobs-staging` | `storybook-studio-jobs-production` |
 | Job queues (SS-33), each with a `-dlq` | `storybook-studio-dev-{print-render,vendor-submit,ai-jobs,retention}` | `storybook-studio-staging-…` (same four) | `storybook-studio-production-…` (same four) |
+| Backups bucket (SS-35, private, 30-day expiry) | `storybook-studio-dev-backups` | `storybook-studio-staging-backups` | `storybook-studio-production-backups` |
+| Analytics Engine dataset (SS-35, binding `ANALYTICS`) | `storybook_studio_dev_product_events` | `storybook_studio_staging_product_events` | `storybook_studio_production_product_events` |
 | `APP_ENV` var | `dev` | `staging` | `production` |
 | Deployed by | manual run of the Deploy workflow (any branch) | CI on every merge to `main` | manual run of the Deploy workflow from `main` |
 
@@ -45,6 +47,7 @@ The commands CI runs, from the repo root:
 ## Secrets
 
 - App secrets (auth keys, Stripe, AI Gateway and so on) are set per environment with `wrangler secret put <NAME> --env <dev|staging|production>`, from `apps/web`, with a different value in each environment. Never reuse a key across environments.
+- `D1_EXPORT_API_TOKEN` (jobs Worker, set from `workers/jobs`) lets the nightly backup call the D1 export API (SS-35). A token with **Account → D1 → Edit** only. Until it is set, the backup fails closed and alerts. See [backups.md](backups.md).
 - `MEDIA_SIGNING_KEY` signs the media URLs (SS-32). Each environment needs its own; until it is set, media fails closed. See [media-storage.md](media-storage.md).
 - Locally, use `apps/web/.dev.vars` (gitignored). Commit only `.dev.vars.example` with placeholders.
 - Deploy tokens: the deploy jobs read `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Today they are repository secrets, shared by all three environments. To give each environment its own token, add a secret with the same name to the GitHub Environment (`dev`, `staging`, `production`); it overrides the repository secret for that job.

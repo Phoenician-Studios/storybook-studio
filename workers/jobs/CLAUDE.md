@@ -1,6 +1,6 @@
 # workers/jobs/CLAUDE.md
 
-The background jobs Worker (SS-33): queue consumers for print rendering, vendor order submission, AI jobs and retention, the dead-letter alert, and the nightly retention cron. The root `CLAUDE.md` rules apply here in full. Operations (alerts, redriving, deploys) are in [docs/background-jobs.md](../../docs/background-jobs.md).
+The background jobs Worker (SS-33): queue consumers for print rendering, vendor order submission, AI jobs and retention, the dead-letter alert, the nightly retention cron and the nightly database backup (SS-35, [docs/backups.md](../../docs/backups.md)). The root `CLAUDE.md` rules apply here in full. Operations (alerts, redriving, deploys) are in [docs/background-jobs.md](../../docs/background-jobs.md).
 
 ## Layout
 
@@ -10,17 +10,17 @@ The background jobs Worker (SS-33): queue consumers for print rendering, vendor 
 | `src/messages.ts` | zod schemas for every queue message (IDs only, strict). `@storybook-studio/jobs/messages` for producers |
 | `src/consumer.ts` | Validates each message, runs its handler, acks or retries it with exponential backoff |
 | `src/index.ts` | Worker entry: routes a batch by queue name, and the cron to `handlers/retention-cron.ts` |
-| `src/handlers/` | One module per job type, plus `dead-letter.ts` (alerts) and `retention-cron.ts` |
+| `src/handlers/` | One module per job type, plus `dead-letter.ts` (alerts), `retention-cron.ts` and `backup-cron.ts` (the nightly D1 export, as the backup system actor) |
 | `src/runtime.ts` | Structural types for the Workers runtime pieces used (batches, messages, producers, `Env`) |
-| `src/log.ts` | Structured JSON logs; error level is what alerts |
-| `wrangler.jsonc` | Consumers, DLQs, the cron and the retention producer, per environment (local, dev, staging, production) |
+| `src/log.ts` | Structured JSON logs, scrubbed by `@storybook-studio/observability`; error level is what alerts |
+| `wrangler.jsonc` | Consumers, DLQs, the crons, the retention producer, the D1 binding and the backups bucket, per environment (local, dev, staging, production) |
 | `authz-exempt.json` | Entry points with no data access, so no authorization test yet (see below) |
 | `test/wrangler-config.test.ts` | Fails when `wrangler.jsonc` (here and in `apps/web`) drifts from `src/queues.ts` |
 
 ## Rules
 
-- **No direct D1 or R2.** Handlers call `@storybook-studio/db/access`, which goes through `can(actor, action, resource)`. The ESLint `dataAccessBoundary` blocks the schema, Drizzle and `cloudflare:workers` env here. No D1 or R2 binding exists yet; add one only with the first handler that needs data, and pass it straight to the data-access modules.
-- **Jobs have no user session.** Before a handler touches family data, the policy layer needs a system/job actor (or the job must carry and re-verify the acting parent). That is a policy decision for the ticket that adds the first data access: add the actor and its rules to `packages/policy` with matrix tests first, don't bypass `authorize()`.
+- **No direct D1 or R2.** Handlers call `@storybook-studio/db/access`, which goes through `can(actor, action, resource)`. The ESLint `dataAccessBoundary` blocks the schema, Drizzle and `cloudflare:workers` env here. The `DB` and `BACKUPS` bindings (SS-35) are passed straight to the data-access modules, never queried here.
+- **Jobs have no user session.** A job acts as a `system` actor (`packages/policy`, SS-35), built from the cron schedule, never from a message. Each job may do only the actions in `systemJobActions`; today the backup job may do `database.backup` and nothing else. A job that needs family data (retention, SS-115) gets its own job kind and actions there, with matrix tests first; don't bypass `authorize()`.
 - **Authorization tests.** The coverage check (`npm run check:authz-coverage`) scans `src/index.ts` and every module in `src/handlers/`. Each needs `<name>.authz.test.ts` next to it (allowed, denied and cross-family cases) or an entry in `authz-exempt.json`. An exempt module that reaches `@storybook-studio/db` fails the check.
 - **Messages carry IDs only.** Never put story text, drawings, names, PINs, addresses or tokens in a message: load them in the handler through the data-access layer. Schemas are `z.strictObject`, so extra fields are rejected. Bump `v` and keep reading the old version when a schema changes.
 - **Validate at the boundary.** Every message is parsed with its zod schema before a handler runs. An invalid message can never succeed: it's acked and logged as `job.rejected` (error level, alerts), without its body.

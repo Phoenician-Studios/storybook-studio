@@ -9,6 +9,22 @@ export { createChildProfile, getChildProfile, listChildProfiles, type ChildProfi
 export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook } from "./books";
 export { listPages, updatePageText, type PageView } from "./pages";
 export {
+  backupDatabase,
+  BackupExportError,
+  backupKey,
+  BackupNotConfiguredError,
+  backupPrefix,
+  backupRetentionDays,
+  createD1ExportClient,
+  pruneDatabaseBackups,
+  type BackupBucket,
+  type BackupContext,
+  type BackupResult,
+  type D1Export,
+  type D1ExportClient,
+  type D1ExportClientOptions,
+} from "./backups";
+export {
   createAssetUpload,
   issueAssetDownloadUrl,
   maxUploadBytes,

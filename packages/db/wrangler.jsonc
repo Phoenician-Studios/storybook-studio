@@ -24,6 +24,11 @@
     {
       "binding": "MEDIA",
       "bucket_name": "storybook-studio-local-media"
+    },
+    // Local R2 for the backup tests (SS-35). Not a real bucket.
+    {
+      "binding": "BACKUPS",
+      "bucket_name": "storybook-studio-local-backups"
     }
   ]
 }

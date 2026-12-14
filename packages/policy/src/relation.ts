@@ -9,12 +9,14 @@ import { familyOf, type BookResource, type PersonRef, type Resource } from "./re
  * - `coAuthor`: a parent from another family who is a contributor on the
  *   resource's book (invited by the owning family).
  * - `staff`: an admin.
+ * - `system`: a background job (SS-35). It is in no family.
  * - `outsider`: anyone else, including a parent or child of another family.
  */
-export type Relation = "familyParent" | "familyChild" | "coAuthor" | "staff" | "outsider";
+export type Relation = "familyParent" | "familyChild" | "coAuthor" | "staff" | "system" | "outsider";
 
 export function relationTo(actor: Actor, resource: Resource): Relation {
   if (actor.kind === "admin") return "staff";
+  if (actor.kind === "system") return "system";
 
   const family = familyOf(resource);
   if (family === null) return "outsider";

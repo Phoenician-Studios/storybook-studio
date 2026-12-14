@@ -6,12 +6,12 @@ The shared authorization layer: `can(actor, action, resource)`. D1 has no row-le
 
 | Path | What |
 |---|---|
-| `src/actors.ts` | Who is asking: `parent`, `child`, `admin`. A co-author is a parent acting on another family's book they were invited to |
+| `src/actors.ts` | Who is asking: `parent`, `child`, `admin`, `system` (a background job, SS-35). A co-author is a parent acting on another family's book they were invited to |
 | `src/resources.ts` | What is acted on, with the attributes rules need (family and its current consents, book contributors, page credits...) |
 | `src/actions.ts` | Every action and the resource type it takes (`ActionResourceMap`) |
-| `src/relation.ts` | How an actor relates to a resource: `familyParent`, `familyChild`, `coAuthor`, `staff`, `outsider` |
+| `src/relation.ts` | How an actor relates to a resource: `familyParent`, `familyChild`, `coAuthor`, `staff`, `system`, `outsider` |
 | `src/rules.ts` | One rule per action. Deny by default |
-| `src/can.ts` | `decide` (with the deny reason) and `can` (boolean). Applies the consent checks every action gets |
+| `src/can.ts` | `decide` (with the deny reason) and `can` (boolean). Applies the consent checks every action gets, and confines each system job to its `systemJobActions` |
 | `eslint-boundary.mjs` | ESLint settings (`@storybook-studio/policy/eslint`) that stop app code importing D1, R2 bindings or Drizzle |
 | `test/exhaustive.authz.test.ts` | The exhaustive matrix: the pinned decision for every action × subject (`test/subjects.ts`: each actor in each situation, cross-family attempts included) |
 | `test/matrix.authz.test.ts`, `test/rules.authz.test.ts` | Hand-picked cases with reasons, the cross-family sweeps and rule tests |
@@ -22,7 +22,7 @@ The shared authorization layer: `can(actor, action, resource)`. D1 has no row-le
 
 - **Pure functions only.** No I/O, no D1, no clock, no globals. Data-access modules in `packages/db/src/access` load resource attributes from D1 and call `decide`; `authorize()` there logs denials to `audit_log`.
 - **Deny by default.** A rule allows only the relations it names. Unknown actions are denied.
-- **The actor comes from a verified session**, never from client input. Consent is read from the *resource's* family, because it is that family's child data.
+- **The actor comes from a verified session**, never from client input. A `system` actor comes only from a Worker's own cron trigger, and is denied every action outside its job's `systemJobActions` before any rule runs. Consent is read from the *resource's* family, because it is that family's child data.
 - **Every new action** goes in `ActionResourceMap`, `actionList`, `rules`, the test `samples` and a row of the exhaustive matrix (the compiler enforces all five), with at least one allowed and one denied case in `test/matrix.authz.test.ts`. The cross-family sweep then covers it automatically. A test fails if an action has no allowed or no denied case.
 - **A rule change shows up as failing cells** in `test/exhaustive.authz.test.ts`. Update only the cells you meant to change and say why in the PR. Never regenerate the table wholesale from the current rules: that would pin a bug.
 - **A new subject** (an actor or situation the matrix doesn't have yet, for example a school teacher) goes in `test/subjects.ts`, which adds a column to every row.

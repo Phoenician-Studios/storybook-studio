@@ -10,6 +10,10 @@ export const denyReasons = [
   "co_author_not_allowed",
   /** Staff can't do this, or not outside a review. */
   "staff_not_allowed",
+  /** A background job asked for something outside its one job. */
+  "system_not_allowed",
+  /** Only the backup job may do this. */
+  "system_only",
   /** The family hasn't granted (or has revoked) the consent this needs. */
   "consent_required",
   /** The parent approval gate: the grown-up PIN must be checked first. */

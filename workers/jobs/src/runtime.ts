@@ -36,9 +36,42 @@ export interface CronEvent {
   readonly scheduledTime: number;
 }
 
-/** The Worker's bindings (wrangler.jsonc). No D1 or R2 yet: see CLAUDE.md. */
+/** A D1 binding (Workers `D1Database`), opaque here: only @storybook-studio/db/access uses it. */
+export interface D1Binding {
+  prepare(query: string): unknown;
+}
+
+/** An R2 binding (Workers `R2Bucket`), as the backup uses it. Matches `BackupBucket` in @storybook-studio/db/access. */
+export interface R2Binding {
+  put(
+    key: string,
+    value: ReadableStream | ArrayBuffer,
+    options: { readonly httpMetadata: { readonly contentType: string }; readonly customMetadata: Readonly<Record<string, string>> },
+  ): Promise<object | null>;
+  list(options: { readonly prefix: string; readonly cursor?: string; readonly limit?: number }): Promise<{
+    readonly objects: readonly { readonly key: string; readonly uploaded: Date }[];
+    readonly truncated: boolean;
+    readonly cursor?: string;
+  }>;
+  delete(keys: string | string[]): Promise<void>;
+}
+
+/**
+ * The Worker's bindings (wrangler.jsonc). DB and BACKUPS are passed straight
+ * to @storybook-studio/db/access, never queried here (CLAUDE.md).
+ */
 export interface Env {
   readonly APP_ENV: string;
   /** Producer for the retention queue, used by the nightly cron. */
   readonly RETENTION_QUEUE: QueueProducer;
+  /** The environment's D1 database (for the backup's policy check and audit log). */
+  readonly DB: D1Binding;
+  /** The environment's private backups bucket (SS-35). */
+  readonly BACKUPS: R2Binding;
+  /** The environment's D1 database ID, for the export API (public: it's in wrangler.jsonc). */
+  readonly D1_DATABASE_ID?: string;
+  /** Account ID, passed at deploy time (`--var`), never committed. */
+  readonly CF_ACCOUNT_ID?: string;
+  /** Secret: an API token with Account → D1 → Edit, set with `wrangler secret put`. */
+  readonly D1_EXPORT_API_TOKEN?: string;
 }

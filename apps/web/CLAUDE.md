@@ -12,7 +12,8 @@ The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Work
 | `app/layout.tsx` | Root layout shared by every group |
 | `wrangler.jsonc` | Worker config: entry `.open-next/worker.js`, assets in `.open-next/assets`. Top level is local only; `env.dev`, `env.staging` and `env.production` hold each environment's bindings ([docs/environments.md](../../docs/environments.md)) |
 | `open-next.config.ts` | OpenNext adapter config |
-| `lib/bindings.ts` | The only module that reads Cloudflare bindings (D1, the `MEDIA` R2 bucket, the `MEDIA_SIGNING_KEY` secret), for `@storybook-studio/db/access` |
+| `lib/bindings.ts` | The only module that reads Cloudflare bindings (D1, the `MEDIA` R2 bucket, the `MEDIA_SIGNING_KEY` secret, the `ANALYTICS` dataset), for `@storybook-studio/db/access` and `recordProductEvent` |
+| `lib/log.ts` | `serverLog`: scrubbed structured logs for server code (SS-35). See [docs/observability.md](../../docs/observability.md) |
 | `app/media/[token]/route.ts` | Signed, short-lived media URLs (SS-32): serves and accepts R2 objects for a valid token only. See [docs/media-storage.md](../../docs/media-storage.md) |
 | `authz-exempt.json` | Routes with no authorization test because they never touch family data, each with a reason |
 | `vitest.config.ts` | Runs the colocated `*.authz.test.ts` route tests |
@@ -23,7 +24,8 @@ Route groups (folders in parentheses) don't add a URL segment, so two groups can
 
 - **Adapter-supported features only.** Check the OpenNext Cloudflare docs before using a Next.js feature that needs a Node server (for example `next/image` optimisation with a custom loader, ISR, `after()`, middleware with Node APIs). If unsure, run `npm run build:worker` and `npm run preview` before pushing. CI runs the adapter build on every PR.
 - **Don't use the Edge runtime** (`export const runtime = "edge"`). OpenNext runs everything on the Node.js-compatible Workers runtime.
-- **No third-party scripts, fonts, pixels or SDKs** in the root layout or any child-facing group. That includes `next/font/google` and hosted analytics. Use the system font stack or self-hosted fonts in `public/`.
+- **No third-party scripts, fonts, pixels or SDKs** in the root layout or any child-facing group. That includes `next/font/google` and hosted analytics. Use the system font stack or self-hosted fonts in `public/`. Product analytics are server side only (`recordProductEvent`, Analytics Engine).
+- **Log through `serverLog`** (`lib/log.ts`), never `console` directly with request data: it scrubs every line. Invocation logs are off for this Worker because media URLs carry tokens in the path; keep them off.
 - **No cookies or child data before consent.** Pages in `(parent)` and `(editor)` must check consent and the policy layer on the server once those land; the UI check alone is never enough.
 - **Every route has an authorization test.** Each `page`, `layout`, `template`, `default`, `not-found` and `route` file under `app/`, `middleware`/`proxy`, and every `"use server"` module needs a colocated `<name>.authz.test.ts` that imports it and covers allowed, denied and cross-family cases (for example `app/api/books/route.authz.test.ts`). A route that never touches family data can instead be listed in `authz-exempt.json` with a reason; the check fails once an exempt route reaches `@storybook-studio/db`, even through the app's own modules. CI runs this check (`npm run check:authz-coverage`) as part of the required `Authorization tests` job.
 - **No D1, R2 or Drizzle in app code.** Pages, route handlers and server actions call `@storybook-studio/db/access`, which checks the policy layer. ESLint (`dataAccessBoundary` from `@storybook-studio/policy/eslint`) enforces this.

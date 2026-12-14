@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { deadLetterQueueName, deadLetterSettings, environments, queueName, queueNames, queueSettings, retentionCron, type Environment } from "../src/queues";
+import { crons, deadLetterQueueName, deadLetterSettings, environments, queueName, queueNames, queueSettings, type Environment } from "../src/queues";
 
 // wrangler.jsonc must match src/queues.ts, the single source of truth for the
 // job queues (SS-33): consumers, retries, DLQs, the cron, and apps/web's producers.
@@ -54,8 +54,11 @@ interface WorkerConfig {
   name: string;
   triggers?: { crons?: string[] };
   queues?: { producers?: Producer[]; consumers?: Consumer[] };
-  d1_databases?: unknown[];
-  r2_buckets?: unknown[];
+  d1_databases?: { binding: string; database_name: string; database_id: string }[];
+  r2_buckets?: { binding: string; bucket_name: string }[];
+  vars?: Record<string, string>;
+  workers_dev?: boolean;
+  preview_urls?: boolean;
   env?: Record<string, WorkerConfig>;
 }
 
@@ -107,14 +110,23 @@ describe.each(environments)("wrangler config: %s", (env) => {
     expect(cfg.queues?.consumers).toHaveLength(queueNames.length * 2);
   });
 
-  it("runs the nightly retention cron and can send to the retention queue", () => {
-    expect(cfg.triggers?.crons).toEqual([retentionCron]);
+  it("runs the nightly retention cron and backup, and can send to the retention queue", () => {
+    expect(cfg.triggers?.crons).toEqual([...crons]);
     expect(cfg.queues?.producers).toEqual([{ binding: "RETENTION_QUEUE", queue: queueName(env, "retention") }]);
   });
 
-  it("has no D1 or R2 binding yet (data goes through @storybook-studio/db/access)", () => {
-    expect(cfg.d1_databases).toBeUndefined();
-    expect(cfg.r2_buckets).toBeUndefined();
+  it("binds the environment's own D1 (the web app's) and its private backups bucket, nothing else", () => {
+    const webDb = forEnv(web, env).d1_databases?.find((d) => d.binding === "DB");
+    expect(cfg.d1_databases?.map(({ binding, database_name, database_id }) => ({ binding, database_name, database_id }))).toEqual([
+      { binding: "DB", database_name: webDb?.database_name, database_id: webDb?.database_id },
+    ]);
+    expect(cfg.vars?.D1_DATABASE_ID).toBe(webDb?.database_id);
+    expect(cfg.r2_buckets).toEqual([{ binding: "BACKUPS", bucket_name: `storybook-studio-${env}-backups` }]);
+  });
+
+  it("stays off the public internet", () => {
+    expect(cfg.workers_dev).toBe(false);
+    expect(cfg.preview_urls).toBe(false);
   });
 
   it("apps/web produces to this environment's job queues only", () => {

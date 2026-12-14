@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getPlatformProxy } from "wrangler";
-import { createDatabase, type D1Client, type Database, type MediaBucket } from "../../src/access";
+import { createDatabase, type BackupBucket, type D1Client, type Database, type MediaBucket } from "../../src/access";
 
 const packageDir = join(import.meta.dirname, "..", "..");
 const migrationsDir = join(packageDir, "migrations");
@@ -16,8 +16,8 @@ interface D1Like {
  * on, with foreign keys on. Uses the
  * local-only wrangler.jsonc in this package and never touches a real database.
  */
-export async function localD1(): Promise<{ db: Database; bucket: MediaBucket; dispose: () => Promise<void> }> {
-  const proxy = await getPlatformProxy<{ DB: D1Like; MEDIA: MediaBucket }>({
+export async function localD1(): Promise<{ db: Database; bucket: MediaBucket; backups: BackupBucket; dispose: () => Promise<void> }> {
+  const proxy = await getPlatformProxy<{ DB: D1Like; MEDIA: MediaBucket; BACKUPS: BackupBucket }>({
     configPath: join(packageDir, "wrangler.jsonc"),
     persist: false,
   });
@@ -31,5 +31,5 @@ export async function localD1(): Promise<{ db: Database; bucket: MediaBucket; di
       if (statement.trim()) await d1.prepare(statement).run();
     }
   }
-  return { db: createDatabase(d1 as D1Client), bucket: proxy.env.MEDIA, dispose: () => proxy.dispose() };
+  return { db: createDatabase(d1 as D1Client), bucket: proxy.env.MEDIA, backups: proxy.env.BACKUPS, dispose: () => proxy.dispose() };
 }

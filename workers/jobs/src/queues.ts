@@ -49,6 +49,15 @@ export const maxRetryDelaySeconds = 43_200;
 /** The nightly retention cron (UTC). 08:17 UTC is the small hours in the US. */
 export const retentionCron = "17 8 * * *";
 
+/**
+ * The nightly database backup (UTC, SS-35). After the retention sweep, so
+ * that night's deletions are not copied into the new export.
+ */
+export const backupCron = "41 9 * * *";
+
+/** Every cron this Worker runs, in wrangler.jsonc order. */
+export const crons = [retentionCron, backupCron] as const;
+
 export function queueName(env: Environment, name: QueueName): string {
   return `storybook-studio-${env}-${name}`;
 }

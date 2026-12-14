@@ -2,6 +2,7 @@ import type {
   AssetResource,
   BookResource,
   ChildProfileResource,
+  DatabaseResource,
   FamilyResource,
   MessageResource,
   OrderResource,
@@ -59,6 +60,9 @@ export interface ActionResourceMap {
   "message.send": MessageResource;
 
   "staffQueue.review": StaffQueueResource;
+
+  /** Export the whole database to the private backup bucket (SS-35). The backup job only. */
+  "database.backup": DatabaseResource;
 }
 
 export type Action = keyof ActionResourceMap;
@@ -103,6 +107,7 @@ const actionList = {
   "order.read": true,
   "message.send": true,
   "staffQueue.review": true,
+  "database.backup": true,
 } satisfies Record<Action, true>;
 
 /** All actions, for tests and audit metadata. */

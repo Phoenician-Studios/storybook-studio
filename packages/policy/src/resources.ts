@@ -90,6 +90,14 @@ export interface MessageResource {
   readonly recipient: { readonly kind: "parent" | "child"; readonly familyId: string };
 }
 
+/**
+ * The whole database, as one unit: the target of the nightly backup export
+ * (SS-35). It belongs to no family.
+ */
+export interface DatabaseResource {
+  readonly type: "database";
+}
+
 /** The staff moderation and print-QA queue. */
 export interface StaffQueueResource {
   readonly type: "staffQueue";
@@ -103,7 +111,8 @@ export type Resource =
   | AssetResource
   | OrderResource
   | MessageResource
-  | StaffQueueResource;
+  | StaffQueueResource
+  | DatabaseResource;
 
 /** The family a resource belongs to, or null for staff-only resources. */
 export function familyOf(resource: Resource): FamilyScope | null {
@@ -111,6 +120,7 @@ export function familyOf(resource: Resource): FamilyScope | null {
     case "page":
       return resource.book.family;
     case "staffQueue":
+    case "database":
       return null;
     default:
       return resource.family;

@@ -16,6 +16,7 @@ const notAllowed: Record<Exclude<Relation, "familyParent">, DenyReason> = {
   familyChild: "child_not_allowed",
   coAuthor: "co_author_not_allowed",
   staff: "staff_not_allowed",
+  system: "system_not_allowed",
   outsider: "outside_family",
 };
 
@@ -54,6 +55,8 @@ function readBook(book: BookResource, relation: Relation): Decision {
       return allow;
     case "staff":
       return book.underStaffReview ? allow : deny("staff_not_allowed");
+    case "system":
+      return deny("system_not_allowed");
     case "outsider":
       return deny("outside_family");
   }
@@ -71,6 +74,8 @@ function contributeToBook(actor: Actor, book: BookResource, relation: Relation):
     }
     case "staff":
       return deny("staff_not_allowed");
+    case "system":
+      return deny("system_not_allowed");
     case "outsider":
       return deny("outside_family");
   }
@@ -191,4 +196,10 @@ export const rules: Rules = {
 
   "staffQueue.review": (_actor, _resource, relation) =>
     relation === "staff" ? allow : deny("staff_not_allowed"),
+
+  // The nightly backup (SS-35): the whole database, exported to a private
+  // bucket with a retention limit. Only the backup job; no person, staff
+  // included, exports the database through the app.
+  "database.backup": (actor, _resource, relation) =>
+    relation === "system" && actor.kind === "system" && actor.job === "backup" ? allow : deny("system_only"),
 };

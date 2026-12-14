@@ -23,6 +23,10 @@ The handlers for `print-render`, `vendor-submit` and `ai-jobs` are skeletons unt
 
 `workers/jobs` has one Cron Trigger, `17 8 * * *` (08:17 UTC, the small hours in the US). It enqueues one `retention.sweep` message; the retention consumer runs every rule in `retentionRules` (`workers/jobs/src/handlers/retention.ts`). There are no rules yet: SS-115 adds them (abandoned drafts, raw uploads, narration with the book, AI logs) with their tests. A failing rule fails the sweep, so it retries and, in the end, dead-letters and alerts.
 
+## Backup cron (SS-35)
+
+A second Cron Trigger, `41 9 * * *` (09:41 UTC, after the retention sweep), exports the environment's D1 database to its private backups bucket and deletes exports older than 30 days. It runs in the cron invocation itself, not through a queue: a failure alerts (`backup.failed`) and the next night tries again. See [backups.md](backups.md).
+
 ## Alerts
 
 Everything that needs a person is logged at **error** level, with `"alert": true`, in the jobs Worker's Workers Logs (observability is on):
@@ -33,6 +37,7 @@ Everything that needs a person is logged at **error** level, with `"alert": true
 | `job.rejected` | A message failed validation. It is acked without retrying; its body is not logged |
 | `retention.rule.failed` | A retention rule threw during the sweep |
 | `queue.unknown`, `cron.unknown` | The Worker got a batch or a cron it isn't configured for |
+| `backup.failed` | The nightly database backup failed or isn't configured ([backups.md](backups.md)) |
 
 Failed scheduled runs (for example the cron couldn't enqueue the sweep) show up as failed invocations.
 
@@ -47,4 +52,4 @@ Dead letters are not stored anywhere else: the DLQ consumer acks them after logg
 
 ## Deploying
 
-The Deploy workflow deploys `workers/jobs` right after `apps/web` for each environment (`npm run deploy:<env>` at the root runs both). The first deploy attaches the consumers and the DLQs to the queues, so the deploy token needs **Queues: Edit** in addition to Workers Scripts. `npm run check:worker` dry-runs both Workers for every environment in CI.
+The Deploy workflow deploys `workers/jobs` right after `apps/web` for each environment (`npm run deploy:<env>` at the root runs both). The first deploy attaches the consumers and the DLQs to the queues, so the deploy token needs **Queues: Edit** in addition to Workers Scripts. Since SS-35 the jobs Worker is also bound to the environment's D1 database and backups bucket. `npm run check:worker` dry-runs both Workers for every environment in CI.

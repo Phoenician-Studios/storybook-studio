@@ -1,0 +1,83 @@
+# Analytics, logs and alerts (SS-35)
+
+Storybook Studio uses first-party tools only: **Workers Analytics Engine** for product metrics and **Workers Logs** (with Workers Issues) for errors. No third-party analytics, pixels, attribution or ad SDKs run anywhere, and nothing runs in the browser (product plan §7, CLAUDE.md). Code: [`packages/observability`](../packages/observability/CLAUDE.md). Backups are in [backups.md](backups.md).
+
+## Product metrics (Analytics Engine)
+
+Events are written on the server, by the data-access function that completes the action, with `recordProductEvent` from `@storybook-studio/observability`. There is no client-side script.
+
+| Event | Recorded when | Dimensions | Metric (product plan §9) |
+|---|---|---|---|
+| `family.onboarded` | A family finishes sign-up and consent | none | Activation denominator |
+| `story_plan.completed` | A story plan is finished | book mode | % of new families who finish a story plan |
+| `book.completed` | A book is finished | book mode, contributors (`one` / `two_plus`) | % who finish a book; co-authoring adoption |
+| `print_order.placed` | A print order is paid | copies, order total (cents) | Finished book → print order rate; average order value; extra-copy rate |
+
+**What a data point holds:** the event name, `APP_ENV` and the dimensions above. **What it never holds:** any ID (family, parent, child, book, order), a hashed or pseudonymous ID, an IP, user agent, URL, free text or child content. The event schema is strict, so anything else is rejected. Metrics are counts and ratios of counts, not per-family funnels.
+
+**Consent.** An event is written only when the family has granted the separate `analytics` consent (the toggle that already exists in the consent model). Without it, nothing is written. See "Open decisions" below.
+
+**Where events are emitted.** The features that complete these actions don't exist yet (story plans, book completion, checkout). Each feature ticket calls `recordProductEvent` from its data-access function, which already holds the family's consents (`FamilyScope`), with the `ANALYTICS` binding from `apps/web/lib/bindings.ts`. A failure to write is logged as a warning and never breaks the request.
+
+**Datasets** (created on first write): `storybook_studio_<env>_product_events` for `local`, `dev`, `staging` and `production`, bound as `ANALYTICS` in `apps/web/wrangler.jsonc`.
+
+Data point layout, for queries:
+
+| Column | Holds |
+|---|---|
+| `index1` | event name (sampling key) |
+| `blob1` | event name |
+| `blob2` | `APP_ENV` |
+| `blob3` | book mode (`kid`, `parent`, `co`) or empty |
+| `blob4` | contributors (`one`, `two_plus`) or empty |
+| `double1` | 1 (count) |
+| `double2` | copies (print orders) |
+| `double3` | order total in cents (print orders) |
+
+Example (Analytics Engine SQL API): books completed per mode in the last 30 days.
+
+```sql
+SELECT blob3 AS mode, SUM(_sample_interval * double1) AS books
+FROM storybook_studio_production_product_events
+WHERE blob1 = 'book.completed' AND timestamp > NOW() - INTERVAL '30' DAY
+GROUP BY mode
+```
+
+Analytics Engine keeps data points for 3 months, then drops them.
+
+## Logs
+
+Both Workers write structured JSON logs, one object per line, through `createLogger` (`apps/web/lib/log.ts`, `workers/jobs/src/log.ts`). Every line is **scrubbed** before it is written:
+
+- Fields whose names mean personal information, content or a credential (`email`, `pin`, `token`, `nickname`, `name`, `address`, `text`, `title`, `url`, `headers`...) become `[redacted]`.
+- In every other string, emails, bearer tokens, JWTs, long opaque tokens, URLs and IP addresses are masked. UUIDs (our IDs) are kept.
+- Errors are logged by class name only, never their message. Strings are cut at 200 characters.
+
+The scrubber is a safety net. Call sites still log IDs, counts, queue names and error class names only.
+
+| Setting (wrangler `observability`) | Web app | Jobs Worker | Why |
+|---|---|---|---|
+| Workers Logs | on | on | |
+| Invocation logs | **off** | on | Web invocation logs record each request URL, and media URLs carry their signed token in the path. Job invocations record only the queue name or cron |
+| `redact_query_string` | on | on | Query strings never reach logs |
+| Workers Issues | on | on | Groups errors and failed invocations |
+| Sampling | 100% | 100% | |
+
+Workers Logs keeps logs for 7 days (Workers Paid), then deletes them.
+
+## Alerts
+
+Anything that needs a person is logged at **error** level with `"alert": true`. Workers Issues picks up error-level logs and uncaught exceptions.
+
+| Event | Worker | When |
+|---|---|---|
+| `media.failed` | web | A media request failed (500), or signing isn't configured (503) |
+| `backup.failed` | jobs | The nightly backup failed (see [backups.md](backups.md)) |
+| `job.dead_lettered`, `job.rejected`, `retention.rule.failed`, `queue.unknown`, `cron.unknown` | jobs | See [background-jobs.md](background-jobs.md) |
+
+**Getting notified (one-time, by a person).** The destination is a contact detail, so it isn't in this repo. In the Cloudflare dashboard: Workers & Pages → each Worker (`storybook-studio-web-<env>`, `storybook-studio-jobs-<env>`) → Observability → Issues → add an **Issues automation** with an occurrence threshold of 1 that sends to the team's email or webhook. Do production first, then staging. An API token that manages automations needs **Workers Observability: Edit**.
+
+## Open decisions
+
+- **Analytics consent gate.** Events carry no identifiers or content. They are still gated on the family's `analytics` consent, the conservative choice. If counsel agrees that ID-free counts are not personal information, the gate could be dropped for more complete metrics. **[ATTORNEY]**
+- **Per-family funnels.** "% of new families who finish a book" is computed from counts, not by following a family. A pseudonymous ID would make funnels exact but is a persistent identifier under COPPA; not done.

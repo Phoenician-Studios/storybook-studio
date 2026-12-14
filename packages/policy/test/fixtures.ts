@@ -11,6 +11,7 @@ import type {
   ParentActor,
   Resource,
   ResourceFor,
+  SystemActor,
 } from "../src";
 import { consentPurposes } from "../src";
 
@@ -87,6 +88,10 @@ export const childProfileA = { type: "childProfile", family: famA, childProfileI
 export const orderA = { type: "order", family: famA, orderId: "order-a" } as const;
 export const msgToParentA = { type: "message", family: famA, recipient: { kind: "parent", familyId: "fam-a" } } as const;
 export const staffQueue = { type: "staffQueue" } as const;
+export const database = { type: "database" } as const;
+
+/** The nightly backup job (SS-35). */
+export const backupJob: SystemActor = { kind: "system", job: "backup" };
 export const bookAssetByChild = assetOn(bookA, { kind: "child", childProfileId: "child-a" });
 
 /**
@@ -132,6 +137,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "order.read": orderA,
   "message.send": msgToParentA,
   "staffQueue.review": staffQueue,
+  "database.backup": database,
 };
 
 export interface Retarget {
@@ -151,6 +157,7 @@ export function retarget<R extends Resource>(resource: R, change: Retarget): R {
   const r = resource as Resource;
   switch (r.type) {
     case "staffQueue":
+    case "database":
       return resource;
     case "book":
       return bk(r) as R;

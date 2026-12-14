@@ -125,6 +125,8 @@ jobs:
 
       # The web app, then the jobs Worker (SS-33), which attaches the queue
       # consumers and dead-letter queues; the token needs Queues: Edit too.
+      # The jobs deploy also passes CLOUDFLARE_ACCOUNT_ID to the Worker as the
+      # CF_ACCOUNT_ID var, for the nightly backup's export call (SS-35).
       - name: Deploy the Workers (web app, then jobs)
         run: npm run "deploy:$TARGET_ENV"
         env:

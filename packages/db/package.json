@@ -15,7 +15,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:authz": "vitest run test/access"
+    "test:authz": "vitest run test/access",
+    "db:restore-drill": "node scripts/restore-drill.mjs"
   },
   "dependencies": {
     "@storybook-studio/policy": "0.0.0",

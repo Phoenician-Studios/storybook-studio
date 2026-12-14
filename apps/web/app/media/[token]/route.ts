@@ -1,5 +1,6 @@
 import { MediaNotConfiguredError, readSignedMedia, writeSignedMedia, type MediaRefusal } from "@storybook-studio/db/access";
 import { getBindings } from "@/lib/bindings";
+import { errorName, serverLog } from "@/lib/log";
 
 // Signed media URLs (SS-32): /media/<token>. The token was issued by a
 // data-access function after the policy allowed the read or upload; it names
@@ -35,6 +36,8 @@ function refuse(status: MediaRefusal["status"]): Response {
 
 function failure(error: unknown): Response {
   const status = error instanceof MediaNotConfiguredError ? 503 : 500;
+  // Never the token or the error message: the class name and status only (SS-35).
+  serverLog.log("error", "media.failed", { status, error: errorName(error), alert: true });
   return new Response(status === 503 ? "Unavailable" : "Error", {
     status,
     headers: { ...baseHeaders, "Content-Type": "text/plain; charset=utf-8" },
