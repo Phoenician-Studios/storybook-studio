@@ -13,3 +13,4 @@ export {
   type ProductEventName,
   type RecordResult,
 } from "./analytics";
+export { recordRetentionMetric, retentionMetricPoint, retentionMetricSchema, type RetentionMetric } from "./jobMetrics";

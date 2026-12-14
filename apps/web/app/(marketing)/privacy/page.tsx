@@ -1,0 +1,38 @@
+import { retentionPeriods, retentionSchedule } from "@storybook-studio/policy";
+import type { Metadata } from "next";
+import { RetentionTable } from "@/components/privacy/RetentionTable";
+
+export const metadata: Metadata = { title: "Privacy notice" };
+
+// The online privacy notice (COPPA §312.4(d)), public. SS-115 publishes its
+// retention schedule, rendered from the same source the nightly retention
+// jobs read (packages/policy retention.ts), so what we post and what the
+// jobs do can't drift apart. The rest of the online notice is still being
+// written (SS-112); counsel supplies the final wording before launch.
+// INTERIM, pending attorney review. Static: no data access, no script.
+export default function PrivacyNoticePage() {
+  return (
+    <main className="mx-auto flex max-w-3xl flex-col gap-5 p-8 text-ink">
+      <p className="self-start rounded-full bg-marigold/30 px-3 py-1 text-[13px] font-bold text-ink">Draft notice: wording pending legal review</p>
+      <h1 className="text-3xl font-semibold">Privacy notice</h1>
+      <p className="leading-relaxed text-ink-muted">
+        The rest of this notice is being written. This part sets out how long we keep your child’s information and how we delete it.
+      </p>
+      <section aria-labelledby="retention-h" className="flex flex-col gap-3">
+        <h2 id="retention-h" className="text-2xl font-semibold">
+          How long we keep it
+        </h2>
+        <p className="leading-relaxed text-ink-muted">
+          We keep your child’s information only as long as we need it for the reason we collected it, never indefinitely. A job runs every night to
+          delete what has reached the end of its time. Before we delete a draft or the books in an account nobody uses, we tell you, and we never delete
+          one sooner than 30 days after telling you.
+        </p>
+        <RetentionTable rows={retentionSchedule} />
+        <p className="leading-relaxed text-ink-muted">
+          Deleted information can stay in our backups for up to {retentionPeriods.backupDays} days after it is deleted, then it is gone. If we ever have to
+          restore a backup, we delete again everything you had deleted before it is used.
+        </p>
+      </section>
+    </main>
+  );
+}

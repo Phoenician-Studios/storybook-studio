@@ -70,8 +70,8 @@ export interface ChildDeletion {
   /** The `child_profile.deleted` audit row's ID, to read back the counts. */
   readonly auditId: string;
   readonly actor: { readonly type: "parent" | "system"; readonly id: string | null };
-  /** Why, for the audit row: the parent asked, or 30 days after a withdrawal. */
-  readonly reason: "parent_request" | "consent_withdrawn";
+  /** Why, for the audit row: the parent asked, 30 days after a withdrawal, or an inactive account (SS-115). */
+  readonly reason: "parent_request" | "consent_withdrawn" | "account_inactive";
   /** SQL that must hold when the batch runs, or nothing is written. */
   readonly guard: SQL;
 }

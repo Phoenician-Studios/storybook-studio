@@ -164,3 +164,23 @@ export {
 export { getAiLevelForPage, type AiLevelForPage } from "./aiAccess";
 export { recordAiUse, type AiUseFeature, type NewAiUse } from "./aiUse";
 export { aiUseFeatures } from "../schema/enums";
+export {
+  checkDeletionWindow,
+  keepDraft,
+  listRetentionNotices,
+  purgeExpiredSessions,
+  purgeInactiveAccounts,
+  purgeNarrationOff,
+  purgeRawUploads,
+  purgeResolvedModerationFlags,
+  purgeUntouchedDrafts,
+  recordRetentionWarnings,
+  retentionWarningEmail,
+  sendRetentionWarningEmails,
+  type DeletionWindowStatus,
+  type RetentionEmailResult,
+  type RetentionNotice,
+  type RetentionPurgeResult,
+  type RetentionWarningResult,
+  type SessionPurgeResult,
+} from "./retention";

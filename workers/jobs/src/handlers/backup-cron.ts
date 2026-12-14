@@ -21,6 +21,9 @@ function exporterFor(env: Env): D1ExportClient | null {
   return createD1ExportClient({ accountId: env.CF_ACCOUNT_ID, databaseId: env.D1_DATABASE_ID, apiToken: env.D1_EXPORT_API_TOKEN, fetch });
 }
 
+/** The rows of the published retention schedule (packages/policy) the backup job enforces: exports older than 30 days are deleted each night (SS-35). */
+export const backupEnforces: readonly string[] = ["backups"];
+
 export async function handleBackupCron(event: CronEvent, env: Env, log: Logger, deps: { readonly fetch?: typeof fetch; readonly exporter?: D1ExportClient | null } = {}): Promise<void> {
   // The binding is the Workers D1Database; runtime.ts types it opaquely.
   const ctx = { db: createDatabase(env.DB as D1Client), actor: backupJob };

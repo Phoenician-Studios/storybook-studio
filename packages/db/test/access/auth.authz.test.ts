@@ -266,6 +266,13 @@ describe("sign-in", () => {
     }
   });
 
+  it("records the sign-in time for the inactive-account retention rule (SS-115)", async () => {
+    const before = Date.now();
+    await verifiedParent("signed-in-at@example.test");
+    const row = await parentRow("signed-in-at@example.test");
+    expect(row?.lastSignedInAt?.getTime()).toBeGreaterThanOrEqual(before - 1000);
+  });
+
   it("renews the session only through the auth route, which sends the refreshed cookie", async () => {
     const cookie = await verifiedParent("renew@example.test");
     const token = decodeURIComponent(cookie.split("session_token=")[1] ?? "").split(".")[0] ?? "";

@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { eq } from "drizzle-orm";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { captcha } from "better-auth/plugins/captcha";
 import { authAccount, authSession, authVerification, family, parentUser } from "../../schema";
@@ -135,6 +136,11 @@ export function createParentAuth(db: Database, config: ParentAuthConfig) {
         create: {
           // Data minimization: don't keep the parent's IP address or user agent.
           before: async (session) => ({ data: { ...session, ipAddress: null, userAgent: null } }),
+          // A new session is a grown-up sign-in: the inactive-account
+          // retention rule counts 24 months from the latest one (SS-115).
+          after: async (session) => {
+            await db.update(parentUser).set({ lastSignedInAt: new Date() }).where(eq(parentUser.id, session.userId));
+          },
         },
       },
     },

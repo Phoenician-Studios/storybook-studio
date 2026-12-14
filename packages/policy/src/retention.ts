@@ -10,8 +10,10 @@
 //
 // INTERIM, pending attorney review: the periods are the interim legal
 // positions' schedule (Confluence, "Interim legal positions (pre-attorney)",
-// SS-115). Most deletion jobs don't exist yet; SS-115 builds them. Parent-only
-// records (orders, unfinished sign-ups) belong in the online notice, not here.
+// SS-115). The nightly retention sweep (workers/jobs, SS-115) enforces every
+// row with a time limit; a row no job enforces says why in `notEnforcedByJob`,
+// and a test fails if a row has neither. Parent-only records (orders,
+// unfinished sign-ups) belong in the online notice, not here.
 
 /**
  * After a parent withdraws verifiable parental consent, the family's child
@@ -24,6 +26,62 @@ export const withdrawalGraceDays = 30;
 /** Days after a withdrawal on which the parent is reminded of the coming deletion (SS-66). */
 export const withdrawalReminderDays = [1, 23] as const;
 
+const dayMs = 86_400_000;
+
+/**
+ * The periods the retention jobs read (SS-115), in days unless noted. Each
+ * matches the plain-language row below; a test checks they agree.
+ * INTERIM, pending attorney review.
+ */
+export const retentionPeriods = {
+  /**
+   * A raw upload with no `delete_after` yet (never processed) is treated as
+   * failed processing after this many days and deleted. Normally processing
+   * sets `delete_after` to 24 hours after it finishes or fails.
+   */
+  rawUploadUnprocessedDays: 7,
+  /** A draft nobody has edited for this long is deleted. */
+  untouchedDraftDays: 365,
+  /** The warning before that, this many days after the last edit (11 months). */
+  untouchedDraftWarningDays: 335,
+  /** A family with no grown-up sign-in for this long loses its children's data and books (24 months). */
+  inactiveAccountDays: 730,
+  /** Warnings this many days before the inactive-account deletion. */
+  inactiveAccountWarningDaysBefore: [60, 30],
+  /** Narration recordings go within this many days of narration being turned off. */
+  narrationOffDays: 7,
+  /** A resolved moderation flag is deleted this many days after it was resolved (12 months). */
+  moderationFlagDays: 365,
+  /** A parent's deletion request is done within this many days (posted), with this target. */
+  deletionRequestMaxDays: 30,
+  deletionRequestTargetDays: 7,
+  /** Backups (the nightly export and D1 Time Travel) roll off after this many days. */
+  backupDays: 30,
+} as const;
+
+/**
+ * No retention deletion happens unless its warning was recorded at least
+ * this many days before (SS-115). The jobs check it in SQL, so a late or
+ * missed warning (the job was down, the email provider failed) pushes the
+ * deletion back instead of deleting without notice.
+ *
+ * INTERIM, pending attorney review. COPPA (16 CFR 312.10) requires deletion
+ * once data is no longer reasonably necessary and doesn't require notice
+ * before it; the notice is ours. 30 days matches the schedule we post (a
+ * warning at 11 months before the 12-month draft deletion; the last account
+ * warning 30 days before), the 30 days we give after a consent withdrawal
+ * (SS-112), and is within the range of published practice (Khan Academy
+ * gives about 90 days before an inactivity deletion; Clever handles deletion
+ * requests within 30). A longer floor would keep children's data longer than
+ * posted; a shorter one would give a parent less time than we promise.
+ */
+export const minimumWarningDays = 30;
+
+/** Days to milliseconds, for the jobs. */
+export function daysToMs(days: number): number {
+  return days * dayMs;
+}
+
 export interface RetentionRow {
   /** Stable key for tests, docs and the jobs. */
   readonly id: string;
@@ -33,6 +91,13 @@ export interface RetentionRow {
   readonly keptFor: string;
   /** How and when it is deleted. */
   readonly deletion: string;
+  /**
+   * Why no retention job enforces this row, if none does (SS-115): no time
+   * limit of its own, a platform setting, or data that doesn't exist yet. A
+   * test in workers/jobs fails if a row has no enforcing job and no reason.
+   * Not shown to parents.
+   */
+  readonly notEnforcedByJob?: string;
 }
 
 export const retentionSchedule: readonly RetentionRow[] = [
@@ -71,18 +136,33 @@ export const retentionSchedule: readonly RetentionRow[] = [
     data: "A child’s profile (nickname, age band, avatar, PIN)",
     keptFor: "Until you delete it",
     deletion: "That child’s pages and drawings are deleted with it",
+    notEnforcedByJob:
+      "No period of its own: kept until the parent deletes it. deleteChildProfile (privacy dashboard) deletes it at once, with its pages, books and files; leftover R2 objects go through the deleted-media rule.",
+  },
+  {
+    // SS-115: a parent's deletion on the privacy dashboard deletes the rows at
+    // once; the files in storage follow straight away, or, if storage fails,
+    // in the nightly retry. The sweep alerts on any older than the target.
+    id: "deletion_requests",
+    data: "Anything you delete yourself (a child’s profile, their books and drawings)",
+    keptFor: "Removed from the app at once",
+    deletion: "Gone from storage within 7 days, and always within 30 days, apart from backups",
   },
   {
     id: "ai_use_log",
     data: "The record of AI help in a book (which helper, which page, which model, when; never the content)",
     keptFor: "As long as the book",
     deletion: "Deleted with the book",
+    notEnforcedByJob:
+      "No period of its own: the rows cascade (ON DELETE CASCADE) from the book, the page, the child and the family, so they go with whatever deletes those.",
   },
   {
     id: "ai_request_logs",
     data: "Our AI gateway’s request logs",
     keptFor: "Content is never logged; request details for 30 days",
     deletion: "Deleted automatically",
+    notEnforcedByJob:
+      "Not in our database: AI Gateway’s own log retention, with payload logging off (docs/ai-gateway.md). Set per gateway in Cloudflare.",
   },
   {
     // SS-34: the per-family and per-child AI rate-limit counters. One-minute
@@ -92,6 +172,14 @@ export const retentionSchedule: readonly RetentionRow[] = [
     data: "Counts of AI helper use per minute, to stop overuse (IDs and counts only, never content)",
     keptFor: "Until the next nightly clean-up, about a day at most",
     deletion: "Every finished count is deleted automatically each night",
+  },
+  {
+    // SS-115 (SS-64, SS-65): kid-mode sign-ins, PIN attempts and grown-up
+    // unlocks. IDs and times only; each sweep deletes what has expired.
+    id: "sign_in_records",
+    data: "Sign-in records: kid-mode sign-ins and PIN attempts (IDs and times only)",
+    keptFor: "Until they expire: PIN attempts 15 minutes, a sign-in until its session ends",
+    deletion: "Everything expired is deleted automatically each night",
   },
   {
     id: "moderation_flags",
@@ -104,24 +192,32 @@ export const retentionSchedule: readonly RetentionRow[] = [
     data: "Material we had to report to NCMEC or child protective services",
     keptFor: "1 year from the report, as federal law requires (18 U.S.C. §2258A(h)), or longer if legal process requires",
     deletion: "Deleted automatically when the hold ends; a hold pauses normal deletion",
+    notEnforcedByJob:
+      "No hold records exist yet: the NCMEC and abuse-report flow (SS-108, SS-109) creates them and must add their rule. Today a hold is only family.legal_hold, which pauses every deletion rule.",
   },
   {
     id: "print_files",
     data: "The print file of a book you order",
     keptFor: "Ours: 60 days after delivery, for reprint claims. Our print partner’s: at most 30 days after shipping",
     deletion: "Deleted automatically",
+    notEnforcedByJob:
+      "No print files exist yet: print rendering (the print-render queue) is a skeleton. The ticket that renders print PDFs adds the rule (60 days after delivery) before printing launches.",
   },
   {
     id: "consent_records",
     data: "Your consent records and our audit log (no child content)",
     keptFor: "While your account exists, and 3 years after",
     deletion: "Deleted automatically",
+    notEnforcedByJob:
+      "Kept while the account exists: no time limit runs until the account is closed, and account closing (family.delete) isn’t built yet. The ticket that builds it must keep a minimal record and add the 3-year rule (SS-115 Jira comment, SS-31 follow-up).",
   },
   {
     id: "service_logs",
     data: "Service logs (with personal information removed)",
     keptFor: "30 days or less",
     deletion: "Deleted automatically",
+    notEnforcedByJob:
+      "Not in our database: Workers Logs retention is the platform’s (at most 30 days), and every line is scrubbed (packages/observability).",
   },
   {
     id: "backups",

@@ -289,6 +289,27 @@ const cases: Case[] = [
   c("aiQuota.purgeExpired", backupJob, database, "system_not_allowed", "the backup job"),
   c("aiQuota.purgeExpired", parentAWithPin, database, "system_only", "a parent"),
   c("database.backup", retentionJob, database, "system_not_allowed", "the retention job can't export the database"),
+
+  // The retention schedule (SS-115): the retention job only, whatever the family's consents.
+  c("retention.purgeFamilyData", retentionJob, familyA, true, "the retention job, family with every consent"),
+  c("retention.purgeFamilyData", retentionJob, familyANoConsent, true, "the retention job, family without VPC"),
+  c("retention.purgeFamilyData", backupJob, familyA, "system_not_allowed", "the backup job"),
+  c("retention.purgeFamilyData", parentAWithPin, familyA, "system_only", "a parent can't trigger it"),
+  c("retention.purgeFamilyData", admin, familyA, "system_only", "staff"),
+  c("retention.warnFamily", retentionJob, familyA, true, "the retention job"),
+  c("retention.warnFamily", backupJob, familyA, "system_not_allowed", "the backup job"),
+  c("retention.warnFamily", parentAWithPin, familyA, "system_only", "a parent"),
+  c("retention.purgeNarration", retentionJob, familyANoConsent, true, "the retention job, narration off"),
+  c("retention.purgeNarration", retentionJob, familyA, "consent_granted", "the retention job, narration still on"),
+  c("retention.purgeNarration", backupJob, familyANoConsent, "system_not_allowed", "the backup job"),
+  c("retention.purgeNarration", parentAWithPin, familyANoConsent, "system_only", "a parent"),
+  c("retention.purgeSessions", retentionJob, database, true, "the nightly retention job"),
+  c("retention.purgeSessions", backupJob, database, "system_not_allowed", "the backup job"),
+  c("retention.purgeSessions", parentAWithPin, database, "system_only", "a parent"),
+  c("retentionNotice.read", parentA, familyA, true, "parent, no PIN needed"),
+  c("retentionNotice.read", parentA, familyANoConsent, true, "parent, before or after consent"),
+  c("retentionNotice.read", childA, familyA, "child_not_allowed", "a child"),
+  c("retentionNotice.read", retentionJob, familyA, "system_not_allowed", "the retention job reads no dashboard"),
   c("childProfile.delete", retentionJob, childProfileA, "system_not_allowed", "the retention job can't use parent actions"),
 
   // The nightly database backup (SS-35): the backup job only.
@@ -337,8 +358,15 @@ describe("authorization matrix", () => {
   // Not family-scoped: the staff queue, the whole-database backup (SS-35) the media deletion queue (SS-66) and the AI rate-limit purge (SS-34).
   // The withdrawal-deletion actions (SS-66) are family-scoped but job-only:
   // every person, other families included, gets system_only (checked below).
-  const jobOnly: readonly Action[] = ["childData.remindWithdrawn", "childData.purgeWithdrawn"];
-  const familyScoped = actions.filter((a) => a !== "staffQueue.review" && a !== "database.backup" && a !== "media.purge" && a !== "aiQuota.purgeExpired" && !jobOnly.includes(a));
+  const jobOnly: readonly Action[] = [
+    "childData.remindWithdrawn",
+    "childData.purgeWithdrawn",
+    "retention.purgeFamilyData",
+    "retention.warnFamily",
+    "retention.purgeNarration",
+  ];
+  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions"];
+  const familyScoped = actions.filter((a) => !notFamilyScoped.includes(a) && !jobOnly.includes(a));
 
   it.each(jobOnly)("%s: denies another family's parent and child (system_only)", (action) => {
     expect(decide(parentC, action, samples[action] as never)).toEqual({ allowed: false, reason: "system_only" });

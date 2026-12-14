@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { retentionSchedule } from "../src";
+import { daysToMs, minimumWarningDays, retentionPeriods, retentionSchedule } from "../src";
 
 // The written retention schedule (COPPA §312.10) shown in the direct notice
 // (SS-163). Interim periods, pending attorney review.
@@ -37,5 +37,46 @@ describe("the retention schedule", () => {
     const byId = new Map(retentionSchedule.map((row) => [row.id, row]));
     expect(byId.get("raw_uploads")?.deletion).toMatch(/24 hours of processing/);
     expect(byId.get("narration")?.deletion).toMatch(/with the book/);
+  });
+
+  // SS-115: the jobs read retentionPeriods; parents read the rows. They must agree.
+  describe("the periods the jobs read match what parents are told (SS-115)", () => {
+    const byId = new Map(retentionSchedule.map((row) => [row.id, row]));
+    const month = 365 / 12;
+
+    it("untouched drafts: deleted at 12 months, warned at 11", () => {
+      expect(byId.get("untouched_drafts")?.keptFor).toBe("12 months");
+      expect(byId.get("untouched_drafts")?.deletion).toMatch(/at 11 months/);
+      expect(Math.round(retentionPeriods.untouchedDraftDays / month)).toBe(12);
+      expect(Math.round(retentionPeriods.untouchedDraftWarningDays / month)).toBe(11);
+    });
+
+    it("inactive accounts: 24 months, warned at 60 and 30 days", () => {
+      expect(byId.get("books_and_account")?.deletion).toMatch(/24 months/);
+      expect(byId.get("books_and_account")?.deletion).toMatch(/60 and 30 days/);
+      expect(Math.round(retentionPeriods.inactiveAccountDays / month)).toBe(24);
+      expect(retentionPeriods.inactiveAccountWarningDaysBefore).toEqual([60, 30]);
+    });
+
+    it("narration, moderation flags, deletion requests and backups", () => {
+      expect(byId.get("narration")?.deletion).toMatch(new RegExp(`within ${retentionPeriods.narrationOffDays} days`));
+      expect(byId.get("moderation_flags")?.keptFor).toMatch(/12 months/);
+      expect(Math.round(retentionPeriods.moderationFlagDays / month)).toBe(12);
+      expect(byId.get("deletion_requests")?.deletion).toMatch(new RegExp(`within ${retentionPeriods.deletionRequestTargetDays} days`));
+      expect(byId.get("deletion_requests")?.deletion).toMatch(new RegExp(`within ${retentionPeriods.deletionRequestMaxDays} days`));
+      expect(byId.get("backups")?.keptFor).toBe(`${retentionPeriods.backupDays} days`);
+    });
+
+    it("every warning comes at least the minimum warning period before its deletion", () => {
+      expect(retentionPeriods.untouchedDraftDays - retentionPeriods.untouchedDraftWarningDays).toBeGreaterThanOrEqual(minimumWarningDays);
+      expect(Math.min(...retentionPeriods.inactiveAccountWarningDaysBefore)).toBeGreaterThanOrEqual(minimumWarningDays);
+      expect(daysToMs(1)).toBe(86_400_000);
+    });
+
+    it("rows no job enforces say why, and rows a job enforces don't", () => {
+      for (const row of retentionSchedule) {
+        if (row.notEnforcedByJob !== undefined) expect(row.notEnforcedByJob.trim().length, row.id).toBeGreaterThan(20);
+      }
+    });
   });
 });

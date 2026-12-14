@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
-import { id, oneOf, timestamps } from "./columns";
+import { id, oneOf, timestamp, timestamps } from "./columns";
 import { ageBands, aiLevels, parentRoles } from "./enums";
 
 /**
@@ -44,6 +44,14 @@ export const parentUser = sqliteTable(
     image: text("image"),
     grownUpPinHash: text("grown_up_pin_hash"),
     ...timestamps(),
+    /**
+     * When this parent last signed in (SS-115): the inactive-account
+     * retention rule counts 24 months from the family's latest grown-up
+     * sign-in. Written by the auth module when a session starts. NULL for
+     * accounts from before the column; the rule then counts from the newest
+     * session or the account's creation.
+     */
+    lastSignedInAt: timestamp("last_signed_in_at"),
   },
   (t) => [index("parent_user_family_idx").on(t.familyId), check("parent_user_role_check", oneOf(t.role, parentRoles))],
 );

@@ -30,8 +30,20 @@ The export API needs a Cloudflare API token. Until it is set, the backup fails c
 
 Backups hold every family's data, so they follow the retention rules:
 
-- Nothing is kept past 30 days, in the bucket or in Time Travel. The posted retention policy must say that deleted data can stay in backups for up to 30 days. **[ATTORNEY]** (SS-115)
-- **A restore can bring back deleted data.** After any restore, before the database serves traffic again, re-apply every deletion made since the restore point: run the retention sweep and replay the deletion requests and account deletions recorded in `audit_log` after the restore point: `child_profile.deleted` (a parent's deletion, or a withdrawal's) and `child_data.deleted_after_withdrawal` (SS-66; [privacy-dashboard.md](privacy-dashboard.md)). A `withdrawal_deletion` row restored as `scheduled` is deleted again by the next sweep once due. Do not skip this step.
+- Nothing is kept past 30 days, in the bucket or in Time Travel. The posted retention schedule says so (the `backups` row, and on `/privacy` and the direct notice: "Deleted information can stay in our backups for up to 30 days"). **[ATTORNEY]** (SS-115)
+- **A restore can bring back deleted data.** After any restore, before the database serves traffic again, re-apply every deletion made since the restore point: run the retention sweep and replay the deletion requests and account deletions recorded in `audit_log` after the restore point: `child_profile.deleted` (a parent's deletion, a withdrawal's, or an inactive account's), `child_data.deleted_after_withdrawal` (SS-66; [privacy-dashboard.md](privacy-dashboard.md)), `child_data.deleted_inactive` and `book.deleted_untouched` (SS-115; [retention.md](retention.md)). A `withdrawal_deletion` row restored as `scheduled` is deleted again by the next sweep once due; restored drafts, uploads, sign-in records and narration that are past their period are deleted again by the next sweep too. Do not skip this step.
+
+## How deleted data ages out of backups
+
+When a child's data is deleted (by the parent, after a withdrawal, or by a retention rule), it is gone from the live database and R2 that night, but copies remain in two places until they roll off:
+
+| Copy | Holds deleted data for | Then |
+|---|---|---|
+| Nightly export in `storybook-studio-<env>-backups` | Up to 30 days: each export is a full dump, so data deleted on day N is in every export taken before day N | The backup job deletes exports older than 30 days each night; the bucket's lifecycle rule ("Delete D1 backups after 30 days") is the backstop |
+| D1 Time Travel | Up to 30 days of point-in-time history | Cloudflare's fixed window; it can't be shortened |
+| R2 media (drawings, uploads, audio) | Not backed up: deleted from R2 directly | — |
+
+So the longest any deleted record survives is 30 days after its deletion, which is what the posted schedule says (interim legal positions, SS-115 and SS-35). The retention sweep runs at 08:17 UTC, before the 09:41 UTC export, so data deleted that night is never copied into a new export. Backups are never read to serve the app; a restore follows the runbook below, which re-applies every deletion first.
 
 ## Restore runbook
 

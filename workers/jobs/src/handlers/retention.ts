@@ -1,15 +1,25 @@
 import type { SystemActor } from "@storybook-studio/policy";
 import {
+  checkDeletionWindow,
   createDatabase,
   purgeDeletedMedia,
   purgeExpiredAiQuota,
+  purgeExpiredSessions,
+  purgeInactiveAccounts,
+  purgeNarrationOff,
+  purgeRawUploads,
+  purgeResolvedModerationFlags,
+  purgeUntouchedDrafts,
   purgeWithdrawnChildData,
+  recordRetentionWarnings,
+  sendRetentionWarningEmails,
   sendWithdrawalReminders,
   type D1Client,
   type EmailSender,
 } from "@storybook-studio/db/access";
+import { recordRetentionMetric } from "@storybook-studio/observability";
 import type { JobContext, JobHandler } from "../consumer";
-import { emailSenderFor } from "../email";
+import { emailSenderFor, mailerFor, type Mailer } from "../email";
 import type { Env } from "../runtime";
 import { errorName } from "../log";
 
@@ -17,21 +27,37 @@ import { errorName } from "../log";
 // one `retention.sweep` message a night; this handler runs every registered
 // rule. Each rule goes through @storybook-studio/db/access as the retention
 // system actor, which the policy confines to its retention actions
-// (`systemJobActions.retention`), never D1 directly. SS-66 adds the first
-// rule (the media deletion queue); SS-115 adds the rest (abandoned drafts,
-// raw uploads, narration with the book, AI logs) with their tests.
+// (`systemJobActions.retention`), never D1 directly. SS-66 added the
+// withdrawal deletion and the media queue, SS-34 the AI rate-limit windows;
+// SS-115 adds a rule for every other row of the published schedule
+// (packages/policy retention.ts) that has a time limit. Each rule names the
+// rows it enforces; a test fails if a row has neither a rule nor a written
+// reason (`notEnforcedByJob`).
 //
 // A failing rule fails the sweep, so the message retries and, after the last
 // retry, lands in the DLQ and alerts: deletion is never skipped silently.
+// Every rule's counts go to Workers Analytics Engine (RETENTION_METRICS, no
+// IDs), so a rule that quietly stops deleting shows up as a flat line.
 
 export interface RetentionRuleResult {
   /** Records or objects deleted in this run. */
   readonly deleted: number;
+  /** Warnings recorded or emails sent. */
+  readonly warned?: number;
+  /** Due but kept: legal hold, or emails waiting for a sender. */
+  readonly held?: number;
+  /** Files left for the next night, or deletions past their target. */
+  readonly pending?: number;
 }
 
+/** A row id of the published retention schedule (packages/policy). */
+export type RetentionRowId = string;
+
 export interface RetentionRule {
-  /** Stable name for logs and monitoring, for example "abandoned-drafts". */
+  /** Stable name for logs and monitoring, for example "untouched-drafts". */
   readonly name: string;
+  /** The rows of the published schedule this rule enforces. */
+  readonly enforces: readonly RetentionRowId[];
   run(ctx: JobContext): Promise<RetentionRuleResult>;
 }
 
@@ -41,6 +67,10 @@ export class RetentionRuleFailedError extends Error {
 
 export class ReminderSendFailedError extends Error {
   override name = "ReminderSendFailedError";
+}
+
+export class WarningSendFailedError extends Error {
+  override name = "WarningSendFailedError";
 }
 
 /** The retention job as the policy sees it. Built here, never from a message. */
@@ -58,6 +88,7 @@ function accessFor(ctx: JobContext) {
  */
 export const withdrawalDeletionRule: RetentionRule = {
   name: "withdrawal-deletions",
+  enforces: ["withdrawn_consent"],
   async run(ctx) {
     const result = await purgeWithdrawnChildData(accessFor(ctx), { bucket: ctx.env.MEDIA });
     if (result.held > 0) ctx.log.log("warn", "retention.withdrawal.held", { families: result.held });
@@ -75,6 +106,7 @@ export const withdrawalDeletionRule: RetentionRule = {
 export function createWithdrawalReminderRule(senderFor: (env: Env) => EmailSender | undefined = emailSenderFor): RetentionRule {
   return {
     name: "withdrawal-reminders",
+    enforces: ["withdrawn_consent"],
     async run(ctx) {
       const result = await sendWithdrawalReminders(accessFor(ctx), senderFor(ctx.env));
       if (result.skipped > 0) ctx.log.log("warn", "retention.reminder.skipped", { emails: result.skipped, reason: "email_not_configured" });
@@ -91,6 +123,7 @@ export function createWithdrawalReminderRule(senderFor: (env: Env) => EmailSende
  */
 export const deletedMediaRule: RetentionRule = {
   name: "deleted-media",
+  enforces: ["deletion_requests"],
   async run(ctx) {
     return { deleted: await purgeDeletedMedia(accessFor(ctx), ctx.env.MEDIA) };
   },
@@ -102,18 +135,152 @@ export const deletedMediaRule: RetentionRule = {
  */
 export const aiQuotaWindowsRule: RetentionRule = {
   name: "ai-quota-windows",
+  enforces: ["ai_rate_limits"],
   async run(ctx) {
     return { deleted: await purgeExpiredAiQuota(accessFor(ctx)) };
   },
 };
 
 /**
- * The rules the sweep runs, in order: the withdrawal deletions first, so the
- * "done" email goes out the same night, and the media purge last, to catch
- * any object an earlier rule couldn't delete. The AI rate-limit windows
- * (SS-34) don't depend on the others. SS-115 adds the rest.
+ * Record tonight's warnings before draft and inactivity deletions (SS-115),
+ * and clear the ones activity made stale. Runs before the deletions, which
+ * only act on warnings recorded at least `minimumWarningDays` earlier.
  */
-export const retentionRules: readonly RetentionRule[] = [withdrawalDeletionRule, createWithdrawalReminderRule(), deletedMediaRule, aiQuotaWindowsRule];
+export const retentionWarningsRule: RetentionRule = {
+  name: "retention-warnings",
+  enforces: ["untouched_drafts", "books_and_account"],
+  async run(ctx) {
+    const result = await recordRetentionWarnings(accessFor(ctx));
+    return { deleted: result.stale, warned: result.drafts + result.accounts };
+  },
+};
+
+/**
+ * Email the warnings waiting in the outbox (SS-115). Fails safe without a
+ * mailer (none is configured yet): nothing is sent, the warnings stay in the
+ * outbox and on the dashboard, and a warning is logged. A send that throws
+ * fails the rule, so it alerts and the next night retries it.
+ */
+export function createRetentionWarningEmailRule(mailer: (env: Env) => Mailer | undefined = mailerFor): RetentionRule {
+  return {
+    name: "retention-warning-emails",
+    enforces: ["untouched_drafts", "books_and_account"],
+    async run(ctx) {
+      const result = await sendRetentionWarningEmails(accessFor(ctx), mailer(ctx.env));
+      if (result.skipped > 0) ctx.log.log("warn", "retention.warning_email.skipped", { emails: result.skipped, reason: "email_not_configured" });
+      if (result.failed > 0) throw new WarningSendFailedError(`${result.failed} warning email(s) failed`);
+      return { deleted: 0, warned: result.sent, held: result.skipped };
+    },
+  };
+}
+
+function logHeld(ctx: JobContext, rule: string, held: number, filesPending: number): void {
+  if (held > 0) ctx.log.log("warn", "retention.rule.held", { rule, held });
+  if (filesPending > 0) ctx.log.log("warn", "retention.rule.files_pending", { rule, files: filesPending });
+}
+
+/** Drafts nobody has edited for 12 months, warned at least 30 days before (SS-115). */
+export const untouchedDraftsRule: RetentionRule = {
+  name: "untouched-drafts",
+  enforces: ["untouched_drafts"],
+  async run(ctx) {
+    const r = await purgeUntouchedDrafts(accessFor(ctx), ctx.env.MEDIA);
+    logHeld(ctx, "untouched-drafts", r.held, r.filesPending);
+    return { deleted: r.deleted, held: r.held, pending: r.filesPending };
+  },
+};
+
+/** Children's data and books of families with no grown-up sign-in for 24 months, warned first (SS-115). */
+export const inactiveAccountsRule: RetentionRule = {
+  name: "inactive-accounts",
+  enforces: ["books_and_account"],
+  async run(ctx) {
+    const r = await purgeInactiveAccounts(accessFor(ctx), ctx.env.MEDIA);
+    logHeld(ctx, "inactive-accounts", r.held, r.filesPending);
+    return { deleted: r.deleted, held: r.held, pending: r.filesPending };
+  },
+};
+
+/** Raw uploads past their `delete_after`, or never processed after 7 days (SS-115). */
+export const rawUploadsRule: RetentionRule = {
+  name: "raw-uploads",
+  enforces: ["raw_uploads"],
+  async run(ctx) {
+    const r = await purgeRawUploads(accessFor(ctx), ctx.env.MEDIA);
+    logHeld(ctx, "raw-uploads", r.held, r.filesPending);
+    return { deleted: r.deleted, held: r.held, pending: r.filesPending };
+  },
+};
+
+/** Narration recordings of families that turned narration off (SS-115). */
+export const narrationOffRule: RetentionRule = {
+  name: "narration-off",
+  enforces: ["narration"],
+  async run(ctx) {
+    const r = await purgeNarrationOff(accessFor(ctx), ctx.env.MEDIA);
+    logHeld(ctx, "narration-off", r.held, r.filesPending);
+    return { deleted: r.deleted, held: r.held, pending: r.filesPending };
+  },
+};
+
+/** Moderation flags resolved over 12 months ago (SS-115). */
+export const moderationFlagsRule: RetentionRule = {
+  name: "moderation-flags",
+  enforces: ["moderation_flags"],
+  async run(ctx) {
+    const r = await purgeResolvedModerationFlags(accessFor(ctx));
+    logHeld(ctx, "moderation-flags", r.held, 0);
+    return { deleted: r.deleted, held: r.held };
+  },
+};
+
+/** Expired parent sessions, kid-mode sessions, tokens and PIN attempts (SS-115, SS-64, SS-65). */
+export const signInRecordsRule: RetentionRule = {
+  name: "sign-in-records",
+  enforces: ["sign_in_records"],
+  async run(ctx) {
+    const r = await purgeExpiredSessions(accessFor(ctx));
+    ctx.log.log("info", "retention.sign_in_records", { ...r });
+    return { deleted: r.authSessions + r.childSessions + r.verifications + r.childSignInAttempts + r.grownUpUnlocks + r.grownUpAttempts };
+  },
+};
+
+/**
+ * The deletion window (SS-115): files a deletion left in the queue past the
+ * 7-day target alert (error level) every night until they're gone. The rows
+ * themselves are deleted at once; this watches storage, the slow part.
+ */
+export const deletionWindowRule: RetentionRule = {
+  name: "deletion-window",
+  enforces: ["deletion_requests"],
+  async run(ctx) {
+    const r = await checkDeletionWindow(accessFor(ctx));
+    if (r.overdue > 0) ctx.log.log("error", "retention.deletion.overdue", { files: r.overdue, queued: r.queued, alert: true });
+    return { deleted: 0, pending: r.overdue };
+  },
+};
+
+/**
+ * The rules the sweep runs, in order: the withdrawal deletions first, so the
+ * "done" email goes out the same night; the warnings before the deletions
+ * that need them; the media purge and the deletion window last, to catch any
+ * object an earlier rule couldn't delete.
+ */
+export const retentionRules: readonly RetentionRule[] = [
+  withdrawalDeletionRule,
+  createWithdrawalReminderRule(),
+  retentionWarningsRule,
+  createRetentionWarningEmailRule(),
+  untouchedDraftsRule,
+  inactiveAccountsRule,
+  rawUploadsRule,
+  narrationOffRule,
+  moderationFlagsRule,
+  signInRecordsRule,
+  aiQuotaWindowsRule,
+  deletedMediaRule,
+  deletionWindowRule,
+];
 
 export function createRetentionHandler(rules: readonly RetentionRule[]): JobHandler<"retention"> {
   return async (job, ctx) => {
@@ -124,9 +291,16 @@ export function createRetentionHandler(rules: readonly RetentionRule[]): JobHand
         const result = await rule.run(ctx);
         deleted += result.deleted;
         ctx.log.log("info", "retention.rule.completed", { jobId: job.jobId, rule: rule.name, deleted: result.deleted });
+        recordRetentionMetric(
+          ctx.env.RETENTION_METRICS,
+          ctx.env.APP_ENV,
+          { rule: rule.name, outcome: "completed", deleted: result.deleted, warned: result.warned ?? 0, held: result.held ?? 0, pending: result.pending ?? 0 },
+          ctx.log,
+        );
       } catch (error) {
         failed.push(rule.name);
         ctx.log.log("error", "retention.rule.failed", { jobId: job.jobId, rule: rule.name, error: errorName(error), alert: true });
+        recordRetentionMetric(ctx.env.RETENTION_METRICS, ctx.env.APP_ENV, { rule: rule.name, outcome: "failed", deleted: 0, warned: 0, held: 0, pending: 0 }, ctx.log);
       }
     }
     ctx.log.log("info", "retention.sweep.completed", { jobId: job.jobId, scheduledTime: job.scheduledTime, rules: rules.length, failed: failed.length, deleted });

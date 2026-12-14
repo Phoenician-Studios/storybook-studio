@@ -1,0 +1,91 @@
+# Retention schedule and automated deletion (SS-115)
+
+COPPA ([16 CFR §312.10](https://www.ecfr.gov/current/title-16/chapter-I/subchapter-C/part-312/section-312.10)) requires a written retention policy, posted in the notice, and deletion once children's information is no longer reasonably necessary. Indefinite retention is never allowed (CLAUDE.md). This page explains how the published schedule and the jobs that enforce it fit together.
+
+**INTERIM, pending attorney review. [ATTORNEY]** Nothing here is legal advice. The periods follow the Confluence page "Storybook Studio – Interim legal positions (pre-attorney)", section SS-115. A licensed attorney must confirm them before launch.
+
+## One source
+
+`packages/policy/src/retention.ts` is the single source:
+
+- `retentionSchedule`: one row per kind of data, in plain language. The direct notice (`/consent`, SS-163) and the public privacy notice (`/privacy`) both render it, so what we post can't drift from what the jobs do. Changing a row changes the notice in substance: bump `directNotice.version` (`apps/web/lib/consent/notice.ts`). SS-115 added two rows (deletion requests, sign-in records): `direct-notice-2026-12-interim-4`.
+- `retentionPeriods`: the numbers the jobs read. `packages/policy/test/retention.test.ts` checks that they match the wording.
+- `minimumWarningDays` (30): no warned deletion happens unless its warning was recorded at least this long before (below).
+- `notEnforcedByJob`: on a row no job enforces, the reason (no period of its own, a platform setting, data that doesn't exist yet). Not shown to parents.
+
+`workers/jobs/test/retention.test.ts` fails if any row has neither an enforcing rule (`RetentionRule.enforces`, or the backup job's `backupEnforces`) nor a reason, if a rule names a row that doesn't exist, or if a row is both enforced and excused.
+
+## The rules
+
+The nightly retention sweep (cron `17 8 * * *`, the `retention` queue, `workers/jobs/src/handlers/retention.ts`) runs these as the retention system actor. Each goes through `@storybook-studio/db/access` and `authorize()`; the actions are retention-job only (`systemJobActions.retention`).
+
+| Rule | Row(s) | What it deletes | Data access | Action |
+|---|---|---|---|---|
+| `withdrawal-deletions`, `withdrawal-reminders` | `withdrawn_consent` | Child data 30 days after a consent withdrawal; day-1 and day-23 emails (SS-66) | `purgeWithdrawnChildData`, `sendWithdrawalReminders` | `childData.purgeWithdrawn`, `childData.remindWithdrawn` |
+| `retention-warnings` | `untouched_drafts`, `books_and_account` | Records the warnings (below); deletes warnings made stale by an edit or a sign-in | `recordRetentionWarnings` | `retention.warnFamily` |
+| `retention-warning-emails` | same | Sends the warnings in the outbox (fails safe without a mailer) | `sendRetentionWarningEmails` | `retention.warnFamily` |
+| `untouched-drafts` | `untouched_drafts` | A draft with no edit for 12 months, warned at least 30 days before: the book, pages, files (R2 too), AI-use log | `purgeUntouchedDrafts` | `retention.purgeFamilyData` |
+| `inactive-accounts` | `books_and_account` | No grown-up sign-in for 24 months, warned at least 30 days before: every child profile and book of the family, with their files. The parent account, consent records and audit log stay | `purgeInactiveAccounts` | `retention.purgeFamilyData` |
+| `raw-uploads` | `raw_uploads` | Uploads past `delete_after` (processing sets it to 24 h after it finishes or fails), or never processed after 7 days | `purgeRawUploads` | `retention.purgeFamilyData` |
+| `narration-off` | `narration` | Narration recordings of families whose `narration` consent is off (within the posted 7 days; deleted with the book by cascade otherwise) | `purgeNarrationOff` | `retention.purgeNarration` (refused while narration is on) |
+| `moderation-flags` | `moderation_flags` | Flags resolved or dismissed over 12 months ago | `purgeResolvedModerationFlags` | `retention.purgeFamilyData` |
+| `sign-in-records` | `sign_in_records` | Expired parent sessions (and their kid-mode sessions and grown-up unlocks), expired verification tokens, child and grown-up PIN attempts older than their 15-minute windows (SS-64, SS-65) | `purgeExpiredSessions` | `retention.purgeSessions` |
+| `ai-quota-windows` | `ai_rate_limits` | Ended AI rate-limit windows (SS-34) | `purgeExpiredAiQuota` | `aiQuota.purgeExpired` |
+| `deleted-media` | `deletion_requests` | R2 objects a deletion couldn't delete at once (SS-66) | `purgeDeletedMedia` | `media.purge` |
+| `deletion-window` | `deletion_requests` | Deletes nothing: alerts (`retention.deletion.overdue`, error) on any file queued past the 7-day target | `checkDeletionWindow` | `media.purge` |
+| backup cron (`41 9 * * *`) | `backups` | Exports older than 30 days (SS-35, [backups.md](backups.md)) | `runBackup` | `database.backup` |
+
+Rows with no rule, and why: `child_profile` (no period; deleted by the parent), `ai_use_log` (cascades with the book, page, child and family), `ai_request_logs` (AI Gateway's own setting), `safety_holds` (no hold records exist until SS-108/SS-109), `print_files` (no print files until print rendering is built), `consent_records` (no clock runs until account closing exists), `service_logs` (Workers Logs' platform retention). The reasons are in `retention.ts`.
+
+### Safe, idempotent batches
+
+- Each deletion is one D1 batch per book or family. Every statement re-checks its condition in SQL when the batch runs (still due, still warned long enough, not on legal hold), so an edit or a sign-in at the last moment wins and a repeated run deletes nothing more.
+- R2 objects are queued in `media_deletion` in the same batch, deleted straight after, and left for `deleted-media` if R2 fails.
+- Each rule works through at most 200 families or books a night (`nightlyLimit`); the rest wait for the next night. The sign-in sweep deletes in chunks of 500.
+- `family.legal_hold` pauses every rule for that family; held items are counted (`retention.rule.held`, warn) and checked again each night.
+- Audit rows (IDs and counts only): `book.deleted_untouched`, `child_data.deleted_inactive` plus one `child_profile.deleted` (reason `account_inactive`) per child, `retention.warning_sent`.
+
+## Warnings before deletion
+
+`retention_warning` (`packages/db/src/schema/retention.ts`) is the durable outbox and what the parent dashboard shows. IDs and times only: family, book (for a draft), kind, stage, `recorded_at`, `deletes_after`, `emailed_at`.
+
+- Drafts: one warning at 11 months without an edit (`draft_11_months`).
+- Inactive accounts: at 60 and 30 days before the 24 months (`account_60_days`, `account_30_days`). Only families that still hold child data or books.
+- **No deletion without a warning recorded at least `minimumWarningDays` (30) before, and after the last edit or sign-in.** A warning recorded late (the job was down) pushes the deletion back; it never deletes without notice. `deletes_after` is the later of the scheduled date and 30 days after the warning.
+- An edit, "Keep this draft", or a grown-up sign-in makes a warning stale; the next sweep deletes it and the clock starts again.
+
+**Why 30 days (interim, pending attorney review).** COPPA requires deletion once data isn't needed and doesn't require notice before it; the notice is ours. 30 days matches what we post (a warning at 11 months before the 12-month draft deletion; the last account warning 30 days before), the 30-day withdrawal grace period (SS-112), and published practice (Khan Academy gives about 90 days before an inactivity deletion; Clever handles deletion requests within 30). A longer floor would keep children's data longer than posted; a shorter one would give parents less time than we promise.
+
+**Channels today.** There is no email provider yet (the sending domain comes later, and Cloudflare Email needs one). So:
+
+- The jobs send through a `Mailer` (`workers/jobs/src/email.ts`, the same shape as the web app's `EmailSender`). `mailerFor(env)` returns none in every environment: `retention-warning-emails` sends nothing, leaves the warnings in the outbox and logs `retention.warning_email.skipped` (warn) every night. When a provider is set up, the outbox drains on the next sweep.
+- The **family page** (`/family`) lists drafts due for deletion with their date and a **Keep this draft** button (`listRetentionNotices`, `keepDraft`). It's not behind the grown-up PIN: keeping a draft deletes nothing.
+- An inactive-account warning can't be shown in the app (signing in cancels it), so until email works the 60- and 30-day warnings are recorded but reach no one. **Email must be connected before launch**, or this copy changes (follow-up SS-170).
+
+`parent_user.last_signed_in_at` (written by the auth module when a session starts) is what "grown-up sign-in" means. For accounts from before the column, the rule counts from the newest session or the account's creation.
+
+## Deletion requests from the privacy dashboard
+
+A parent's deletion (`deleteChildProfile`, SS-66) removes the rows at once and the R2 objects straight after. Objects R2 refuses wait in `media_deletion` for the nightly `deleted-media` rule. The posted window is "within 7 days, and always within 30". `deletion-window` alerts every night on anything queued past 7 days that isn't on legal hold, so the 30-day limit is never reached silently.
+
+## Monitoring
+
+- Logs: `retention.rule.completed` (count) and `retention.rule.failed` (error, alert) per rule, `retention.sweep.completed`. A failing rule fails the sweep, which retries and, after its last retry, dead-letters (`job.dead_lettered`, alert). See [background-jobs.md](background-jobs.md#alerts).
+- Workers Analytics Engine: one data point per rule per night in `storybook_studio_<env>_retention_metrics` (binding `RETENTION_METRICS`): the rule name, outcome and counts (deleted, warned, held, pending). No IDs, titles or content (`packages/observability/src/jobMetrics.ts`). A rule whose count goes flat, or a failed outcome, is worth a look. Example query:
+
+  ```sql
+  SELECT blob3 AS rule, blob4 AS outcome, SUM(double1) AS deleted, SUM(double3) AS held, SUM(double4) AS pending
+  FROM storybook_studio_production_retention_metrics
+  WHERE timestamp > NOW() - INTERVAL '7' DAY
+  GROUP BY rule, outcome
+  ```
+
+## Backups
+
+Deleted data can stay in the nightly D1 export and in D1 Time Travel for up to 30 days, then rolls off. See [backups.md](backups.md#how-deleted-data-ages-out-of-backups).
+
+## Open items
+
+- **[ATTORNEY]** Every period, the 30-day warning floor, and the inactivity deletion keeping the parent account.
+- Email provider: the outbox waits for it (SS-170).
+- Print files, safety holds, consent records after account closing: rules come with the features that create that data (see `notEnforcedByJob`).

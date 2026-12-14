@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const currentParent = vi.fn();
 const getGrownUpPinStatus = vi.fn();
 const getConsentStatus = vi.fn();
+const listRetentionNotices = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
@@ -18,7 +19,9 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   getGrownUpPinStatus: (...args: unknown[]) => getGrownUpPinStatus(...args),
   getConsentStatus: (...args: unknown[]) => getConsentStatus(...args),
+  listRetentionNotices: (...args: unknown[]) => listRetentionNotices(...args),
 }));
+vi.mock("@/lib/retention/actions", () => ({ keepDraftAction: async () => undefined }));
 
 class Redirected extends Error {
   constructor(readonly to: string) {
@@ -43,6 +46,8 @@ beforeEach(() => {
   // The grown-up PIN is set and the gate is open, unless a test says otherwise (SS-65).
   getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: true });
   getConsentStatus.mockReset();
+  listRetentionNotices.mockReset();
+  listRetentionNotices.mockResolvedValue([]);
 });
 
 describe("/family", () => {
@@ -88,5 +93,24 @@ describe("/family", () => {
     getConsentStatus.mockRejectedValue(new AccessDeniedError("outside_family"));
     await expect(Page(params())).rejects.toBeInstanceOf(AccessDeniedError);
     expect(getConsentStatus).toHaveBeenCalledWith({ db, actor: parentB }, "fam-b");
+  });
+
+  it("shows the family's drafts due for retention deletion, read for the session's own family (SS-115)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "n", recordedAt: new Date(0) }, granted: ["vpc"] });
+    listRetentionNotices.mockResolvedValue([{ bookId: "book-a", title: "Synthetic draft", deletesAfter: new Date("2031-01-01T00:00:00Z") }]);
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(listRetentionNotices).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
+    expect(html).toContain("Drafts we’ll delete soon");
+    expect(html).toContain("Synthetic draft");
+    expect(html).toContain("January 1, 2031");
+    expect(html).toContain("Keep this draft");
+  });
+
+  it("denied: a refused notice read fails the page instead of showing another family's drafts", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue({ vpc: null, granted: [] });
+    listRetentionNotices.mockRejectedValue(new AccessDeniedError("outside_family"));
+    await expect(Page(params())).rejects.toBeInstanceOf(AccessDeniedError);
   });
 });

@@ -135,6 +135,37 @@ export interface ActionResourceMap {
   "media.purge": DatabaseResource;
   /** Delete expired AI rate-limit windows (SS-34): IDs and counts only. The retention job only. */
   "aiQuota.purgeExpired": DatabaseResource;
+  /**
+   * Delete a family's data whose retention period has run out (SS-115): raw
+   * uploads, untouched drafts, the child data and books of an inactive
+   * account, resolved moderation flags. The retention job only, whatever the
+   * family's consents: deleting is never gated on consent.
+   */
+  "retention.purgeFamilyData": FamilyResource;
+  /**
+   * Record, and email, a warning before a retention deletion (SS-115): a
+   * draft about to be deleted, an account about to be cleared. The
+   * retention job only.
+   */
+  "retention.warnFamily": FamilyResource;
+  /**
+   * Delete a family's narration recordings once narration is off (SS-115).
+   * The retention job only, and only while the family has no `narration`
+   * consent.
+   */
+  "retention.purgeNarration": FamilyResource;
+  /**
+   * Delete expired sign-in records (SS-115): parent sessions and
+   * verification tokens past their expiry, kid-mode sessions with no parent
+   * session, grown-up unlocks past their expiry, and PIN attempts older than
+   * their rate-limit window. IDs and times only. The retention job only.
+   */
+  "retention.purgeSessions": DatabaseResource;
+  /**
+   * Read the family's retention warnings on the parent dashboard (SS-115):
+   * which drafts will be deleted, and when. The family's parents.
+   */
+  "retentionNotice.read": FamilyResource;
 }
 
 export type Action = keyof ActionResourceMap;
@@ -194,6 +225,11 @@ const actionList = {
   "database.backup": true,
   "media.purge": true,
   "aiQuota.purgeExpired": true,
+  "retention.purgeFamilyData": true,
+  "retention.warnFamily": true,
+  "retention.purgeNarration": true,
+  "retention.purgeSessions": true,
+  "retentionNotice.read": true,
 } satisfies Record<Action, true>;
 
 /** All actions, for tests and audit metadata. */

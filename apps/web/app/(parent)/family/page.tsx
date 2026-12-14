@@ -1,4 +1,4 @@
-import { getConsentStatus, getGrownUpPinStatus } from "@storybook-studio/db/access";
+import { getConsentStatus, getGrownUpPinStatus, listRetentionNotices } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -6,6 +6,7 @@ import { SignOutButton } from "@/components/account/SignOutButton";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { startKidModeAction } from "@/lib/kids/actions";
+import { keepDraftAction } from "@/lib/retention/actions";
 
 export const metadata: Metadata = { title: "Family" };
 
@@ -19,14 +20,20 @@ export const dynamic = "force-dynamic";
 export default async function FamilyPage({
   searchParams,
 }: {
-  readonly searchParams: Promise<{ consent?: string; locked?: string }>;
+  readonly searchParams: Promise<{ consent?: string; locked?: string; draft?: string }>;
 }) {
   const parent = await currentParent();
   if (!parent) redirect("/sign-in");
   const { db } = await getBindings();
   const ctx = { db, actor: parent };
-  const [status, pin] = await Promise.all([getConsentStatus(ctx, parent.familyId), getGrownUpPinStatus(ctx, parent.familyId)]);
-  const { consent, locked } = await searchParams;
+  const [status, pin, notices] = await Promise.all([
+    getConsentStatus(ctx, parent.familyId),
+    getGrownUpPinStatus(ctx, parent.familyId),
+    // Retention warnings (SS-115): the channel that works today, until an email provider is set up.
+    listRetentionNotices(ctx, parent.familyId),
+  ]);
+  const { consent, locked, draft } = await searchParams;
+  const dateLabel = (at: Date) => at.toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
 
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-5 p-8 text-ink">
@@ -35,6 +42,46 @@ export default async function FamilyPage({
         <p role="status" className="rounded-2xl border border-line bg-white p-4 font-bold">
           Grown-up choices are locked on this device.
         </p>
+      ) : null}
+      {draft === "kept" ? (
+        <p role="status" className="rounded-2xl border border-line bg-white p-4 font-bold">
+          Kept. We won’t delete that draft.
+        </p>
+      ) : draft === "failed" ? (
+        <p role="status" className="rounded-2xl border border-line bg-white p-4 font-bold">
+          We couldn’t keep that draft. Please try again.
+        </p>
+      ) : null}
+      {notices.length > 0 ? (
+        // SS-115: drafts nobody has edited for 11 months are deleted at 12, after this warning.
+        <section aria-labelledby="retention-h" className="flex flex-col gap-3 rounded-2xl border-2 border-marigold bg-white p-5">
+          <h2 id="retention-h" className="text-lg font-semibold">
+            Drafts we’ll delete soon
+          </h2>
+          <p className="leading-relaxed text-ink-muted">
+            Nobody has edited these drafts for 11 months. We delete drafts after 12 months without an edit. Keep any you want, and we’ll start
+            counting again.
+          </p>
+          <ul className="flex flex-col gap-3">
+            {notices.map((n) => (
+              <li key={n.bookId} className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+                <span>
+                  <span className="font-bold">{n.title.trim() || "Untitled draft"}</span>
+                  <span className="text-ink-muted"> · deleted on or after {dateLabel(n.deletesAfter)}</span>
+                </span>
+                <form action={keepDraftAction}>
+                  <input type="hidden" name="bookId" value={n.bookId} />
+                  <button
+                    type="submit"
+                    className="min-h-12 rounded-2xl bg-teal px-5 font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+                  >
+                    Keep this draft
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
       {!pin.isSet ? (
         // Set-up step 2 (SS-65), and the path for parents who signed up before the grown-up PIN existed.

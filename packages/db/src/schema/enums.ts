@@ -124,6 +124,15 @@ export const consentMethods = [
  */
 export const withdrawalDeletionStatuses = ["scheduled", "cancelled", "completed"] as const;
 
+/**
+ * What a retention warning is about (SS-115): a draft nobody has edited for
+ * 11 months, or a family with no grown-up sign-in for 22 or 23 months.
+ */
+export const retentionWarningKinds = ["untouched_draft", "inactive_account"] as const;
+
+/** Which warning: the draft's one, or the inactive account's 60- and 30-day ones. */
+export const retentionWarningStages = ["draft_11_months", "account_60_days", "account_30_days"] as const;
+
 export const actorTypes = ["parent", "child", "staff", "system"] as const;
 
 /**
