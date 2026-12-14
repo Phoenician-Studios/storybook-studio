@@ -26,6 +26,10 @@ import { disclosures, retentionSchedule, type RetentionRow } from "@storybook-st
 // period, says normal deletion resumes when a hold ends, and that the record
 // of a hold (dates only) is deleted 3 years after.
 //
+// interim-7 (SS-165): the retention schedule adds deleting the whole account
+// (at once; consent records and the audit log kept 3 years, order records 7
+// years), and the consent-records row is now enforced after an account closes.
+//
 // INTERIM, pending attorney review. The content follows the interim legal
 // positions (Confluence, "Interim legal positions (pre-attorney)", SS-112 and
 // SS-53) and the elements §312.4(c)(1) lists. It is still draft copy: counsel
@@ -65,7 +69,7 @@ const optionalRecipients = disclosures.filter((row) => row.class === "separate")
 const neverAllowed = disclosures.filter((row) => row.class === "prohibited").map((row) => row.notice);
 
 export const directNotice: DirectNotice = {
-  version: "direct-notice-2026-12-interim-6",
+  version: "direct-notice-2026-12-interim-7",
   draft: true,
   title: "Notice to parents: what we collect about your child, and why",
   intro:

@@ -153,6 +153,33 @@ async function passwordMatches(auth: ParentAuth, headers: Headers, password: str
   }
 }
 
+export type AccountPasswordCheck = "ok" | "wrong_password" | "rate_limited";
+
+/**
+ * Check the session parent's account password, rate-limited and locked out
+ * like the PIN (the `password` attempts the PIN change uses). Internal to the
+ * data-access modules (SS-165, deleting the account): the caller authorizes
+ * first. A right password clears the parent's password attempts. The
+ * password is never stored, returned or logged.
+ */
+export async function checkAccountPassword(
+  auth: ParentAuth,
+  db: Database,
+  session: VerifiedSession,
+  headers: Headers,
+  password: string,
+): Promise<AccountPasswordCheck> {
+  const { parentUserId } = session.parent;
+  const attempts = await recordAttempt(db, parentUserId, "password", Date.now());
+  if (attempts === null) return "rate_limited";
+  if (!(await passwordMatches(auth, headers, password))) {
+    if (attempts === maxGrownUpAttempts) await lockoutAudit(db, session, "password");
+    return "wrong_password";
+  }
+  await db.delete(grownUpAttempt).where(and(eq(grownUpAttempt.parentUserId, parentUserId), eq(grownUpAttempt.kind, "password")));
+  return "ok";
+}
+
 export type SetGrownUpPinResult = "saved" | "wrong_password" | "rate_limited" | "weak_pin" | "matches_child_pin";
 
 export interface NewGrownUpPin {

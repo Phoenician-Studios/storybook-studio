@@ -74,7 +74,92 @@ export const retentionPeriods = {
   deletionRequestTargetDays: 7,
   /** Backups (the nightly export and D1 Time Travel) roll off after this many days. */
   backupDays: 30,
+  /**
+   * A closed account's consent records and audit log are deleted this many
+   * days after the account was deleted (3 years; "while your account
+   * exists, and 3 years after"). SS-165.
+   */
+  closedAccountRecordDays: 1095,
+  /**
+   * Order records (parent data only: amounts, tax, status, dates) are kept
+   * this many days after the order (7 years, for tax), also after the account
+   * is deleted. SS-165. [unverified] in the interim schedule: the attorney
+   * confirms the period.
+   */
+  orderRecordDays: 2555,
 } as const;
+
+/**
+ * Days between a parent asking to delete the whole account and the deletion
+ * (SS-165): none. INTERIM, pending attorney review.
+ *
+ * COPPA §312.6(a)(2) lets a parent "direct the operator to delete" their
+ * child's information, and §312.10 allows keeping it only while it serves the
+ * purpose it was collected for; once the parent closes the account, none is
+ * left. A cancel window would keep children's data after the parent asked us
+ * to delete it, and the request is already hard to make by mistake: it needs
+ * the grown-up PIN, the account password and a ticked confirmation, and the
+ * dashboard offers the download first. So the deletion runs at once (files in
+ * storage within the posted 7 days, always within 30). A legal hold is the
+ * only thing that delays it (`safety_holds`): the request is recorded and
+ * runs when the hold ends.
+ */
+export const accountDeletionGraceDays = 0;
+
+/** One kind of record a deleted account keeps, why, and for how long (SS-165). */
+export interface AccountDeletionKeep {
+  /** Stable key for tests and docs. */
+  readonly id: string;
+  /** The data, in plain language for parents. */
+  readonly data: string;
+  /** How long it is kept after the account is deleted. */
+  readonly keptFor: string;
+  /** Why it is kept (the legal or business need, §312.10). */
+  readonly why: string;
+  /** The retention schedule row (or `retentionPeriods` entry) that sets the period. */
+  readonly period: keyof typeof retentionPeriods | "legal_hold";
+}
+
+/**
+ * What deleting the whole account keeps (SS-165), and nothing else: every
+ * child's data, books, drawings and files (R2 included), the parent
+ * accounts, sign-ins, addresses and all other family data are deleted at
+ * once. None of these holds child content or a child's profile. The nightly
+ * `closed-accounts` rule deletes each when its period runs out, then the
+ * empty family row. INTERIM, pending attorney review.
+ */
+export const accountDeletionKeeps: readonly AccountDeletionKeep[] = [
+  {
+    id: "consent_records",
+    data: "Your consent records: which consents were given or withdrawn, when, how you were verified and which notice you saw (no child content, no name or email)",
+    keptFor: "3 years",
+    why: "To show we had your verifiable consent while we held your children’s information (COPPA §312.5), if we are ever asked",
+    period: "closedAccountRecordDays",
+  },
+  {
+    id: "audit_log",
+    data: "Our audit log of your account: what was done and when, by IDs and counts only (no child content, no name or email), including the record that you deleted the account",
+    keptFor: "3 years",
+    why: "To show what we did with your data, the deletion included, and to delete it again if we ever restore a backup",
+    period: "closedAccountRecordDays",
+  },
+  {
+    id: "orders",
+    data: "Order records: amounts, tax, status and dates. Never a child’s information; your name, email and address are deleted",
+    keptFor: "7 years after the order",
+    why: "Tax and accounting law. Our payment provider keeps its own payment records under its terms",
+    period: "orderRecordDays",
+  },
+  {
+    // Worded without "hold" or "report": the dashboard shows this list to
+    // every parent, and must never hint that a hold applies to them.
+    id: "safety_holds",
+    data: "Anything a law requires us to keep for longer",
+    keptFor: "Only as long as that law requires, then deleted as above",
+    why: "See “Information we must keep for a legal reason” in our retention schedule",
+    period: "legal_hold",
+  },
+];
 
 /**
  * No retention deletion happens unless its warning was recorded at least
@@ -166,6 +251,15 @@ export const retentionSchedule: readonly RetentionRow[] = [
     deletion: "Gone from storage within 7 days, and always within 30 days, apart from backups",
   },
   {
+    // SS-165: deleting the whole account from the privacy dashboard. What it
+    // keeps, and for how long, is `accountDeletionKeeps` above.
+    id: "account_deletion",
+    data: "Your whole account, when you delete it",
+    keptFor: "Removed from the app at once. We keep only your consent records and our audit log (no child content) for 3 years, and order records for 7 years after each order, for tax",
+    deletion:
+      "Everything about your children, their books and drawings, your parent account and sign-ins are deleted at once; files leave our storage within 7 days, always within 30, and backups within 30 days. The kept records are deleted automatically when their time is up",
+  },
+  {
     id: "ai_use_log",
     data: "The record of AI help in a book (which helper, which page, which model, when; never the content)",
     keptFor: "As long as the book",
@@ -237,8 +331,6 @@ export const retentionSchedule: readonly RetentionRow[] = [
     data: "Your consent records and our audit log (no child content)",
     keptFor: "While your account exists, and 3 years after",
     deletion: "Deleted automatically",
-    notEnforcedByJob:
-      "Kept while the account exists: no time limit runs until the account is closed, and account closing (family.delete) isn’t built yet. The ticket that builds it must keep a minimal record and add the 3-year rule (SS-115 Jira comment, SS-31 follow-up).",
   },
   {
     id: "service_logs",

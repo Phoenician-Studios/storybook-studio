@@ -31,6 +31,32 @@ Looking needs no grown-up PIN (`childData.review`, parent of the family only), a
 
 One D1 batch writes the `child_profile.deleted` audit row (IDs and counts only: pages, books, files), queues the R2 keys in `media_deletion`, and deletes the rows. Each statement selects its rows in SQL when the batch runs, so a page added between the check and the batch goes too. The request then deletes the R2 objects. If R2 fails, the rows are still gone and the keys stay queued: the nightly retention sweep deletes them (`deleted-media` rule, below). The action logs counts only (`privacy.child_deleted`, a warning when files are pending).
 
+## Deleting the whole account (SS-165)
+
+"Delete the whole account" (the danger zone at the end of the dashboard, "Delete… the whole account" on the Settings board) calls `deleteAccountAction` → `deleteFamilyAccount` (`packages/db/src/access/accountDeletion.ts`). It needs, in this order:
+
+1. A verified parent session not in kid mode (the family comes from the session, never the form).
+2. `family.delete`: own family, with the **grown-up PIN** unlocked on this session (SS-65). Open without VPC, so a parent who withdrew consent can still delete.
+3. The **account password**, checked by Better Auth and rate-limited with the PIN module's password attempts (5 in 15 minutes, then a lockout and a `grown_up_pin.locked_out` audit row).
+4. A ticked confirmation. The section lists what we keep (`accountDeletionKeeps`) and offers the download above it.
+
+**No grace period** (`accountDeletionGraceDays = 0`; interim, pending attorney review **[ATTORNEY]**). COPPA §312.6(a)(2) lets the parent direct us to delete their child's information, and §312.10 allows keeping it only while it serves its purpose; once the parent closes the account none is left. A cancel window would keep children's data after the parent asked us to delete it, and the request is already hard to make by mistake (PIN, password, confirmation). This differs on purpose from the 30 days after a *withdrawal*, where the parent hasn't asked for deletion yet and may come back.
+
+| Goes, at once | Kept (`accountDeletionKeeps` in `packages/policy/src/retention.ts`) |
+|---|---|
+| Every child, through the same statements as a child's own deletion (`childDeletionStatements`, reason `account_deleted`): profile, pages, books, files, consents, sign-in attempts, kid-mode sign-ins | Consent records (the parent's ID on them nulled): 3 years after closing (`closedAccountRecordDays`) |
+| Every other book and file of the family, with what cascades from them (pages, story plans, covers, versions, AI-use log, AI versions, flags, warnings), **R2 objects included** | The audit log (IDs and counts only), the `account.deleted` row included: 3 years after closing |
+| Moderation flags, retention warnings, withdrawal schedules, AI rate-limit windows, kid-mode and grown-up unlocks, addresses | Orders (amounts, tax, status, dates; the placing parent and the address nulled): 7 years after each order (`orderRecordDays`) |
+| The parents' verification tokens, the parent accounts and, by cascade, their sessions (so the browser is signed out), credentials and PIN attempts; their co-author rows on other families' books (those pages stay, without a credit) | Legal holds and their events (their own 3-year rule, [legal-hold.md](legal-hold.md)); the media deletion queue until it's empty |
+
+The family row itself stays, with no personal information on it, as the anchor for what is kept. The nightly `closed-accounts` rule deletes the kept records when their periods run out, then the family row (and its `account_deletion` row by cascade).
+
+**Order and safety.** The request is recorded first, on its own (`account_deletion`, `pending`, plus an `account.deletion_requested` audit row). One D1 batch then writes the `account.deleted` audit row (counts: children, books, files, parents), deletes every row above and queues every R2 key in `media_deletion` **in the same batch**, so no file can be orphaned; every statement re-checks, when the batch runs, that the request is still pending and the family isn't on legal hold, and the request is marked `completed` last. The request then deletes the R2 objects; any R2 refuses stay queued for the nightly `deleted-media` rule. If the batch fails, the request stays pending and the nightly `account-deletions` rule (`resumeAccountDeletions`, `retention.deleteAccount`) finishes it. Running it again deletes nothing more. The action logs counts only (`privacy.account_deleted`; a warning when files are pending), never the password.
+
+**Legal hold.** On hold, nothing is deleted: the parent sees only the generic "We can’t delete this right now. Please contact us and we’ll help." (`?accountError=held`), the request stays recorded as pending, and the `account-deletions` rule, which runs straight after `legal-hold-expiry`, deletes the account the night the hold ends (logging `retention.account_deletion.held`, a count, while it waits). The kept-records list on the dashboard never says "hold" or "report", so it can't tip anyone off. **[ATTORNEY]**: as for a child's deletion, whether a hold should block a parent's request outright.
+
+After the deletion the parent lands on `/account-deleted` (public and static): what was deleted, the storage and backup windows, and what we keep. No "done" email yet: there is no email provider (SS-170), and the parent's address is deleted with the account. **[ATTORNEY]**: the interim schedule says the parent gets an email when a deletion request is done; sending it would mean keeping the address until the files are gone.
+
 ## Downloading everything
 
 "Download your children’s data" (`/settings/privacy/export`, a route handler) returns a JSON file from `exportChildData`: each child's profile (never the PIN hash), their books with the words of the pages they're credited on and each book's story plan (SS-67), the list of their files and the AI-use log. Drawings themselves aren't in the file; it lists them by kind and date. It needs the grown-up PIN (`childData.export`) and works without VPC, so it works during the 30 days after a withdrawal. Each download writes a `child_data.exported` audit row (counts only). The response is never cached.
@@ -92,3 +118,4 @@ Every rule logs `retention.rule.completed` with its count; a failing rule logs `
 - Data access: `packages/db/test/access/childData.authz.test.ts` (local D1 and R2: allowed, denied, cross-family, after a withdrawal, an R2 outage and the nightly purge) and `withdrawal.authz.test.ts` (scheduling, cancelling, reminders with and without a sender, the day-30 deletion, legal hold, the consent race, export).
 - Jobs: `workers/jobs/src/handlers/retention.authz.test.ts` (the three rules on a local D1 and R2).
 - Routes: `app/(parent)/settings/privacy/page.authz.test.tsx`, `export/route.authz.test.ts`, `lib/privacy/actions.authz.test.ts`; E2E: `e2e/privacy.spec.ts`.
+- Whole-account deletion (SS-165): `packages/db/test/access/accountDeletion.authz.test.ts` (real Better Auth sessions on a local D1 and R2: allowed, without VPC, no PIN, wrong password and lockout, kid mode, cross-family, an R2 outage, a legal hold released by the SS-167 expiry rule, a failed request resumed, the closed-account periods), the `account-deletions` and `closed-accounts` cases in `workers/jobs/src/handlers/retention.authz.test.ts`, the policy rows (`family.delete`, `retention.deleteAccount`, `retention.purgeClosedAccount`), `packages/policy/test/retention.test.ts`, and E2E `e2e/account-deletion.spec.ts`.

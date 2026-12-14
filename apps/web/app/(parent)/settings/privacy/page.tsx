@@ -1,5 +1,5 @@
 import { getChildDataOverview, getConsentStatus, getGrownUpPinStatus, type ChildDataView } from "@storybook-studio/db/access";
-import { isSeparateConsentPurpose, type SeparateConsentPurpose } from "@storybook-studio/policy";
+import { accountDeletionKeeps, isSeparateConsentPurpose, type SeparateConsentPurpose } from "@storybook-studio/policy";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -11,7 +11,7 @@ import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { ageBandLabels, aiFeatureLabels, aiLevelLabels } from "@/lib/children/labels";
 import { setSeparateConsentAction } from "@/lib/consent/actions";
-import { deleteChildProfileAction } from "@/lib/privacy/actions";
+import { deleteAccountAction, deleteChildProfileAction } from "@/lib/privacy/actions";
 
 export const metadata: Metadata = { title: "Your children’s data" };
 
@@ -23,6 +23,17 @@ const errors: Record<string, string> = {
   pin: "Enter your grown-up PIN first.",
   failed: "We couldn’t delete that. Please try again.",
   // A legal hold (SS-66). Deliberately says nothing about why.
+  held: "We can’t delete this right now. Please contact us and we’ll help.",
+};
+
+// Deleting the whole account (SS-165).
+const accountErrors: Record<string, string> = {
+  confirm: "Enter your password and tick the box to confirm.",
+  pin: "Enter your grown-up PIN first.",
+  wrong_password: "That isn’t your account password. Try again.",
+  rate_limited: "Too many tries. Wait 15 minutes, then try again.",
+  failed: "We couldn’t delete your account. Please try again.",
+  // A legal hold. Deliberately says nothing about why.
   held: "We can’t delete this right now. Please contact us and we’ll help.",
 };
 
@@ -185,7 +196,7 @@ function ChildData({ data, unlocked }: { readonly data: ChildDataView; readonly 
 export default async function PrivacyPage({
   searchParams,
 }: {
-  readonly searchParams: Promise<{ deleted?: string; error?: string; saved?: string; toggleError?: string; pinError?: string }>;
+  readonly searchParams: Promise<{ deleted?: string; error?: string; saved?: string; toggleError?: string; pinError?: string; accountError?: string }>;
 }) {
   const parent = await currentParent();
   if (!parent) redirect("/sign-in");
@@ -196,7 +207,8 @@ export default async function PrivacyPage({
     getConsentStatus(ctx, parent.familyId),
     getGrownUpPinStatus(ctx, parent.familyId),
   ]);
-  const { deleted, error, saved, toggleError, pinError } = await searchParams;
+  const { deleted, error, saved, toggleError, pinError, accountError } = await searchParams;
+  const accountMessage = accountError ? (accountErrors[accountError] ?? accountErrors.failed ?? null) : null;
   const message = error ? (errors[error] ?? errors.failed ?? null) : null;
   const toggleMessage = toggleError ? (toggleErrors[toggleError] ?? null) : null;
   const granted = new Set<SeparateConsentPurpose>(status.granted.filter(isSeparateConsentPurpose));
@@ -240,7 +252,7 @@ export default async function PrivacyPage({
       </p>
 
       {!pin.unlocked ? (
-        <GrownUpPinGate status={pin} next="/settings/privacy" purpose="delete your children’s data or change what we share" error={pinError} />
+        <GrownUpPinGate status={pin} next="/settings/privacy" purpose="delete your children’s data or the account, or change what we share" error={pinError} />
       ) : null}
 
       {overview.children.length === 0 ? (
@@ -294,6 +306,63 @@ export default async function PrivacyPage({
           </a>
         ) : (
           <p className="font-bold">Enter your grown-up PIN above to download.</p>
+        )}
+      </section>
+
+      <section
+        id="delete-account"
+        aria-labelledby="delete-account-h"
+        className="flex flex-col gap-3 rounded-[20px] border-2 border-[#F2C9C5] bg-white p-6"
+      >
+        <h2 id="delete-account-h" className="text-[22px] font-semibold text-[#8C1D18]">
+          Delete the whole account
+        </h2>
+        <p className="leading-relaxed text-ink-muted">
+          Deletes everything about your children (their profiles, books, drawings and recordings) and your parent
+          account, straight away, and signs you out. Files leave our storage within 7 days, always within 30, and our
+          backups within 30 days. This can’t be undone. Printed books you own aren’t affected. Download your
+          children’s data first if you want a copy.
+        </p>
+        <div className="flex flex-col gap-1">
+          <h3 className="text-lg font-semibold">What we keep, and why</h3>
+          <ul className="flex list-disc flex-col gap-1 pl-5 leading-relaxed">
+            {accountDeletionKeeps.map((k) => (
+              <li key={k.id}>
+                <span className="font-bold">{k.data}</span>: {k.keptFor.toLowerCase()}. {k.why}.
+              </li>
+            ))}
+          </ul>
+        </div>
+        <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
+          {accountMessage ?? ""}
+        </p>
+        {pin.unlocked ? (
+          <form action={deleteAccountAction} className="flex flex-col gap-3">
+            <label htmlFor="delete-account-password" className="font-bold">
+              Your account password
+            </label>
+            <input
+              id="delete-account-password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              required
+              maxLength={128}
+              className="min-h-12 max-w-sm rounded-xl border-2 border-[#8C95B0] bg-white px-3 text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+            />
+            <label className="flex min-h-12 items-start gap-3 font-bold">
+              <input type="checkbox" name="confirmDeleteAccount" value="yes" required className={checkboxClass} />
+              I want to delete the whole account, my children’s profiles and everything they made
+            </label>
+            <button
+              type="submit"
+              className="min-h-12 self-start rounded-2xl bg-[#B3261E] px-5 font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+            >
+              Delete the whole account
+            </button>
+          </form>
+        ) : (
+          <p className="font-bold">Enter your grown-up PIN above to delete the account.</p>
         )}
       </section>
 

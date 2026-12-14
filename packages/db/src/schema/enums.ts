@@ -150,6 +150,12 @@ export const consentMethods = [
 export const withdrawalDeletionStatuses = ["scheduled", "cancelled", "completed"] as const;
 
 /**
+ * A parent's request to delete the whole account (SS-165): `pending` until it
+ * has run (at once, or once a legal hold ends), then `completed`.
+ */
+export const accountDeletionStatuses = ["pending", "completed"] as const;
+
+/**
  * What a retention warning is about (SS-115): a draft nobody has edited for
  * 11 months, or a family with no grown-up sign-in for 22 or 23 months.
  */
