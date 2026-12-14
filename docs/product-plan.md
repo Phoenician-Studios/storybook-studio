@@ -16,7 +16,7 @@ We use AI to **amplify the child's imagination, not replace it**. The child's id
 | **Kid first, AI second** | Every AI feature starts from something the child made: a sketch, a sentence, a story idea. There is no "generate a book from a prompt" button |
 | **The original is always kept** | Any AI-enhanced page keeps the child's original next to it. The kid picks which goes in the book, and the book can include a "behind the scenes" spread of the originals |
 | **AI asks, the kid decides** | AI story coaching asks questions ("What is your dragon afraid of?"). It doesn't write the plot |
-| **Honest credits** | Each book shows "Story and art by Mia · polished with AI helpers" when AI was used |
+| **Honest credits** | Each book shows "Story and art by Mia · polished with AI helpers" when AI was used. Magic Polish counts only for pages where an AI version is the chosen picture: when the child picks "Keep my drawing", that page's credit returns to the child (user decision, 2026-12-14, SS-172). The AI-use log still records every call |
 | **Parents decide** | Parents set how much AI help each child gets: Off, Light (clean-up and coaching) or Full (illustration enhancement and animation) |
 
 ### Working assumptions (confirm or change)
@@ -83,7 +83,7 @@ Plan story → Write pages → Illustrate → Design cover & layout → Preview 
 
 Guardrails: the model only works from the child's own drawing or text. Child content is never used for training (contracts must require this). All output passes image moderation. Every AI version is labeled and can be undone.
 
-*AI versions, labels and undo (SS-86, 2026-12-14):* the original is stored once and never changed; AI versions sit next to it and the child picks one with one tap, or goes back to the original with one tap. Every AI version shows "AI helper" (icon and text) in the editor and preview. The book's "polished with AI helpers" credit comes from the per-book AI log: any logged Story Coach, word helper or Magic Polish use on a page turns it on, and undo doesn't turn it off (read-aloud alone doesn't count). AI versions not in the book are deleted 30 days after they were made or taken out (interim, pending attorney review). Details: [ai-gateway.md](ai-gateway.md#ai-versions-labels-undo-and-the-credit-ss-86).
+*AI versions, labels and undo (SS-86, 2026-12-14):* the original is stored once and never changed; AI versions sit next to it and the child picks one with one tap, or goes back to the original with one tap. Every AI version shows "AI helper" (icon and text) in the editor and preview. The book's "polished with AI helpers" credit is generated: any logged Story Coach or word helper use on a page turns it on, and Magic Polish turns it on only while an AI version is the page's picture, so undo ("Keep my drawing") gives the page's credit back to the child (SS-172, user decision 2026-12-14; this replaces SS-86's "undo doesn't turn it off"). Read-aloud alone doesn't count. The AI log still keeps every call. AI versions not in the book are deleted 30 days after they were made or taken out (interim, pending attorney review). Details: [ai-gateway.md](ai-gateway.md#ai-versions-labels-undo-and-the-credit-ss-86).
 
 ### 3.3b AI Story Coach (the child's words, supported)
 - **Question coach:** asks open questions when the kid is stuck ("What does the castle smell like?"). It never writes the sentence for them.

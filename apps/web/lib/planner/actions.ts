@@ -1,0 +1,78 @@
+"use server";
+
+import { AccessDeniedError, InvalidInputError, createBook, saveStoryPlan } from "@storybook-studio/db/access";
+import type { Actor } from "@storybook-studio/policy";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { currentChild, currentParent } from "@/lib/auth";
+import { getBindings } from "@/lib/bindings";
+import { errorName, serverLog } from "@/lib/log";
+import { juniorSteps, maxTypedAnswerLength } from "./story-plan";
+
+// Server actions for the story planner (SS-67): start a new book from the
+// kid home, and save the plan as the child answers. The actor is the verified
+// session (the kid-mode child first, else the parent), never the request.
+// The data-access layer checks the policy (the book is the family's, the
+// actor may change it, VPC) and keeps typed answers exactly as entered.
+// Refusals come back as one generic outcome; nothing is logged but the error name.
+
+const answerInput = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("choice"), choiceId: z.string().min(1).max(64) }).strict(),
+  z.object({ kind: z.literal("typed"), text: z.string().max(maxTypedAnswerLength) }).strict(),
+]);
+
+const saveInput = z
+  .object({
+    bookId: z.string().min(1).max(64),
+    plan: z
+      .object({
+        structure: z.literal("junior_spine"),
+        answers: z.partialRecord(z.enum(juniorSteps), answerInput),
+      })
+      .strict(),
+  })
+  .strict();
+
+export type SavePlanResult = { readonly ok: true } | { readonly ok: false; readonly reason: "signed_out" | "failed" };
+
+async function sessionActor(): Promise<Actor | null> {
+  return (await currentChild()) ?? (await currentParent());
+}
+
+/** Start a new book for the signed-in child (or parent) and open its planner. */
+export async function startStoryAction(): Promise<void> {
+  const actor = await sessionActor();
+  if (!actor || (actor.kind !== "child" && actor.kind !== "parent")) redirect("/kids");
+  const { db } = await getBindings();
+  let bookId: string;
+  try {
+    const book = await createBook({ db, actor }, actor.familyId, { title: "", mode: actor.kind === "child" ? "kid" : "parent" });
+    bookId = book.id;
+  } catch (error) {
+    if (error instanceof AccessDeniedError || error instanceof InvalidInputError) {
+      serverLog.log("warn", "story_plan.start_refused", { error: errorName(error) });
+      redirect(actor.kind === "child" ? "/kids/home" : "/");
+    }
+    throw error;
+  }
+  redirect(`/books/${encodeURIComponent(bookId)}/plan`);
+}
+
+/** Save the book's whole story plan (autosave). */
+export async function saveStoryPlanAction(input: unknown): Promise<SavePlanResult> {
+  const parsed = saveInput.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: "failed" };
+  const actor = await sessionActor();
+  if (!actor) return { ok: false, reason: "signed_out" };
+  const { db } = await getBindings();
+  try {
+    await saveStoryPlan({ db, actor }, parsed.data.bookId, parsed.data.plan);
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof AccessDeniedError || error instanceof InvalidInputError) {
+      serverLog.log("warn", "story_plan.save_refused", { error: errorName(error) });
+      return { ok: false, reason: "failed" };
+    }
+    throw error;
+  }
+}

@@ -3,9 +3,9 @@ import { JuniorPlanner } from "@/components/planner/JuniorPlanner";
 
 export const metadata: Metadata = { title: "Story planner" };
 
-// The Junior story planner. Nothing is loaded or saved yet: plans are stored
-// once child profiles land (SS-63), so this route has no data access. The
-// Explorer board (SS-68) and the mode switch from the child profile come later.
+// A preview of the Junior story planner: nothing is loaded or saved, so this
+// route has no data access. A book's saved plan is at /books/[bookId]/plan
+// (SS-67). The Explorer board (SS-68) and the mode switch come later.
 export default function PlannerPage() {
   return (
     <div className="min-h-screen bg-paper-kid">

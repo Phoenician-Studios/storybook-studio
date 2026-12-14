@@ -1,0 +1,154 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyJuniorPlan, type StoryPlan } from "@/lib/planner/story-plan";
+import type { SavePlanResult } from "@/lib/planner/actions";
+
+// The server action module is replaced: these tests pass their own `save`.
+vi.mock("@/lib/planner/actions", () => ({ saveStoryPlanAction: vi.fn() }));
+const { SavedPlanner, SAVE_DELAY_MS } = await import("./SavedPlanner");
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const status = () => screen.getByRole("status").textContent;
+
+function deferred() {
+  let resolve: (r: SavePlanResult) => void = () => {};
+  const promise = new Promise<SavePlanResult>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+describe("SavedPlanner", () => {
+  it("saves the plan for this book once the child pauses", async () => {
+    const save = vi.fn(async () => ({ ok: true }) as const);
+    render(<SavedPlanner bookId="book-a" initialPlan={emptyJuniorPlan} save={save} />);
+    expect(status()).toBe("Saved");
+    fireEvent.click(screen.getByRole("button", { name: "A robot" }));
+    expect(status()).toBe("Saving…");
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({ bookId: "book-a", plan: { structure: "junior_spine", answers: { hero: { kind: "choice", choiceId: "robot" } } } });
+    expect(status()).toBe("Saved");
+  });
+
+  it("runs one save at a time and always finishes with the latest plan", async () => {
+    const first = deferred();
+    const plans: StoryPlan[] = [];
+    const save = vi.fn(({ plan }: { plan: StoryPlan }) => {
+      plans.push(plan);
+      return plans.length === 1 ? first.promise : Promise.resolve({ ok: true } as const);
+    });
+    render(<SavedPlanner bookId="book-a" initialPlan={emptyJuniorPlan} save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "A robot" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Write my own idea" }));
+    fireEvent.change(screen.getByLabelText("My own idea"), { target: { value: "Zib" } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      first.resolve({ ok: true });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(plans[1]?.answers.hero).toEqual({ kind: "typed", text: "Zib" });
+    expect(status()).toBe("Saved");
+  });
+
+  it("says when a save fails and keeps the answers on screen", async () => {
+    const save = vi.fn(async () => ({ ok: false, reason: "failed" }) as const);
+    render(<SavedPlanner bookId="book-a" initialPlan={emptyJuniorPlan} save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "A robot" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+    });
+    expect(status()).toMatch(/Not saved yet/);
+    expect(screen.getByRole("button", { name: "A robot" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("sends a waiting save at once when the tab is hidden or the page is left", async () => {
+    const save = vi.fn(async () => ({ ok: true }) as const);
+    render(<SavedPlanner bookId="book-a" initialPlan={emptyJuniorPlan} save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "A robot" }));
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    visibility.mockRestore();
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Write my own idea" }));
+    fireEvent.change(screen.getByLabelText("My own idea"), { target: { value: "Zib" } });
+    window.dispatchEvent(new Event("pagehide"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenLastCalledWith({ bookId: "book-a", plan: { structure: "junior_spine", answers: { hero: { kind: "typed", text: "Zib" } } } });
+  });
+
+  it("shows the result of a save sent when the tab was hidden", async () => {
+    const save = vi.fn(async () => ({ ok: false, reason: "failed" }) as const);
+    render(<SavedPlanner bookId="book-a" initialPlan={emptyJuniorPlan} save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "A robot" }));
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    visibility.mockRestore();
+    expect(status()).toMatch(/Not saved yet/);
+    save.mockResolvedValue({ ok: true } as never);
+    await act(async () => {
+      window.dispatchEvent(new Event("pagehide"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(status()).toMatch(/Not saved yet/);
+    fireEvent.click(screen.getByRole("button", { name: "A brave cat" }));
+    await act(async () => {
+      window.dispatchEvent(new Event("pagehide"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(status()).toBe("Saved");
+  });
+
+  it("asks before the tab closes only while a save is waiting", async () => {
+    const save = vi.fn(async () => ({ ok: true }) as const);
+    render(<SavedPlanner bookId="book-a" initialPlan={emptyJuniorPlan} save={save} />);
+    const leave = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(leave()).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "A robot" }));
+    expect(leave()).toBe(true);
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(leave()).toBe(false);
+  });
+
+  it("sends a waiting save when the planner closes", async () => {
+    const save = vi.fn(async () => ({ ok: true }) as const);
+    const { unmount } = render(<SavedPlanner bookId="book-a" initialPlan={emptyJuniorPlan} save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "A robot" }));
+    unmount();
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+});
