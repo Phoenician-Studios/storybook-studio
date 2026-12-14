@@ -22,6 +22,12 @@
     "check:authz-coverage": "node packages/policy/scripts/check-authz-coverage.mjs",
     "db:generate": "npm run db:generate --workspace packages/db",
     "db:check": "npm run db:check --workspace packages/db",
-    "db:migrate:local": "npm run db:migrate:local --workspace packages/db"
+    "db:migrate:local": "npm run db:migrate:local --workspace packages/db",
+    "db:migrate:dev": "npm run db:migrate:dev --workspace apps/web",
+    "db:migrate:staging": "npm run db:migrate:staging --workspace apps/web",
+    "db:migrate:production": "npm run db:migrate:production --workspace apps/web",
+    "deploy:dev": "npm run deploy:dev --workspace apps/web",
+    "deploy:staging": "npm run deploy:staging --workspace apps/web",
+    "deploy:production": "npm run deploy:production --workspace apps/web"
   }
 }

@@ -76,7 +76,7 @@ jobs:
 
       # Applies every migration to a local D1 (Miniflare) with Wrangler, the
       # same tool that applies them to the real databases. Needs no Cloudflare
-      # account. Remote dev / staging / prod runs come with SS-29.
+      # account. Remote dev / staging / prod runs are in deploy.yml.
       - name: Apply migrations to a local D1
         run: npm run db:migrate:local
 
@@ -85,7 +85,8 @@ jobs:
       - name: Build for Cloudflare Workers
         run: npm run build:worker
 
-      # Bundles and validates the Worker + static assets config without
+      # Bundles and validates the Worker + static assets config for the
+      # local config and each environment (dev, staging, production) without
       # deploying. Needs no Cloudflare account or token.
       - name: Check Worker bundle (wrangler dry run)
         run: npm run check:worker

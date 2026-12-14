@@ -10,7 +10,7 @@ The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Work
 | `app/(parent)/` | Parent (account owner) area, for example `/family`. Not indexed |
 | `app/(editor)/` | Book editor, kid and parent modes, for example `/editor`. Child-facing. Not indexed |
 | `app/layout.tsx` | Root layout shared by every group |
-| `wrangler.jsonc` | Worker config: entry `.open-next/worker.js`, assets in `.open-next/assets` |
+| `wrangler.jsonc` | Worker config: entry `.open-next/worker.js`, assets in `.open-next/assets`. Top level is local only; `env.dev`, `env.staging` and `env.production` hold each environment's bindings ([docs/environments.md](../../docs/environments.md)) |
 | `open-next.config.ts` | OpenNext adapter config |
 | `authz-exempt.json` | Routes with no authorization test because they never touch family data, each with a reason |
 | `vitest.config.ts` | Runs the colocated `*.authz.test.ts` route tests |
@@ -25,7 +25,7 @@ Route groups (folders in parentheses) don't add a URL segment, so two groups can
 - **No cookies or child data before consent.** Pages in `(parent)` and `(editor)` must check consent and the policy layer on the server once those land; the UI check alone is never enough.
 - **Every route has an authorization test.** Each `page`, `layout`, `template`, `default`, `not-found` and `route` file under `app/`, `middleware`/`proxy`, and every `"use server"` module needs a colocated `<name>.authz.test.ts` that imports it and covers allowed, denied and cross-family cases (for example `app/api/books/route.authz.test.ts`). A route that never touches family data can instead be listed in `authz-exempt.json` with a reason; the check fails once an exempt route reaches `@storybook-studio/db`, even through the app's own modules. CI runs this check (`npm run check:authz-coverage`) as part of the required `Authorization tests` job.
 - **No D1, R2 or Drizzle in app code.** Pages, route handlers and server actions call `@storybook-studio/db/access`, which checks the policy layer. ESLint (`dataAccessBoundary` from `@storybook-studio/policy/eslint`) enforces this.
-- **Bindings** (D1, R2, Durable Objects, Queues) go in `wrangler.jsonc` per environment (SS-29). Read them with `getCloudflareContext()` from `@opennextjs/cloudflare`, only inside data-access modules, never in a page or route handler directly. Run `npm run cf-typegen` after changing bindings.
+- **Bindings** (D1, R2, Durable Objects, Queues) go in `wrangler.jsonc` in the top level and in every environment (`dev`, `staging`, `production`): Wrangler doesn't inherit bindings, and each environment needs its own resource. Read them with `getCloudflareContext()` from `@opennextjs/cloudflare`, only inside data-access modules, never in a page or route handler directly. Run `npm run cf-typegen` after changing bindings.
 - **No `account_id` or resource IDs invented here.** They come from the real Cloudflare account.
 - Next.js, PostCSS, ESLint and OpenNext config files and `page.tsx` / `layout.tsx` / `not-found.tsx` need default exports; everything else uses named exports.
 
@@ -37,5 +37,6 @@ Route groups (folders in parentheses) don't add a URL segment, so two groups can
 | Lint / typecheck | `npm run lint` / `npm run typecheck` |
 | Authorization tests and coverage check | `npm run test:authz` |
 | Workers build (OpenNext) | `npm run build:worker` |
-| Check the Worker bundle without deploying | `npm run check:worker` (after `build:worker`) |
+| Check the Worker bundle without deploying | `npm run check:worker` (after `build:worker`; every environment) |
+| Remote migrations and deploys | CI only, see [docs/environments.md](../../docs/environments.md) |
 | Run the built Worker locally (workerd) | `npm run preview` |

@@ -1,11 +1,30 @@
 // Worker config for the Next.js app, built by OpenNext.
 // Deployed to Cloudflare Workers with static assets (not Pages).
 // No account_id here: it comes from the deploy environment (CLOUDFLARE_ACCOUNT_ID).
-// Per-environment resources (dev / staging / prod D1, R2, Durable Objects) are
-// added with SS-29.
+//
+// Environments (SS-29). Each one has its own Worker, D1 database, R2 bucket
+// and queues, so test data never reaches production:
+//
+//   (top level)  LOCAL ONLY: `npm run preview`, `wrangler dev` and the dry run.
+//                Its D1 ID is an all-zero placeholder, so a deploy without
+//                --env fails instead of creating a fourth Worker.
+//   dev          storybook-studio-web-dev         manual deploy from CI
+//   staging      storybook-studio-web-staging     deployed by CI on every merge to main
+//   production   storybook-studio-web-production  manual promotion from CI
+//
+// Bindings are not inherited by environments in Wrangler, so every
+// environment repeats them. The resource IDs below were read back from the
+// Cloudflare API when the resources were created; never invent one. Durable
+// Object namespaces belong to the Worker that declares the class, so each
+// environment gets its own as soon as a class ships (workers/book-room).
+//
+// workers_dev and preview_urls are off: the account has no workers.dev
+// subdomain yet, and no environment is public until routes or custom domains
+// are chosen. Secrets: `wrangler secret put <NAME> --env <env>`, a separate
+// value per environment; locally, .dev.vars (gitignored).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "storybook-studio-web",
+  "name": "storybook-studio-web-local",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
@@ -13,14 +32,155 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "APP_ENV": "local"
+  },
   "services": [
     {
       // Lets the worker call itself (used by OpenNext for cache revalidation).
       "binding": "WORKER_SELF_REFERENCE",
-      "service": "storybook-studio-web"
+      "service": "storybook-studio-web-local"
     }
   ],
-  "observability": {
-    "enabled": true
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "storybook-studio-local",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../../packages/db/migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "storybook-studio-local-media"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "JOBS",
+        "queue": "storybook-studio-local-jobs"
+      }
+    ]
+  },
+  "env": {
+    "dev": {
+      "name": "storybook-studio-web-dev",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": {
+        "APP_ENV": "dev"
+      },
+      "services": [
+        {
+          "binding": "WORKER_SELF_REFERENCE",
+          "service": "storybook-studio-web-dev"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "storybook-studio-dev",
+          "database_id": "b55af0f6-27d7-4f7f-a8f3-7fd0def514e3",
+          "migrations_dir": "../../packages/db/migrations"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "MEDIA",
+          "bucket_name": "storybook-studio-dev-media"
+        }
+      ],
+      "queues": {
+        // Dead-letter queue storybook-studio-dev-jobs-dlq is wired to the
+        // consumer when workers/jobs is created.
+        "producers": [
+          {
+            "binding": "JOBS",
+            "queue": "storybook-studio-dev-jobs"
+          }
+        ]
+      }
+    },
+    "staging": {
+      "name": "storybook-studio-web-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": {
+        "APP_ENV": "staging"
+      },
+      "services": [
+        {
+          "binding": "WORKER_SELF_REFERENCE",
+          "service": "storybook-studio-web-staging"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "storybook-studio-staging",
+          "database_id": "ef29a0da-2345-45dd-9eec-e07df5f99a34",
+          "migrations_dir": "../../packages/db/migrations"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "MEDIA",
+          "bucket_name": "storybook-studio-staging-media"
+        }
+      ],
+      "queues": {
+        // Dead-letter queue: storybook-studio-staging-jobs-dlq.
+        "producers": [
+          {
+            "binding": "JOBS",
+            "queue": "storybook-studio-staging-jobs"
+          }
+        ]
+      }
+    },
+    "production": {
+      "name": "storybook-studio-web-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": {
+        "APP_ENV": "production"
+      },
+      "services": [
+        {
+          "binding": "WORKER_SELF_REFERENCE",
+          "service": "storybook-studio-web-production"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "storybook-studio-production",
+          "database_id": "153a1e4b-3beb-4934-9703-3f85495fc332",
+          "migrations_dir": "../../packages/db/migrations"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "MEDIA",
+          "bucket_name": "storybook-studio-production-media"
+        }
+      ],
+      "queues": {
+        // Dead-letter queue: storybook-studio-production-jobs-dlq.
+        "producers": [
+          {
+            "binding": "JOBS",
+            "queue": "storybook-studio-production-jobs"
+          }
+        ]
+      }
+    }
   }
 }

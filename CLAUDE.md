@@ -95,7 +95,7 @@ packages/policy/     Authorization: can(actor, action, resource) and its tests [
 packages/db/         Drizzle schema, migrations, data-access modules           [exists]
 packages/ai/         AI Gateway client, AI-level checks, AI-use logging, moderation [proposed]
 packages/ui/         Shared components, including kid-sized controls           [proposed]
-docs/                Product plan and dev environment guide
+docs/                Product plan, dev environment guide, Cloudflare environments
 ```
 
 When one of these directories is created, add it to the root `workspaces` list if it has a `package.json`, and add a short `CLAUDE.md` inside it for area-specific rules (for example, migration rules in `packages/db`). See [apps/web/CLAUDE.md](apps/web/CLAUDE.md) for the web app, [packages/db/CLAUDE.md](packages/db/CLAUDE.md) for the schema, migrations and data access, and [packages/policy/CLAUDE.md](packages/policy/CLAUDE.md) for authorization.
@@ -109,7 +109,7 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, type
 | Install | `npm ci` |
 | Dev server | `npm run dev` (Next.js on Node, http://localhost:3000) |
 | Workers build (OpenNext adapter) | `npm run build:worker` |
-| Check the Worker bundle, no deploy | `npm run check:worker` (after `build:worker`; needs no Cloudflare account) |
+| Check the Worker bundle, no deploy | `npm run check:worker` (after `build:worker`; dry run for local, dev, staging and production; needs no Cloudflare account) |
 | Run the built Worker locally | `npm run preview` (workerd, http://localhost:8787) |
 | Unit tests | `npm test` (Vitest, in each workspace that has tests; today `packages/db` and `packages/policy`) |
 | Authorization tests only | `npm run test:authz` (policy matrix, data-access tests on a local D1, route tests, then the coverage check). A required check on `main`; see [docs/access-review.md](docs/access-review.md) |
@@ -120,8 +120,8 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, type
 | DB: generate a migration after a schema change | `npm run db:generate` |
 | DB: check schema and migrations are in sync | `npm run db:check` |
 | DB migration (local) | `npm run db:migrate:local` (local D1 via Wrangler, in `packages/db/.wrangler`) |
-| DB migration (remote) | TODO: with the D1 environments (SS-29) |
-| Deploy (staging / prod) | TODO (CI only): needs the Cloudflare environments and a deploy token (SS-29) |
+| DB migration (remote) | CI only (`.github/workflows/deploy.yml`): `npm run db:migrate:<dev\|staging\|production>`, run before each deploy. See [docs/environments.md](docs/environments.md) |
+| Deploy (dev / staging / prod) | CI only: staging on every merge to `main`; production (from `main`) and dev by running the Deploy workflow manually. See [docs/environments.md](docs/environments.md) |
 
 ## Code conventions
 
