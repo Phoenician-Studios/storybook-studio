@@ -18,6 +18,7 @@ The D1 (SQLite) schema, written with Drizzle ORM, its SQL migrations, and the da
 | `src/access/loaders.ts` | Builds policy resources from rows: family consents (latest row per purpose), book contributors, page credits, staff-review state |
 | `src/access/auth/` | Parent sign-up and sign-in (SS-60): Better Auth on D1, Turnstile, email verification, and `getParentActor` (session to policy actor). See [docs/auth.md](../../docs/auth.md) |
 | `src/access/consent/` | Verifiable parental consent (SS-61): status and history, recording VPC after a pluggable `VpcVerifier` confirms the parent, revocation, and the separate-consent toggles (SS-62, `setSeparateConsent`), each with an `audit_log` row. See [docs/consent.md](../../docs/consent.md) |
+| `src/access/childProfiles.ts`, `src/access/childPin.ts` | Child profiles (SS-63): create (after VPC, re-checked in the write), list and read, the preset avatars, and PIN hashing. See [docs/child-profiles.md](../../docs/child-profiles.md) |
 | `src/access/media/` | R2 media (SS-32): object keys, signed URL tokens, issuing URLs (after `authorize()`) and redeeming them. See [docs/media-storage.md](../../docs/media-storage.md) |
 | `src/access/backups/` | Nightly D1 export (SS-35): the export API client, storing the dump in the backups bucket and pruning after 30 days, after `authorize("database.backup")`. See [docs/backups.md](../../docs/backups.md) |
 | `scripts/order-dump.mjs`, `scripts/restore-drill.mjs` | Restore helpers: reorder an export for an empty database, and the CI restore drill (`npm run db:restore-drill`) |
@@ -42,13 +43,13 @@ The D1 (SQLite) schema, written with Drizzle ORM, its SQL migrations, and the da
 - **Never edit a migration that has been merged.** Change `src/schema`, then run `npm run db:generate` and commit the new migration and the updated `migrations/meta/`.
 - One migration per PR where possible, with a name that says what it does: `npx drizzle-kit generate --name add_child_ai_level`.
 - CI fails if the schema and migrations drift (`npm run db:check`) or if a migration doesn't apply to a local D1 (`npm run db:migrate:local`).
-- SQLite can't alter most constraints in place, so drizzle-kit may rebuild a table (create new, copy, drop, rename). Read the generated SQL before committing. A rebuild of a table with foreign keys pointing at it needs care: check that cascades don't fire during the copy.
+- SQLite can't alter most constraints in place, so drizzle-kit may rebuild a table (create new, copy, drop, rename). Read the generated SQL before committing. A rebuild of a table with foreign keys pointing at it needs care: check that cascades don't fire during the copy. D1 ignores `PRAGMA foreign_keys=OFF`, so dropping such a table cascades. For a new column, hand-write `ALTER TABLE … ADD COLUMN` with a column CHECK instead (as in `0003_add_child_ai_level.sql`).
 - Migrations must be backwards compatible with the code that is still deployed: add first, backfill, then remove in a later PR.
 - Remote runs (dev / staging / prod) use the `DB` binding in `apps/web/wrangler.jsonc` and run in CI before each deploy (`npm run db:migrate:<env>`, see [docs/environments.md](../../docs/environments.md)). The `wrangler.jsonc` here stays local only: never point it at a real database or run it with `--remote`, and never invent database IDs.
 
 ## Schema rules
 
-- **Child profiles hold only** nickname, age band, avatar (a preset key, never a photo) and PIN hash, plus `id`, `family_id` and timestamps. A test fails if a column is added. Anything else about a child needs a product and legal decision first.
+- **Child profiles hold only** nickname, age band, avatar (a preset key from `childAvatars`, never a photo) and PIN hash, plus the parent's AI level (`ai_level`, SS-63), `id`, `family_id` and timestamps. A test fails if a column is added. Anything else about a child needs a product and legal decision first. The PIN is hashed in `src/access/childPin.ts`; never store or return it. See [docs/child-profiles.md](../../docs/child-profiles.md).
 - **Addresses, orders and payments belong to the family and the parent**, never to a child. No table in `commerce.ts` references `child_profile`.
 - **Book credits are not stored.** They're generated from page credits (`page.writer_contributor_id`, `page.illustrator_contributor_id`).
 - **Consent is append-only**, one purpose per row. Never bundle purposes or update a consent row in place; insert a new `granted` or `revoked` row. Write consent rows only through `src/access/consent/`, which adds the audit row in the same batch. A VPC grant must record its method (CHECK constraint).

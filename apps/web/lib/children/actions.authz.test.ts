@@ -1,0 +1,130 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Authorization test for the child profile server action (SS-63). The actor
+// and the family always come from the verified session; a family ID or any
+// extra field in the form is ignored. Synthetic data only.
+
+const currentParent = vi.fn();
+const getBindings = vi.fn();
+const createChildProfile = vi.fn();
+const log = vi.fn();
+vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
+vi.mock("@/lib/bindings", () => ({ getBindings: () => getBindings() }));
+vi.mock("@/lib/log", () => ({ serverLog: { log: (...args: unknown[]) => log(...args) }, errorName: (e: unknown) => (e instanceof Error ? e.name : "unknown") }));
+vi.mock("@storybook-studio/db/access", async (original) => ({
+  ...(await original<typeof import("@storybook-studio/db/access")>()),
+  createChildProfile: (...args: unknown[]) => createChildProfile(...args),
+}));
+
+class Redirected extends Error {
+  constructor(readonly to: string) {
+    super(`redirect ${to}`);
+  }
+}
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Redirected(to);
+  },
+}));
+
+const { AccessDeniedError, InvalidInputError } = await import("@storybook-studio/db/access");
+const { createChildProfileAction } = await import("./actions");
+
+const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
+const db = { synthetic: true };
+
+function form(fields: Record<string, string>): FormData {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(fields)) data.set(key, value);
+  return data;
+}
+
+const valid = { nickname: "Kid New", ageBand: "9-12", avatar: "avatar-owl", pin: "2468", pinConfirm: "2468", aiLevel: "full" };
+
+beforeEach(() => {
+  currentParent.mockReset();
+  getBindings.mockReset();
+  createChildProfile.mockReset();
+  log.mockReset();
+  getBindings.mockResolvedValue({ db, appEnv: "local" });
+  createChildProfile.mockResolvedValue({ id: "child-new" });
+});
+
+describe("createChildProfileAction", () => {
+  it("allowed: creates the profile in the session's family with only the minimal fields", async () => {
+    currentParent.mockResolvedValue(parentA);
+    await expect(createChildProfileAction(form(valid))).rejects.toEqual(new Redirected("/family/children?added=1"));
+    expect(createChildProfile).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a", {
+      nickname: "Kid New",
+      ageBand: "9-12",
+      avatar: "avatar-owl",
+      pin: "2468",
+      aiLevel: "full",
+    });
+  });
+
+  it("cross-family: a family ID, email or birthday in the form is ignored", async () => {
+    currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c" });
+    await expect(
+      createChildProfileAction(form({ ...valid, familyId: "fam-a", email: "kid@example.test", birthday: "2019-01-01" })),
+    ).rejects.toBeInstanceOf(Redirected);
+    expect(createChildProfile.mock.calls[0]?.[1]).toBe("fam-c");
+    expect(Object.keys(createChildProfile.mock.calls[0]?.[2] as object).sort()).toEqual(["ageBand", "aiLevel", "avatar", "nickname", "pin"]);
+  });
+
+  it("denied: no verified session, no profile", async () => {
+    currentParent.mockResolvedValue(null);
+    await expect(createChildProfileAction(form(valid))).rejects.toEqual(new Redirected("/sign-in"));
+    expect(createChildProfile).not.toHaveBeenCalled();
+  });
+
+  it("denied: the server refuses before consent and says so", async () => {
+    currentParent.mockResolvedValue(parentA);
+    createChildProfile.mockRejectedValue(new AccessDeniedError("consent_required"));
+    await expect(createChildProfileAction(form(valid))).rejects.toEqual(new Redirected("/family/children?error=vpc#add"));
+  });
+
+  it("denied: any other policy refusal is a generic failure", async () => {
+    currentParent.mockResolvedValue(parentA);
+    createChildProfile.mockRejectedValue(new AccessDeniedError("outside_family"));
+    await expect(createChildProfileAction(form(valid))).rejects.toEqual(new Redirected("/family/children?error=failed#add"));
+  });
+
+  it("denied: missing or bad fields never reach the data layer", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const bad = [
+      { ...valid, nickname: "" },
+      { ...valid, ageBand: "13-15" },
+      { ...valid, avatar: "https://example.test/photo.jpg" },
+      { ...valid, pin: "12", pinConfirm: "12" },
+      { ...valid, aiLevel: "" },
+      { ...valid, aiLevel: "max" },
+    ];
+    for (const fields of bad) {
+      await expect(createChildProfileAction(form(fields))).rejects.toEqual(new Redirected("/family/children?error=invalid#add"));
+    }
+    const noLevel = form(valid);
+    noLevel.delete("aiLevel");
+    await expect(createChildProfileAction(noLevel)).rejects.toEqual(new Redirected("/family/children?error=invalid#add"));
+    expect(createChildProfile).not.toHaveBeenCalled();
+  });
+
+  it("denied: the two PINs must match", async () => {
+    currentParent.mockResolvedValue(parentA);
+    await expect(createChildProfileAction(form({ ...valid, pinConfirm: "1357" }))).rejects.toEqual(new Redirected("/family/children?error=pin_mismatch#add"));
+    expect(createChildProfile).not.toHaveBeenCalled();
+  });
+
+  it("maps a data-layer input refusal to the invalid message", async () => {
+    currentParent.mockResolvedValue(parentA);
+    createChildProfile.mockRejectedValue(new InvalidInputError("nickname"));
+    await expect(createChildProfileAction(form(valid))).rejects.toEqual(new Redirected("/family/children?error=invalid#add"));
+  });
+
+  it("never logs the nickname or the PIN", async () => {
+    currentParent.mockResolvedValue(parentA);
+    createChildProfile.mockRejectedValue(new AccessDeniedError("consent_required"));
+    await expect(createChildProfileAction(form(valid))).rejects.toBeInstanceOf(Redirected);
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/Kid New|2468/);
+  });
+});

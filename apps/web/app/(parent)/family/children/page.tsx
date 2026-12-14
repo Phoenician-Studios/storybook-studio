@@ -1,0 +1,221 @@
+import { ageBands, aiLevels, childAvatars, getConsentStatus, listChildProfiles } from "@storybook-studio/db/access";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { avatarArt, ChildAvatar } from "@/components/children/ChildAvatar";
+import { currentParent } from "@/lib/auth";
+import { getBindings } from "@/lib/bindings";
+import { createChildProfileAction } from "@/lib/children/actions";
+import { ageBandLabels, aiLevelLabels } from "@/lib/children/labels";
+
+export const metadata: Metadata = { title: "Your children" };
+
+// Per request: it depends on the session and the family's consent.
+export const dynamic = "force-dynamic";
+
+const errors: Record<string, string> = {
+  invalid: "Check the details: a first name or nickname (letters only), an age group, an avatar, a 4-digit PIN and an AI level.",
+  pin_mismatch: "The two PINs don’t match. Please type the same 4 digits twice.",
+  vpc: "Give parental consent first. You can add children once you have.",
+  failed: "We couldn’t add that profile. Please try again.",
+};
+
+const focus = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold";
+const field = `min-h-12 rounded-xl border-2 border-field bg-white px-3 text-lg text-ink ${focus}`;
+const choice = "flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border-2 border-line bg-white p-3 has-[:checked]:border-teal has-[:checked]:bg-teal-soft has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-marigold";
+const radio = "h-5 w-5 flex-none accent-teal";
+
+// The family's child profiles and the form to add one (SS-63). A profile
+// holds only a nickname, an age band (Junior or Explorer mode), a preset
+// avatar, a PIN and the parent's AI level. Before verifiable parental consent
+// the form isn't shown, and the server refuses the write either way.
+export default async function ChildrenPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<{ added?: string; error?: string }>;
+}) {
+  const parent = await currentParent();
+  if (!parent) redirect("/sign-in");
+  const { db } = await getBindings();
+  const ctx = { db, actor: parent };
+  const [status, children] = await Promise.all([
+    getConsentStatus(ctx, parent.familyId),
+    listChildProfiles(ctx, parent.familyId),
+  ]);
+  const { added, error } = await searchParams;
+  const message = error ? (errors[error] ?? errors.failed) : null;
+
+  return (
+    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
+      <div className="flex flex-col gap-1.5">
+        <Link href="/family" className="self-start font-bold text-teal">
+          Back to your family
+        </Link>
+        <h1 className="text-[32px] font-semibold">Your children</h1>
+      </div>
+
+      {added ? (
+        <p role="status" className="rounded-2xl border border-line bg-white p-4 font-bold">
+          Profile added.
+        </p>
+      ) : null}
+
+      <section aria-labelledby="list-h" className="flex flex-col gap-3 rounded-[20px] border border-line bg-white p-6">
+        <h2 id="list-h" className="text-[22px] font-semibold">
+          Children
+        </h2>
+        {children.length === 0 ? (
+          <p className="text-ink-muted">No children yet.</p>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {children.map((child) => (
+              <li key={child.id} className="flex items-center gap-3 rounded-2xl border border-line p-3">
+                <ChildAvatar avatar={child.avatar} />
+                <div>
+                  <div className="text-lg font-bold">{child.nickname}</div>
+                  <div className="text-sm text-ink-muted">
+                    {ageBandLabels[child.ageBand].mode} · {ageBandLabels[child.ageBand].ages} · AI help:{" "}
+                    {aiLevelLabels[child.aiLevel].name}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {status.vpc ? (
+        <section id="add" aria-labelledby="add-h" className="flex flex-col gap-4 rounded-[20px] border border-line bg-white p-6">
+          <div className="flex flex-col gap-1.5">
+            <h2 id="add-h" className="text-[22px] font-semibold">
+              Add a child
+            </h2>
+            <p className="leading-relaxed text-ink-muted">
+              We only keep a first name or nickname, an age group, an avatar and a PIN. No email, password, birthday,
+              surname, school, photo or location.
+            </p>
+          </div>
+          <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
+            {message ?? ""}
+          </p>
+          <form action={createChildProfileAction} className="flex flex-col gap-5">
+            <label className="flex flex-col gap-1.5">
+              <span className="font-bold">First name or nickname</span>
+              <span id="nickname-hint" className="text-sm text-ink-muted">
+                Letters only, up to 30. A nickname is fine.
+              </span>
+              <input
+                name="nickname"
+                required
+                maxLength={30}
+                autoComplete="off"
+                aria-describedby="nickname-hint"
+                className={field}
+              />
+            </label>
+
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 font-bold">Age group</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {ageBands.map((band) => (
+                  <label key={band} className={choice}>
+                    <input type="radio" name="ageBand" value={band} required className={radio} />
+                    <span>
+                      <span className="font-bold">{ageBandLabels[band].mode}</span> · {ageBandLabels[band].ages}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 font-bold">Avatar</legend>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {childAvatars.map((avatar) => (
+                  <label key={avatar} className={choice}>
+                    <input type="radio" name="avatar" value={avatar} required className={radio} />
+                    <ChildAvatar avatar={avatar} size={48} />
+                    <span className="font-bold">{avatarArt[avatar].label}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 font-bold">Their PIN</legend>
+              <p id="pin-hint" className="text-sm text-ink-muted">
+                4 digits your child uses to sign in under your account. Not your grown-up PIN or password.
+              </p>
+              <div className="flex flex-wrap gap-4">
+                <label className="flex flex-col gap-1.5">
+                  <span>PIN</span>
+                  <input
+                    type="password"
+                    name="pin"
+                    required
+                    inputMode="numeric"
+                    pattern="[0-9]{4}"
+                    minLength={4}
+                    maxLength={4}
+                    autoComplete="new-password"
+                    aria-describedby="pin-hint"
+                    className={`${field} w-32 tracking-[0.5em]`}
+                  />
+                </label>
+                <label className="flex flex-col gap-1.5">
+                  <span>Type it again</span>
+                  <input
+                    type="password"
+                    name="pinConfirm"
+                    required
+                    inputMode="numeric"
+                    pattern="[0-9]{4}"
+                    minLength={4}
+                    maxLength={4}
+                    autoComplete="new-password"
+                    className={`${field} w-32 tracking-[0.5em]`}
+                  />
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 font-bold">AI help</legend>
+              <p className="text-sm leading-relaxed text-ink-muted">
+                AI only ever works from your child’s own drawings and words. It never writes a story for them, and every
+                AI result is labeled. You can change this later.
+              </p>
+              <div className="grid gap-2">
+                {aiLevels.map((level) => (
+                  <label key={level} className={`${choice} items-start`}>
+                    <input type="radio" name="aiLevel" value={level} required className={`${radio} mt-0.5`} />
+                    <span>
+                      <span className="font-bold">{aiLevelLabels[level].name}</span>
+                      <span className="block text-sm text-ink-muted">{aiLevelLabels[level].summary}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <button type="submit" className={`min-h-12 self-start rounded-2xl bg-teal px-5 font-bold text-white ${focus}`}>
+              Add child
+            </button>
+          </form>
+        </section>
+      ) : (
+        <section aria-labelledby="consent-h" className="flex flex-col gap-2 rounded-2xl border-2 border-teal bg-white p-5">
+          <h2 id="consent-h" className="text-lg font-semibold">
+            Give consent first
+          </h2>
+          <p className="leading-relaxed text-ink-muted">
+            You can add your children once you’ve read our notice to parents and given your consent.
+          </p>
+          <Link href="/consent" className="self-start font-bold text-teal">
+            Read the notice
+          </Link>
+        </section>
+      )}
+    </main>
+  );
+}

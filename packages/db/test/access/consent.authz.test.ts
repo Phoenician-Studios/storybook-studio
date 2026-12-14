@@ -172,7 +172,7 @@ describe("listConsentHistory", () => {
 describe("recordParentalConsent", () => {
   it("denied: before consent, the server refuses every child-data write for the family", async () => {
     const ctx = as(actors.parentN);
-    const input = { nickname: "Kid N", ageBand: "5-8", avatar: "avatar-fox", pinHash: "hash:synthetic" } as const;
+    const input = { nickname: "Kid N", ageBand: "5-8", avatar: "avatar-fox", pin: "2468", aiLevel: "off" } as const;
     await expectDenied(() => createChildProfile(ctx, ids.famNoConsent, input), "consent_required");
     await expectDenied(() => createBook(ctx, ids.famNoConsent, { title: "Synthetic", mode: "parent" }), "consent_required");
   });
@@ -245,7 +245,8 @@ describe("recordParentalConsent", () => {
       nickname: "Kid N",
       ageBand: "5-8",
       avatar: "avatar-fox",
-      pinHash: "hash:synthetic",
+      pin: "2468",
+      aiLevel: "off",
     });
     expect(created.familyId).toBe(ids.famNoConsent);
   });
@@ -295,7 +296,7 @@ describe("revokeParentalConsent", () => {
     await expectDenied(() => getBook(as(childR), bookR), "consent_required");
     await expectDenied(() => createBook(as(parentR), famR, { title: "Synthetic", mode: "kid" }), "consent_required");
     await expectDenied(
-      () => createChildProfile(as(parentR), famR, { nickname: "Kid R2", ageBand: "5-8", avatar: "avatar-cat", pinHash: "hash:synthetic" }),
+      () => createChildProfile(as(parentR), famR, { nickname: "Kid R2", ageBand: "5-8", avatar: "avatar-cat", pin: "2468", aiLevel: "off" }),
       "consent_required",
     );
   });

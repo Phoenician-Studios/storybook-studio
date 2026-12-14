@@ -4,10 +4,12 @@ import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   AccessDeniedError,
+  childModes,
   createBook,
   createChildProfile,
   getBook,
   getChildProfile,
+  InvalidInputError,
   listBooksSharedWithMe,
   listChildProfiles,
   listFamilyBooks,
@@ -18,8 +20,9 @@ import {
   type Database,
 } from "../../src/access";
 import { asset, auditLog, book, childProfile, consentPurposes, moderationFlag, page } from "../../src/schema";
+import { verifyChildPin } from "../../src/access/childPin";
 import { localD1 } from "./d1";
-import { actors, ids, revoke, seed } from "./seed";
+import { actors, grant, ids, revoke, seed } from "./seed";
 
 // Authorization tests for every data-access function, against a local D1:
 // allowed, denied and cross-family cases, and the audit row each denial
@@ -112,19 +115,117 @@ describe("child profiles", () => {
       nickname: "Kid New",
       ageBand: "9-12",
       avatar: "avatar-bear",
-      pinHash: "hash:synthetic",
+      pin: "2468",
+      aiLevel: "light",
     });
-    expect(created).toMatchObject({ familyId: ids.famA, nickname: "Kid New" });
+    expect(created).toEqual({ id: created.id, familyId: ids.famA, nickname: "Kid New", ageBand: "9-12", avatar: "avatar-bear", aiLevel: "light" });
 
-    const input = { nickname: "Kid N", ageBand: "5-8", avatar: "avatar-fox", pinHash: "hash:synthetic" } as const;
+    const input = { nickname: "Kid N", ageBand: "5-8", avatar: "avatar-fox", pin: "2468", aiLevel: "off" } as const;
     await expectDenied(() => createChildProfile(as(actors.parentN), ids.famNoConsent, input), "consent_required", { type: "family", id: ids.famNoConsent }, ids.parentN);
     expect(await db.select().from(childProfile).where(eq(childProfile.familyId, ids.famNoConsent))).toEqual([]);
   });
 
   it("denies creating a profile in another family or as a child", async () => {
-    const input = { nickname: "Kid X", ageBand: "5-8", avatar: "avatar-fox", pinHash: "hash:synthetic" } as const;
+    const input = { nickname: "Kid X", ageBand: "5-8", avatar: "avatar-fox", pin: "2468", aiLevel: "off" } as const;
     await expectDenied(() => createChildProfile(as(actors.parentC), ids.famA, input), "outside_family", { type: "family", id: ids.famA }, ids.parentC);
     await expectDenied(() => createChildProfile(as(actors.childA), ids.famA, input), "child_not_allowed", { type: "family", id: ids.famA }, ids.childA);
+  });
+});
+
+describe("createChildProfile (SS-63)", () => {
+  const valid = { nickname: "Kid Fresh", ageBand: "5-8", avatar: "avatar-owl", pin: "1357", aiLevel: "full" } as const;
+
+  it("allowed: stores only nickname, age band, avatar, a salted PIN hash and the AI level, and never returns the hash", async () => {
+    const created = await createChildProfile(as(actors.parentA), ids.famA, valid);
+    expect(Object.keys(created).sort()).toEqual(["ageBand", "aiLevel", "avatar", "familyId", "id", "nickname"]);
+    const [row] = await db.select().from(childProfile).where(eq(childProfile.id, created.id));
+    expect(row?.pinHash).toMatch(/^pbkdf2-sha256\$100000\$/);
+    expect(row?.pinHash).not.toContain("1357");
+    expect(await verifyChildPin("1357", row!.pinHash)).toBe(true);
+    expect(await verifyChildPin("1358", row!.pinHash)).toBe(false);
+    // The same PIN gets a different salt.
+    const twin = await createChildProfile(as(actors.parentA), ids.famA, { ...valid, nickname: "Kid Twin" });
+    const [twinRow] = await db.select().from(childProfile).where(eq(childProfile.id, twin.id));
+    expect(twinRow?.pinHash).not.toBe(row?.pinHash);
+  });
+
+  it("allowed: writes an audit row with IDs and the AI level only", async () => {
+    const created = await createChildProfile(as(actors.parentA), ids.famA, { ...valid, nickname: "Kid Audit" });
+    const [row] = await db.select().from(auditLog).where(eq(auditLog.resourceId, created.id));
+    expect(row).toMatchObject({ familyId: ids.famA, actorType: "parent", actorId: ids.parentA, action: "child_profile.created", resourceType: "child_profile" });
+    expect(row?.metadata).toEqual({ aiLevel: "full" });
+    expect(JSON.stringify(row)).not.toContain("Kid Audit");
+  });
+
+  it("allowed: the AI level and the mode can be read back by the family", async () => {
+    const created = await createChildProfile(as(actors.parentA), ids.famA, { ...valid, nickname: "Kid Level", aiLevel: "off", ageBand: "9-12" });
+    const read = await getChildProfile(as(actors.parentA), created.id);
+    expect(read).toMatchObject({ aiLevel: "off", ageBand: "9-12" });
+    expect(childModes[read.ageBand]).toBe("explorer");
+    expect(childModes["5-8"]).toBe("junior");
+  });
+
+  it("denied: refuses anything but the minimal fields, with no row written", async () => {
+    const bad = [
+      { ...valid, nickname: "" },
+      { ...valid, nickname: "x".repeat(31) },
+      { ...valid, nickname: "kid@example.test" },
+      { ...valid, nickname: "555 0100" },
+      { ...valid, nickname: "https://example.test" },
+      { ...valid, avatar: "https://example.test/photo.jpg" },
+      { ...valid, avatar: "avatar-unknown" },
+      { ...valid, pin: "123" },
+      { ...valid, pin: "12345" },
+      { ...valid, pin: "abcd" },
+      { ...valid, ageBand: "13-15" },
+      { ...valid, aiLevel: "max" },
+    ];
+    const before = (await db.select({ id: childProfile.id }).from(childProfile)).length;
+    for (const input of bad) {
+      await expect(createChildProfile(as(actors.parentA), ids.famA, input as unknown as typeof valid)).rejects.toBeInstanceOf(InvalidInputError);
+    }
+    expect((await db.select({ id: childProfile.id }).from(childProfile)).length).toBe(before);
+  });
+
+  it("allowed: accepts letters from any language, spaces, hyphens and apostrophes", async () => {
+    for (const nickname of ["Zoë", "Ana-Lu", "D’Arcy", "Little Bean"]) {
+      expect((await createChildProfile(as(actors.parentA), ids.famA, { ...valid, nickname })).nickname).toBe(nickname);
+    }
+  });
+
+  it("denied: a VPC withdrawal that lands after the policy check still stops the write", async () => {
+    // Simulate the race: the policy saw VPC, then it was withdrawn before the batch ran.
+    const ctx = as(actors.parentA);
+    const racing: AccessContext = {
+      actor: ctx.actor,
+      db: new Proxy(db, {
+        get(target, prop, receiver) {
+          if (prop === "batch") {
+            return async (queries: Parameters<Database["batch"]>[0]) => {
+              await revoke(db, ids.famA, "vpc", ids.parentA);
+              return target.batch(queries);
+            };
+          }
+          const value: unknown = Reflect.get(target, prop, receiver);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      }),
+    };
+    const before = (await db.select({ id: childProfile.id }).from(childProfile)).length;
+    const createdAudits = async () => (await db.select({ id: auditLog.id }).from(auditLog).where(eq(auditLog.action, "child_profile.created"))).length;
+    const auditsBefore = await createdAudits();
+    await expect(createChildProfile(racing, ids.famA, { ...valid, nickname: "Kid Race" })).rejects.toMatchObject({ reason: "consent_required" });
+    expect((await db.select({ id: childProfile.id }).from(childProfile)).length).toBe(before);
+    expect(await createdAudits()).toBe(auditsBefore);
+    await grant(db, ids.famA, ["vpc"], ids.parentA);
+  });
+
+  it("cross-family: a parent can't list, read or create another family's children", async () => {
+    const created = await createChildProfile(as(actors.parentA), ids.famA, { ...valid, nickname: "Kid Private" });
+    await expectDenied(() => getChildProfile(as(actors.parentC), created.id), "outside_family", { type: "child_profile", id: created.id }, ids.parentC);
+    await expectDenied(() => listChildProfiles(as(actors.coAuthorB), ids.famA), "outside_family", { type: "family", id: ids.famA }, ids.parentB);
+    await expectDenied(() => createChildProfile(as(actors.coAuthorB), ids.famA, valid), "outside_family", { type: "family", id: ids.famA }, ids.parentB);
+    expect((await listChildProfiles(as(actors.coAuthorB), ids.famB)).map((c) => c.id)).not.toContain(created.id);
   });
 });
 

@@ -21,6 +21,7 @@ The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Work
 | `app/(parent)/consent/`, `app/(parent)/settings/consent/` | The direct notice and verifiable parental consent (SS-61), and the consent record with withdrawal. See [docs/consent.md](../../docs/consent.md) |
 | `lib/consent/` | The direct notice (versioned, draft copy), the VPC verifier per environment (none deployed until SS-54) and the consent server actions |
 | `components/consent/` | The notice, the verification fields and the separate-consent toggles (SS-62) |
+| `app/(parent)/family/children/`, `lib/children/`, `components/children/` | Child profiles (SS-63): the list and add form, the server action, labels and the preset avatars. See [docs/child-profiles.md](../../docs/child-profiles.md) |
 | `e2e/`, `playwright.config.ts` | E2E tests (Playwright, `npm run test:e2e`) against `next dev` on a local D1 |
 | `lib/log.ts` | `serverLog`: scrubbed structured logs for server code (SS-35). See [docs/observability.md](../../docs/observability.md) |
 | `app/media/[token]/route.ts` | Signed, short-lived media URLs (SS-32): serves and accepts R2 objects for a valid token only. See [docs/media-storage.md](../../docs/media-storage.md) |
