@@ -164,9 +164,10 @@ async function currentActor(db: Database, ticket: BookRoomTicket): Promise<Paren
 
 /**
  * Write one page's words from the room's document back to D1 (SS-121), as
- * the person who last changed that page: `updatePageText` (`page.update`, the
- * story-text filter, the book's last-edited time). The page must be in the
- * room's book. The room calls it when it takes a snapshot, so D1 stays the
+ * the person who last changed that page: `bookRoom.edit` on the room (so not
+ * while the family is on legal hold), then `updatePageText` (`page.update`,
+ * the story-text filter, the book's last-edited time). The page must be in
+ * the room's book. The room calls it when it takes a snapshot, so D1 stays the
  * book the preview, print and release checks read.
  */
 export async function writeBackPageText(
@@ -178,6 +179,10 @@ export async function writeBackPageText(
 ): Promise<SavedPageView> {
   const actor = await currentActor(db, ticket);
   const ctx: AccessContext = { db, actor };
+  // The room's own rule first: `page.update` alone doesn't know about legal
+  // holds, and a held book's words must not change, not even from changes
+  // the room took before the hold (the page stays pending in the room).
+  await authorize(ctx, "bookRoom.edit", await loadRoomResource(db, bookId), { type: "book", id: bookId });
   const [row] = await db.select({ bookId: page.bookId }).from(page).where(eq(page.id, pageId));
   if (row !== undefined && row.bookId !== bookId) {
     // A page of another book: deny it exactly like a missing one (audited).

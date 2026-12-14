@@ -384,6 +384,39 @@ describe("snapshots and the write-back to D1", () => {
     expect(room.writeBacks.map((w) => w.text)).toEqual(["First", "First second"]);
   });
 
+  it("an access check that read D1 before a write-back finished can't roll the room back to the older words", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild, pageParent]));
+    a.connect();
+    await room.drain();
+    a.type(pageParent, "Room words");
+    await room.drain();
+    let releaseWrite: () => void = () => undefined;
+    let releaseCheck: () => void = () => undefined;
+    room.writeBackGate = new Promise<void>((r) => {
+      releaseWrite = r;
+    });
+    room.checkGate = new Promise<void>((r) => {
+      releaseCheck = r;
+    });
+    room.clock.t += snapshotIntervalMs;
+    const snapshot = room.core.snapshot();
+    await new Promise((r) => setTimeout(r, 0));
+    // The alarm's check reads D1 now (still the old, empty page)...
+    const alarm = room.core.alarm();
+    await new Promise((r) => setTimeout(r, 0));
+    // ...the write-back lands, then the check answers with its stale read.
+    releaseWrite();
+    room.writeBackGate = null;
+    await snapshot;
+    releaseCheck();
+    room.checkGate = null;
+    await alarm;
+    await room.drain();
+    expect(room.writeBacks.map((w) => w.text)).toEqual(["Room words"]);
+    expect(a.text(pageParent)).toBe("Room words");
+  });
+
   it("stops retrying a write-back while idle after the limit, until someone connects", async () => {
     const room = new TestRoom();
     const a = room.device(parentTicket(), accessFor([pageChild, pageParent]));

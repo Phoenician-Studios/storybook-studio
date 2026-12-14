@@ -138,6 +138,8 @@ export class BookRoom extends DurableObject<Env> {
     if (ticket === null || !bookId.success) return new Response(null, { status: 400 });
 
     let access;
+    // No room in memory means no write-back in flight (and no storage created for a refused socket).
+    const readAtEpoch = this.core?.currentWriteEpoch() ?? 0;
     try {
       access = await checkBookRoomAccess(this.db(), ticket, bookId.data);
     } catch (error) {
@@ -151,7 +153,7 @@ export class BookRoom extends DurableObject<Env> {
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server);
-    await this.room().connect(this.socket(server), bookId.data, ticket, access);
+    await this.room().connect(this.socket(server), bookId.data, ticket, access, readAtEpoch);
     return new Response(null, { status: 101, webSocket: client } as ResponseInit);
   }
 

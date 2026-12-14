@@ -65,6 +65,8 @@ export class TestRoom {
   failWriteBacks = false;
   /** While set, write-backs wait for it (a slow D1). */
   writeBackGate: Promise<void> | null = null;
+  /** While set, access checks read D1 now and answer when it resolves. */
+  checkGate: Promise<void> | null = null;
   wiped = 0;
   /** What `access.check` answers for a ticket's session (or throws). */
   checks = new Map<string, () => BookRoomAccess>();
@@ -73,6 +75,13 @@ export class TestRoom {
   readonly access: RoomAccess = {
     check: async (ticket) => {
       const answer = this.checks.get(ticket.sessionId);
+      if (this.checkGate !== null) {
+        // A slow D1 read: the answer is taken now, returned later.
+        const taken = answer?.();
+        await this.checkGate;
+        if (taken === undefined) throw new Error("no answer");
+        return taken;
+      }
       if (answer === undefined) throw new Error("no answer");
       return answer();
     },
@@ -219,7 +228,7 @@ export class Device {
         this.socket = socket;
         room.queue.push(async () => {
           const current = room.checks.get(ticket.sessionId);
-          await room.core.connect(socket.server, bookId, ticket, current ? current() : access);
+          await room.core.connect(socket.server, bookId, ticket, current ? current() : access, room.core.currentWriteEpoch());
           if (socket.server.state === null) return;
           room.open.add(socket.server);
           socket.readyState = 1;

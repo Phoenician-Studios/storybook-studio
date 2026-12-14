@@ -310,6 +310,18 @@ describe("writeBackPageText", () => {
     expect(row?.text).toBe("Synthetic other");
   });
 
+  it("denied: a family on legal hold, or after consent is withdrawn: the words in D1 don't change", async () => {
+    const fam = await familyWithBook();
+    const { ticket } = await openBookRoom(auth, db, h(fam.cookie), fam.bookId);
+    await db.update(family).set({ legalHold: true }).where(eq(family.id, fam.familyId));
+    await expect(writeBackPageText(db, ticket, fam.bookId, fam.parentPageId, "Synthetic held words")).rejects.toMatchObject({ reason: "legal_hold" });
+    await db.update(family).set({ legalHold: false }).where(eq(family.id, fam.familyId));
+    await revoke(db, fam.familyId, "vpc", fam.parentUserId);
+    await expect(writeBackPageText(db, ticket, fam.bookId, fam.parentPageId, "Synthetic withdrawn words")).rejects.toMatchObject({ reason: "consent_required" });
+    const [row] = await db.select({ text: page.text }).from(page).where(eq(page.id, fam.parentPageId));
+    expect(row?.text).toBe("");
+  });
+
   it("cross-family: another family's ticket can't write into this book", async () => {
     const famA = await familyWithBook();
     const famB = await familyWithBook();

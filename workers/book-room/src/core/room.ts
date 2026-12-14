@@ -186,18 +186,34 @@ export class RoomCore {
    * room hasn't seen, take D1's words when they changed outside the room, and
    * empty a page D1 no longer has. D1 is the source of truth.
    */
-  private reconcile(pages: readonly BookRoomPage[]): void {
+  /**
+   * Bumped when a write-back to D1 starts and when it ends. A page read taken
+   * while it was unchanged can't predate a write-back the room already
+   * recorded; any other read may, and must not undo the room's own save.
+   */
+  private writeEpoch = 0;
+
+  /** Pass to `reconcile` the epoch read before the D1 check that produced its pages. */
+  currentWriteEpoch(): number {
+    return this.writeEpoch;
+  }
+
+  private reconcile(pages: readonly BookRoomPage[], readAtEpoch: number): void {
     const doc = this.ensureDoc();
     const known = new Map(this.store.pageSync().map((row) => [row.pageId, row]));
+    // A read that overlapped a write-back may hold D1's older words, or miss a
+    // page: then only seed pages the room has never seen, and change nothing else.
+    const fresh = readAtEpoch === this.writeEpoch;
     const ids = new Set(pages.slice(0, maxPages).map((p) => p.id));
     for (const page of pages.slice(0, maxPages)) {
       const row = known.get(page.id);
-      if (row === undefined || row.written !== page.text) {
+      if (row === undefined || (fresh && row.written !== page.text)) {
         if (pageText(doc, page.id) !== page.text) setPageText(doc, page.id, page.text, "d1");
         this.store.setWritten(page.id, page.text);
         this.editors.delete(page.id);
       }
     }
+    if (!fresh) return;
     const gone = [...new Set([...documentPageIds(doc), ...known.keys()])].filter((id) => !ids.has(id));
     for (const id of gone) {
       clearPage(doc, id, "d1");
@@ -217,7 +233,7 @@ export class RoomCore {
   }
 
   /** A socket the web app's Worker authorized and handed over, with the access it found. */
-  async connect(socket: RoomSocket, bookId: string, ticket: BookRoomTicket, access: BookRoomAccess): Promise<void> {
+  async connect(socket: RoomSocket, bookId: string, ticket: BookRoomTicket, access: BookRoomAccess, readAtEpoch: number): Promise<void> {
     const storedBook = this.store.getMeta(meta.bookId);
     if (storedBook !== null && storedBook !== bookId) {
       socket.close(closeCodes.denied, "denied");
@@ -225,7 +241,7 @@ export class RoomCore {
       return;
     }
     if (storedBook === null) this.store.setMeta(meta.bookId, bookId);
-    this.reconcile(access.pages);
+    this.reconcile(access.pages, readAtEpoch);
     const now = this.host.now();
     const state: ConnectionState = {
       ticket,
@@ -377,9 +393,10 @@ export class RoomCore {
       const state = socket.getState();
       if (state === null) continue;
       try {
+        const readAtEpoch = this.writeEpoch;
         const access = await this.access.check(state.ticket);
         if (!reconciled) {
-          this.reconcile(access.pages);
+          this.reconcile(access.pages, readAtEpoch);
           reconciled = true;
         }
         const next: ConnectionState = { ...state, canEdit: access.canEdit, editable: access.pages.filter((p) => p.editable).map((p) => p.id) };
@@ -485,7 +502,12 @@ export class RoomCore {
       let done = false;
       for (const ticket of candidates) {
         try {
-          await this.access.writeBack(ticket, row.pageId, text);
+          this.writeEpoch++;
+          try {
+            await this.access.writeBack(ticket, row.pageId, text);
+          } finally {
+            this.writeEpoch++;
+          }
           // Changes that arrived while D1 was writing keep the page pending.
           if (pageText(this.ensureDoc(), row.pageId) === text && !this.editors.has(row.pageId)) this.store.setWritten(row.pageId, text);
           else this.store.setWrittenKeepEditor(row.pageId, text);
