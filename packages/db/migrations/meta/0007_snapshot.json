@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "467ddd88-581c-4d72-9641-79f653d656ac",
+  "id": "f92d99c5-cf48-44e4-9e8f-ff79d67a435a",
   "prevId": "4e2891b8-cd39-410a-a6c3-94d898841226",
   "tables": {
     "address": {
@@ -1755,18 +1755,18 @@
           "notNull": true,
           "autoincrement": false
         },
-        "family_id": {
-          "name": "family_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "requested_at": {
           "name": "requested_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         }
       },
@@ -3045,13 +3045,6 @@
         "done_notice_at": {
           "name": "done_notice_at",
           "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "media_request_id": {
-          "name": "media_request_id",
-          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

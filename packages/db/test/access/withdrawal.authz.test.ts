@@ -218,7 +218,7 @@ describe("purgeWithdrawnChildData", () => {
     const failing: MediaBucket = { get: (k) => bucket.get(k), put: (...a) => bucket.put(...a), delete: () => Promise.reject(new Error("synthetic R2 outage")) };
     const result = await purgeWithdrawnChildData(as(retentionJob), { bucket: failing }, due);
     expect(result.filesPending).toBeGreaterThanOrEqual(1);
-    expect(await scheduleRow(w.fam)).toMatchObject({ status: "completed", mediaRequestId: expect.any(String) });
+    expect(await scheduleRow(w.fam)).toMatchObject({ status: "completed" });
     expect(await bucket.get(w.key)).not.toBeNull();
 
     const mail = outbox();
@@ -232,6 +232,25 @@ describe("purgeWithdrawnChildData", () => {
     expect(await bucket.get(w.key)).toBeNull();
     await sendWithdrawalReminders(as(retentionJob), mail, due + day);
     expect(mine().map((m) => m.subject)).toEqual([expect.stringMatching(/We’ve deleted/)]);
+  });
+
+  it("the done email also waits for files a parent's earlier child deletion left queued", async () => {
+    const w = await familyWithChild(17);
+    const failing: MediaBucket = { get: (k) => bucket.get(k), put: (...a) => bucket.put(...a), delete: () => Promise.reject(new Error("synthetic R2 outage")) };
+    await revokeParentalConsent(as(w.par), w.fam);
+    // During the 30 days the parent deletes the child themselves, and R2 fails.
+    expect((await deleteChildProfile(as(w.par), { bucket: failing }, w.kid)).filesPending).toBe(1);
+    const due = (await scheduleRow(w.fam))!.deleteAfter.getTime();
+    await purgeWithdrawnChildData(as(retentionJob), { bucket }, due);
+    expect(await scheduleRow(w.fam)).toMatchObject({ status: "completed" });
+
+    const mail = outbox();
+    const mine = () => mail.sent.filter((m) => m.to === "parent-w17@example.test" && /We’ve deleted/.test(m.subject));
+    await sendWithdrawalReminders(as(retentionJob), mail, due + day);
+    expect(mine()).toHaveLength(0);
+    await purgeDeletedMedia(as(retentionJob), bucket);
+    await sendWithdrawalReminders(as(retentionJob), mail, due + day);
+    expect(mine()).toHaveLength(1);
   });
 
   it("a legal hold set after a failed R2 delete keeps the queued objects until it is lifted", async () => {

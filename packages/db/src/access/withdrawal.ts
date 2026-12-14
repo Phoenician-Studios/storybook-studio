@@ -55,7 +55,7 @@ export function scheduleWithdrawalDeletion(db: Database, familyId: string, paren
         json_object('deleteAfter', ${deleteAfter})
       WHERE ${when}`),
     db.insert(withdrawalDeletion).select(sql`
-      SELECT ${id}, ${familyId}, 'scheduled', ${now}, ${deleteAfter}, NULL, NULL, NULL, NULL, NULL, NULL
+      SELECT ${id}, ${familyId}, 'scheduled', ${now}, ${deleteAfter}, NULL, NULL, NULL, NULL, NULL
       WHERE ${when}`),
   ] as const;
 }
@@ -148,11 +148,12 @@ async function dueEmails(db: Database, now: number): Promise<DueEmail[]> {
     .where(
       or(
         and(eq(withdrawalDeletion.status, "scheduled"), or(isNull(withdrawalDeletion.firstReminderAt), isNull(withdrawalDeletion.finalReminderAt))),
-        // Done, and every R2 object it queued is gone (the media purge may still be retrying).
+        // Done, and every R2 object queued for the family is gone, this
+        // deletion's and any earlier one's (the media purge may still be retrying).
         and(
           eq(withdrawalDeletion.status, "completed"),
           isNull(withdrawalDeletion.doneNoticeAt),
-          sql`NOT EXISTS (SELECT 1 FROM media_deletion m WHERE m.request_id = ${withdrawalDeletion.mediaRequestId})`,
+          sql`NOT EXISTS (SELECT 1 FROM media_deletion m WHERE m.family_id = ${withdrawalDeletion.familyId})`,
         ),
       ),
     )
@@ -323,7 +324,7 @@ export async function purgeWithdrawnChildData(
       // Last: the other statements' guard needs the row still scheduled.
       ctx.db
         .update(withdrawalDeletion)
-        .set({ status: "completed", completedAt: new Date(now), mediaRequestId: requestId })
+        .set({ status: "completed", completedAt: new Date(now) })
         .where(and(eq(withdrawalDeletion.id, row.id), guard)),
     ] as const;
     const [first, ...rest] = [...done.slice(0, 1), ...statements, ...done.slice(1)];
