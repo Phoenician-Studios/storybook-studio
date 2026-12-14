@@ -384,6 +384,35 @@ describe("snapshots and the write-back to D1", () => {
     expect(room.writeBacks.map((w) => w.text)).toEqual(["First", "First second"]);
   });
 
+  it("runs write-backs one at a time, so an older save never lands after a newer one", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild, pageParent]));
+    a.connect();
+    await room.drain();
+    a.type(pageParent, "First");
+    await room.drain();
+    let release: () => void = () => undefined;
+    room.writeBackGate = new Promise<void>((r) => {
+      release = r;
+    });
+    room.clock.t += snapshotIntervalMs;
+    const older = room.core.snapshot();
+    await new Promise((r) => setTimeout(r, 0));
+    a.type(pageParent, " second");
+    await room.drain();
+    await room.runTimers();
+    room.clock.t += snapshotIntervalMs;
+    const newer = room.core.snapshot();
+    await new Promise((r) => setTimeout(r, 0));
+    // The newer save waits for the older one instead of overtaking it.
+    expect(room.writeBacks).toEqual([]);
+    release();
+    room.writeBackGate = null;
+    await Promise.all([older, newer]);
+    expect(room.writeBacks.map((w) => w.text)).toEqual(["First", "First second"]);
+    expect(room.store.pageSync().find((r) => r.pageId === pageParent)).toMatchObject({ written: "First second", editor: null });
+  });
+
   it("an access check that read D1 before a write-back finished can't roll the room back to the older words", async () => {
     const room = new TestRoom();
     const a = room.device(parentTicket(), accessFor([pageChild, pageParent]));

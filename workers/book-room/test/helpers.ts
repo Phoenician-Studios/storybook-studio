@@ -87,7 +87,12 @@ export class TestRoom {
     },
     writeBack: async (ticket, pageId, text) => {
       if (this.failWriteBacks) throw new Error("synthetic d1 outage");
-      if (this.writeBackGate !== null) await this.writeBackGate;
+      if (this.writeBackGate !== null) {
+        // Holds only the write-back that is running when the gate is set.
+        const gate = this.writeBackGate;
+        this.writeBackGate = null;
+        await gate;
+      }
       this.writeBacks.push({ ticket, pageId, text });
     },
   };

@@ -480,7 +480,16 @@ export class RoomCore {
     await this.writeBack();
   }
 
-  private async writeBack(): Promise<void> {
+  /** Write-backs run one at a time, in order, so an older save can never land in D1 after a newer one. */
+  private writeChain: Promise<void> = Promise.resolve();
+
+  private writeBack(): Promise<void> {
+    const run = this.writeChain.then(() => this.writeBackNow());
+    this.writeChain = run.catch(() => undefined);
+    return run;
+  }
+
+  private async writeBackNow(): Promise<void> {
     const doc = this.ensureDoc();
     const connected = this.host
       .sockets()
