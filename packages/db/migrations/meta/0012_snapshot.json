@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1685dea7-b600-4ad8-9803-52d81767115c",
+  "id": "ae5f53fc-2c92-4cb0-8aee-607281126f38",
   "prevId": "641ced83-87c5-4675-a9d7-73bf19f2b761",
   "tables": {
     "address": {
@@ -1046,6 +1046,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'draft'"
+        },
+        "title_updated_at": {
+          "name": "title_updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "last_edited_at": {
           "name": "last_edited_at",

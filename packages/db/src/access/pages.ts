@@ -56,7 +56,7 @@ export async function updatePageText(ctx: AccessContext, pageId: string, text: s
   const [rows] = await ctx.db.batch([
     ctx.db.update(page).set({ text, updatedAt: now }).where(eq(page.id, pageId)).returning(viewColumns),
     ctx.db.update(book).set({ lastEditedAt: now }).where(eq(book.id, resource.book.bookId)),
-    ...flagStatements(ctx.db, target, found, now),
+    ...flagStatements(ctx.db, target, found, now, { kind: "save" }),
   ]);
   const [row] = rows;
   if (!row) throw new Error("Page disappeared after authorization");

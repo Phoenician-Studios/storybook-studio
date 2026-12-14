@@ -15,6 +15,7 @@ import {
   type AccessContext,
   type Database,
 } from "../../src/access";
+import { flagStatements, scanStoryText, type StoryTextTarget } from "../../src/access/storyText";
 import { asset, auditLog, book, cover, moderationFlag, page } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, ids, parent, revoke, seed } from "./seed";
@@ -74,8 +75,17 @@ beforeEach(async () => {
   await db.delete(cover);
   await db.update(page).set({ text: "Synthetic child text" }).where(eq(page.id, ids.childPage));
   await db.update(page).set({ text: "Synthetic adult text" }).where(eq(page.id, ids.coAuthorPage));
-  await db.update(book).set({ status: "draft", title: "Synthetic Book A" }).where(eq(book.id, ids.bookA));
+  await db.update(book).set({ status: "draft", title: "Synthetic Book A", titleUpdatedAt: null }).where(eq(book.id, ids.bookA));
 });
+
+/** Run the statements the release gate builds from a read of `text`, as it would after that read. */
+async function gateWriteFrom(target: StoryTextTarget, text: string) {
+  const [first, ...rest] = flagStatements(db, target, scanStoryText(text), new Date(), { kind: "rescan", text });
+  if (first !== undefined) await db.batch([first, ...rest]);
+}
+const childPageText: StoryTextTarget = { familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, field: "page_text" };
+/** A reviewer's decision, just after the field's last change. */
+const review = (status: "resolved" | "dismissed") => ({ status, resolvedBy: "staff-1", resolvedAt: new Date(Date.now() + 5) });
 
 describe("updatePageText: the filter on save", () => {
   it("saves the child's text exactly as written, tells the editor about personal information and flags it without the text", async () => {
@@ -304,5 +314,50 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
     // A denied gate scans nothing and records nothing.
     expect(await textFlags()).toHaveLength(0);
     expect(await bookStatus(ids.bookA)).toBe("draft");
+  });
+
+  // Codex P1 on 2d1c11c: a save between the gate's read and its write.
+  it("doesn't let a stale gate read clear a flag a concurrent save just made", async () => {
+    const readByGate = "Synthetic child text"; // clean when the gate read it
+    await updatePageText(as(actors.childA), ids.childPage, phone); // then a save adds a phone number
+    await gateWriteFrom(childPageText, readByGate);
+    expect(await openTextFlags()).toMatchObject([{ pageId: ids.childPage, category: "personal_info" }]);
+    await expect(approveBook(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
+  });
+
+  it("doesn't let a stale gate read flag words a concurrent save already took out", async () => {
+    await updatePageText(as(actors.childA), ids.childPage, clean);
+    await gateWriteFrom(childPageText, phone);
+    expect(await openTextFlags()).toHaveLength(0);
+  });
+
+  // Codex P2 on 2d1c11c: a reviewer's decision on words that didn't change.
+  it("keeps a reviewer's dismissal for the words it reviewed, and flags again once the page is saved", async () => {
+    await updatePageText(as(actors.childA), ids.childPage, school);
+    await db.update(moderationFlag).set(review("dismissed"));
+    expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({ cleared: true, personalInfo: [], otherReview: false });
+    expect((await approveBook(as(parentAPin), ids.bookA)).status).toBe("approved");
+    expect(await openTextFlags()).toHaveLength(0);
+
+    await updatePageText(as(actors.childA), ids.childPage, `${school} It is big.`);
+    expect(await openTextFlags()).toMatchObject([{ field: "page_text", category: "personal_info" }]);
+    expect(await bookStatus(ids.bookA)).toBe("review");
+  });
+
+  it("keeps a reviewer's decision on the title while other pages change, until the title itself changes", async () => {
+    await updateBookTitle(as(actors.childA), ids.bookA, "Pip at Testville Elementary");
+    await db.update(moderationFlag).set(review("resolved"));
+    await updatePageText(as(actors.childA), ids.childPage, clean); // bumps the book's edit time, not the title's
+    expect((await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).cleared).toBe(true);
+
+    await updateBookTitle(as(actors.childA), ids.bookA, "Pip at Testville Elementary again");
+    expect((await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).cleared).toBe(false);
+  });
+
+  it("doesn't treat its own clean-re-scan resolution as a reviewer's decision", async () => {
+    await updatePageText(as(actors.childA), ids.childPage, phone);
+    await updatePageText(as(actors.childA), ids.childPage, clean); // resolved by the re-scan
+    await db.update(page).set({ text: phone }).where(eq(page.id, ids.childPage)); // written outside the filter
+    expect((await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).cleared).toBe(false);
   });
 });

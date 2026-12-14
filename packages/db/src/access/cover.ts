@@ -64,7 +64,7 @@ export async function updateCoverText(ctx: AccessContext, bookId: string, change
     if (text === undefined) return [];
     const found = scanStoryText(text ?? "");
     personalInfo ||= checkFor(found).personalInfo;
-    return flagStatements(ctx.db, { familyId: resource.family.familyId, bookId, pageId: null, field }, found, now);
+    return flagStatements(ctx.db, { familyId: resource.family.familyId, bookId, pageId: null, field }, found, now, { kind: "save" });
   });
 
   const set = {

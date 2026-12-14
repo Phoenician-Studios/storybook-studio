@@ -27,6 +27,8 @@ Everything is scanned again in the release gate (`checkBookForRelease`) before a
 | Personal-information and profanity flags clear when a later save of that field no longer has them (`resolved_by = system:text_rescan`) | Nothing left to review |
 | Every other category stays open for a person, even after the words are removed | Removing a disclosure doesn't undo it (SS-109) |
 | A finding sends an `approved` book back to `review` | A print order can't use an approval given before the flag |
+| At the gate, a reviewer's decision (resolved or dismissed) made after the field last changed is kept: the same words aren't flagged again. Any later save of the field flags again | A reviewed false positive can pass; new words get a new check |
+| A gate re-scan applies only while the stored text is still what it read (checked in SQL). A save in between scans and flags its own text | A stale read can't clear or add flags |
 
 ## The release gate
 

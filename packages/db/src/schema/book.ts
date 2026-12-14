@@ -35,6 +35,12 @@ export const book = sqliteTable(
     title: text("title").notNull().default(""),
     mode: text("mode", { enum: bookModes }).notNull(),
     status: text("status", { enum: bookStatuses }).notNull().default("draft"),
+    /**
+     * When the title last changed (SS-106). A reviewer's decision on a
+     * story-text flag holds only for the text it reviewed; `updated_at`
+     * changes with every page save and status change, so it can't say that.
+     */
+    titleUpdatedAt: timestamp("title_updated_at"),
     lastEditedAt: timestamp("last_edited_at")
       .notNull()
       .$defaultFn(() => new Date()),

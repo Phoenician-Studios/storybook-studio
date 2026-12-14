@@ -85,14 +85,82 @@ export interface StoryTextTarget {
   readonly field: StoryTextField;
 }
 
-function sameTarget(target: StoryTextTarget): SQL {
+function sameField(target: StoryTextTarget): SQL {
   return and(
     eq(moderationFlag.source, "text_filter"),
-    eq(moderationFlag.status, "open"),
     eq(moderationFlag.bookId, target.bookId),
     target.pageId === null ? isNull(moderationFlag.pageId) : eq(moderationFlag.pageId, target.pageId),
     eq(moderationFlag.field, target.field),
   ) as SQL;
+}
+
+function sameTarget(target: StoryTextTarget): SQL {
+  return and(sameField(target), eq(moderationFlag.status, "open")) as SQL;
+}
+
+/**
+ * What a scan was made from, so its statements only apply while that is
+ * still what the book holds.
+ *
+ * - `save`: the text this batch itself writes. Every finding flags, even one
+ *   a reviewer dismissed before: the words were just written again.
+ * - `rescan`: text the release gate read earlier. Each statement re-checks in
+ *   SQL that the stored text is still exactly `text`; if a save changed it in
+ *   between, the statement does nothing (that save scanned and flagged its
+ *   own text in its own batch, so nothing goes unchecked). A reviewer's
+ *   decision (resolved or dismissed by someone other than the re-scan) made
+ *   after the field last changed is kept: the same words aren't flagged again.
+ * - `unstored`: text that isn't stored here (a suggestion before its feature
+ *   saves it). Every finding flags.
+ */
+export type ScanBasis =
+  | { readonly kind: "save" }
+  | { readonly kind: "rescan"; readonly text: string }
+  | { readonly kind: "unstored" };
+
+/** True while the field's stored text is still `text`. */
+function textStillIs(target: StoryTextTarget, text: string): SQL {
+  switch (target.field) {
+    case "page_text":
+      return sql`EXISTS (SELECT 1 FROM page WHERE id = ${target.pageId} AND book_id = ${target.bookId} AND text = ${text})`;
+    case "book_title":
+      return sql`EXISTS (SELECT 1 FROM book WHERE id = ${target.bookId} AND title = ${text})`;
+    case "cover_title":
+      return sql`EXISTS (SELECT 1 FROM cover WHERE book_id = ${target.bookId} AND title = ${text})`;
+    case "back_blurb":
+      return sql`EXISTS (SELECT 1 FROM cover WHERE book_id = ${target.bookId} AND coalesce(back_blurb, '') = ${text})`;
+    case "dedication":
+      return sql`EXISTS (SELECT 1 FROM cover WHERE book_id = ${target.bookId} AND coalesce(dedication, '') = ${text})`;
+    case "suggestion":
+      return sql`1`;
+  }
+}
+
+/** When the field's text last changed (ms), for comparing with a reviewer's decision. */
+function fieldChangedAt(target: StoryTextTarget): SQL {
+  switch (target.field) {
+    case "page_text":
+      return sql`(SELECT updated_at FROM page WHERE id = ${target.pageId})`;
+    case "book_title":
+      return sql`(SELECT coalesce(title_updated_at, 0) FROM book WHERE id = ${target.bookId})`;
+    case "cover_title":
+    case "back_blurb":
+    case "dedication":
+      return sql`(SELECT updated_at FROM cover WHERE book_id = ${target.bookId})`;
+    case "suggestion":
+      // Not stored, so there's no revision to tie a decision to: never kept.
+      return sql`NULL`;
+  }
+}
+
+/** A reviewer decided this field and category after the field last changed. */
+function reviewedSinceChange(target: StoryTextTarget, category: TextModerationCategory): SQL {
+  return sql`EXISTS (
+    SELECT 1 FROM moderation_flag WHERE ${and(sameField(target), eq(moderationFlag.category, category))}
+      AND status IN ('resolved', 'dismissed')
+      AND (resolved_by IS NULL OR resolved_by <> ${rescanResolver})
+      AND resolved_at >= ${fieldChangedAt(target)}
+  )`;
 }
 
 /**
@@ -104,17 +172,25 @@ function sameTarget(target: StoryTextTarget): SQL {
  * Put them in the same batch as the save.
  * Authorize `storyText.flag` on the book first. Internal.
  */
-export function flagStatements(db: Database, target: StoryTextTarget, found: ReadonlySet<TextModerationCategory>, now: Date) {
+export function flagStatements(
+  db: Database,
+  target: StoryTextTarget,
+  found: ReadonlySet<TextModerationCategory>,
+  now: Date,
+  basis: ScanBasis,
+) {
   const at = now.getTime();
-  const statements = [...found].map((category) =>
+  const current = basis.kind === "rescan" ? textStillIs(target, basis.text) : sql`1`;
+  const statements = [...found].map((category) => {
+    const keepReview = basis.kind === "rescan" ? sql`AND NOT ${reviewedSinceChange(target, category)}` : sql``;
     // insert().select() lists every column in schema order (schema/safety.ts).
-    db.insert(moderationFlag).select(sql`
+    return db.insert(moderationFlag).select(sql`
       SELECT ${crypto.randomUUID()}, ${target.familyId}, ${target.bookId}, ${target.pageId}, NULL,
         'text_filter', ${category}, NULL, ${target.field}, 'open', NULL, ${at}, NULL
       WHERE NOT EXISTS (
         SELECT 1 FROM moderation_flag WHERE ${and(sameTarget(target), eq(moderationFlag.category, category))}
-      )`),
-  );
+      ) AND ${current} ${keepReview}`);
+  });
   const cleared = selfClearingCategories.filter((c) => !found.has(c));
   const resolve =
     cleared.length === 0
@@ -123,7 +199,7 @@ export function flagStatements(db: Database, target: StoryTextTarget, found: Rea
           db
             .update(moderationFlag)
             .set({ status: "resolved", resolvedBy: rescanResolver, resolvedAt: now })
-            .where(and(sameTarget(target), inArray(moderationFlag.category, cleared))),
+            .where(and(sameTarget(target), inArray(moderationFlag.category, cleared), current)),
         ];
   const unapprove =
     found.size === 0
@@ -132,7 +208,7 @@ export function flagStatements(db: Database, target: StoryTextTarget, found: Rea
           db
             .update(book)
             .set({ status: "review" })
-            .where(and(eq(book.id, target.bookId), eq(book.status, "approved"))),
+            .where(and(eq(book.id, target.bookId), eq(book.status, "approved"), current)),
         ];
   return [...statements, ...resolve, ...unapprove];
 }
@@ -183,7 +259,9 @@ export async function screenSuggestionText(ctx: AccessContext, input: Suggestion
   if (book === null) throw new Error("authorize() lets a missing book through");
 
   const found = scanStoryText(text);
-  const statements = flagStatements(ctx.db, { familyId: book.family.familyId, bookId, pageId, field: "suggestion" }, found, new Date());
+  const statements = flagStatements(ctx.db, { familyId: book.family.familyId, bookId, pageId, field: "suggestion" }, found, new Date(), {
+    kind: "unstored",
+  });
   const [first, ...rest] = statements;
   if (first !== undefined) await ctx.db.batch([first, ...rest]);
   return checkFor(found);
