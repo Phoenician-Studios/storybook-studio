@@ -52,6 +52,8 @@ function parseTicket(raw: string | null): BookRoomTicket | null {
 
 export class BookRoom extends DurableObject<Env> {
   private core: RoomCore | null = null;
+  /** Set by `wipe`: sockets closing after it must not create storage again. */
+  private wiped = false;
   private readonly wrapped = new WeakMap<HibernatableWebSocket, RoomSocket>();
 
   constructor(ctx: DurableObjectStateLike, env: Env) {
@@ -172,6 +174,7 @@ export class BookRoom extends DurableObject<Env> {
   private async closed(ws: HibernatableWebSocket): Promise<void> {
     const socket = this.socket(ws);
     socket.close(1000, "closed");
+    if (this.wiped) return;
     try {
       await this.room().closed(socket);
     } catch (error) {
@@ -185,11 +188,20 @@ export class BookRoom extends DurableObject<Env> {
 
   /** RPC from the retention job (SS-121): the book was deleted. Wipes the document, every snapshot and the sockets. */
   async wipe(): Promise<void> {
+    this.wiped = true;
     await this.room().wipe();
+  }
+
+  /** Whether this room ever stored anything (reading doesn't create storage). */
+  private hasStorage(): boolean {
+    return this.ctx.storage.sql.exec(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'meta'`).toArray().length > 0;
   }
 
   /** RPC from the retention job (SS-121): these pages were deleted. Removes them from the document and the version history. */
   async removePages(pageIds: unknown): Promise<void> {
-    await this.room().removePages(removePagesInput.parse(pageIds));
+    const ids = removePagesInput.parse(pageIds);
+    // Most books never had a room: don't create one just to remove nothing.
+    if (!this.hasStorage()) return;
+    await this.room().removePages(ids);
   }
 }

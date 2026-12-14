@@ -164,6 +164,30 @@ describe("BookRoom.fetch (the WebSocket upgrade)", () => {
 });
 
 describe("BookRoom RPC from the retention job", () => {
+  it("removePages on a book whose room was never opened creates no storage", async () => {
+    const state = fakeState();
+    const room = new BookRoom(state, env);
+    await room.removePages(["page-1"]);
+    expect(state.storage.sql.exec(`SELECT name FROM sqlite_master WHERE type = 'table'`).toArray()).toEqual([]);
+  });
+
+  it("sockets closing after a wipe don't create storage again", async () => {
+    checkBookRoomAccess.mockResolvedValue({ canEdit: true, pages: [{ id: "page-1", text: "", editable: true }] });
+    const state = fakeState();
+    // deleteAll drops the tables, as the runtime's does.
+    state.storage.deleteAll = async () => {
+      state.deletedAll++;
+      for (const { name } of state.storage.sql.exec(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).toArray()) {
+        state.storage.sql.exec(`DROP TABLE ${String(name)}`);
+      }
+    };
+    const room = new BookRoom(state, env);
+    await room.fetch(upgrade({ [roomHeaders.ticket]: JSON.stringify(parentTicket), [roomHeaders.book]: "book-a" }));
+    await room.wipe();
+    await room.webSocketClose(state.accepted[0] as FakeWs);
+    expect(state.storage.sql.exec(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).toArray()).toEqual([]);
+  });
+
   it("wipe deletes the storage and closes sockets; removePages validates its input", async () => {
     checkBookRoomAccess.mockResolvedValue({ canEdit: true, pages: [{ id: "page-1", text: "", editable: true }] });
     const state = fakeState();

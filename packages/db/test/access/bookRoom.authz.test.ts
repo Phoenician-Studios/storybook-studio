@@ -24,6 +24,7 @@ import {
 } from "../../src/access/bookRoom";
 import { auditLog, book, bookRoomDeletion, contributor, family, page, parentUser } from "../../src/schema";
 import { localD1 } from "./d1";
+import { expectNoText } from "./noContent";
 import { grant, parent, revoke } from "./seed";
 
 // The live editing room's data access (SS-121), through Better Auth's real
@@ -58,7 +59,7 @@ const realFetch = globalThis.fetch;
 beforeAll(async () => {
   ({ db, bucket, dispose } = await localD1());
   auth = createParentAuth(db, config);
-}, 60_000);
+});
 
 afterAll(async () => {
   await dispose();
@@ -211,7 +212,7 @@ describe("openBookRoom", () => {
     await expect(openBookRoom(auth, db, h(fam.cookie), fam.bookId)).rejects.toMatchObject({ reason: "legal_hold" });
     const rows = await denials(fam.familyId);
     expect(rows.map((r) => (r.metadata as { attemptedAction: string }).attemptedAction)).toEqual(["bookRoom.join", "bookRoom.join"]);
-    expect(JSON.stringify(rows)).not.toContain("Synthetic first words");
+    expectNoText(rows, ["Synthetic first words"]);
   });
 
   it("denied: a missing book looks the same as another family's", async () => {
