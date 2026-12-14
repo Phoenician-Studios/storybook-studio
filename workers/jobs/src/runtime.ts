@@ -30,6 +30,11 @@ export interface QueueProducer {
   send(body: unknown, options?: { readonly delaySeconds?: number }): Promise<void>;
 }
 
+/** An Analytics Engine binding (Workers `AnalyticsEngineDataset`). Matches `AnalyticsDataset` in @storybook-studio/observability. */
+export interface AnalyticsDataset {
+  writeDataPoint(point: { readonly indexes?: readonly string[]; readonly blobs?: readonly string[]; readonly doubles?: readonly number[] }): void;
+}
+
 /** The cron event passed to `scheduled()` (Workers `ScheduledController`). */
 export interface CronEvent {
   readonly cron: string;
@@ -81,6 +86,11 @@ export interface Env {
   readonly BACKUPS: R2Binding;
   /** The environment's private media bucket (the web app's), for deleting the objects of deleted rows (SS-66). */
   readonly MEDIA: MediaR2Binding;
+  /**
+   * Workers Analytics Engine dataset for the retention sweep's per-rule counts
+   * (SS-115, no IDs). Optional: local runs and tests have none.
+   */
+  readonly RETENTION_METRICS?: AnalyticsDataset;
   /** The environment's D1 database ID, for the export API (public: it's in wrangler.jsonc). */
   readonly D1_DATABASE_ID?: string;
   /** Account ID, passed at deploy time (`--var`), never committed. */

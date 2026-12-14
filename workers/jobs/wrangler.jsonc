@@ -68,6 +68,14 @@
       "bucket_name": "storybook-studio-local-media"
     }
   ],
+  // Per-rule counts of the retention sweep (SS-115): Workers Analytics Engine,
+  // no IDs (packages/observability jobMetrics.ts). Created on first write.
+  "analytics_engine_datasets": [
+    {
+      "binding": "RETENTION_METRICS",
+      "dataset": "storybook_studio_local_retention_metrics"
+    }
+  ],
   "queues": {
     "producers": [
       {
@@ -180,6 +188,14 @@
         {
           "binding": "MEDIA",
           "bucket_name": "storybook-studio-dev-media"
+        }
+      ],
+      // Per-rule counts of the retention sweep (SS-115): Workers Analytics Engine,
+      // no IDs (packages/observability jobMetrics.ts). Created on first write.
+      "analytics_engine_datasets": [
+        {
+          "binding": "RETENTION_METRICS",
+          "dataset": "storybook_studio_dev_retention_metrics"
         }
       ],
       "queues": {
@@ -296,6 +312,14 @@
           "bucket_name": "storybook-studio-staging-media"
         }
       ],
+      // Per-rule counts of the retention sweep (SS-115): Workers Analytics Engine,
+      // no IDs (packages/observability jobMetrics.ts). Created on first write.
+      "analytics_engine_datasets": [
+        {
+          "binding": "RETENTION_METRICS",
+          "dataset": "storybook_studio_staging_retention_metrics"
+        }
+      ],
       "queues": {
         "producers": [
           {
@@ -408,6 +432,14 @@
         {
           "binding": "MEDIA",
           "bucket_name": "storybook-studio-production-media"
+        }
+      ],
+      // Per-rule counts of the retention sweep (SS-115): Workers Analytics Engine,
+      // no IDs (packages/observability jobMetrics.ts). Created on first write.
+      "analytics_engine_datasets": [
+        {
+          "binding": "RETENTION_METRICS",
+          "dataset": "storybook_studio_production_retention_metrics"
         }
       ],
       "queues": {

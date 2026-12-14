@@ -29,7 +29,7 @@ The handlers for `print-render`, `vendor-submit` and `ai-jobs` are skeletons unt
 | `withdrawal-reminders` | The day-1 and day-23 reminders and the "deleted" email (`sendWithdrawalReminders`). Fails safe without an email sender: logs `retention.reminder.skipped` | SS-66 |
 | `deleted-media` | Deletes the R2 objects queued in `media_deletion` by a deletion whose own R2 delete failed (`purgeDeletedMedia`, action `media.purge`). Needs the `MEDIA` binding (the web app's media bucket) | SS-66 ([privacy-dashboard.md](privacy-dashboard.md#the-media-deletion-queue)) |
 
-SS-115 adds the rest (abandoned drafts, raw uploads, narration with the book, AI logs) with their tests. A failing rule fails the sweep, so it retries and, in the end, dead-letters and alerts.
+SS-115 adds a rule for every other row of the published retention schedule that has a time limit: warnings, untouched drafts, inactive accounts, raw uploads, narration after the toggle goes off, resolved moderation flags, expired sign-in records and the deletion-window check. The full list, with what each deletes and why some rows have no rule, is in [retention.md](retention.md). A failing rule fails the sweep, so it retries and, in the end, dead-letters and alerts. Each rule's counts go to Workers Analytics Engine (`RETENTION_METRICS`, no IDs).
 
 ## Backup cron (SS-35)
 
@@ -43,7 +43,8 @@ Everything that needs a person is logged at **error** level, with `"alert": true
 |---|---|
 | `job.dead_lettered` | A message arrived in a DLQ (the DLQ consumer logs it, then acks it). Includes the job envelope (IDs only) for redriving |
 | `job.rejected` | A message failed validation. It is acked without retrying; its body is not logged |
-| `retention.rule.failed` | A retention rule threw during the sweep (for example a deletion error, or a withdrawal reminder that failed to send) |
+| `retention.rule.failed` | A retention rule threw during the sweep (for example a deletion error, or a withdrawal reminder or warning email that failed to send) |
+| `retention.deletion.overdue` | Files a deletion left in the media queue for more than 7 days (the posted target; the limit is 30), not on legal hold (SS-115) |
 | `queue.unknown`, `cron.unknown` | The Worker got a batch or a cron it isn't configured for |
 | `backup.failed` | The nightly database backup failed or isn't configured ([backups.md](backups.md)) |
 

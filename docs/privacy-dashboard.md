@@ -80,7 +80,7 @@ An upload still in flight when its asset is deleted can write its object after t
 | R2 | In the same request, or by the next nightly sweep |
 | Backups (D1 Time Travel and nightly exports) | Within 30 days, as they roll off ([backups.md](backups.md)). A restore re-applies deletions: replay the `child_profile.deleted` audit rows made since the restore point |
 
-The posted target for deletion requests is 30 days, aiming for 7 (interim legal positions, SS-115). **[ATTORNEY]**
+The posted window for deletion requests is "within 7 days, and always within 30" (the `deletion_requests` row of the retention schedule; interim legal positions, SS-115). The rows go at once; the nightly `deletion-window` rule alerts (`retention.deletion.overdue`) on any file still queued after 7 days, so the 30-day limit is never reached silently. See [retention.md](retention.md). **[ATTORNEY]**
 
 ## Monitoring
 

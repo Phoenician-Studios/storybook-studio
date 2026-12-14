@@ -49,6 +49,11 @@ function withdrawnFamilyJob(actor: Actor, resource: { readonly family: FamilySco
   return resource.family.consents.has("vpc") ? deny("consent_granted") : allow;
 }
 
+/** The retention job, on any family (SS-115): deleting and warning are never gated on consent. */
+function retentionJobOnly(actor: Actor, _resource: unknown, relation: Relation): Decision {
+  return relation === "system" && actor.kind === "system" && actor.job === "retention" ? allow : deny("system_only");
+}
+
 const ownFamily = (resource: { readonly family: FamilyScope }) => resource.family;
 const pageFamily = (resource: { readonly book: BookResource }) => resource.book.family;
 
@@ -257,4 +262,18 @@ export const rules: Rules = {
   // Expired AI rate-limit windows (SS-34). Only the nightly retention job.
   "aiQuota.purgeExpired": (actor, _resource, relation) =>
     relation === "system" && actor.kind === "system" && actor.job === "retention" ? allow : deny("system_only"),
+
+  // The retention schedule (SS-115): only the nightly retention job deletes
+  // or warns, on any family, whatever its consents.
+  "retention.purgeFamilyData": retentionJobOnly,
+  "retention.warnFamily": retentionJobOnly,
+  "retention.purgeSessions": retentionJobOnly,
+  // Narration goes within 7 days of the toggle going off; never while it's on.
+  "retention.purgeNarration": (actor, resource, relation) => {
+    const decision = retentionJobOnly(actor, resource, relation);
+    if (!decision.allowed) return decision;
+    return resource.family.consents.has("narration") ? deny("consent_granted") : allow;
+  },
+  // The dashboard notice of a coming retention deletion: the family's parents, no PIN.
+  "retentionNotice.read": parentOnly(ownFamily),
 };

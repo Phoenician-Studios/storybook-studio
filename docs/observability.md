@@ -73,7 +73,7 @@ Anything that needs a person is logged at **error** level with `"alert": true`. 
 |---|---|---|
 | `media.failed` | web | A media request failed (500), or signing isn't configured (503) |
 | `backup.failed` | jobs | The nightly backup failed (see [backups.md](backups.md)) |
-| `job.dead_lettered`, `job.rejected`, `retention.rule.failed`, `queue.unknown`, `cron.unknown` | jobs | See [background-jobs.md](background-jobs.md) |
+| `job.dead_lettered`, `job.rejected`, `retention.rule.failed`, `retention.deletion.overdue`, `queue.unknown`, `cron.unknown` | jobs | See [background-jobs.md](background-jobs.md) |
 
 **Getting notified (one-time, by a person).** The destination is a contact detail, so it isn't in this repo. In the Cloudflare dashboard: Workers & Pages → each Worker (`storybook-studio-web-<env>`, `storybook-studio-jobs-<env>`) → Observability → Issues → add an **Issues automation** with an occurrence threshold of 1 that sends to the team's email or webhook. Do production first, then staging. An API token that manages automations needs **Workers Observability: Edit**.
 
@@ -81,3 +81,7 @@ Anything that needs a person is logged at **error** level with `"alert": true`. 
 
 - **Analytics consent gate.** Events carry no identifiers or content. They are still gated on the family's `analytics` consent, the conservative choice. If counsel agrees that ID-free counts are not personal information, the gate could be dropped for more complete metrics. **[ATTORNEY]**
 - **Per-family funnels.** "% of new families who finish a book" is computed from counts, not by following a family. A pseudonymous ID would make funnels exact but is a persistent identifier under COPPA; not done.
+
+## Retention sweep metrics (SS-115)
+
+The jobs Worker writes one data point per retention rule per night to its own Analytics Engine dataset, `storybook_studio_<env>_retention_metrics` (binding `RETENTION_METRICS`), separate from product events. Layout (`packages/observability/src/jobMetrics.ts`): index1 and blob3 the rule name, blob1 `retention.rule`, blob2 `APP_ENV`, blob4 the outcome (`completed` or `failed`); double1 deleted, double2 warned, double3 held, double4 pending. No IDs, titles or content; the rule name is the Worker's own closed set. Not consent-gated: it describes our own job across the whole database, not any family's use of the product. Queries: [retention.md](retention.md#monitoring).

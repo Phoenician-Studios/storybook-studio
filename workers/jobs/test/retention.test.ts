@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createRetentionHandler, RetentionRuleFailedError, retentionRules, type RetentionRule } from "../src/handlers/retention";
 import { handleCron, UnknownCronError } from "../src/handlers/retention-cron";
+import { backupEnforces } from "../src/handlers/backup-cron";
 import { retentionJob } from "../src/messages";
+import { retentionSchedule } from "@storybook-studio/policy";
 import { retentionCron } from "../src/queues";
 import { env, fakeQueue, memoryLogger, retentionBody } from "./helpers";
 
@@ -35,8 +37,22 @@ describe("nightly retention cron", () => {
 describe("retention sweep", () => {
   const ctx = () => ({ env: env(), log: memoryLogger(), attempt: 1 });
 
-  it("runs the withdrawal deletions, the reminders, the media purge (SS-66) and the AI rate-limit windows (SS-34), in that order; SS-115 adds the rest", () => {
-    expect(retentionRules.map((r) => r.name)).toEqual(["withdrawal-deletions", "withdrawal-reminders", "deleted-media", "ai-quota-windows"]);
+  it("runs every rule in order: withdrawals, warnings before the deletions that need them, the media purge and the deletion window last", () => {
+    expect(retentionRules.map((r) => r.name)).toEqual([
+      "withdrawal-deletions",
+      "withdrawal-reminders",
+      "retention-warnings",
+      "retention-warning-emails",
+      "untouched-drafts",
+      "inactive-accounts",
+      "raw-uploads",
+      "narration-off",
+      "moderation-flags",
+      "sign-in-records",
+      "ai-quota-windows",
+      "deleted-media",
+      "deletion-window",
+    ]);
   });
 
   it("completes with no rules", async () => {
@@ -47,8 +63,8 @@ describe("retention sweep", () => {
 
   it("runs every rule and totals the deletions", async () => {
     const rules: RetentionRule[] = [
-      { name: "a", run: async () => ({ deleted: 2 }) },
-      { name: "b", run: async () => ({ deleted: 3 }) },
+      { name: "a", enforces: [], run: async () => ({ deleted: 2 }) },
+      { name: "b", enforces: [], run: async () => ({ deleted: 3 }) },
     ];
     const c = ctx();
     await createRetentionHandler(rules)(job, c);
@@ -60,6 +76,7 @@ describe("retention sweep", () => {
     const rules: RetentionRule[] = [
       {
         name: "broken",
+        enforces: [],
         run: async () => {
           ran.push("broken");
           throw new Error("D1 timeout");
@@ -67,6 +84,7 @@ describe("retention sweep", () => {
       },
       {
         name: "ok",
+        enforces: [],
         run: async () => {
           ran.push("ok");
           return { deleted: 1 };
@@ -77,5 +95,42 @@ describe("retention sweep", () => {
     await expect(createRetentionHandler(rules)(job, c)).rejects.toBeInstanceOf(RetentionRuleFailedError);
     expect(ran).toEqual(["broken", "ok"]);
     expect(c.log.entries.find((e) => e.event === "retention.rule.failed")).toMatchObject({ level: "error", fields: { rule: "broken", alert: true } });
+  });
+
+  it("sends each rule's counts to Analytics Engine, and a failed rule as failed (SS-115)", async () => {
+    const points: unknown[] = [];
+    const rules: RetentionRule[] = [
+      { name: "ok-rule", enforces: [], run: async () => ({ deleted: 2, warned: 1, held: 3, pending: 4 }) },
+      { name: "bad-rule", enforces: [], run: async () => Promise.reject(new Error("synthetic")) },
+    ];
+    const c = { env: { ...env(), RETENTION_METRICS: { writeDataPoint: (p: unknown) => void points.push(p) } }, log: memoryLogger(), attempt: 1 };
+    await expect(createRetentionHandler(rules)(job, c)).rejects.toBeInstanceOf(RetentionRuleFailedError);
+    expect(points).toEqual([
+      { indexes: ["ok-rule"], blobs: ["retention.rule", "local", "ok-rule", "completed"], doubles: [2, 1, 3, 4] },
+      { indexes: ["bad-rule"], blobs: ["retention.rule", "local", "bad-rule", "failed"], doubles: [0, 0, 0, 0] },
+    ]);
+  });
+});
+
+// SS-115: no row of the published schedule can be left unenforced. Every
+// row with a time limit has a rule (or the backup job) that names it, or a
+// written reason in `notEnforcedByJob`; and no rule names a row that doesn't exist.
+describe("every retention row is enforced or says why (SS-115)", () => {
+  const enforced = new Set([...retentionRules.flatMap((r) => r.enforces), ...backupEnforces]);
+  const rowIds = new Set(retentionSchedule.map((row) => row.id));
+
+  it.each(retentionSchedule.map((row) => [row.id, row] as const))("%s", (_id, row) => {
+    const reason = row.notEnforcedByJob?.trim() ?? "";
+    expect(enforced.has(row.id) || reason.length > 0, `${row.id}: no enforcing job and no reason`).toBe(true);
+    // A row a job enforces shouldn't also claim no job does.
+    expect(enforced.has(row.id) && reason.length > 0, `${row.id}: enforced, yet has notEnforcedByJob`).toBe(false);
+  });
+
+  it("rules only name rows that exist", () => {
+    expect([...enforced].filter((id) => !rowIds.has(id))).toEqual([]);
+  });
+
+  it("every rule enforces at least one row", () => {
+    expect(retentionRules.filter((r) => r.enforces.length === 0).map((r) => r.name)).toEqual([]);
   });
 });

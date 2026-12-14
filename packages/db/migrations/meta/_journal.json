@@ -78,6 +78,13 @@
       "when": 1797261579121,
       "tag": "0010_rebuild_moderation_flag_for_ai_text",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797263336737,
+      "tag": "0011_add_retention_warning",
+      "breakpoints": true
     }
   ]
 }

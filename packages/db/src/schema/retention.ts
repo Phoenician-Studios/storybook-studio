@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
 import { check, index, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { id, oneOf, timestamp } from "./columns";
-import { withdrawalDeletionStatuses } from "./enums";
+import { book } from "./book";
+import { retentionWarningKinds, retentionWarningStages, withdrawalDeletionStatuses } from "./enums";
 import { family } from "./family";
 
 /**
@@ -62,5 +63,45 @@ export const withdrawalDeletion = sqliteTable(
     uniqueIndex("withdrawal_deletion_one_scheduled").on(t.familyId).where(sql`${t.status} = 'scheduled'`),
     index("withdrawal_deletion_due_idx").on(t.status, t.deleteAfter),
     check("withdrawal_deletion_status_check", oneOf(t.status, withdrawalDeletionStatuses)),
+  ],
+);
+
+/**
+ * A warning before a retention deletion (SS-115): the durable outbox of the
+ * emails, and what the parent dashboard shows. A deletion only happens once
+ * its warning has been recorded for at least `minimumWarningDays`
+ * (packages/policy). IDs and times only: no title, no child, no address.
+ *
+ * - `untouched_draft`: one per draft (`book_id`), stage `draft_11_months`.
+ * - `inactive_account`: per family, stages `account_60_days` and `account_30_days`.
+ *
+ * A warning made stale by activity (the draft was edited, a grown-up signed
+ * in) is deleted by the next sweep, so a later warning starts afresh. Rows
+ * cascade with the book and the family.
+ */
+export const retentionWarning = sqliteTable(
+  "retention_warning",
+  {
+    id: id(),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => family.id, { onDelete: "cascade" }),
+    bookId: text("book_id").references(() => book.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: retentionWarningKinds }).notNull(),
+    stage: text("stage", { enum: retentionWarningStages }).notNull(),
+    recordedAt: timestamp("recorded_at").notNull(),
+    /** The earliest the deletion can happen: shown to the parent. */
+    deletesAfter: timestamp("deletes_after").notNull(),
+    /** When the email went out; NULL while it waits in the outbox. */
+    emailedAt: timestamp("emailed_at"),
+  },
+  (t) => [
+    uniqueIndex("retention_warning_book_stage_unique").on(t.bookId, t.stage).where(sql`${t.bookId} is not null`),
+    uniqueIndex("retention_warning_family_stage_unique").on(t.familyId, t.stage).where(sql`${t.bookId} is null`),
+    index("retention_warning_family_idx").on(t.familyId),
+    index("retention_warning_outbox_idx").on(t.emailedAt),
+    check("retention_warning_kind_check", oneOf(t.kind, retentionWarningKinds)),
+    check("retention_warning_stage_check", oneOf(t.stage, retentionWarningStages)),
+    check("retention_warning_book_check", sql`(${t.kind} = 'untouched_draft') = (${t.bookId} is not null)`),
   ],
 );

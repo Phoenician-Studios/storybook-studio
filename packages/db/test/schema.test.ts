@@ -35,6 +35,7 @@ const coreTables = [
   "withdrawal_deletion",
   "ai_quota_window",
   "ai_use_log",
+  "retention_warning",
 ];
 
 describe("migrations", () => {

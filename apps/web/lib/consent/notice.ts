@@ -17,6 +17,10 @@ import { disclosures, retentionSchedule, type RetentionRow } from "@storybook-st
 // interim-3 (SS-34): the retention schedule adds the AI rate-limit counters
 // (IDs and counts per minute, deleted nightly).
 //
+// interim-4 (SS-115): the retention schedule adds what you delete yourself
+// (gone from storage within 7 days, always within 30) and the sign-in
+// records (kid-mode sign-ins and PIN attempts, deleted nightly once expired).
+//
 // INTERIM, pending attorney review. The content follows the interim legal
 // positions (Confluence, "Interim legal positions (pre-attorney)", SS-112 and
 // SS-53) and the elements §312.4(c)(1) lists. It is still draft copy: counsel
@@ -56,7 +60,7 @@ const optionalRecipients = disclosures.filter((row) => row.class === "separate")
 const neverAllowed = disclosures.filter((row) => row.class === "prohibited").map((row) => row.notice);
 
 export const directNotice: DirectNotice = {
-  version: "direct-notice-2026-12-interim-3",
+  version: "direct-notice-2026-12-interim-4",
   draft: true,
   title: "Notice to parents: what we collect about your child, and why",
   intro:

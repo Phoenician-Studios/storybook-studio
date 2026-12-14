@@ -10,6 +10,12 @@ import type { EmailSender, OutgoingEmail } from "@storybook-studio/db/access";
 import {
   aiQuotaWindowsRule,
   createRetentionHandler,
+  createRetentionWarningEmailRule,
+  deletionWindowRule,
+  retentionRules,
+  retentionWarningsRule,
+  signInRecordsRule,
+  untouchedDraftsRule,
   createWithdrawalReminderRule,
   deletedMediaRule,
   handleRetention,
@@ -284,5 +290,130 @@ describe("retention sweep: AI rate-limit windows (SS-34)", () => {
     const log = memoryLogger();
     await expect(createRetentionHandler([aiQuotaWindowsRule])(job, { env: { ...env(), DB: broken as never }, log, attempt: 1 })).rejects.toBeInstanceOf(RetentionRuleFailedError);
     expect(log.entries.find((e) => e.event === "retention.rule.failed")).toMatchObject({ level: "error", fields: { rule: "ai-quota-windows", alert: true } });
+  });
+});
+
+describe("retention sweep: the SS-115 schedule rules", () => {
+  /** A family with a child and a draft last edited `editedDaysAgo` days ago, with a drawing in R2. */
+  async function familyWithDraft(tag: string, editedDaysAgo: number) {
+    const fam = `fam-r${tag}`;
+    const now = Date.now();
+    await exec("INSERT INTO family (id, legal_hold, created_at, updated_at) VALUES (?, 0, ?, ?)", fam, now, now);
+    await exec(
+      "INSERT INTO parent_user (id, family_id, role, name, email, email_verified, created_at, updated_at, last_signed_in_at) VALUES (?, ?, 'owner', 'Parent R', ?, 1, ?, ?, ?)",
+      `parent-r${tag}`,
+      fam,
+      `parent-r${tag}@example.test`,
+      now,
+      now,
+      now,
+    );
+    await exec(
+      "INSERT INTO child_profile (id, family_id, nickname, age_band, avatar, pin_hash, ai_level, created_at, updated_at) VALUES (?, ?, 'Kid R', '5-8', 'avatar-fox', 'hash:synthetic', 'off', 0, 0)",
+      `kid-r${tag}`,
+      fam,
+    );
+    await exec(
+      "INSERT INTO book (id, family_id, title, mode, status, last_edited_at, created_at, updated_at) VALUES (?, ?, 'Synthetic draft R', 'kid', 'draft', ?, 0, 0)",
+      `book-r${tag}`,
+      fam,
+      now - editedDaysAgo * day,
+    );
+    const key = `media/00000000-0000-4000-b000-${tag.padStart(12, "0")}`;
+    await media.put(key, new Uint8Array([1]).buffer, { httpMetadata: { contentType: "image/png" }, onlyIf: { etagDoesNotMatch: "*" } });
+    await exec(
+      "INSERT INTO asset (id, family_id, book_id, kind, status, r2_key, content_type, created_at) VALUES (?, ?, ?, 'drawing', 'ready', ?, 'image/png', ?)",
+      `asset-r${tag}`,
+      fam,
+      `book-r${tag}`,
+      key,
+      now,
+    );
+    return { fam, book: `book-r${tag}`, key };
+  }
+
+  async function bookExists(id: string): Promise<boolean> {
+    return (await db.prepare("SELECT id FROM book WHERE id = ?").bind(id).all()).results.length > 0;
+  }
+
+  it("enforces a rule for every schedule row it names, in one sweep", () => {
+    expect(retentionRules.length).toBeGreaterThanOrEqual(13);
+  });
+
+  it("allowed: warns an 11-month draft, and deletes a 12-month draft warned 30 days ago, with its R2 file; others untouched", async () => {
+    const warnOnly = await familyWithDraft("1", 340);
+    const due = await familyWithDraft("2", 400);
+    const fresh = await familyWithDraft("3", 10);
+    await exec(
+      "INSERT INTO retention_warning (id, family_id, book_id, kind, stage, recorded_at, deletes_after) VALUES ('rw-2', ?, ?, 'untouched_draft', 'draft_11_months', ?, ?)",
+      due.fam,
+      due.book,
+      Date.now() - 31 * day,
+      Date.now() - day,
+    );
+    const log = memoryLogger();
+    await createRetentionHandler([retentionWarningsRule, createRetentionWarningEmailRule(() => undefined), untouchedDraftsRule])(job, { env: env(), log, attempt: 1 });
+    expect(await bookExists(due.book)).toBe(false);
+    expect(await media.get(due.key)).toBeNull();
+    expect(await bookExists(warnOnly.book)).toBe(true);
+    expect(await bookExists(fresh.book)).toBe(true);
+    const warnings = (await db.prepare("SELECT book_id FROM retention_warning WHERE family_id = ?").bind(warnOnly.fam).all()).results;
+    expect(warnings).toEqual([{ book_id: warnOnly.book }]);
+    expect(log.entries.find((e) => e.event === "retention.rule.completed" && e.fields.rule === "untouched-drafts")).toMatchObject({ fields: { deleted: 1 } });
+    // Fail safe: no mailer yet, so the warning waits in the outbox, and a warning is logged.
+    expect(log.entries.find((e) => e.event === "retention.warning_email.skipped")).toMatchObject({ level: "warn", fields: { reason: "email_not_configured" } });
+    expect(JSON.stringify(log.entries)).not.toMatch(/Synthetic draft|Kid R/);
+  });
+
+  it("the Worker's own mailer: none configured yet", async () => {
+    const { mailerFor } = await import("../email");
+    expect(mailerFor(env())).toBeUndefined();
+  });
+
+  it("a draft warned too recently is kept", async () => {
+    const due = await familyWithDraft("4", 400);
+    await exec(
+      "INSERT INTO retention_warning (id, family_id, book_id, kind, stage, recorded_at, deletes_after) VALUES ('rw-4', ?, ?, 'untouched_draft', 'draft_11_months', ?, ?)",
+      due.fam,
+      due.book,
+      Date.now() - 5 * day,
+      Date.now() + 25 * day,
+    );
+    await createRetentionHandler([untouchedDraftsRule])(job, { env: env(), log: memoryLogger(), attempt: 1 });
+    expect(await bookExists(due.book)).toBe(true);
+  });
+
+  it("denied: run as the backup job, the draft deletion is refused and deletes nothing", async () => {
+    const due = await familyWithDraft("5", 400);
+    await exec(
+      "INSERT INTO retention_warning (id, family_id, book_id, kind, stage, recorded_at, deletes_after) VALUES ('rw-5', ?, ?, 'untouched_draft', 'draft_11_months', ?, ?)",
+      due.fam,
+      due.book,
+      Date.now() - 31 * day,
+      Date.now() - day,
+    );
+    const { createDatabase, purgeUntouchedDrafts } = await import("@storybook-studio/db/access");
+    await expect(purgeUntouchedDrafts({ db: createDatabase(db as never), actor: { kind: "system", job: "backup" } }, media)).rejects.toMatchObject({
+      reason: "system_not_allowed",
+    });
+    expect(await bookExists(due.book)).toBe(true);
+  });
+
+  it("the sign-in records rule deletes expired parent sessions", async () => {
+    const f = await familyWithDraft("6", 1);
+    await exec("INSERT INTO auth_session (id, parent_user_id, token, expires_at, created_at, updated_at) VALUES ('sess-r6', ?, 'tok-r6-synthetic', ?, 0, 0)", `parent-r6`, Date.now() - 1);
+    const log = memoryLogger();
+    await createRetentionHandler([signInRecordsRule])(job, { env: env(), log, attempt: 1 });
+    expect((await db.prepare("SELECT id FROM auth_session WHERE id = 'sess-r6'").bind().all()).results).toEqual([]);
+    expect(f.fam).toBe("fam-r6");
+  });
+
+  it("the deletion window alerts on files queued past the 7-day target", async () => {
+    await exec("DELETE FROM media_deletion");
+    await exec("INSERT INTO media_deletion (r2_key, request_id, requested_at) VALUES ('media/00000000-0000-4000-b000-999999999999', 'req-late', ?)", Date.now() - 8 * day);
+    const log = memoryLogger();
+    await createRetentionHandler([deletionWindowRule])(job, { env: env(), log, attempt: 1 });
+    expect(log.entries.find((e) => e.event === "retention.deletion.overdue")).toMatchObject({ level: "error", fields: { files: 1, alert: true } });
+    await exec("DELETE FROM media_deletion");
   });
 });

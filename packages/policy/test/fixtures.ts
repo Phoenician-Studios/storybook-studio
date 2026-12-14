@@ -155,6 +155,11 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "database.backup": database,
   "media.purge": database,
   "aiQuota.purgeExpired": database,
+  "retention.purgeFamilyData": familyA,
+  "retention.warnFamily": familyA,
+  "retention.purgeNarration": familyA,
+  "retention.purgeSessions": database,
+  "retentionNotice.read": familyA,
 };
 
 export interface Retarget {
