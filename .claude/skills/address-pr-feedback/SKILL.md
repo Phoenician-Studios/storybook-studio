@@ -80,11 +80,13 @@ gh api $R/issues/$N/comments -f body='@codex review'
 
 Stop after three review rounds that keep raising new issues, and ask the user how to proceed.
 
+If Codex replies that its usage limit is reached, don't wait for it: use the `code-review` skill instead, as CLAUDE.md describes under Team workflow ("When Codex is out of usage").
+
 ## 7. Merge when ready
 
 Merge only when all of these hold on the head commit:
 
-- Codex's review of that commit reports no issues ("Didn't find any major issues", or a 👍), and no findings are left unresolved.
+- Codex's review of that commit reports no issues ("Didn't find any major issues", or a 👍), and no findings are left unresolved. While Codex is out of usage, a `code-review` summary comment on that commit with no blocking issues counts instead (CLAUDE.md).
 - CI passes (once CI exists) and `mergeable_state` is `clean`.
 - The PR checklist in the description is complete.
 - Human review comments, if any, are addressed. Don't wait for a human approval: CLAUDE.md lets agents merge once Codex is satisfied. On PRs that touch auth, consent, authorization, payments, AI or retention, the open decisions are listed in the PR description.

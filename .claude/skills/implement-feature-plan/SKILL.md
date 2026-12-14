@@ -66,7 +66,7 @@ Fill in real values; don't leave placeholders. For `<merge instruction>`, use th
 Before the step session merges, and again when you verify it, all of these must hold on the PR's current head commit:
 
 - The PR targets `main` and covers the selected step and its acceptance criteria.
-- Codex's review of that exact commit reports no issues ("Didn't find any major issues", or a 👍), and no Codex findings are left unresolved. An older review, a review still in progress or no review doesn't count.
+- Codex's review of that exact commit reports no issues ("Didn't find any major issues", or a 👍), and no Codex findings are left unresolved. An older review, a review still in progress or no review doesn't count. While Codex is out of usage, a `code-review` summary comment on that exact commit with no blocking issues counts instead (CLAUDE.md, "When Codex is out of usage").
 - CI passes (once CI exists) and `mergeable_state` is `clean`. Pending, failed or unexpectedly skipped checks don't count.
 - The PR checklist from CLAUDE.md is complete.
 - Human feedback, if any, is addressed. No human approval is required (CLAUDE.md).

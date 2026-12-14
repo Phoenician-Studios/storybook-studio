@@ -165,6 +165,7 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, type
   ```
 - **Agents merge their own PR once Codex is satisfied.** That means all of these hold on the PR's latest commit:
   - Codex's review of that commit reports no issues (its "Didn't find any major issues" comment, or a 👍 reaction), and no Codex findings are left unresolved. After pushing a fix, request `@codex review` again and wait for the new result.
+    - **When Codex is out of usage** (it replies that the usage limit is reached), don't wait for it. Run the `code-review` skill at `high` on the PR's full diff against `main` instead. Treat its findings like Codex findings: verify each, fix the real ones with a regression test and run `code-review` again on the new head. Then post one PR comment with the head SHA, the level, each finding and what you did about it, ending in "No blocking issues" when that is the result. That comment counts as the review of that commit. If Codex comes back and posts findings on the head before you merge, handle those too.
   - CI checks pass (when CI exists) and there is no merge conflict.
   - The PR checklist is complete.
 
@@ -199,4 +200,4 @@ Copy into each PR description:
 - Don't invent commands, scripts or config. If a command in this file is TODO, say so.
 - Run lint, typecheck and tests before pushing, and report failures honestly.
 - Work on a branch and open a PR. Never push to `main`.
-- After opening a PR, comment `@codex review` on it and handle the feedback with the `address-pr-feedback` skill. Merge it yourself once Codex is satisfied, following the conditions in Team workflow. Never merge a PR you didn't open.
+- After opening a PR, comment `@codex review` on it and handle the feedback with the `address-pr-feedback` skill. Merge it yourself once Codex is satisfied (or, while Codex is out of usage, the `code-review` skill finds no blocking issues), following the conditions in Team workflow. Never merge a PR you didn't open.
