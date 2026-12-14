@@ -42,6 +42,8 @@ Every decision needs a reason code from a closed list (`reviewReasonCodes`). The
 | Request a change | Keeps it open. The family's release check lists the field and page (`changesRequested`), never the category | Not offered |
 | Escalate | Keeps it open for a second reviewer | Only for a child-safety `needs_review` hold the retention job set: the escalating reviewer becomes the first of the two |
 
+**Who may clear an item as fine** lives in one place, `packages/db/src/access/reviewRules.ts`, and every path calls it: approving a flag, blocking (the hold it leaves), the retention backstop (the hold it leaves), lifting a hold and escalating one. An item needs two reviewers when a child-safety flag or an escalated flag is behind it. It then has a first reviewer (who escalated the flag, blocked it, or escalated the backstop's hold), and only someone else may clear it. A table-driven test in `staffReview.authz.test.ts` runs every path against every provenance and checks the result against those functions.
+
 Child-safety categories (possible abuse disclosure, grooming, sexual content, self-harm):
 
 - never go back to the family as a change request: that could tip off an abuser;

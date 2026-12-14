@@ -24,6 +24,16 @@ import {
   type ReviewDecisionInput,
 } from "../../src/access";
 import { aiVersion, asset, auditLog, book, cover, family, moderationFlag, order, orderItem, page, printJob } from "../../src/schema";
+import {
+  clearRefusal,
+  escalateRefusal,
+  flagProvenance,
+  holdProvenance,
+  jobReviewer,
+  provenanceAfterBackstop,
+  provenanceAfterBlock,
+  type HoldState,
+} from "../../src/access/reviewRules";
 import { localD1 } from "./d1";
 import { actors, child, ids, parent, seed } from "./seed";
 
@@ -698,3 +708,114 @@ describe("the retention backstop keeps a book held for review (SS-110 fix to SS-
     expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: null });
   });
 });
+
+// Every decision path against every provenance (coordinator, PR #45): the
+// data-access code must agree with the one rule in reviewRules.ts, so a path
+// that skips or bends the second-reviewer rule fails here.
+describe("the second-reviewer rule, table-driven: every path agrees with reviewRules.ts", () => {
+  type FlagCase = { readonly name: string; readonly category: "profanity" | "grooming"; readonly escalatedBy: string | null };
+  const flagCases: FlagCase[] = (["profanity", "grooming"] as const).flatMap((category) =>
+    [null, "staff-1", "staff-2"].map((escalatedBy) => ({ name: `${category}, escalated by ${escalatedBy ?? "no one"}`, category, escalatedBy })),
+  );
+  const holdCases: (HoldState | null)[] = [
+    null,
+    { hold: "blocked", heldBy: "staff-2", twoReviewers: false },
+    { hold: "blocked", heldBy: "staff-2", twoReviewers: true },
+    { hold: "needs_review", heldBy: jobReviewer, twoReviewers: false },
+    { hold: "needs_review", heldBy: jobReviewer, twoReviewers: true },
+    { hold: "needs_review", heldBy: "staff-2", twoReviewers: true },
+    // What the backstop leaves on a held book that gains the mark, and an old hold with no setter.
+    { hold: "blocked", heldBy: jobReviewer, twoReviewers: true },
+    { hold: "blocked", heldBy: null, twoReviewers: false },
+  ];
+  const holdName = (h: HoldState | null) => (h === null ? "no hold" : `${h.hold} by ${h.heldBy}${h.twoReviewers ? ", two reviewers" : ""}`);
+  const staff = ["staff-1", "staff-2", "staff-3"] as const;
+  const actor = (staffId: string): Actor => ({ kind: "admin", staffId });
+
+  async function setHold(h: HoldState | null) {
+    await db
+      .update(book)
+      .set(h === null ? { reviewHold: null, reviewHoldBy: null, reviewHoldTwoReviewers: false } : { reviewHold: h.hold, reviewHoldAt: new Date(), reviewHoldBy: h.heldBy, reviewHoldTwoReviewers: h.twoReviewers })
+      .where(eq(book.id, ids.bookA));
+  }
+  async function addFlag(f: FlagCase, createdAt = new Date(Date.now() - 1000)) {
+    await flagChildPage("flag-t", f.category, createdAt);
+    if (f.escalatedBy !== null) {
+      await db.update(moderationFlag).set({ decision: "escalated", escalatedBy: f.escalatedBy, escalatedAt: createdAt }).where(eq(moderationFlag.id, "flag-t"));
+    }
+  }
+  async function holdNow(): Promise<HoldState | null> {
+    const row = await bookRow(ids.bookA);
+    return row?.reviewHold ? { hold: row.reviewHold, heldBy: row.reviewHoldBy, twoReviewers: row.reviewHoldTwoReviewers } : null;
+  }
+  /** Run a decision: null when it went through, else the refusal reason. */
+  async function outcome(run: () => Promise<unknown>): Promise<string | null> {
+    try {
+      await run();
+      return null;
+    } catch (error) {
+      if (error instanceof ReviewNotAllowedError) return error.reason;
+      throw error;
+    }
+  }
+  const lift = async (staffId: string) =>
+    outcome(async () =>
+      decideReviewItem(as(actor(staffId)), { kind: "book", bookId: ids.bookA, decision: "approve", reasonCode: "no_issue_found", revisions: await revs(ids.bookA) }),
+    );
+
+  it.each(flagCases.flatMap((f) => staff.map((s) => [f.name, s, f] as const)))("approving a flag (%s) as %s", async (_name, staffId, f) => {
+    await addFlag(f);
+    const want = clearRefusal(flagProvenance(f), staffId);
+    expect(await outcome(() => decideReviewItem(as(actor(staffId)), approve("flag-t")))).toBe(want);
+  });
+
+  it.each(flagCases.flatMap((f) => holdCases.map((h) => [f.name, holdName(h), f, h] as const)))(
+    "blocking a flag (%s) on a book with %s, then lifting the hold",
+    async (_f, _h, f, h) => {
+      await addFlag(f);
+      await setHold(h);
+      await decideReviewItem(as(actor("staff-1")), { kind: "flag", flagId: "flag-t", decision: "block", reasonCode: "policy_other" });
+      const want = provenanceAfterBlock(h, flagProvenance(f), "staff-1");
+      expect(await holdNow()).toEqual({ hold: "blocked", ...want });
+      for (const staffId of staff) {
+        const expected = clearRefusal(holdProvenance({ hold: "blocked", ...want }), staffId);
+        expect(await lift(staffId), staffId).toBe(expected);
+        if (expected === null) break;
+      }
+    },
+  );
+
+  it.each(holdCases.filter((h) => h !== null).map((h) => [holdName(h), h] as const))("blocking the book with %s, then lifting the hold", async (_h, h) => {
+    await setHold(h);
+    await decideReviewItem(as(actor("staff-1")), { kind: "book", bookId: ids.bookA, decision: "block", reasonCode: "policy_other" });
+    const want = provenanceAfterBlock(h, { twoReviewers: false, firstReviewer: null }, "staff-1");
+    expect(await holdNow()).toEqual({ hold: "blocked", ...want });
+    for (const staffId of staff) {
+      const expected = clearRefusal(holdProvenance({ hold: "blocked", ...want }), staffId);
+      expect(await lift(staffId), staffId).toBe(expected);
+      if (expected === null) break;
+    }
+  });
+
+  it.each(flagCases.flatMap((f) => holdCases.map((h) => [f.name, holdName(h), f, h] as const)))(
+    "the backstop deleting a flag (%s) on a book with %s, then escalating and lifting the hold",
+    async (_f, _h, f, h) => {
+      const t0 = Date.now();
+      await addFlag(f, new Date(t0 - 731 * day));
+      await setHold(h);
+      await purgeResolvedModerationFlags(as(retentionJob), t0);
+      const want = provenanceAfterBackstop(h, flagProvenance(f).twoReviewers);
+      expect(await holdNow()).toEqual(want);
+      // Escalating: whoever may.
+      const escalation = escalateRefusal(want);
+      expect(await outcome(() => decideReviewItem(as(actor("staff-1")), { kind: "book", bookId: ids.bookA, decision: "escalate", reasonCode: "second_opinion" }))).toBe(escalation);
+      const after = escalation === null ? { ...want, heldBy: "staff-1" } : want;
+      for (const staffId of staff) {
+        const expected = clearRefusal(holdProvenance(after), staffId);
+        expect(await lift(staffId), staffId).toBe(expected);
+        if (expected === null) break;
+      }
+    },
+  );
+});
+

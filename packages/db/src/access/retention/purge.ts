@@ -8,7 +8,7 @@ import { AccessDeniedError } from "../errors";
 import { loadFamilyScope } from "../loaders";
 import type { MediaBucket } from "../media/context";
 import { purgeQueuedMedia, queueAssetMedia } from "../media/purge";
-import { childSafetyCategories } from "../staffReview";
+import { jobReviewer, twoReviewerCategories } from "../reviewRules";
 import { cutoffs, hasChildDataOrBooks, lastGrownUpActivity, nightlyLimit, retentionJobActorId } from "./shared";
 
 // The retention deletions (SS-115), run nightly by the retention job. Each
@@ -247,7 +247,9 @@ export async function purgeResolvedModerationFlags(ctx: AccessContext, now: numb
     await authorizePurge(ctx, familyId, "moderation_flag", null);
     const safetyFlag = sql`EXISTS (SELECT 1 FROM moderation_flag f
       WHERE ${unresolvedFlagOfBook(familyId, c.unresolvedFlagBy)}
-        AND (f.category IN (${sql.join(childSafetyCategories.map((cat) => sql`${cat}`), sql`, `)}) OR f.escalated_by IS NOT NULL))`;
+        AND (f.category IN (${sql.join(twoReviewerCategories.map((cat) => sql`${cat}`), sql`, `)}) OR f.escalated_by IS NOT NULL))`;
+    // The holds below are `provenanceAfterBackstop` (reviewRules.ts) written
+    // in SQL; the table-driven test in staffReview.authz.test.ts checks they agree.
     const [, , removed] = await ctx.db.batch([
       // A book already held for another reason keeps its hold, but an
       // unreviewed child-safety or escalated flag deleted now adds the two-reviewer mark
@@ -256,14 +258,14 @@ export async function purgeResolvedModerationFlags(ctx: AccessContext, now: numb
       // below, which carry the mark themselves.
       ctx.db
         .update(book)
-        .set({ reviewHoldTwoReviewers: true, reviewHoldBy: retentionJobActorId })
+        .set({ reviewHoldTwoReviewers: true, reviewHoldBy: jobReviewer })
         .where(and(eq(book.familyId, familyId), isNotNull(book.reviewHold), eq(book.reviewHoldTwoReviewers, false), notOnLegalHold(familyId), safetyFlag)),
       ctx.db
         .update(book)
         .set({
           reviewHold: "needs_review",
           reviewHoldAt: new Date(now),
-          reviewHoldBy: retentionJobActorId,
+          reviewHoldBy: jobReviewer,
           // A child-safety or escalated flag nobody resolved keeps the second-reviewer rule on the hold (SS-109, staffReview.ts).
           reviewHoldTwoReviewers: safetyFlag,
         })
