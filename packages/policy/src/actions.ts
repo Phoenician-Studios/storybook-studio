@@ -27,6 +27,12 @@ export interface ActionResourceMap {
   "address.manage": FamilyResource;
   "auditLog.read": FamilyResource;
   /**
+   * Review everything the service holds about the family's children, child by
+   * child, on the privacy dashboard (SS-66). Read-only; open to the family's
+   * parents at any time, also after consent is withdrawn (COPPA §312.6).
+   */
+  "childData.review": FamilyResource;
+  /**
    * Set or change the parent's own grown-up PIN (SS-65). The data-access
    * layer also checks the account password; the PIN itself isn't needed, so
    * a forgotten PIN can always be replaced.
@@ -85,6 +91,11 @@ export interface ActionResourceMap {
 
   /** Export the whole database to the private backup bucket (SS-35). The backup job only. */
   "database.backup": DatabaseResource;
+  /**
+   * Delete the R2 objects of rows that were already deleted (SS-66): the
+   * media deletion queue holds R2 keys only, no family. The retention job only.
+   */
+  "media.purge": DatabaseResource;
 }
 
 export type Action = keyof ActionResourceMap;
@@ -101,6 +112,7 @@ const actionList = {
   "address.read": true,
   "address.manage": true,
   "auditLog.read": true,
+  "childData.review": true,
   "grownUpPin.set": true,
   "grownUpPin.unlock": true,
   "childProfile.list": true,
@@ -135,6 +147,7 @@ const actionList = {
   "message.send": true,
   "staffQueue.review": true,
   "database.backup": true,
+  "media.purge": true,
 } satisfies Record<Action, true>;
 
 /** All actions, for tests and audit metadata. */

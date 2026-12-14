@@ -183,6 +183,16 @@ describe("setSeparateConsentAction (SS-62)", () => {
     });
   });
 
+  it("comes back to the privacy dashboard when the change was made there, and never to another URL (SS-66)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    await expect(setSeparateConsentAction(form({ purpose: "narration", value: "off", returnTo: "/settings/privacy" }))).rejects.toEqual(
+      new Redirected("/settings/privacy?saved=1#privacy"),
+    );
+    await expect(setSeparateConsentAction(form({ purpose: "narration", value: "off", returnTo: "https://example.test/x" }))).rejects.toEqual(
+      new Redirected("/settings/consent?saved=1#privacy"),
+    );
+  });
+
   it("allowed: turns one toggle off", async () => {
     currentParent.mockResolvedValue(parentA);
     await expect(setSeparateConsentAction(form({ purpose: "analytics", value: "off" }))).rejects.toBeInstanceOf(Redirected);

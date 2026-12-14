@@ -1,0 +1,54 @@
+import { expect, test } from "@playwright/test";
+import { giveConsent, signUpAndVerify, unlockGate } from "./helpers";
+
+// E2E: the parent privacy dashboard (SS-66). The parent sees each child's
+// data, can't delete without the grown-up PIN, deletes a child with it, and
+// turns a separate consent off from the dashboard. Synthetic data only.
+
+test("a parent reviews a child's data and deletes the profile behind the grown-up PIN", async ({ page }) => {
+  await signUpAndVerify(page, `e2e-${crypto.randomUUID()}@example.test`);
+  await giveConsent(page);
+
+  await page.goto("/family/children");
+  const add = page.getByRole("region", { name: "Add a child" });
+  await add.getByLabel("First name or nickname").fill("Pip");
+  await add.getByRole("radio", { name: /Junior/ }).check();
+  await add.getByRole("radio", { name: "Fox" }).check();
+  await add.getByLabel("PIN", { exact: true }).fill("2468");
+  await add.getByLabel("Type it again").fill("2468");
+  await add.getByRole("radio", { name: /^Off/ }).check();
+  await add.getByRole("button", { name: "Add child" }).click();
+  await page.waitForURL("**/family/children?added=1");
+
+  await page.goto("/family");
+  await page.getByRole("link", { name: "Your children’s data" }).click();
+  await page.waitForURL("**/settings/privacy");
+  const pip = page.getByRole("region", { name: "Pip", exact: true });
+  await expect(pip.getByText("No books yet.")).toBeVisible();
+  await expect(pip.getByText("No drawings or files yet.")).toBeVisible();
+  await expect(pip.getByRole("heading", { name: "AI help log" })).toBeVisible();
+
+  // Lock the gate: no delete form without the PIN.
+  await page.goto("/settings/grown-up-pin");
+  await page.getByRole("button", { name: "Lock now" }).click();
+  await page.waitForURL("**/family?locked=1");
+  await page.goto("/settings/privacy");
+  await expect(page.getByRole("button", { name: "Delete Pip’s profile" })).toHaveCount(0);
+  await unlockGate(page);
+  await page.waitForURL("**/settings/privacy");
+
+  // A separate consent turned on, then off, from the dashboard.
+  const sharing = page.getByRole("region", { name: "Privacy and sharing" });
+  await sharing.getByRole("button", { name: "Narration recording", exact: true }).click();
+  await page.waitForURL("**/settings/privacy?saved=1*");
+  await expect(sharing.getByRole("button", { name: "Narration recording", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await sharing.getByRole("button", { name: "Narration recording", exact: true }).click();
+  await page.waitForURL("**/settings/privacy?saved=1*");
+  await expect(sharing.getByRole("button", { name: "Narration recording", exact: true })).toHaveAttribute("aria-pressed", "false");
+
+  await page.getByLabel("I want to delete Pip’s profile and everything they made").check();
+  await page.getByRole("button", { name: "Delete Pip’s profile" }).click();
+  await page.waitForURL("**/settings/privacy?deleted=1");
+  await expect(page.getByText("we hold no information about a child")).toBeVisible();
+  await expect(page.getByText(/backups are removed within 30 days/)).toBeVisible();
+});

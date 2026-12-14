@@ -35,6 +35,14 @@ const toggleForm = z.object({
   value: z.enum(["on", "off"]),
 });
 
+/** Pages that show the toggles, so a change returns to where it was made (SS-66). Never a URL from the request. */
+const toggleReturnPaths = ["/settings/consent", "/settings/privacy"] as const;
+type ToggleReturnPath = (typeof toggleReturnPaths)[number];
+
+function toggleReturnPath(value: FormDataEntryValue | null): ToggleReturnPath {
+  return toggleReturnPaths.find((path) => path === value) ?? "/settings/consent";
+}
+
 /** The verification fields (`vpc_*`) as plain strings, for the verifier to check. */
 function verificationFields(formData: FormData): Record<string, string> {
   const fields: Record<string, string> = {};
@@ -145,7 +153,8 @@ async function toggle(formData: FormData): Promise<ToggleOutcome> {
  */
 export async function setSeparateConsentAction(formData: FormData): Promise<void> {
   const outcome = await toggle(formData);
+  const back = toggleReturnPath(formData.get("returnTo"));
   if (outcome === "signed_out") redirect("/sign-in");
-  if (outcome === "saved") redirect("/settings/consent?saved=1#privacy");
-  redirect(`/settings/consent?toggleError=${outcome}#privacy`);
+  if (outcome === "saved") redirect(`${back}?saved=1#privacy`);
+  redirect(`${back}?toggleError=${outcome}#privacy`);
 }

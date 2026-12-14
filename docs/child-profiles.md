@@ -1,6 +1,6 @@
 # Child profiles
 
-A child profile is a child creator under a parent's family account (product plan §2). This page covers creating one (SS-63) and signing in with the PIN or picture password (SS-64). Leaving kid mode and changing a child's AI level use the grown-up PIN (SS-65, [auth.md](auth.md#grown-up-pin-ss-65)), AI-level enforcement comes with SS-82, and the parent's review and delete screen with SS-66.
+A child profile is a child creator under a parent's family account (product plan §2). This page covers creating one (SS-63) and signing in with the PIN or picture password (SS-64). Leaving kid mode and changing a child's AI level use the grown-up PIN (SS-65, [auth.md](auth.md#grown-up-pin-ss-65)), AI-level enforcement comes with SS-82, and the parent's review and delete screen with SS-66 ([privacy-dashboard.md](privacy-dashboard.md)).
 
 ## What a profile holds
 
@@ -59,7 +59,7 @@ Every read and write goes through the policy layer. A parent sees and creates on
 ## Retention and deletion
 
 - A child profile is deleted with its family (`ON DELETE CASCADE`), and its consent rows, contributor rows and assets cascade from it.
-- Deleting one child's profile from the parent dashboard comes with SS-66; the retention jobs (SS-115) delete the R2 objects too.
+- The parent deletes one child's profile on the privacy dashboard (SS-66, behind the grown-up PIN): their pages, the books only they worked on and their files go too, R2 objects included. See [privacy-dashboard.md](privacy-dashboard.md).
 - A profile has no R2 objects of its own: the avatar is a preset key.
 - `audit_log` rows keep their IDs when the family is deleted, with `family_id` set to null. They hold no child content.
 

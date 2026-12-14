@@ -1,0 +1,134 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Route authorization test for /settings/privacy (SS-66), the parent privacy
+// dashboard: each child's data, deleting a child and the separate-consent
+// toggles, for the signed-in parent's own family only. The data-access rules
+// are tested in packages/db/test/access/childData.authz.test.ts. Synthetic
+// data only.
+
+const currentParent = vi.fn();
+const getGrownUpPinStatus = vi.fn();
+const getConsentStatus = vi.fn();
+const getChildDataOverview = vi.fn();
+const db = { synthetic: true };
+vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
+vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
+vi.mock("@/lib/consent/actions", () => ({ setSeparateConsentAction: async () => undefined }));
+vi.mock("@/lib/privacy/actions", () => ({ deleteChildProfileAction: async () => undefined }));
+vi.mock("@/lib/grownUp/actions", () => ({ unlockGrownUpAction: async () => undefined }));
+vi.mock("@storybook-studio/db/access", async (original) => ({
+  ...(await original<typeof import("@storybook-studio/db/access")>()),
+  getGrownUpPinStatus: (...args: unknown[]) => getGrownUpPinStatus(...args),
+  getConsentStatus: (...args: unknown[]) => getConsentStatus(...args),
+  getChildDataOverview: (...args: unknown[]) => getChildDataOverview(...args),
+}));
+
+class Redirected extends Error {
+  constructor(readonly to: string) {
+    super(`redirect ${to}`);
+  }
+}
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Redirected(to);
+  },
+}));
+
+const { AccessDeniedError } = await import("@storybook-studio/db/access");
+const { default: Page } = await import("./page");
+
+const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
+const params = (p: { deleted?: string; error?: string; saved?: string; toggleError?: string; pinError?: string } = {}) => ({
+  searchParams: Promise.resolve(p),
+});
+const overview = {
+  children: [
+    {
+      profile: { id: "child-a", familyId: "fam-a", nickname: "Kid A", ageBand: "5-8", avatar: "avatar-fox", aiLevel: "light" },
+      books: [{ id: "book-a", title: "Synthetic Book", mode: "kid", status: "draft", lastEditedAt: new Date(0), pagesByChild: 3, onlyThisChild: true }],
+      uploads: [{ id: "asset-1", kind: "drawing", status: "ready", createdAt: new Date(0), byteSize: 8 }],
+      aiUse: { built: false, entries: [] },
+    },
+  ],
+};
+
+beforeEach(() => {
+  currentParent.mockReset();
+  getGrownUpPinStatus.mockReset();
+  getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: true });
+  getConsentStatus.mockReset();
+  getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "n", recordedAt: new Date(0) }, granted: ["vpc", "narration"] });
+  getChildDataOverview.mockReset();
+  getChildDataOverview.mockResolvedValue(overview);
+});
+
+describe("/settings/privacy", () => {
+  it("allowed: shows each child's profile, books, files and AI log section, and the delete form", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(getChildDataOverview).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
+    expect(html).toContain("Kid A");
+    expect(html).toContain("Synthetic Book");
+    expect(html).toContain("3 pages by Kid A");
+    expect(html).toContain("Drawing");
+    expect(html).toContain("AI help log");
+    expect(html).toContain("the AI helpers aren’t switched on yet");
+    expect(html).toContain('name="childProfileId" value="child-a"');
+    expect(html).toContain('name="confirmDelete"');
+    // Never the PIN itself.
+    expect(html).toContain("scrambled code");
+  });
+
+  it("offers the per-purpose toggles, coming back to this page (SS-62, SS-66)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const { separateConsentToggles } = await import("@storybook-studio/policy");
+    const html = renderToStaticMarkup(await Page(params({ saved: "1" })));
+    for (const toggle of separateConsentToggles) expect(html).toContain(`name="purpose" value="${toggle.purpose}"`);
+    expect(html.match(/name="returnTo" value="\/settings\/privacy"/g)?.length).toBe(separateConsentToggles.length);
+    expect(html.match(/aria-pressed="true"/g)?.length).toBe(1);
+    expect(html).toContain("Saved.");
+  });
+
+  it("says deleted data leaves backups within 30 days", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const html = renderToStaticMarkup(await Page(params({ deleted: "1" })));
+    expect(html).toContain("Copies in our backups are removed within 30 days");
+    expect(html).toContain("up to 30 days");
+  });
+
+  it("denied: without the grown-up PIN there is no delete form and the toggles are locked, but the data stays readable", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: false });
+    const html = renderToStaticMarkup(await Page(params({ pinError: "wrong_pin", error: "pin" })));
+    expect(html).toContain("Enter your grown-up PIN");
+    expect(html).toContain('name="next" value="/settings/privacy"');
+    expect(html).not.toContain('name="confirmDelete"');
+    expect(html).toContain("Enter your grown-up PIN first.");
+    const { separateConsentToggles } = await import("@storybook-studio/policy");
+    expect(html.match(/disabled=""/g)?.length).toBe(separateConsentToggles.length);
+    expect(html).toContain("Kid A");
+  });
+
+  it("with no children, says no child data is held", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getChildDataOverview.mockResolvedValue({ children: [] });
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html).toContain("we hold no information about a child");
+  });
+
+  it("denied: anyone without a verified session (signed out, or kid mode) goes to sign-in, without reading data", async () => {
+    currentParent.mockResolvedValue(null);
+    await expect(Page(params())).rejects.toEqual(new Redirected("/sign-in"));
+    expect(getChildDataOverview).not.toHaveBeenCalled();
+  });
+
+  it("cross-family: reads only the session's family, and a policy denial renders nothing", async () => {
+    const parentB = { ...parentA, parentUserId: "parent-b", familyId: "fam-b" };
+    currentParent.mockResolvedValue(parentB);
+    await Page(params());
+    expect(getChildDataOverview).toHaveBeenCalledWith({ db, actor: parentB }, "fam-b");
+    getChildDataOverview.mockRejectedValue(new AccessDeniedError("outside_family"));
+    await expect(Page(params())).rejects.toBeInstanceOf(AccessDeniedError);
+  });
+});

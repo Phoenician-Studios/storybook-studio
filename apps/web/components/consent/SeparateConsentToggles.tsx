@@ -14,9 +14,11 @@ export interface SeparateConsentTogglesProps {
   /** Changing a toggle needs the grown-up PIN (SS-65). Until it is entered, the toggles show their state but are locked. */
   readonly locked?: boolean;
   readonly action: (formData: FormData) => Promise<void>;
+  /** The page to come back to after a change (SS-66): the consent page or the privacy dashboard. */
+  readonly returnTo?: "/settings/consent" | "/settings/privacy";
 }
 
-export function SeparateConsentToggles({ granted, vpcGiven, locked = false, action }: SeparateConsentTogglesProps) {
+export function SeparateConsentToggles({ granted, vpcGiven, locked = false, action, returnTo }: SeparateConsentTogglesProps) {
   return (
     <ul className="flex flex-col">
       {separateConsentToggles.map((toggle) => {
@@ -36,6 +38,7 @@ export function SeparateConsentToggles({ granted, vpcGiven, locked = false, acti
             <form action={action} className="flex flex-none items-center gap-2">
               <input type="hidden" name="purpose" value={toggle.purpose} />
               <input type="hidden" name="value" value={on ? "off" : "on"} />
+              {returnTo ? <input type="hidden" name="returnTo" value={returnTo} /> : null}
               <span aria-hidden="true" className="w-7 text-sm font-bold text-ink-muted">
                 {on ? "On" : "Off"}
               </span>

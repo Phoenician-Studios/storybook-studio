@@ -11,6 +11,7 @@ import {
   parentAWithPin,
   parentC,
   retarget,
+  retentionJob,
   scope,
   siblingA,
 } from "./fixtures";
@@ -62,6 +63,7 @@ export const subjects = {
     resource: (r) => retarget(r, { book: (b) => ({ ...b, underStaffReview: true }) }),
   },
   system: { actor: backupJob, why: "the nightly backup job (SS-35), confined to database.backup" },
+  retention: { actor: retentionJob, why: "the nightly retention job (SS-66), confined to its retention actions" },
 } satisfies Record<string, Subject>;
 
 export type SubjectKey = keyof typeof subjects;

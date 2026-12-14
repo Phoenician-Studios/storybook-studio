@@ -56,8 +56,19 @@ export interface R2Binding {
   delete(keys: string | string[]): Promise<void>;
 }
 
+/** The media bucket (Workers `R2Bucket`), as the media purge uses it. Matches `MediaBucket` in @storybook-studio/db/access. */
+export interface MediaR2Binding {
+  get(key: string): Promise<{ readonly body: ReadableStream; readonly size: number } | null>;
+  put(
+    key: string,
+    value: ArrayBuffer,
+    options: { readonly httpMetadata: { readonly contentType: string }; readonly onlyIf: { readonly etagDoesNotMatch: "*" } },
+  ): Promise<object | null>;
+  delete(keys: string | string[]): Promise<void>;
+}
+
 /**
- * The Worker's bindings (wrangler.jsonc). DB and BACKUPS are passed straight
+ * The Worker's bindings (wrangler.jsonc). DB, BACKUPS and MEDIA are passed straight
  * to @storybook-studio/db/access, never queried here (CLAUDE.md).
  */
 export interface Env {
@@ -68,6 +79,8 @@ export interface Env {
   readonly DB: D1Binding;
   /** The environment's private backups bucket (SS-35). */
   readonly BACKUPS: R2Binding;
+  /** The environment's private media bucket (the web app's), for deleting the objects of deleted rows (SS-66). */
+  readonly MEDIA: MediaR2Binding;
   /** The environment's D1 database ID, for the export API (public: it's in wrangler.jsonc). */
   readonly D1_DATABASE_ID?: string;
   /** Account ID, passed at deploy time (`--var`), never committed. */

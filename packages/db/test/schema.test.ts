@@ -31,6 +31,7 @@ const coreTables = [
   "child_sign_in_attempt",
   "grown_up_unlock",
   "grown_up_attempt",
+  "media_deletion",
 ];
 
 describe("migrations", () => {

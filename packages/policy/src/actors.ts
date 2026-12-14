@@ -45,8 +45,8 @@ export interface AdminActor {
  */
 export interface SystemActor {
   readonly kind: "system";
-  /** Which job. Today only the nightly database backup. */
-  readonly job: "backup";
+  /** Which job: the nightly database backup (SS-35) or the nightly retention sweep (SS-66). */
+  readonly job: "backup" | "retention";
 }
 
 export type Actor = ParentActor | ChildActor | AdminActor | SystemActor;

@@ -66,7 +66,7 @@ function untouchable(name: string): never {
 }
 
 export function env(retentionQueue: QueueProducer = fakeQueue()): Env {
-  return { APP_ENV: "local", RETENTION_QUEUE: retentionQueue, DB: untouchable("DB"), BACKUPS: untouchable("BACKUPS") };
+  return { APP_ENV: "local", RETENTION_QUEUE: retentionQueue, DB: untouchable("DB"), BACKUPS: untouchable("BACKUPS"), MEDIA: untouchable("MEDIA") };
 }
 
 export const ids = {

@@ -18,6 +18,8 @@ export interface MediaBucket {
       readonly onlyIf: { readonly etagDoesNotMatch: "*" };
     },
   ): Promise<object | null>;
+  /** Delete objects (SS-66). Deleting a key that doesn't exist is not an error, so a retry is safe. */
+  delete(keys: string | string[]): Promise<void>;
 }
 
 export interface MediaObjectBody {
