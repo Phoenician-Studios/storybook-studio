@@ -87,6 +87,21 @@ export const retentionPeriods = {
    * confirms the period.
    */
   orderRecordDays: 2555,
+  /**
+   * A parent's download ZIP (SS-166: the JSON plus the children's drawings
+   * and recordings) is deleted as soon as its download finishes, and at the
+   * latest this many hours after it was made. INTERIM, pending attorney
+   * review: a copy made only for the parent to take away has no purpose once
+   * taken (COPPA §312.10), and a day covers a slow or interrupted download.
+   */
+  dataExportHours: 24,
+  /**
+   * How often the download-ZIP clean-up runs (workers/jobs, hourly). A ZIP
+   * expires `dataExportHours - dataExportSweepHours` after it was made, so the
+   * next run deletes it within `dataExportHours` even if it was never
+   * downloaded (SS-166).
+   */
+  dataExportSweepHours: 1,
 } as const;
 
 /**
@@ -258,6 +273,14 @@ export const retentionSchedule: readonly RetentionRow[] = [
     keptFor: "Removed from the app at once. We keep only your consent records and our audit log (no child content) for 3 years, and order records for 7 years after each order, for tax",
     deletion:
       "Everything about your children, their books and drawings, your parent account and sign-ins are deleted at once; files leave our storage within 7 days, always within 30, and backups within 30 days. The kept records are deleted automatically when their time is up",
+  },
+  {
+    // SS-166: the "Download everything" ZIP on the privacy dashboard, made
+    // only when a parent asks for it, behind the grown-up PIN.
+    id: "data_exports",
+    data: "The download of your children’s data with their drawings and recordings (a ZIP file, made only when you ask for it)",
+    keptFor: "Until you download it, and never more than 24 hours",
+    deletion: "Deleted as soon as your download finishes, or automatically after 24 hours",
   },
   {
     id: "ai_use_log",

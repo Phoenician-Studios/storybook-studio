@@ -55,8 +55,16 @@ export const retentionCron = "17 8 * * *";
  */
 export const backupCron = "41 9 * * *";
 
+/**
+ * The hourly clean-up of the parents' download ZIPs (UTC, SS-166): the
+ * nightly sweep alone would let a ZIP made just after it live almost two
+ * days, past the posted 24 hours. Every hour, minute 53 (away from the other
+ * crons). Matches `retentionPeriods.dataExportSweepHours`.
+ */
+export const dataExportCron = "53 * * * *";
+
 /** Every cron this Worker runs, in wrangler.jsonc order. */
-export const crons = [retentionCron, backupCron] as const;
+export const crons = [retentionCron, backupCron, dataExportCron] as const;
 
 export function queueName(env: Environment, name: QueueName): string {
   return `storybook-studio-${env}-${name}`;

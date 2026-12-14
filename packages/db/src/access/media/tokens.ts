@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MediaNotConfiguredError } from "./errors";
-import { isMediaKey } from "./keys";
+import { isExportKey, isMediaKey } from "./keys";
 
 // Signed media tokens (SS-32). A signed URL is `/media/<token>`; the Worker
 // checks the token's HMAC and expiry, then streams the object from the
@@ -39,6 +39,13 @@ const payloadSchema = z.discriminatedUnion("op", [
     exp: z.number().int().positive(),
     ct: z.string().min(1).max(100),
     max: z.number().int().positive(),
+  }),
+  // A parent's download ZIP (SS-166): one data_export row and its object.
+  z.object({
+    op: z.literal("export"),
+    eid: z.uuid(),
+    key: z.string().refine(isExportKey),
+    exp: z.number().int().positive(),
   }),
 ]);
 
