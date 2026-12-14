@@ -26,6 +26,7 @@ The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Work
 | `app/media/[token]/route.ts` | Signed, short-lived media URLs (SS-32): serves and accepts R2 objects for a valid token only. See [docs/media-storage.md](../../docs/media-storage.md) |
 | `components/editor/` | Page editor (SS-71): `PageEditor` (layout picker and page), `PageTextBox` (TipTap text inside the layout's text box), `WordHelper` (spelling hint), `DrawingCanvas` and `ToolRail` (drawing) |
 | `lib/drawing/` | Drawing model and renderer (SS-73): strokes in page inches, undo history, brush textures, and the 300 DPI print export. One renderer draws both the screen and the export |
+| `components/planner/`, `lib/planner/` | Story planner (SS-67): the Junior five-card spine and the `StoryPlan` model (matches the `story_plan` table) |
 | `lib/editor/` | Editor logic: gentle spellcheck (Hunspell in a web worker, decorations only), the fit-to-box guard that keeps text inside the safe area |
 | `scripts/copy-dictionary.mjs` | Copies the en-US dictionary into `public/dictionaries/` (gitignored) before `dev` and `build` |
 | `authz-exempt.json` | Routes with no authorization test because they never touch family data, each with a reason |

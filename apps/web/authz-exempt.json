@@ -6,5 +6,6 @@
   "app/(marketing)/page.tsx": "Public marketing home page, no data access",
   "app/(editor)/layout.tsx": "Editor layout: static shell and self-hosted fonts, no data access yet",
   "app/(editor)/editor/page.tsx": "Page text editor (SS-71): words stay in the browser tab, nothing loaded or saved yet",
-  "app/(account)/layout.tsx": "Sign-up and sign-in layout: static shell, no data access"
+  "app/(account)/layout.tsx": "Sign-up and sign-in layout: static shell, no data access",
+  "app/(editor)/planner/page.tsx": "Junior story planner (SS-67): answers stay in the browser tab, nothing loaded or saved yet"
 }
