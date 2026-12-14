@@ -1,0 +1,58 @@
+// The closed list of feature flags (SS-36). Every flag the product reads is
+// named here, with what it gates. All flags are booleans, and the safe value
+// of every flag is `false`: off is what a missing provider, an unknown flag,
+// an error or a timeout gives (./evaluate.ts).
+//
+// Flags are for staged rollouts (by environment and family cohort) and kill
+// switches. They are never a place for a parent's setting about a child: the
+// per-child AI level stays in D1 (packages/db `getAiLevelForPage`), and the
+// AI flags below can only turn AI off on top of it, never raise a child above
+// the level their parent chose.
+//
+// Flag keys match the flag keys in LaunchDarkly, one project with an
+// environment per APP_ENV (docs/feature-flags.md).
+
+export interface FlagDefinition {
+  /** What turning it off does, for the docs and the flag's description in LaunchDarkly. */
+  readonly description: string;
+  /**
+   * `killSwitch`: stays on in normal operation and is turned off in an
+   * incident. `rollout`: turned on step by step, by environment and then by
+   * family cohort (percentage rollout on the family context).
+   */
+  readonly purpose: "killSwitch" | "rollout";
+}
+
+export const flagDefinitions = {
+  "ai-helpers": {
+    description: "Every AI helper. Off stops all AI calls, for every family, whatever their AI level.",
+    purpose: "killSwitch",
+  },
+  "ai-story-coach": {
+    description: "Story Coach questions. Off stops Story Coach only.",
+    purpose: "rollout",
+  },
+  "ai-word-helper": {
+    description: "Word helper (spelling and stronger-word hints). Off stops the word helper only.",
+    purpose: "rollout",
+  },
+  "ai-read-aloud": {
+    description: "Read-aloud (computer voice). Off stops read-aloud only.",
+    purpose: "rollout",
+  },
+  "ai-magic-polish": {
+    description: "Magic Polish. Off stops Magic Polish only; the child's own drawing is untouched.",
+    purpose: "rollout",
+  },
+} as const satisfies Readonly<Record<string, FlagDefinition>>;
+
+export type FlagKey = keyof typeof flagDefinitions;
+
+export const flagKeys = Object.keys(flagDefinitions) as FlagKey[];
+
+export function isFlagKey(value: unknown): value is FlagKey {
+  return typeof value === "string" && Object.hasOwn(flagDefinitions, value);
+}
+
+/** The value every flag takes when it can't be evaluated. Never change it. */
+export const safeFlagValue = false;

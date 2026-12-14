@@ -99,6 +99,13 @@ export interface ActionResourceMap {
    * change the page, with VPC and the family's ai_features consent.
    */
   "aiQuota.consume": PageResource;
+  /**
+   * Read the AI level that applies to an AI helper call on this page (SS-36):
+   * the acting child's level and the levels of the children credited on the
+   * page. Whoever may change the page, with VPC and the family's ai_features
+   * consent. The AI client's access check calls it before every AI call.
+   */
+  "aiAccess.read": PageResource;
 
   "asset.read": AssetResource;
   "asset.upload": BookResource;
@@ -167,6 +174,7 @@ const actionList = {
   "page.delete": true,
   "page.reassignCredit": true,
   "aiQuota.consume": true,
+  "aiAccess.read": true,
   "asset.read": true,
   "asset.upload": true,
   "asset.delete": true,

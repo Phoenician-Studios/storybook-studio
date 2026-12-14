@@ -21,3 +21,15 @@ BETTER_AUTH_SECRET=replace-with-openssl-rand-base64-32
 # environments: `wrangler secret put TURNSTILE_SECRET_KEY --env <env>` with
 # the real widget's secret.
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+
+# Feature flags (SS-36). See docs/feature-flags.md.
+# Keys the opaque family flag context (an HMAC of the family ID): at least 32
+# characters. Make your own with: openssl rand -base64 32
+# Deployed environments: `wrangler secret put FLAG_CONTEXT_SECRET --env <env>`,
+# a different value in each. Without it, every flag is off (and so is all AI).
+FLAG_CONTEXT_SECRET=replace-with-openssl-rand-base64-32
+# LaunchDarkly server-side SDK key for this environment. Not used yet: the
+# LaunchDarkly adapter is pending (docs/feature-flags.md, "Status"). Deployed
+# environments: `wrangler secret put LAUNCHDARKLY_SDK_KEY --env <env>`. Never
+# commit a real key or paste it in chat, Jira or a PR.
+LAUNCHDARKLY_SDK_KEY=replace-with-launchdarkly-sdk-key
