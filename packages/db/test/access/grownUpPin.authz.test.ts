@@ -62,7 +62,7 @@ const realFetch = globalThis.fetch;
 beforeAll(async () => {
   ({ db, dispose } = await localD1());
   auth = createParentAuth(db, config);
-}, 60_000);
+});
 
 afterAll(async () => {
   await dispose();

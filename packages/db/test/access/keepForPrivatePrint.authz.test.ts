@@ -91,7 +91,7 @@ beforeAll(async () => {
   ({ db, dispose } = await localD1());
   await seed(db);
   await grant(db, ids.famA, ["share_links", "gallery"], ids.parentA);
-}, 60_000);
+});
 
 afterAll(async () => {
   await dispose();

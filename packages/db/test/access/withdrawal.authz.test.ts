@@ -74,7 +74,7 @@ async function scheduleRow(fam: string) {
 beforeAll(async () => {
   ({ db, bucket, dispose } = await localD1());
   await seed(db);
-}, 60_000);
+});
 
 afterAll(async () => {
   await dispose();

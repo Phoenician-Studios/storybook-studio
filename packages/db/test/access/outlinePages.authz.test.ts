@@ -34,7 +34,7 @@ async function expectDenied(run: () => Promise<unknown>, reason: string) {
 beforeAll(async () => {
   ({ db, dispose } = await localD1());
   await seed(db);
-}, 60_000);
+});
 
 afterAll(async () => {
   await dispose();

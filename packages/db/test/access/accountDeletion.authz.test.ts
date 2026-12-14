@@ -95,7 +95,7 @@ beforeEach(async () => {
     }
     return realFetch(input, init);
   });
-}, 60_000);
+});
 
 afterEach(async () => {
   vi.unstubAllGlobals();
@@ -490,12 +490,19 @@ describe("purgeClosedAccounts", () => {
     const closedAt = new Date(now - daysToMs(retentionPeriods.closedAccountRecordDays) - 2 * day);
     // 200 closed accounts (the nightly limit) whose records are gone, each keeping a recent order.
     const stuck = Array.from({ length: 200 }, (_, i) => `fam-stuck-${i}`);
+    // Small chunks keep each statement under D1's bound-parameter limit; one batch sends them in a
+    // single round trip instead of 120 (the setup alone took most of this test's time, SS-175).
+    const inserts = [];
     for (let i = 0; i < stuck.length; i += 5) {
       const chunk = stuck.slice(i, i + 5);
-      await db.insert(family).values(chunk.map((id) => ({ id })));
-      await db.insert(accountDeletion).values(chunk.map((familyId) => ({ familyId, status: "completed" as const, requestedAt: closedAt, completedAt: closedAt })));
-      await db.insert(order).values(chunk.map((familyId) => ({ familyId, status: "paid" as const })));
+      inserts.push(
+        db.insert(family).values(chunk.map((id) => ({ id }))),
+        db.insert(accountDeletion).values(chunk.map((familyId) => ({ familyId, status: "completed" as const, requestedAt: closedAt, completedAt: closedAt }))),
+        db.insert(order).values(chunk.map((familyId) => ({ familyId, status: "paid" as const }))),
+      );
     }
+    const [first, ...rest] = inserts;
+    if (first) await db.batch([first, ...rest]);
     // The account under test closed 3 years ago too, so its records are due.
     await db.update(accountDeletion).set({ completedAt: closedAt }).where(eq(accountDeletion.familyId, fam.familyId));
     const r = await purgeClosedAccounts({ db, actor: retentionJob }, now);
