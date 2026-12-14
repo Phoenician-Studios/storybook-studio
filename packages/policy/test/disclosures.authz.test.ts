@@ -42,6 +42,34 @@ describe("the integral/separate-consent table", () => {
     expect(new Set(disclosures.map((row) => row.id)).size).toBe(disclosures.length);
   });
 
+  it("keeps safety moderation and legally required reports integral, with no toggle (SS-163, interim)", () => {
+    const byId = new Map(disclosures.map((row) => [row.id, row]));
+    expect(byId.get("safety_moderation")?.class).toBe("integral");
+    expect(byId.get("legal_reports")?.class).toBe("integral");
+    expect(byId.get("legal_reports")?.recipient).toMatch(/NCMEC/);
+    expect(separateConsentToggles.map((row) => row.id)).not.toContain("safety_moderation");
+    expect(separateConsentToggles.map((row) => row.id)).not.toContain("legal_reports");
+  });
+
+  it("prohibits advertising and the sale of child data", () => {
+    const row = disclosures.find((r) => r.id === "advertising_or_sale");
+    expect(row?.class).toBe("prohibited");
+  });
+
+  it("leaves the toggles exactly as they were (SS-62)", () => {
+    expect(separateConsentToggles.map((row) => row.purpose)).toEqual(["ai_features", "narration", "co_authors", "share_links", "gallery", "analytics"]);
+  });
+
+  it("has no marketing row or purpose: marketing email is a parent-account opt-in, not child data", () => {
+    expect((consentPurposes as readonly string[]).includes("marketing")).toBe(false);
+    for (const row of disclosures) expect(row.id).not.toMatch(/marketing/);
+  });
+
+  it("gives every row a sentence for the direct notice", () => {
+    for (const row of disclosures) expect(row.notice.trim().length, row.id).toBeGreaterThan(0);
+    expect(new Set(disclosures.map((row) => row.notice)).size).toBe(disclosures.length);
+  });
+
   it("gives every toggle a label and an explanation, and names only known actions", () => {
     for (const toggle of separateConsentToggles) {
       expect(toggle.title.length, toggle.id).toBeGreaterThan(0);

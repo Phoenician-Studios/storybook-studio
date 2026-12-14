@@ -59,6 +59,14 @@ describe("/consent", () => {
     expect(html).toContain('name="vpc_local_test"');
   });
 
+  it("renders the retention schedule inline in the notice", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html).toContain("<table");
+    expect(html).toContain("How it’s deleted");
+    expect(html).toContain("Deleted within 24 hours of processing");
+  });
+
   it("asks nothing about a child", async () => {
     currentParent.mockResolvedValue(parentA);
     const html = renderToStaticMarkup(await Page(params()));
@@ -88,7 +96,7 @@ describe("/consent", () => {
 
   it("asks again when the family consented to an older notice", async () => {
     currentParent.mockResolvedValue(parentA);
-    getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "old-notice", recordedAt: new Date(0) }, granted: ["vpc"] });
+    getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "direct-notice-2026-12-draft", recordedAt: new Date(0) }, granted: ["vpc"] });
     const html = renderToStaticMarkup(await Page(params()));
     expect(html).toContain("notice has changed");
     expect(html).toContain("<form");

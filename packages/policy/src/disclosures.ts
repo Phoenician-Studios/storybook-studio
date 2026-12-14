@@ -12,11 +12,20 @@ import type { ConsentPurpose } from "./resources";
 // (./can.ts) refuses each row's `actions` while its toggle is off, and the
 // data-access layer only records consent for these purposes.
 //
-// DRAFT. The classification is the Legal Workplan's working table (§2.2),
-// every row [ATTORNEY]. The final data map and table come from SS-53; when
-// counsel changes a row, change it here and the toggles, the gates and the
-// tests follow. Where the classification is uncertain (AI processing), the
-// row takes the stricter class.
+// The direct notice (apps/web/lib/consent/notice.ts) lists recipients from
+// this table too, from each row's `notice` sentence, so the notice and the
+// gates can't drift apart (SS-163). A change to a row's `notice` sentence,
+// or a new row, is a change to the notice in substance: bump its version.
+//
+// INTERIM, pending attorney review. The classification follows the interim
+// legal positions (Confluence, "Interim legal positions (pre-attorney)",
+// SS-53), which keep the Legal Workplan's table (§2.2) and add the safety,
+// legal-report and advertising/sale rows. When counsel changes a row, change
+// it here and the toggles, the gates, the notice and the tests follow.
+//
+// Not in this table: marketing email to the parent. It uses only the
+// parent's own email, never child data, so it is a parent-account opt-in
+// (off by default, CAN-SPAM), not a consent purpose (SS-53).
 
 /** A consent purpose other than `vpc`: one separate, non-integral disclosure. */
 export type SeparateConsentPurpose = Exclude<ConsentPurpose, "vpc">;
@@ -28,6 +37,12 @@ interface DisclosureBase {
   readonly recipient: string;
   /** What is disclosed. */
   readonly data: string;
+  /**
+   * The sentence the direct notice shows for this row (§312.4(c)(1)(iv)):
+   * the recipients by name or specific category, and the purpose. Draft
+   * copy until counsel's (Legal Workplan §4).
+   */
+  readonly notice: string;
 }
 
 /** Integral to the service: covered by VPC and the direct notice, no toggle. */
@@ -67,25 +82,59 @@ export const disclosures: readonly Disclosure[] = [
     class: "integral",
     recipient: "Print-on-demand printer and carrier",
     data: "The print PDF of an approved book and the parent's shipping address",
+    notice:
+      "Our print partner and the delivery carrier, to print and ship the books you order. They receive only the print file of that book (with the authors’ nicknames) and your shipping address.",
   },
   {
     id: "payments",
     class: "integral",
     recipient: "Payment processor",
     data: "The parent's payment details (no child information)",
+    notice: "Our payment processor, to take your payments. It receives your payment details only, never your child’s information.",
   },
   {
     id: "hosting",
     class: "integral",
     recipient: "Hosting, database, file storage and parent email (service providers)",
     data: "Everything the service stores, under a DPA and written security assurances",
+    notice:
+      "Our hosting, database, file-storage and email providers (service providers), to run the service. They act only on our instructions, under contracts with written security commitments.",
   },
   {
+    // Internal operations under §312.2 (security, integrity, legal
+    // compliance), so no toggle. These vendors must be service providers on
+    // terms that rule out training (SS-53, SS-108).
+    id: "safety_moderation",
+    class: "integral",
+    recipient: "Safety moderation providers: image hash matching, content-safety APIs and AI-output moderation",
+    data: "Uploaded images, AI output and story text, checked for illegal or harmful content",
+    notice:
+      "Our safety providers (image hash matching, content-safety checks and moderation of AI output), to keep the service safe and find illegal content. They check uploads, AI output and story text, and don’t keep or train on them.",
+  },
+  {
+    // Required by law, so no toggle: §312.5(c) safety and legal exceptions,
+    // 18 U.S.C. §2258A for apparent CSAM (SS-53, SS-108, SS-109).
+    id: "legal_reports",
+    class: "integral",
+    recipient: "NCMEC, state child protective services and law enforcement",
+    data: "Apparent child sexual abuse material and credible disclosures of abuse or danger, with the records the law requires",
+    notice:
+      "The National Center for Missing & Exploited Children (NCMEC), child protective services or law enforcement, only where the law requires us to report, or to protect a child’s safety.",
+  },
+  {
+    // Separate as a product choice, not because the law requires it. AI
+    // processing isn't on §312.2's closed internal-operations list, so the
+    // vendor is likely a third party, but the disclosure is probably integral
+    // once a parent enables a feature (VPC plus notice would be the legal
+    // minimum). We keep the stricter toggle, which also matches "Parents
+    // decide", alongside the per-child AI level (SS-53, interim).
     id: "ai_features",
     class: "separate",
     purpose: "ai_features",
     recipient: "AI providers (language, image and text-to-speech models), no training, minimal retention",
     data: "The child's own drawings and words, for the AI helpers a parent enables",
+    notice:
+      "Our AI providers (language, image and text-to-speech models), only for the AI helpers you turn on, to answer your child’s own words and drawings. Their terms forbid training on the data, and they keep it as briefly as possible.",
     title: "AI helpers",
     summary:
       "Lets the AI helpers you choose for each child (Story Coach, spelling hints, Magic Polish, read-back) send that child’s own drawings and words to our AI providers. They don’t train on them or keep them.",
@@ -98,6 +147,8 @@ export const disclosures: readonly Disclosure[] = [
     purpose: "narration",
     recipient: "Stored voice recordings, played back to the family and the book's viewers",
     data: "Recordings of the child's voice reading their pages",
+    notice:
+      "Narration recordings, only if you turn narration on: stored privately by us and played to your family and to the people you share the book with.",
     title: "Narration recording",
     summary:
       "Lets your children record their voice for each page. Recordings are stored privately and deleted with the book, or whenever you ask.",
@@ -110,6 +161,7 @@ export const disclosures: readonly Disclosure[] = [
     purpose: "co_authors",
     recipient: "Relatives you invite to co-write a book",
     data: "The invited book's pages, drawings and the children's nicknames",
+    notice: "Relatives you invite to co-write a book, only if you turn invites on: they see that one book and the authors’ nicknames.",
     title: "Invited co-authors",
     summary:
       "Lets you invite a relative to write and draw in a book you pick. They see only that book and can’t publish, print or message your children. Turning this off ends every invite’s access at once.",
@@ -122,6 +174,8 @@ export const disclosures: readonly Disclosure[] = [
     purpose: "share_links",
     recipient: "Anyone holding a private, view-only share link you create",
     data: "The shared book's pages and drawings, without author photos",
+    notice:
+      "The public: anyone who has a private share link you create, only if you turn share links on. They can view that book, without author photos.",
     title: "Private family share links",
     summary: "Lets you create view-only links to a book for relatives. You approve each link with your grown-up PIN.",
     actions: ["book.createShareLink"],
@@ -133,6 +187,8 @@ export const disclosures: readonly Disclosure[] = [
     purpose: "gallery",
     recipient: "The public gallery (anyone)",
     data: "An approved book, with personal details removed, after human review",
+    notice:
+      "The public: anyone visiting the public gallery, only if you turn gallery requests on and approve that book. We remove personal details and a person reviews it first.",
     title: "Public gallery requests",
     summary:
       "Lets you ask for a book to appear in the public gallery. You approve each book, we remove personal details and a person reviews it. No likes or comments.",
@@ -145,6 +201,8 @@ export const disclosures: readonly Disclosure[] = [
     purpose: "analytics",
     recipient: "Our own product metrics (Workers Analytics Engine), first-party only",
     data: "Counts of product events, with no IDs, content or device details",
+    notice:
+      "Our own product metrics, only if you turn analytics on: anonymous counts of product events, with no IDs, names or content, kept by us and shared with no one.",
     title: "Product analytics",
     summary:
       "Lets us count anonymous product events (for example “a book was finished”) to improve Storybook Studio. No IDs, names or content, and nothing from a third party.",
@@ -156,12 +214,23 @@ export const disclosures: readonly Disclosure[] = [
     class: "prohibited",
     recipient: "Any vendor that trains on our data",
     data: "Anything",
+    notice: "We never let anyone, including us, train AI models on your child’s information.",
   },
   {
     id: "third_party_tracking",
     class: "prohibited",
     recipient: "Third-party analytics, pixels, attribution or ad SDKs",
     data: "Anything",
+    notice: "We never put third-party trackers, pixels or ad tools on your child’s screens.",
+  },
+  {
+    // Not integral under the FTC's 2025 preamble (90 FR 16950): disclosure
+    // for monetary or other consideration or for advertising (SS-53).
+    id: "advertising_or_sale",
+    class: "prohibited",
+    recipient: "Advertisers, data brokers or anyone paying for child data",
+    data: "Anything",
+    notice: "We never sell your child’s information or use it for advertising.",
   },
 ];
 
