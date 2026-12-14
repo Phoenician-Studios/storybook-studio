@@ -297,6 +297,19 @@ describe("signInChild", () => {
     expect(results).toContain("rate_limited");
   });
 
+  it("VPC withdrawn while a child is signed in sends the device back to the picker, still locked", async () => {
+    const fam = await familyWithChild("pin-withdrawn@example.test");
+    await startKidMode(auth, db, h(fam.cookie));
+    expect(await signInChild(auth, db, h(fam.cookie), fam.childId, "2468")).toBe("signed_in");
+    await revoke(db, fam.familyId, "vpc", fam.parentUserId);
+    expect(await getChildActor(auth, db, h(fam.cookie))).toBeNull();
+    expect(await getKidModeState(auth, db, h(fam.cookie))).toEqual({ state: "kid_mode", child: null });
+    expect(await getParentActor(auth, db, h(fam.cookie))).toBeNull();
+    // Granting VPC again brings the same child back; nothing else changed.
+    await grant(db, fam.familyId, ["vpc"], fam.parentUserId);
+    expect(await getChildActor(auth, db, h(fam.cookie))).toMatchObject({ childProfileId: fam.childId });
+  });
+
   it("a deleted profile sends the device back to the picker, still locked", async () => {
     const fam = await familyWithChild("pin-deleted@example.test");
     await startKidMode(auth, db, h(fam.cookie));

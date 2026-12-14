@@ -55,9 +55,25 @@ describe("/kids/home", () => {
     expect(getChildProfile).not.toHaveBeenCalled();
   });
 
-  it("cross-family: a policy refusal is not rendered", async () => {
+  it("cross-family: a policy refusal shows no profile, only the way out", async () => {
     currentChild.mockResolvedValue({ ...childA, familyId: "fam-b" });
     getChildProfile.mockRejectedValue(new AccessDeniedError("outside_family"));
-    await expect(Page()).rejects.toBeInstanceOf(AccessDeniedError);
+    const html = renderToStaticMarkup(await Page());
+    expect(html).not.toContain("Kid Aye");
+    expect(html).toContain("All done");
+  });
+
+  it("denied: consent withdrawn mid-session never traps the device", async () => {
+    currentChild.mockResolvedValue(childA);
+    getChildProfile.mockRejectedValue(new AccessDeniedError("consent_required"));
+    const html = renderToStaticMarkup(await Page());
+    expect(html).toContain("Ask a grown-up to help");
+    expect(html).toContain("All done");
+  });
+
+  it("other errors are not swallowed", async () => {
+    currentChild.mockResolvedValue(childA);
+    getChildProfile.mockRejectedValue(new Error("boom"));
+    await expect(Page()).rejects.toThrow("boom");
   });
 });

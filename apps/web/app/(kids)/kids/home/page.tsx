@@ -1,4 +1,4 @@
-import { getChildProfile } from "@storybook-studio/db/access";
+import { AccessDeniedError, getChildProfile, type ChildProfileView } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -22,7 +22,22 @@ export default async function KidHomePage() {
   const child = await currentChild();
   if (!child) redirect("/kids");
   const { db } = await getBindings();
-  const profile = await getChildProfile({ db, actor: child }, child.childProfileId);
+  let profile: ChildProfileView | null = null;
+  try {
+    profile = await getChildProfile({ db, actor: child }, child.childProfileId);
+  } catch (error) {
+    if (!(error instanceof AccessDeniedError)) throw error;
+  }
+  // The policy refused (the session layer already drops a child once VPC is
+  // gone, so this is a race): never trap the device, always offer "All done".
+  if (!profile) {
+    return (
+      <main className="mx-auto flex max-w-2xl flex-col items-start gap-6 px-4 py-10">
+        <h1 className="font-story text-4xl font-semibold">Ask a grown-up to help</h1>
+        <DoneButton />
+      </main>
+    );
+  }
 
   return (
     <main className="mx-auto flex max-w-2xl flex-col items-start gap-6 px-4 py-10">
@@ -39,14 +54,20 @@ export default async function KidHomePage() {
         </svg>
         Start a story
       </Link>
-      <form action={switchChildAction}>
-        <button type="submit" className={`inline-flex min-h-14 items-center gap-2.5 rounded-2xl border-2 border-sand bg-white px-5 text-lg font-bold text-ink ${focus}`}>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-            <path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" />
-          </svg>
-          All done
-        </button>
-      </form>
+      <DoneButton />
     </main>
+  );
+}
+
+function DoneButton() {
+  return (
+    <form action={switchChildAction}>
+      <button type="submit" className={`inline-flex min-h-14 items-center gap-2.5 rounded-2xl border-2 border-sand bg-white px-5 text-lg font-bold text-ink ${focus}`}>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+          <path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" />
+        </svg>
+        All done
+      </button>
+    </form>
   );
 }

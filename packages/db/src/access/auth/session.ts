@@ -2,6 +2,7 @@ import type { ChildActor, ParentActor } from "@storybook-studio/policy";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { childSession, parentUser } from "../../schema";
 import type { Database } from "../db";
+import { loadFamilyScope } from "../loaders";
 import type { ParentAuth } from "./parentAuth";
 
 /**
@@ -13,7 +14,11 @@ export interface VerifiedSession {
   /** Better Auth's session ID (`auth_session.id`). Never sent to the client. */
   readonly sessionId: string;
   readonly parent: ParentActor;
-  /** The kid-mode row on this session, or null when kid mode is off. */
+  /**
+   * The kid-mode row on this session, or null when kid mode is off. Its
+   * `childProfileId` is null while no child is signed in, and also while the
+   * family has no VPC on record.
+   */
   readonly kidMode: { readonly id: string; readonly childProfileId: string | null } | null;
 }
 
@@ -40,10 +45,15 @@ export async function resolveSession(auth: ParentAuth, db: Database, headers: He
     .select({ id: childSession.id, childProfileId: childSession.childProfileId })
     .from(childSession)
     .where(and(eq(childSession.authSessionId, session.session.id), eq(childSession.familyId, row.familyId)));
+  // A child acts only while the family has VPC (SS-61). If it was withdrawn
+  // while a child was signed in, the device drops back to the picker (still
+  // locked), where "I'm a grown-up" is always reachable.
+  const childProfileId =
+    kid?.childProfileId && (await loadFamilyScope(db, row.familyId)).consents.has("vpc") ? kid.childProfileId : null;
   return {
     sessionId: session.session.id,
     parent: { kind: "parent", parentUserId: row.id, familyId: row.familyId, grownUpPinVerified: false },
-    kidMode: kid ?? null,
+    kidMode: kid ? { id: kid.id, childProfileId } : null,
   };
 }
 
