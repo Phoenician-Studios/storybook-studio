@@ -297,6 +297,12 @@ export const rules: Rules = {
   // children and jobs never reach it.
   "staffArea.enter": staffOnly,
 
+  // Print rendering (SS-97): only the print job, on a book of any family.
+  // VPC is checked in decide (childDataActions); the approval, flags and
+  // holds are re-checked in SQL by the data-access layer when the job runs.
+  "printJob.render": (actor, _resource, relation) =>
+    relation === "system" && actor.kind === "system" && actor.job === "print" ? allow : deny("system_only"),
+
   // The nightly backup (SS-35): the whole database, exported to a private
   // bucket with a retention limit. Only the backup job; no person, staff
   // included, exports the database through the app.

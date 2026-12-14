@@ -5,7 +5,7 @@ import type { AccessContext } from "../context";
 
 // Wiping the live editing rooms of deleted books and pages (SS-121). D1
 // triggers queue a row in `book_room_deletion` whenever a book or a page is
-// deleted, whatever deleted it (migration 0020). The nightly retention job
+// deleted, whatever deleted it (migration 0021). The nightly retention job
 // runs `purgeDeletedBookRooms`, which asks each room to wipe itself (the whole
 // book) or drop the deleted pages from its document and its snapshots, then
 // deletes the rows. Rows of a family on legal hold wait, as for media.

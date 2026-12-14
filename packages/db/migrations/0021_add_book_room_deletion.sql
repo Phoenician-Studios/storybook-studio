@@ -7,7 +7,8 @@ CREATE TABLE `book_room_deletion` (
 );
 --> statement-breakpoint
 CREATE INDEX `book_room_deletion_book_idx` ON `book_room_deletion` (`book_id`);--> statement-breakpoint
-CREATE INDEX `book_room_deletion_queued_idx` ON `book_room_deletion` (`queued_at`);--> statement-breakpoint
+CREATE INDEX `book_room_deletion_queued_idx` ON `book_room_deletion` (`queued_at`);
+--> statement-breakpoint
 -- SS-121: hand-written (drizzle-kit doesn't model triggers). Every deleted
 -- book or page queues its live editing room for the nightly wipe, inside the
 -- deleting statement's own transaction, whichever code path deletes it. A

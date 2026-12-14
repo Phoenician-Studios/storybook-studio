@@ -13,7 +13,7 @@ Added 2026-12-14. Positions marked **interim** follow the interim legal position
 | Data access | `@storybook-studio/db/access/book-room` (`packages/db/src/access/bookRoom/`) | `openBookRoom`, `checkBookRoomAccess`, `writeBackPageText`, `purgeDeletedBookRooms`. The room never queries D1 itself |
 | Policy | `packages/policy`: `bookRoom` resource, `bookRoom.join`, `bookRoom.edit`, `bookRoom.purge` | Who may join, edit and wipe |
 | Client | `@storybook-studio/book-room/client` (`BookRoomClient`), `apps/web/lib/bookRoom/useBookRoom.ts` | Keeps a `Y.Doc` in sync over one WebSocket, reconnects with backoff, reports access and presence |
-| Wipe | `book_room_deletion` outbox (D1 triggers, migration 0020), the jobs Worker's `book-rooms` retention rule | Deletes a deleted book's room, or a deleted page from its room |
+| Wipe | `book_room_deletion` outbox (D1 triggers, migration 0021), the jobs Worker's `book-rooms` retention rule | Deletes a deleted book's room, or a deleted page from its room |
 
 The web app and the jobs Worker reach the room through a `BOOK_ROOM` binding (`script_name: storybook-studio-book-room-<env>`). The book-room Worker has no route and workers.dev is off.
 
@@ -78,7 +78,7 @@ The room stays inside the Workers Free plan: Durable Objects with the SQLite bac
 
 ## Retention
 
-Retention schedule row `live_editing` (packages/policy `retention.ts`, direct notice `direct-notice-2026-12-interim-9`): the live copy of a book's words and its saved versions are kept as long as the book, only the 50 most recent versions, and deleted with the book, the page or the child they belong to, within a day. Families on legal hold keep their rooms until the hold ends. **[ATTORNEY] Interim, pending attorney review:** the 50-version cap and the one-day wipe.
+Retention schedule row `live_editing` (packages/policy `retention.ts`, direct notice `direct-notice-2026-12-interim-10`): the live copy of a book's words and its saved versions are kept as long as the book, only the 50 most recent versions, and deleted with the book, the page or the child they belong to, within a day. Families on legal hold keep their rooms until the hold ends. **[ATTORNEY] Interim, pending attorney review:** the 50-version cap and the one-day wipe.
 
 ## For the editor (integration points)
 

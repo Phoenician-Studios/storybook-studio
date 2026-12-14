@@ -8,7 +8,7 @@ import { timestamp } from "./columns";
  * outbox whenever D1 deletes a book or a page, on every deletion path (a
  * parent deleting a child or the account, a withdrawal, an inactive account,
  * an untouched draft) and inside the same transaction: migration
- * 0020_add_book_room_deletion.sql. The nightly retention job
+ * 0021_add_book_room_deletion.sql. The nightly retention job
  * (`purgeDeletedBookRooms`) then wipes the room (a whole book) or removes the
  * page from it, and deletes the row. IDs and times only; no foreign keys, so
  * a row outlives what it points at. `family_id` is kept so a legal hold set

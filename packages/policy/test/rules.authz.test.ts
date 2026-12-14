@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { actions, can, childDataActions, decide, type Action } from "../src";
-import { bookA, bookIn, childA, childPage, coAuthorB, familyA, parentA, parentAWithPin, retarget, samples, scope } from "./fixtures";
+import { bookA, bookIn, childA, childPage, coAuthorB, familyA, parentA, parentAWithPin, printJob, retarget, samples, scope } from "./fixtures";
 
 describe("default deny", () => {
   it("denies an action the policy doesn't know", () => {
@@ -64,20 +64,23 @@ describe("children can't buy, share publicly or message", () => {
 });
 
 describe("child data needs verifiable parental consent (SS-61)", () => {
+  // Most child-data actions are the parent's own; print rendering (SS-97) is
+  // the print job's, so it is checked as that job, under the same VPC gate.
+  const actorFor = (action: Action) => (action === "printJob.render" ? printJob : parentAWithPin);
   const withConsents = (purposes: Parameters<typeof scope>[1]) =>
     <R extends (typeof samples)[Action]>(resource: R): R => retarget(resource, { family: () => scope("fam-a", purposes) });
 
   it("denies the family's own parent every child-data write until VPC is on record", () => {
     for (const action of childDataActions) {
       const resource = withConsents(["share_links", "gallery", "co_authors", "narration"])(samples[action]);
-      expect(decide(parentAWithPin, action, resource as never), action).toEqual({ allowed: false, reason: "consent_required" });
+      expect(decide(actorFor(action), action, resource as never), action).toEqual({ allowed: false, reason: "consent_required" });
     }
   });
 
   it("allows the same writes once VPC (and any separate consent the action needs) is granted", () => {
     for (const action of childDataActions) {
       const resource = withConsents(["vpc", "share_links", "gallery", "co_authors", "narration", "ai_features"])(samples[action]);
-      expect(decide(parentAWithPin, action, resource as never), action).toEqual({ allowed: true });
+      expect(decide(actorFor(action), action, resource as never), action).toEqual({ allowed: true });
     }
   });
 

@@ -95,6 +95,8 @@ export const database = { type: "database" } as const;
 export const backupJob: SystemActor = { kind: "system", job: "backup" };
 /** The nightly retention sweep (SS-66). */
 export const retentionJob: SystemActor = { kind: "system", job: "retention" };
+/** The print renderer (SS-97), the print-render queue's consumer. */
+export const printJob: SystemActor = { kind: "system", job: "print" };
 export const bookAssetByChild = assetOn(bookA, { kind: "child", childProfileId: "child-a" });
 
 /** Book A's live editing room (SS-121), family not on legal hold. */
@@ -173,6 +175,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "staffReview.viewContext": bookA,
   "staffReview.decide": bookA,
   "staffArea.enter": staffQueue,
+  "printJob.render": bookA,
   "database.backup": database,
   "media.purge": database,
   "aiQuota.purgeExpired": database,

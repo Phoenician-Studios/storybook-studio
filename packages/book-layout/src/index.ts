@@ -57,3 +57,16 @@ export {
   printedPages,
   type PrintedPages,
 } from "./pageCounts";
+export {
+  type PrintSpec,
+  type SpineSpec,
+  type CoverGeometry,
+  printSpecs,
+  interimPrintSpec,
+  PrintSpecMismatchError,
+  assertSpecMatchesLayout,
+  spineWidthIn,
+  coverGeometry,
+  interiorPageSizeIn,
+} from "./printSpec";
+export { type PlannedPage, type InteriorPlan, planInterior } from "./printPlan";

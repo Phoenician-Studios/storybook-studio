@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "9b2a2b73-2adc-4b79-92e7-e932a6cc2b7e",
+  "id": "eb5d0a37-4364-460e-adb0-f73820f1dc2a",
   "prevId": "641847e2-4f90-4ca6-b263-fe5176f23948",
   "tables": {
     "account_deletion": {
@@ -1467,66 +1467,6 @@
           "value": "\"book\".\"review_hold\" in ('needs_review', 'blocked')"
         }
       }
-    },
-    "book_room_deletion": {
-      "name": "book_room_deletion",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "book_id": {
-          "name": "book_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "page_id": {
-          "name": "page_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "family_id": {
-          "name": "family_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "queued_at": {
-          "name": "queued_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "book_room_deletion_book_idx": {
-          "name": "book_room_deletion_book_idx",
-          "columns": [
-            "book_id"
-          ],
-          "isUnique": false
-        },
-        "book_room_deletion_queued_idx": {
-          "name": "book_room_deletion_queued_idx",
-          "columns": [
-            "queued_at"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
     },
     "child_profile": {
       "name": "child_profile",
@@ -3782,6 +3722,20 @@
           "notNull": false,
           "autoincrement": false
         },
+        "cover_pdf_asset_id": {
+          "name": "cover_pdf_asset_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "rendered_at": {
+          "name": "rendered_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "carrier": {
           "name": "carrier",
           "type": "text",
@@ -3805,6 +3759,13 @@
         },
         "shipped_at": {
           "name": "shipped_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "delivered_at": {
+          "name": "delivered_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
@@ -3868,6 +3829,19 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
+        },
+        "print_job_cover_pdf_asset_id_asset_id_fk": {
+          "name": "print_job_cover_pdf_asset_id_asset_id_fk",
+          "tableFrom": "print_job",
+          "tableTo": "asset",
+          "columnsFrom": [
+            "cover_pdf_asset_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3875,7 +3849,7 @@
       "checkConstraints": {
         "print_job_status_check": {
           "name": "print_job_status_check",
-          "value": "\"print_job\".\"status\" in ('queued', 'rendering', 'preflight_failed', 'submitted', 'in_production', 'shipped', 'delivered', 'failed', 'cancelled')"
+          "value": "\"print_job\".\"status\" in ('queued', 'rendering', 'rendered', 'preflight_failed', 'submitted', 'in_production', 'shipped', 'delivered', 'failed', 'cancelled')"
         }
       }
     },

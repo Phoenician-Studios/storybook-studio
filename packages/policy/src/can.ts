@@ -44,12 +44,14 @@ export const childDataActions: readonly Action[] = [
   "aiVersion.keepOriginal",
   "asset.upload",
   "order.create",
+  "printJob.render",
   "bookRoom.join",
   "bookRoom.edit",
 ];
 
 export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Action[] } = {
   backup: ["database.backup"],
+  print: ["printJob.render"],
   retention: [
     "media.purge",
     "childData.remindWithdrawn",

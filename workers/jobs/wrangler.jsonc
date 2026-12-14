@@ -24,6 +24,8 @@
   "name": "storybook-studio-jobs-local",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
+  // @cloudflare/puppeteer (Browser Rendering, SS-97) needs the Node.js APIs.
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": false,
   // Workers Logs and Issues (SS-35). Invocation logs are kept here: a queue
@@ -70,6 +72,10 @@
       "migrations_dir": "../../packages/db/migrations"
     }
   ],
+  // Browser Rendering for the print renderer (SS-97, src/print/renderer.ts).
+  // Free plan limits apply (10 browser-minutes a day, 3 browsers at once);
+  // one browser per job, print-render max_concurrency 2. No paid plan.
+  "browser": { "binding": "BROWSER" },
   "r2_buckets": [
     {
       "binding": "BACKUPS",
@@ -201,6 +207,10 @@
           "database_id": "b55af0f6-27d7-4f7f-a8f3-7fd0def514e3"
         }
       ],
+      // Browser Rendering for the print renderer (SS-97, src/print/renderer.ts).
+      // Free plan limits apply (10 browser-minutes a day, 3 browsers at once);
+      // one browser per job, print-render max_concurrency 2. No paid plan.
+      "browser": { "binding": "BROWSER" },
       "r2_buckets": [
         {
           "binding": "BACKUPS",
@@ -332,6 +342,10 @@
           "database_id": "ef29a0da-2345-45dd-9eec-e07df5f99a34"
         }
       ],
+      // Browser Rendering for the print renderer (SS-97, src/print/renderer.ts).
+      // Free plan limits apply (10 browser-minutes a day, 3 browsers at once);
+      // one browser per job, print-render max_concurrency 2. No paid plan.
+      "browser": { "binding": "BROWSER" },
       "r2_buckets": [
         {
           "binding": "BACKUPS",
@@ -463,6 +477,10 @@
           "database_id": "153a1e4b-3beb-4934-9703-3f85495fc332"
         }
       ],
+      // Browser Rendering for the print renderer (SS-97, src/print/renderer.ts).
+      // Free plan limits apply (10 browser-minutes a day, 3 browsers at once);
+      // one browser per job, print-render max_concurrency 2. No paid plan.
+      "browser": { "binding": "BROWSER" },
       "r2_buckets": [
         {
           "binding": "BACKUPS",

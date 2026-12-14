@@ -5,6 +5,7 @@ import {
   assetOn,
   backupJob,
   retentionJob,
+  printJob,
   database,
   bookA,
   bookA2,
@@ -464,6 +465,16 @@ const cases: Case[] = [
   c("retention.purgeDataExports", admin, database, "system_only", "staff"),
   c("retention.purgeDataExports", backupJob, database, "system_not_allowed", "the backup job"),
 
+  // Print rendering (SS-97): the print job only, and only while the family has VPC.
+  c("printJob.render", printJob, bookA, true, "the print job, family with VPC"),
+  c("printJob.render", printJob, bookIn(famANoConsent), "consent_required", "the print job, family without VPC (consent withdrawn)"),
+  c("printJob.render", retentionJob, bookA, "system_not_allowed", "the retention job can't render"),
+  c("printJob.render", backupJob, bookA, "system_not_allowed", "the backup job can't render"),
+  c("printJob.render", parentAWithPin, bookA, "system_only", "a parent, even with the PIN"),
+  c("printJob.render", childA, bookA, "system_only", "a child"),
+  c("printJob.render", admin, bookAUnderReview, "system_only", "staff, even on a book under review"),
+  c("book.read", printJob, bookA, "system_not_allowed", "the print job reads only through printJob.render"),
+  c("media.purge", printJob, database, "system_not_allowed", "the print job can't purge media"),
   // The nightly database backup (SS-35): the backup job only.
   c("database.backup", backupJob, database, true, "the nightly backup job"),
   c("database.backup", admin, database, "system_only", "staff can't export the database through the app"),
@@ -519,6 +530,7 @@ describe("authorization matrix", () => {
     "legalHold.expire",
     "retention.deleteAccount",
     "retention.purgeClosedAccount",
+    "printJob.render",
   ];
   // Legal holds (SS-167): family-scoped but staff-only, so other families get staff_only too.
   const staffOnly: readonly Action[] = ["legalHold.read", "legalHold.set", "legalHold.clear"];

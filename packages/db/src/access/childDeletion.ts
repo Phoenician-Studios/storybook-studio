@@ -1,5 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
-import { asset, auditLog, book, childProfile, family, page } from "../schema";
+import { asset, auditLog, book, childProfile, family, page, printJob } from "../schema";
 import { and, eq } from "drizzle-orm";
 import type { Database } from "./db";
 import { dataExportDeletionStatements } from "./dataExport/store";
@@ -56,8 +56,9 @@ export function childPages(familyId: string, childProfileId: string): SQL {
 
 /**
  * Assets that go with the child: what they made, the files on their pages
- * (the AI versions of their drawings included, SS-86), and everything in
- * books only they worked on.
+ * (the AI versions of their drawings included, SS-86), everything in books
+ * only they worked on, and the print files (SS-97) of every book they worked
+ * on, since those PDFs hold their pages and their nickname.
  */
 export function childAssets(familyId: string, childProfileId: string): SQL {
   const pages = childPages(familyId, childProfileId);
@@ -66,7 +67,8 @@ export function childAssets(familyId: string, childProfileId: string): SQL {
     OR asset.book_id IN ${childOnlyBooks(familyId, childProfileId)}
     OR asset.id IN (SELECT drawing_asset_id FROM page WHERE id IN ${pages} AND drawing_asset_id IS NOT NULL)
     OR asset.id IN (SELECT narration_asset_id FROM page WHERE id IN ${pages} AND narration_asset_id IS NOT NULL)
-    OR asset.id IN (SELECT asset_id FROM ai_version WHERE page_id IN ${pages}))`;
+    OR asset.id IN (SELECT asset_id FROM ai_version WHERE page_id IN ${pages})
+    OR (asset.kind = 'print_pdf' AND asset.book_id IN (SELECT book_id FROM contributor WHERE child_profile_id = ${childProfileId})))`;
 }
 
 export interface ChildDeletion {
@@ -110,6 +112,17 @@ export function childDeletionStatements(db: Database, d: ChildDeletion) {
     WHERE EXISTS (SELECT 1 FROM child_profile WHERE id = ${childProfileId} AND family_id = ${familyId}) AND ${guard}`);
   return [
     audit,
+    // Print renders of the child's books (SS-97) go back to `queued`: their files are deleted below, and a
+    // render in progress must not store PDFs that still hold the child's pages (savePrintRender needs
+    // `rendering`). Jobs already at the printer are left alone.
+    db
+      .update(printJob)
+      .set({ status: "queued", pdfAssetId: null, coverPdfAssetId: null, renderedAt: null, updatedAt: new Date(now) })
+      .where(
+        sql`${printJob.status} IN ('rendering', 'rendered', 'preflight_failed') AND ${printJob.orderItemId} IN (
+          SELECT oi.id FROM order_item oi JOIN book b ON b.id = oi.book_id
+          WHERE b.family_id = ${familyId} AND oi.book_id IN (SELECT book_id FROM contributor WHERE child_profile_id = ${childProfileId})) AND ${guard}`,
+      ),
     queueAssetMedia(db, d.requestId, sql`(${assets}) AND ${guard}`),
     ...dataExportDeletionStatements(db, familyId, d.requestId, guard),
     db.delete(asset).where(sql`(${assets}) AND ${guard}`),

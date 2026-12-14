@@ -145,8 +145,15 @@
     {
       "idx": 20,
       "version": "6",
-      "when": 1797281576402,
-      "tag": "0020_add_book_room_deletion",
+      "when": 1797281271348,
+      "tag": "0020_add_print_render",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797283746632,
+      "tag": "0021_add_book_room_deletion",
       "breakpoints": true
     }
   ]

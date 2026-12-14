@@ -1,3 +1,5 @@
+import type { BrowserBinding } from "./print/renderer";
+
 // The parts of the Workers runtime API this Worker uses, typed structurally.
 // Declaring them here (instead of pulling in @cloudflare/workers-types as
 // globals) keeps the Node types used by the tests free of clashes, and lets
@@ -105,6 +107,12 @@ export interface Env {
    * (SS-115, no IDs). Optional: local runs and tests have none.
    */
   readonly RETENTION_METRICS?: AnalyticsDataset;
+  /**
+   * Browser Rendering (SS-97), for the print renderer (src/print/renderer.ts).
+   * Optional: local runs and tests have none, and the print job then retries
+   * and dead-letters rather than print without it.
+   */
+  readonly BROWSER?: BrowserBinding;
   /** The environment's D1 database ID, for the export API (public: it's in wrangler.jsonc). */
   readonly D1_DATABASE_ID?: string;
   /** Account ID, passed at deploy time (`--var`), never committed. */

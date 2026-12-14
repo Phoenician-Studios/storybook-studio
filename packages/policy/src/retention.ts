@@ -88,6 +88,24 @@ export const retentionPeriods = {
    */
   orderRecordDays: 2555,
   /**
+   * Print PDFs (SS-97) are deleted this many days after the print job was
+   * delivered: 60 days, so a reprint claim (21 days after delivery, interim
+   * legal positions SS-101) can still use the same file. INTERIM, pending
+   * attorney review (Confluence 6750209, SS-115 schedule).
+   */
+  printFileAfterDeliveryDays: 60,
+  /**
+   * Backstop when no delivery is recorded: this many days after shipping
+   * (60 days after delivery, plus up to 30 days in transit). INTERIM.
+   */
+  printFileAfterShipDays: 90,
+  /**
+   * After a print job is cancelled or fails: nothing will be printed or
+   * reprinted, so the file goes soon; 30 days lets support re-check a failed
+   * job. INTERIM, pending attorney review (§312.10 data minimization).
+   */
+  printFileAfterCancelDays: 30,
+  /**
    * A parent's download ZIP (SS-166: the JSON plus the children's drawings
    * and recordings) is deleted as soon as its download finishes, and at the
    * latest this many hours after it was made. INTERIM, pending attorney
@@ -370,12 +388,14 @@ export const retentionSchedule: readonly RetentionRow[] = [
       "A hold pauses normal deletion; when it ends, normal deletion resumes automatically. The record that a hold existed (dates only, no content) is deleted 3 years after it ends",
   },
   {
+    // SS-97: the interior and cover PDFs in R2 (asset kind `print_pdf`).
+    // INTERIM, pending attorney review (Confluence 6750209, SS-115 schedule:
+    // "ours: 60 days after delivery"). The `print-files` rule deletes them.
     id: "print_files",
-    data: "The print file of a book you order",
-    keptFor: "Ours: 60 days after delivery, for reprint claims. Our print partner’s: at most 30 days after shipping",
-    deletion: "Deleted automatically",
-    notEnforcedByJob:
-      "No print files exist yet: print rendering (the print-render queue) is a skeleton. The ticket that renders print PDFs adds the rule (60 days after delivery) before printing launches.",
+    data: "The print files (PDFs) of a book you order",
+    keptFor:
+      "Ours: 60 days after delivery, for reprint claims (90 days after shipping if no delivery is recorded); 30 days after an order is cancelled or fails. Our print partner’s: at most 30 days after shipping",
+    deletion: "Deleted automatically, and always with the book, or when you delete your child’s profile or your account",
   },
   {
     id: "consent_records",

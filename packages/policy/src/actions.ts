@@ -216,6 +216,14 @@ export interface ActionResourceMap {
    */
   "staffArea.enter": StaffQueueResource;
 
+  /**
+   * Render a book's print files (SS-97): load its pages, drawings and cover
+   * for one print job, and store the interior and cover PDFs. The print job
+   * only, and only while the family has VPC. The data-access layer also
+   * requires an approved book with no open flag, review hold or legal hold.
+   */
+  "printJob.render": BookResource;
+
   /** Export the whole database to the private backup bucket (SS-35). The backup job only. */
   "database.backup": DatabaseResource;
   /**
@@ -378,6 +386,7 @@ const actionList = {
   "staffReview.viewContext": true,
   "staffReview.decide": true,
   "staffArea.enter": true,
+  "printJob.render": true,
   "database.backup": true,
   "media.purge": true,
   "aiQuota.purgeExpired": true,
