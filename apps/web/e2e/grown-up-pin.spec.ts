@@ -67,7 +67,10 @@ test("the grown-up PIN gates consent and AI-level changes, and is changed with t
   await setGrownUpPin(page, "5082");
   await page.goto("/settings/grown-up-pin");
   await page.getByRole("button", { name: "Lock now" }).click();
+  // Wait for the lock to land before leaving the page.
+  await page.waitForURL("**/family?locked=1");
   await page.goto("/family/children");
+  await expect(page.getByRole("heading", { name: "Enter your grown-up PIN" }).first()).toBeVisible();
   await unlockGate(page);
   await page.waitForURL("**/family/children?pinError=wrong_pin");
   await unlockGate(page, "5082");
