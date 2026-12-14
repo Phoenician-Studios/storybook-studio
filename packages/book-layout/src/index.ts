@@ -21,3 +21,29 @@ export {
   isInSafeArea,
 } from "./layouts";
 export { exportPixelSize } from "./export";
+export {
+  themeIds,
+  type ThemeId,
+  type Theme,
+  themes,
+  isThemeId,
+  borderStyles,
+  type BorderStyle,
+  printFonts,
+  type PrintFont,
+  borderBox,
+  BORDER_INSET_IN,
+  BORDER_WIDTH_IN,
+  BORDER_FITS_MARGIN,
+  contrastRatio,
+} from "./themes";
+export {
+  type AgeBand,
+  type Author,
+  type ChildAuthor,
+  type GrownUpAuthor,
+  type KeepsakePage,
+  aboutTheAuthorPage,
+  copyrightPage,
+  joinNames,
+} from "./keepsakes";

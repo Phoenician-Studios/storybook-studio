@@ -1,6 +1,6 @@
 # packages/book-layout/CLAUDE.md
 
-Page geometry for every book: trim sizes, bleed, safe area and the four page layouts. The editor, the preview (SS-94) and the print renderer (SS-97) all read their boxes from here, so the preview matches print. The root `CLAUDE.md` rules apply here in full.
+Page geometry for every book: trim sizes, bleed, safe area and the four page layouts, plus themes (fonts, colors, page borders) and the generated keepsake pages (About the Author, copyright). The editor, the preview (SS-94) and the print renderer (SS-97) all read their boxes from here, so the preview matches print. The root `CLAUDE.md` rules apply here in full.
 
 ## Rules for this package
 
@@ -9,6 +9,8 @@ Page geometry for every book: trim sizes, bleed, safe area and the four page lay
 - **Ids match the D1 enums**: `trimIds` matches `printProducts` and `layoutIds` matches `pageLayouts` in `packages/db/src/schema/enums.ts`. Change both together.
 - Text boxes always sit inside one page's safe area, never across a spread's gutter. The tests check this for every trim and layout; keep them passing when you add one.
 - Changing a size or margin changes printed books. Check it against the print vendor's spec and say so in the PR.
+- **Themes** use only fonts under a license that allows print embedding (OFL), and their cover text must meet 4.5:1 contrast (tested). Every theme needs a vendor print test before launch (SS-44).
+- **Keepsake pages** show a child by nickname and age band only. `ChildAuthor` has no other fields on purpose: don't add any.
 
 ## Commands (run from the repo root)
 
