@@ -147,7 +147,7 @@ Like parent sign-in, staff sign-in, enrollment and the operator functions run be
 - **Production and dev Access applications** on `/admin` (steps above), when those Workers get a hostname (SS-47). Until then they have no public route at all.
 - **Verify the Access JWT in the Worker** on `/admin` (team domain and application AUD as vars), so a misconfigured Access application fails closed in the app too.
 - **Smoke check:** add `/admin/sign-in` and `/admin/api/auth/sign-in/email` to `npm run smoke:staging`'s list of paths that must redirect to the Access login.
-- **SS-110:** replace the legal-hold CLI's `set` and `clear` with the admin UI; send staff to `/admin/review` after sign-in instead of `/admin/account`.
+- **SS-110:** send staff to `/admin/review` after sign-in (done in SS-110). Still open: replace the legal-hold CLI's `set` and `clear` with the admin UI.
 - **Roles:** only `admin` today. A narrower role (for example print QA only) needs a policy change: `AdminActor` has no role field yet.
 - **QR code** on the enrollment page: today it shows an `otpauth://` link and the setup key; a self-hosted QR renderer would help desktop enrollment.
 - **[ATTORNEY]** The staff retention periods and the decision to keep no IP addresses (above).

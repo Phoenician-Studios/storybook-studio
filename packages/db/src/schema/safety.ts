@@ -12,6 +12,7 @@ import {
   moderationFields,
   moderationSources,
   moderationStatuses,
+  reviewDecisions,
 } from "./enums";
 import { childProfile, family, parentUser } from "./family";
 
@@ -45,6 +46,13 @@ export const moderationFlag = sqliteTable(
       .notNull()
       .$defaultFn(() => new Date()),
     resolvedAt: timestamp("resolved_at"),
+    /** The reviewer's latest decision (SS-110), else null. See `reviewDecisions`. */
+    decision: text("decision", { enum: reviewDecisions }),
+    /** The staff member who escalated the flag (SS-110); a different reviewer must close it. */
+    escalatedBy: text("escalated_by"),
+    escalatedAt: timestamp("escalated_at"),
+    /** When the reviewer's latest decision was made (SS-110). */
+    decidedAt: timestamp("decided_at"),
   },
   (t) => [
     index("moderation_flag_status_idx").on(t.status, t.createdAt),
@@ -54,6 +62,7 @@ export const moderationFlag = sqliteTable(
     check("moderation_flag_status_check", oneOf(t.status, moderationStatuses)),
     check("moderation_flag_ai_feature_check", oneOf(t.aiFeature, aiUseFeatures)),
     check("moderation_flag_field_check", oneOf(t.field, moderationFields)),
+    check("moderation_flag_decision_check", oneOf(t.decision, reviewDecisions)),
   ],
 );
 

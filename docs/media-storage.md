@@ -19,7 +19,7 @@ A signed URL is a same-origin path, `/media/<token>`, served by `apps/web/app/me
 
 1. **Issue.** A data-access function checks the policy, then signs a token:
    - `issueAssetDownloadUrl(ctx, media, assetId)` after `asset.read`.
-   - `createAssetUpload(ctx, media, bookId, { kind, contentType, byteSize })` after `asset.upload`, which requires verifiable parental consent (`vpc`). It creates the `asset` row as `pending`.
+   - `createAssetUpload(ctx, media, bookId, { kind, contentType, byteSize })` after `asset.upload`, which requires verifiable parental consent (`vpc`). It creates the `asset` row as `pending`. The editor uses it for a page's drawing PNG, then `setPageDrawing` puts the file on the page and deletes the one it replaces (SS-73).
 2. **Redeem.** The route passes the token to `readSignedMedia` (GET) or `writeSignedMedia` (PUT) in `@storybook-studio/db/access`. They check the HMAC signature, the expiry and the operation, then re-check the `asset` row, and only then stream from or write to R2 through the binding.
 
 | Property | Value |

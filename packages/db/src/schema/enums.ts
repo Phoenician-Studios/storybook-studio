@@ -96,6 +96,20 @@ export const moderationCategories = [
 export const moderationStatuses = ["open", "resolved", "dismissed"] as const;
 
 /**
+ * A reviewer's decision on a moderation flag (SS-110). `approved` and
+ * `blocked` resolve the flag; `change_requested` and `escalated` keep it open.
+ */
+export const reviewDecisions = ["approved", "blocked", "change_requested", "escalated"] as const;
+
+/**
+ * Why a book is held for staff review apart from its open flags (SS-110).
+ * `needs_review`: the retention backstop deleted a flag nobody resolved, so
+ * the book stays held until a reviewer looks. `blocked`: a reviewer blocked
+ * it. Only a reviewer clears either. No content, just the marker.
+ */
+export const reviewHolds = ["needs_review", "blocked"] as const;
+
+/**
  * Which piece of a book's own story text a text-filter flag (source
  * `text_filter`, SS-106) is about. The flag names the field and points at the
  * book (and the page, for page text and suggestions); it never copies the text.

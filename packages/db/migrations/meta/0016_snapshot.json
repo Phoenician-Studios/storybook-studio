@@ -1,90 +1,9 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "35a94052-24b1-43e2-b0cb-3b5fbd40b796",
+  "id": "54d83f2a-52c9-48c6-bcb8-fe102ff043f0",
   "prevId": "48833f0d-0742-4713-9e5f-848ea1637b06",
   "tables": {
-    "account_deletion": {
-      "name": "account_deletion",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "family_id": {
-          "name": "family_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'pending'"
-        },
-        "requested_at": {
-          "name": "requested_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "completed_at": {
-          "name": "completed_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "account_deletion_one_per_family": {
-          "name": "account_deletion_one_per_family",
-          "columns": [
-            "family_id"
-          ],
-          "isUnique": true
-        },
-        "account_deletion_status_idx": {
-          "name": "account_deletion_status_idx",
-          "columns": [
-            "status",
-            "completed_at"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "account_deletion_family_id_family_id_fk": {
-          "name": "account_deletion_family_id_family_id_fk",
-          "tableFrom": "account_deletion",
-          "tableTo": "family",
-          "columnsFrom": [
-            "family_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "account_deletion_status_check": {
-          "name": "account_deletion_status_check",
-          "value": "\"account_deletion\".\"status\" in ('pending', 'completed')"
-        }
-      }
-    },
     "address": {
       "name": "address",
       "columns": {
@@ -1368,6 +1287,35 @@
           "notNull": false,
           "autoincrement": false
         },
+        "review_hold": {
+          "name": "review_hold",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "review_hold_at": {
+          "name": "review_hold_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "review_hold_by": {
+          "name": "review_hold_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "review_hold_two_reviewers": {
+          "name": "review_hold_two_reviewers",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "last_edited_at": {
           "name": "last_edited_at",
           "type": "integer",
@@ -1432,6 +1380,10 @@
         "book_status_check": {
           "name": "book_status_check",
           "value": "\"book\".\"status\" in ('draft', 'review', 'approved', 'printed')"
+        },
+        "book_review_hold_check": {
+          "name": "book_review_hold_check",
+          "value": "\"book\".\"review_hold\" in ('needs_review', 'blocked')"
         }
       }
     },
@@ -2803,6 +2755,34 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "decision": {
+          "name": "decision",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "escalated_by": {
+          "name": "escalated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "escalated_at": {
+          "name": "escalated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -2898,6 +2878,10 @@
         "moderation_flag_field_check": {
           "name": "moderation_flag_field_check",
           "value": "\"moderation_flag\".\"field\" in ('page_text', 'book_title', 'cover_title', 'back_blurb', 'dedication', 'suggestion')"
+        },
+        "moderation_flag_decision_check": {
+          "name": "moderation_flag_decision_check",
+          "value": "\"moderation_flag\".\"decision\" in ('approved', 'blocked', 'change_requested', 'escalated')"
         }
       }
     },

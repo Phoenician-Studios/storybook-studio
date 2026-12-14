@@ -1,4 +1,4 @@
-import { and, asc, eq, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { asset, auditLog, book, childProfile, family, mediaDeletion, moderationFlag, retentionWarning } from "../../schema";
 import { authorize } from "../authorize";
 import { childDeletionStatements, notOnLegalHold } from "../childDeletion";
@@ -8,6 +8,7 @@ import { AccessDeniedError } from "../errors";
 import { loadFamilyScope } from "../loaders";
 import type { MediaBucket } from "../media/context";
 import { purgeQueuedMedia, queueAssetMedia } from "../media/purge";
+import { jobReviewer, twoReviewerCategories } from "../reviewRules";
 import { cutoffs, hasChildDataOrBooks, lastGrownUpActivity, nightlyLimit, retentionJobActorId } from "./shared";
 
 // The retention deletions (SS-115), run nightly by the retention job. Each
@@ -220,9 +221,15 @@ function isGrantedOf(familyId: SQL): SQL {
 
 /**
  * Moderation flags resolved (or dismissed) more than `moderationFlagDays`
- * (12 months) ago, and, as a backstop while nothing resolves flags (SS-110),
- * flags never resolved more than `moderationFlagUnresolvedDays` (24 months)
- * after they were raised. IDs only, no content. Retention job only.
+ * (12 months) ago, and, as a backstop, flags never resolved more than
+ * `moderationFlagUnresolvedDays` (24 months) after they were raised. IDs
+ * only, no content. Retention job only.
+ *
+ * An unresolved flag that holds its book (any source except AI output) still
+ * means nobody has reviewed the book. So in the same batch as the deletion,
+ * the book gets a `needs_review` hold (SS-110): the release gate keeps
+ * refusing it, and only a reviewer clears the hold. The hold is a marker on
+ * the book (no content) and goes with the book.
  */
 export async function purgeResolvedModerationFlags(ctx: AccessContext, now: number = Date.now()): Promise<RetentionPurgeResult> {
   const c = cutoffs(now);
@@ -238,13 +245,59 @@ export async function purgeResolvedModerationFlags(ctx: AccessContext, now: numb
   let deleted = 0;
   for (const { familyId } of families) {
     await authorizePurge(ctx, familyId, "moderation_flag", null);
-    const removed = await ctx.db
-      .delete(moderationFlag)
-      .where(and(eq(moderationFlag.familyId, familyId), due, notOnLegalHold(familyId)))
-      .returning({ id: moderationFlag.id });
+    const safetyFlag = sql`EXISTS (SELECT 1 FROM moderation_flag f
+      WHERE ${unresolvedFlagOfBook(familyId, c.unresolvedFlagBy)}
+        AND (f.category IN (${sql.join(twoReviewerCategories.map((cat) => sql`${cat}`), sql`, `)}) OR f.escalated_by IS NOT NULL))`;
+    // The holds below are `provenanceAfterBackstop` (reviewRules.ts) written
+    // in SQL; the table-driven test in staffReview.authz.test.ts checks they agree.
+    const [, , removed] = await ctx.db.batch([
+      // A book already held for another reason keeps its hold, but an
+      // unreviewed child-safety or escalated flag deleted now adds the two-reviewer mark
+      // and hands the hold back to the job: a reviewer escalates it and a
+      // different one lifts it (Codex, PR #45). Runs before the new holds
+      // below, which carry the mark themselves.
+      ctx.db
+        .update(book)
+        .set({ reviewHoldTwoReviewers: true, reviewHoldBy: jobReviewer })
+        .where(and(eq(book.familyId, familyId), isNotNull(book.reviewHold), eq(book.reviewHoldTwoReviewers, false), notOnLegalHold(familyId), safetyFlag)),
+      ctx.db
+        .update(book)
+        .set({
+          reviewHold: "needs_review",
+          reviewHoldAt: new Date(now),
+          reviewHoldBy: jobReviewer,
+          // A child-safety or escalated flag nobody resolved keeps the second-reviewer rule on the hold (SS-109, staffReview.ts).
+          reviewHoldTwoReviewers: safetyFlag,
+        })
+        .where(
+          and(
+            eq(book.familyId, familyId),
+            isNull(book.reviewHold),
+            notOnLegalHold(familyId),
+            sql`EXISTS (SELECT 1 FROM moderation_flag f WHERE ${unresolvedFlagOfBook(familyId, c.unresolvedFlagBy)})`,
+          ),
+        ),
+      ctx.db
+        .delete(moderationFlag)
+        .where(and(eq(moderationFlag.familyId, familyId), due, notOnLegalHold(familyId)))
+        .returning({ id: moderationFlag.id }),
+    ]);
     deleted += removed.length;
   }
   return { deleted, held, filesPending: 0 };
+}
+
+/**
+ * SQL, inside `FROM moderation_flag f`: f is an unresolved flag past the
+ * backstop that holds the book being updated (any source but AI output), on
+ * the book itself, one of its pages or one of its assets.
+ */
+function unresolvedFlagOfBook(familyId: string, unresolvedBy: number): SQL {
+  return sql`f.family_id = ${familyId} AND f.status = 'open' AND f.source <> 'ai_output'
+    AND f.resolved_at IS NULL AND f.created_at <= ${unresolvedBy}
+    AND coalesce(f.book_id,
+      (SELECT p.book_id FROM page p WHERE p.id = f.page_id),
+      (SELECT a.book_id FROM asset a WHERE a.id = f.asset_id)) = ${book.id}`;
 }
 
 export interface DeletionWindowStatus {

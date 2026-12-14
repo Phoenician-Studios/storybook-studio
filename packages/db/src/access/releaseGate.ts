@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { book, cover, moderationFlag, page } from "../schema";
 import { authorize } from "./authorize";
 import { getBook, type BookView } from "./books";
@@ -11,8 +11,10 @@ import { authorizeFlagging, flagStatements, openBookFlagsWhere, scanStoryText, t
 // published, every piece of its story text is scanned again, and the book
 // must have no open moderation flag. A flagged book needs review first: the
 // admin review queue (SS-110) resolves flags, and the gate then lets it
-// through. Personal-information and profanity flags also clear when the
-// words are taken out (storyText.ts).
+// through. Profanity flags also clear when the words are taken out
+// (storyText.ts); personal-information flags only a reviewer clears
+// (SS-110). A review hold on the book (`needs_review` from the retention
+// backstop, `blocked` by a reviewer) holds it too, until a reviewer clears it.
 //
 // `approveBook` is the parent approval gate (book.approve, grown-up PIN).
 // Share links (book.createShareLink), the gallery (book.publishToGallery) and
@@ -29,16 +31,32 @@ export interface PersonalInfoSpot {
   readonly pagePosition: number | null;
 }
 
+/** Where a reviewer asked for a change (SS-110), for the parent's review list. Never the text or the category. */
+export interface ChangeRequestSpot {
+  /** The story-text field, or null for a flag on a picture. */
+  readonly field: StoryTextField | null;
+  readonly pagePosition: number | null;
+}
+
 export interface ReleaseCheck {
   /** True when nothing holds the book: it may be approved, shared or published. */
   readonly cleared: boolean;
-  /** Open personal-information flags, so the parent can look at those pages. */
+  /**
+   * Open personal-information flags, so the parent can look at those pages.
+   * Taking the words out doesn't clear one: a reviewer does (SS-110).
+   */
   readonly personalInfo: readonly PersonalInfoSpot[];
+  /**
+   * Where a reviewer asked the family to change something (SS-110), other
+   * than personal information (listed above). Field and page only.
+   */
+  readonly changesRequested: readonly ChangeRequestSpot[];
   /**
    * True when any other flag holds the book. The parent sees only a generic
    * "being checked" message: never the category, since telling a family that
    * a disclosure was flagged could put a child at risk (interim legal
-   * positions, SS-109).
+   * positions, SS-109). A review hold on the book (`needs_review`,
+   * `blocked`, SS-110) counts here too, with the same generic message.
    */
   readonly otherReview: boolean;
 }
@@ -90,24 +108,34 @@ export async function checkBookForRelease(ctx: AccessContext, bookId: string, ac
 }
 
 async function openFlagsCheck(ctx: AccessContext, bookId: string): Promise<ReleaseCheck> {
-  const open = await ctx.db
-    .select({ category: moderationFlag.category, source: moderationFlag.source, field: moderationFlag.field, pageId: moderationFlag.pageId })
-    .from(moderationFlag)
-    .where(openBookFlagsWhere(bookId));
+  const [open, [held]] = await ctx.db.batch([
+    ctx.db
+      .select({
+        category: moderationFlag.category,
+        source: moderationFlag.source,
+        field: moderationFlag.field,
+        pageId: moderationFlag.pageId,
+        decision: moderationFlag.decision,
+      })
+      .from(moderationFlag)
+      .where(openBookFlagsWhere(bookId)),
+    ctx.db.select({ hold: book.reviewHold }).from(book).where(eq(book.id, bookId)),
+  ]);
+  const onHold = held?.hold !== null && held?.hold !== undefined;
 
   const spots = open.filter((f) => f.source === "text_filter" && f.category === "personal_info" && f.field !== null);
-  const pageIds = [...new Set(spots.map((s) => s.pageId).filter((id): id is string => id !== null))];
+  const requested = open.filter((f) => f.decision === "change_requested" && !spots.includes(f));
+  const pageIds = [...new Set([...spots, ...requested].map((s) => s.pageId).filter((id): id is string => id !== null))];
   const positions = new Map(
     pageIds.length === 0
       ? []
       : (await ctx.db.select({ id: page.id, position: page.position }).from(page).where(inArray(page.id, pageIds))).map((p) => [p.id, p.position]),
   );
-  const personalInfo = spots.map((s) => ({
-    field: s.field as StoryTextField,
-    pagePosition: s.pageId === null ? null : (positions.get(s.pageId) ?? null),
-  }));
-  const otherReview = open.length > spots.length;
-  return { cleared: open.length === 0, personalInfo, otherReview };
+  const positionOf = (pageId: string | null) => (pageId === null ? null : (positions.get(pageId) ?? null));
+  const personalInfo = spots.map((s) => ({ field: s.field as StoryTextField, pagePosition: positionOf(s.pageId) }));
+  const changesRequested = requested.map((r) => ({ field: r.field, pagePosition: positionOf(r.pageId) }));
+  const otherReview = onHold || open.length > spots.length + requested.length;
+  return { cleared: open.length === 0 && !onHold, personalInfo, changesRequested, otherReview };
 }
 
 const approvableStatuses = ["draft", "review", "approved"] as const;
@@ -129,6 +157,8 @@ export async function approveBook(ctx: AccessContext, bookId: string): Promise<B
       and(
         eq(book.id, bookId),
         inArray(book.status, approvableStatuses),
+        // A review hold (SS-110) set in between still holds it.
+        isNull(book.reviewHold),
         sql`NOT EXISTS (SELECT 1 FROM ${moderationFlag} WHERE ${openBookFlagsWhere(bookId)})`,
       ),
     )

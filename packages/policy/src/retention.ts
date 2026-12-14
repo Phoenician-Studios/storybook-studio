@@ -304,7 +304,11 @@ export const retentionSchedule: readonly RetentionRow[] = [
     id: "moderation_flags",
     data: "Safety flags on content",
     keptFor: "12 months after the flag is resolved, or 24 months after it was raised if it is never resolved",
-    deletion: "Deleted automatically, unless the law requires us to keep it",
+    // SS-110: a book whose unresolved flag the backstop deletes keeps a
+    // `needs_review` hold (no content) until a reviewer clears it; the hold
+    // goes with the book.
+    deletion:
+      "Deleted automatically, unless the law requires us to keep it. If a flag is deleted before anyone reviewed it, the book keeps only a note that it still needs a check (no content), until our team has looked at it",
   },
   {
     // SS-167: staff set a legal hold with a reason code and an expiry
