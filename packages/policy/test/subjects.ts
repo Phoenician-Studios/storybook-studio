@@ -1,6 +1,7 @@
 import type { Actor, Resource } from "../src";
 import {
   admin,
+  backupJob,
   bookA2,
   childA,
   childB,
@@ -60,6 +61,7 @@ export const subjects = {
     why: "staff while the book is under review",
     resource: (r) => retarget(r, { book: (b) => ({ ...b, underStaffReview: true }) }),
   },
+  system: { actor: backupJob, why: "the nightly backup job (SS-35), confined to database.backup" },
 } satisfies Record<string, Subject>;
 
 export type SubjectKey = keyof typeof subjects;

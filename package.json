@@ -24,6 +24,7 @@
     "db:generate": "npm run db:generate --workspace packages/db",
     "db:check": "npm run db:check --workspace packages/db",
     "db:migrate:local": "npm run db:migrate:local --workspace packages/db",
+    "db:restore-drill": "npm run db:restore-drill --workspace packages/db",
     "db:migrate:dev": "npm run db:migrate:dev --workspace apps/web",
     "db:migrate:staging": "npm run db:migrate:staging --workspace apps/web",
     "db:migrate:production": "npm run db:migrate:production --workspace apps/web",

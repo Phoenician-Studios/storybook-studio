@@ -1,5 +1,6 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { createDatabase, type D1Client, type Database, type MediaBucket, type MediaContext } from "@storybook-studio/db/access";
+import type { AnalyticsDataset } from "@storybook-studio/observability";
 
 // The one place in the app that reads Cloudflare bindings (ESLint allows
 // getCloudflareContext here only). It hands the D1 database and the media
@@ -9,10 +10,18 @@ import { createDatabase, type D1Client, type Database, type MediaBucket, type Me
 export interface Bindings {
   readonly db: Database;
   readonly media: MediaContext;
+  /** The ANALYTICS dataset (SS-35), for recordProductEvent. Undefined where it isn't bound. */
+  readonly analytics: AnalyticsDataset | undefined;
+  /** APP_ENV: local, dev, staging or production. */
+  readonly appEnv: string;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function isDataset(value: unknown): value is AnalyticsDataset {
+  return isObject(value) && typeof value.writeDataPoint === "function";
 }
 
 function isBucket(value: unknown): value is MediaBucket {
@@ -20,8 +29,8 @@ function isBucket(value: unknown): value is MediaBucket {
 }
 
 /**
- * The request's bindings: DB (D1), MEDIA (the private R2 bucket) and the
- * MEDIA_SIGNING_KEY secret. A missing secret isn't an error here: the media
+ * The request's bindings: DB (D1), MEDIA (the private R2 bucket), the
+ * MEDIA_SIGNING_KEY secret and ANALYTICS (Analytics Engine, SS-35). A missing secret isn't an error here: the media
  * functions then refuse to issue or serve anything (MediaNotConfiguredError).
  */
 export async function getBindings(): Promise<Bindings> {
@@ -34,5 +43,7 @@ export async function getBindings(): Promise<Bindings> {
   return {
     db: createDatabase(raw.DB as D1Client),
     media: { bucket: raw.MEDIA, signingSecret },
+    analytics: isDataset(raw.ANALYTICS) ? raw.ANALYTICS : undefined,
+    appEnv: typeof raw.APP_ENV === "string" ? raw.APP_ENV : "local",
   };
 }

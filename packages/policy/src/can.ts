@@ -1,9 +1,18 @@
 import { isAction, type Action, type ResourceFor } from "./actions";
-import type { Actor } from "./actors";
+import type { Actor, SystemActor } from "./actors";
 import { deny, type Decision } from "./decision";
 import { relationTo, type Relation } from "./relation";
 import { familyOf } from "./resources";
 import { rules } from "./rules";
+
+/**
+ * The only actions each background job may take. A system actor is denied
+ * everything else before any rule runs, so a new rule can't open family data
+ * to a job by accident.
+ */
+export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Action[] } = {
+  backup: ["database.backup"],
+};
 
 /**
  * Decide whether `actor` may do `action` on `resource`, and why not.
@@ -17,6 +26,7 @@ import { rules } from "./rules";
 export function decide<A extends Action>(actor: Actor, action: A, resource: ResourceFor<A>): Decision {
   // Callers can be plain JavaScript or pass a string from a log; unknown actions are denied.
   if (!isAction(action)) return deny("unknown_action");
+  if (actor.kind === "system" && !systemJobActions[actor.job].includes(action)) return deny("system_not_allowed");
 
   const relation = relationTo(actor, resource);
   const family = familyOf(resource);

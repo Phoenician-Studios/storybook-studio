@@ -37,4 +37,16 @@ export interface AdminActor {
   readonly staffId: string;
 }
 
-export type Actor = ParentActor | ChildActor | AdminActor;
+/**
+ * A background job acting for the platform, not for a person (SS-35). Built
+ * by the jobs Worker from its own cron trigger, never from a message, a
+ * request or anything else a user can send. Each job may do only the actions
+ * listed for it in `systemJobActions` (./can.ts); every other action is denied.
+ */
+export interface SystemActor {
+  readonly kind: "system";
+  /** Which job. Today only the nightly database backup. */
+  readonly job: "backup";
+}
+
+export type Actor = ParentActor | ChildActor | AdminActor | SystemActor;

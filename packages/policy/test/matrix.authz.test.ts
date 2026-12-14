@@ -3,6 +3,8 @@ import { actions, decide, type Action, type Actor, type DenyReason, type Resourc
 import {
   admin,
   assetOn,
+  backupJob,
+  database,
   bookA,
   bookA2,
   bookAUnderReview,
@@ -202,6 +204,17 @@ const cases: Case[] = [
   c("staffQueue.review", admin, staffQueue, true, "staff"),
   c("staffQueue.review", parentA, staffQueue, "staff_not_allowed", "parent"),
   c("staffQueue.review", childA, staffQueue, "staff_not_allowed", "child"),
+  c("staffQueue.review", backupJob, staffQueue, "system_not_allowed", "a job is not staff"),
+
+  // The nightly database backup (SS-35): the backup job only.
+  c("database.backup", backupJob, database, true, "the nightly backup job"),
+  c("database.backup", admin, database, "system_only", "staff can't export the database through the app"),
+  c("database.backup", parentAWithPin, database, "system_only", "a parent, even with the PIN"),
+  c("database.backup", childA, database, "system_only", "a child"),
+  // The backup job is confined to its one action, whatever the resource.
+  c("book.read", backupJob, bookA, "system_not_allowed", "a job can't read a family's book"),
+  c("family.delete", backupJob, familyA, "system_not_allowed", "a job can't delete a family through the policy"),
+  c("childProfile.read", backupJob, childProfileA, "system_not_allowed", "a job can't read a child profile"),
 ];
 
 function label(actor: Actor): string {
@@ -212,6 +225,8 @@ function label(actor: Actor): string {
       return `child ${actor.childProfileId}`;
     case "admin":
       return `admin ${actor.staffId}`;
+    case "system":
+      return `system job ${actor.job}`;
   }
 }
 
@@ -234,7 +249,8 @@ describe("authorization matrix", () => {
     expect(missing).toEqual([]);
   });
 
-  const familyScoped = actions.filter((a) => a !== "staffQueue.review");
+  // Not family-scoped: the staff queue and the whole-database backup (SS-35).
+  const familyScoped = actions.filter((a) => a !== "staffQueue.review" && a !== "database.backup");
 
   it.each(familyScoped)("%s: denies a parent of another family (with grown-up PIN)", (action) => {
     const expected = action === "message.send" ? "messaging_not_allowed" : "outside_family";

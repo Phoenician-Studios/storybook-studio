@@ -80,6 +80,12 @@ jobs:
       - name: Apply migrations to a local D1
         run: npm run db:migrate:local
 
+      # SS-35: the restore drill. Exports a local D1 with synthetic rows,
+      # restores it into an empty one the way docs/backups.md does, and checks
+      # schema, row counts and foreign keys. Needs no Cloudflare account.
+      - name: Restore drill (backup export to an empty D1)
+        run: npm run db:restore-drill
+
       # OpenNext adapter build: runs `next build`, then bundles the Worker
       # and its static assets into apps/web/.open-next.
       - name: Build for Cloudflare Workers

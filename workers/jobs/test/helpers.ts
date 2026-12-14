@@ -56,8 +56,17 @@ export function fakeQueue(): QueueProducer & { sent: unknown[] } {
   };
 }
 
+/** A binding that fails the test if anything touches it. */
+function untouchable(name: string): never {
+  return new Proxy({}, {
+    get(_t, prop) {
+      throw new Error(`${name}.${String(prop)} used in a test that shouldn't touch it`);
+    },
+  }) as never;
+}
+
 export function env(retentionQueue: QueueProducer = fakeQueue()): Env {
-  return { APP_ENV: "local", RETENTION_QUEUE: retentionQueue };
+  return { APP_ENV: "local", RETENTION_QUEUE: retentionQueue, DB: untouchable("DB"), BACKUPS: untouchable("BACKUPS") };
 }
 
 export const ids = {

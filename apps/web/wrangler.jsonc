@@ -34,8 +34,21 @@
   },
   "workers_dev": false,
   "preview_urls": false,
+  // Workers Logs and Issues (SS-35). Invocation logs are OFF: they record each
+  // request's URL, and media URLs carry their signed token in the path
+  // (/media/<token>). Errors are logged by the app instead, scrubbed
+  // (lib/log.ts), and uncaught exceptions still reach Workers Issues.
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "redact_query_string": true,
+    "issues": {
+      "enabled": true
+    },
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false
+    }
   },
   "vars": {
     "APP_ENV": "local"
@@ -59,6 +72,14 @@
     {
       "binding": "MEDIA",
       "bucket_name": "storybook-studio-local-media"
+    }
+  ],
+  // First-party product analytics (SS-35): Workers Analytics Engine, server side
+  // only, no IDs (packages/observability). The dataset is created on first write.
+  "analytics_engine_datasets": [
+    {
+      "binding": "ANALYTICS",
+      "dataset": "storybook_studio_local_product_events"
     }
   ],
   // Job producers (SS-33). Consumers, retries and dead-letter queues live in
@@ -108,6 +129,14 @@
           "bucket_name": "storybook-studio-dev-media"
         }
       ],
+      // First-party product analytics (SS-35): Workers Analytics Engine, server side
+      // only, no IDs (packages/observability). The dataset is created on first write.
+      "analytics_engine_datasets": [
+        {
+          "binding": "ANALYTICS",
+          "dataset": "storybook_studio_dev_product_events"
+        }
+      ],
       "queues": {
         "producers": [
           {
@@ -152,6 +181,14 @@
           "bucket_name": "storybook-studio-staging-media"
         }
       ],
+      // First-party product analytics (SS-35): Workers Analytics Engine, server side
+      // only, no IDs (packages/observability). The dataset is created on first write.
+      "analytics_engine_datasets": [
+        {
+          "binding": "ANALYTICS",
+          "dataset": "storybook_studio_staging_product_events"
+        }
+      ],
       "queues": {
         "producers": [
           {
@@ -194,6 +231,14 @@
         {
           "binding": "MEDIA",
           "bucket_name": "storybook-studio-production-media"
+        }
+      ],
+      // First-party product analytics (SS-35): Workers Analytics Engine, server side
+      // only, no IDs (packages/observability). The dataset is created on first write.
+      "analytics_engine_datasets": [
+        {
+          "binding": "ANALYTICS",
+          "dataset": "storybook_studio_production_product_events"
         }
       ],
       "queues": {

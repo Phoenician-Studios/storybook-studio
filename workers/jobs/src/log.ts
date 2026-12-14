@@ -1,10 +1,14 @@
+import { createLogger, errorName as safeErrorName } from "@storybook-studio/observability";
+
 // Structured logs for Workers Logs. One JSON object per line, so the
 // dashboard and Monitors can query on `event`. Error level is what Workers
-// Issues picks up and alerts on (docs/background-jobs.md).
+// Issues picks up and alerts on (docs/background-jobs.md, docs/observability.md).
 //
 // Never log child content, PINs, tokens or personal information (CLAUDE.md).
 // Callers pass IDs, counts, queue names and error class names only. Job
 // envelopes are safe to log because their schemas allow IDs only (messages.ts).
+// On top of that, every line is scrubbed by @storybook-studio/observability
+// (SS-35), so a field such as `email` or `token` is redacted even by mistake.
 
 export type LogLevel = "info" | "warn" | "error";
 
@@ -14,17 +18,7 @@ export interface Logger {
   log(level: LogLevel, event: string, fields?: LogFields): void;
 }
 
-export const consoleLogger: Logger = {
-  log(level, event, fields = {}) {
-    const line = JSON.stringify({ event, ...fields });
-    if (level === "error") console.error(line);
-    else if (level === "warn") console.warn(line);
-    else console.log(line);
-  },
-};
+export const consoleLogger: Logger = createLogger(console, { worker: "jobs" });
 
 /** A safe description of a thrown value: its class name, never its message. */
-export function errorName(error: unknown): string {
-  if (error instanceof Error) return error.name === "Error" ? error.constructor.name : error.name;
-  return typeof error;
-}
+export const errorName = safeErrorName;

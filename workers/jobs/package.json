@@ -2,7 +2,7 @@
   "name": "@storybook-studio/jobs",
   "version": "0.0.0",
   "private": true,
-  "description": "Background jobs Worker: queue consumers (print render, vendor submit, AI jobs, retention), dead-letter alerts and the nightly retention cron.",
+  "description": "Background jobs Worker: queue consumers (print render, vendor submit, AI jobs, retention), dead-letter alerts, the nightly retention cron and the nightly database backup.",
   "type": "module",
   "exports": {
     "./messages": "./src/messages.ts",
@@ -13,15 +13,17 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check:worker": "wrangler deploy --dry-run --outdir .wrangler/dry-run/local && wrangler deploy --dry-run --env dev --outdir .wrangler/dry-run/dev && wrangler deploy --dry-run --env staging --outdir .wrangler/dry-run/staging && wrangler deploy --dry-run --env production --outdir .wrangler/dry-run/production",
-    "deploy:dev": "wrangler deploy --env dev",
-    "deploy:staging": "wrangler deploy --env staging",
-    "deploy:production": "wrangler deploy --env production"
+    "deploy:dev": "wrangler deploy --env dev --var \"CF_ACCOUNT_ID:${CLOUDFLARE_ACCOUNT_ID:-}\"",
+    "deploy:staging": "wrangler deploy --env staging --var \"CF_ACCOUNT_ID:${CLOUDFLARE_ACCOUNT_ID:-}\"",
+    "deploy:production": "wrangler deploy --env production --var \"CF_ACCOUNT_ID:${CLOUDFLARE_ACCOUNT_ID:-}\""
   },
   "dependencies": {
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "@storybook-studio/db": "0.0.0",
+    "@storybook-studio/observability": "0.0.0",
+    "@storybook-studio/policy": "0.0.0"
   },
   "devDependencies": {
-    "@storybook-studio/policy": "0.0.0",
     "@types/node": "^22.20.8",
     "eslint": "^9.39.5",
     "typescript": "^5.9.3",

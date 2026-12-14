@@ -169,7 +169,7 @@ We build on **Cloudflare's developer platform**: Workers, D1, R2, Durable Object
 | Payments | Stripe Checkout + Stripe Tax; Stripe Billing for the Author Club subscription; webhooks into a Worker | Only the parent is ever charged |
 | Fulfilment | POD vendor API (Lulu / Gelato / IngramSpark) via Queues + webhooks → order status → email to the parent (Cloudflare Email Service or Postmark) | |
 | Bot protection | **Turnstile** on sign-up, login and checkout | Privacy-friendly CAPTCHA alternative |
-| Analytics and ops | Privacy-first, first-party only: Workers Analytics Engine for product metrics; Workers Logs/observability for errors; **no third-party trackers on child screens** | Required by the COPPA plan |
+| Analytics and ops | Privacy-first, first-party only: Workers Analytics Engine for product metrics (server side, no IDs, only with the family's `analytics` consent); Workers Logs/observability for errors, scrubbed of personal information ([details](observability.md), SS-35); **no third-party trackers on child screens** | Required by the COPPA plan |
 | Environments | Separate Cloudflare environments (dev / staging / prod), each with its own D1, R2 and Durable Object namespaces; Wrangler + CI deploys | Test data never touches production |
 
 ### Known trade-offs and how we handle them
@@ -177,7 +177,7 @@ We build on **Cloudflare's developer platform**: Workers, D1, R2, Durable Object
 - **D1 size and write limits** (per-database caps, single writer): fine for metadata. If needed later, split into one database per region or per school district.
 - **SQLite instead of Postgres:** no advanced Postgres features needed; use Drizzle ORM for typed queries and migrations.
 - **Next.js on Workers needs an adapter:** keep to features the adapter supports; test the build in CI from day one.
-- **Backups:** D1 Time Travel (point-in-time restore) plus scheduled exports to R2.
+- **Backups:** D1 Time Travel (point-in-time restore, 30 days) plus nightly exports to a private R2 bucket, kept 30 days then deleted; a restore re-applies deletions made since the restore point ([runbook](backups.md), SS-35, 2026-12-14).
 
 **Alternative kept on file:** if row-level security becomes a hard requirement (for example for a school district contract), move only the database to Supabase Postgres, connected through **Hyperdrive**, and keep everything else on Cloudflare.
 

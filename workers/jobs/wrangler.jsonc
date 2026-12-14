@@ -12,9 +12,12 @@
 // queue has a dead_letter_queue, and every DLQ is consumed here so that each
 // dead letter raises an alert (src/handlers/dead-letter.ts).
 //
-// No D1 or R2 binding yet: when a job needs data, add the binding and pass it
-// to @storybook-studio/db/access only (CLAUDE.md). No account_id here: it
-// comes from the deploy environment (CLOUDFLARE_ACCOUNT_ID).
+// D1 (DB) and the backups bucket (BACKUPS, SS-35) are passed to
+// @storybook-studio/db/access only (CLAUDE.md). DB is the same database as
+// apps/web's in each environment (IDs read from the Cloudflare API, never
+// invented); D1_DATABASE_ID repeats it for the export API. No account_id
+// here: the deploy passes it (--var CF_ACCOUNT_ID, from CLOUDFLARE_ACCOUNT_ID).
+// The export token is the D1_EXPORT_API_TOKEN secret (docs/backups.md).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "storybook-studio-jobs-local",
@@ -22,16 +25,44 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
+  // Workers Logs and Issues (SS-35). Invocation logs are kept here: a queue
+  // or cron invocation records the queue name or cron schedule, not user
+  // data. Every custom log line is scrubbed (src/log.ts).
   "observability": {
-    "enabled": true
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "redact_query_string": true,
+    "issues": {
+      "enabled": true
+    },
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    }
   },
   "vars": {
-    "APP_ENV": "local"
+    "APP_ENV": "local",
+    "D1_DATABASE_ID": "00000000-0000-0000-0000-000000000000"
   },
-  // Nightly retention sweep, 08:17 UTC (src/queues.ts retentionCron).
+  // Nightly retention sweep at 08:17 UTC, then the database backup at 09:41
+  // UTC (src/queues.ts retentionCron, backupCron).
   "triggers": {
-    "crons": ["17 8 * * *"]
+    "crons": ["17 8 * * *", "41 9 * * *"]
   },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "storybook-studio-local",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../../packages/db/migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "BACKUPS",
+      "bucket_name": "storybook-studio-local-backups"
+    }
+  ],
   "queues": {
     "producers": [
       {
@@ -116,11 +147,25 @@
       "workers_dev": false,
       "preview_urls": false,
       "vars": {
-        "APP_ENV": "dev"
+        "APP_ENV": "dev",
+        "D1_DATABASE_ID": "b55af0f6-27d7-4f7f-a8f3-7fd0def514e3"
       },
       "triggers": {
-        "crons": ["17 8 * * *"]
+        "crons": ["17 8 * * *", "41 9 * * *"]
       },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "storybook-studio-dev",
+          "database_id": "b55af0f6-27d7-4f7f-a8f3-7fd0def514e3"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "BACKUPS",
+          "bucket_name": "storybook-studio-dev-backups"
+        }
+      ],
       "queues": {
         "producers": [
           {
@@ -205,11 +250,25 @@
       "workers_dev": false,
       "preview_urls": false,
       "vars": {
-        "APP_ENV": "staging"
+        "APP_ENV": "staging",
+        "D1_DATABASE_ID": "ef29a0da-2345-45dd-9eec-e07df5f99a34"
       },
       "triggers": {
-        "crons": ["17 8 * * *"]
+        "crons": ["17 8 * * *", "41 9 * * *"]
       },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "storybook-studio-staging",
+          "database_id": "ef29a0da-2345-45dd-9eec-e07df5f99a34"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "BACKUPS",
+          "bucket_name": "storybook-studio-staging-backups"
+        }
+      ],
       "queues": {
         "producers": [
           {
@@ -294,11 +353,25 @@
       "workers_dev": false,
       "preview_urls": false,
       "vars": {
-        "APP_ENV": "production"
+        "APP_ENV": "production",
+        "D1_DATABASE_ID": "153a1e4b-3beb-4934-9703-3f85495fc332"
       },
       "triggers": {
-        "crons": ["17 8 * * *"]
+        "crons": ["17 8 * * *", "41 9 * * *"]
       },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "storybook-studio-production",
+          "database_id": "153a1e4b-3beb-4934-9703-3f85495fc332"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "BACKUPS",
+          "bucket_name": "storybook-studio-production-backups"
+        }
+      ],
       "queues": {
         "producers": [
           {
