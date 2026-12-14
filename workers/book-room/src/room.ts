@@ -106,6 +106,7 @@ export class BookRoom extends DurableObject<Env> {
             this.ctx.waitUntil(fn().catch((error: unknown) => logger.log("error", "room.flush_failed", { error: error instanceof Error ? error.name : "unknown" })));
           }, ms);
         },
+        getAlarm: () => this.ctx.storage.getAlarm(),
         setAlarm: (at) => this.ctx.storage.setAlarm(at),
         deleteAlarm: () => this.ctx.storage.deleteAlarm(),
         wipeStorage: async () => {

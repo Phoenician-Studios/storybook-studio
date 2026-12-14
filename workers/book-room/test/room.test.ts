@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { encodeSync } from "../src/core/protocol";
 import { maxMessageBytes, maxMessagesPerWindow, maxSnapshots, recheckIntervalMs, snapshotIntervalMs } from "../src/core/limits";
+import { maxWriteBackRetries } from "../src/core/room";
 import { accessFor, bookId, childTicket, pageChild, pageParent, parentTicket, TestRoom } from "./helpers";
 
 // The live editing room (SS-121): RoomCore with its real SQLite store
@@ -257,6 +258,21 @@ describe("re-checking access while connected", () => {
     expect(coAuthor.client.state.editablePageIds).toEqual([pageParent]);
   });
 
+  it("a new device joining never postpones the re-check of the sockets already open", async () => {
+    const room = new TestRoom();
+    const first = room.device(parentTicket("parent-a", "s-first"), accessFor([pageChild]));
+    first.connect();
+    await room.drain();
+    const deadline = room.alarm;
+    expect(deadline).toBe(room.clock.now() + recheckIntervalMs);
+    for (let i = 0; i < 5; i++) {
+      room.clock.t += 20_000;
+      room.device(parentTicket("parent-a", `s-join-${i}`), accessFor([pageChild])).connect();
+      await room.drain();
+      expect(room.alarm).toBe(deadline);
+    }
+  });
+
   it("stops the alarm once nobody is connected", async () => {
     const room = new TestRoom();
     const a = room.device(parentTicket(), accessFor([pageChild]));
@@ -280,6 +296,57 @@ describe("snapshots and the write-back to D1", () => {
     await room.drain();
     expect(room.store.listSnapshots()).toHaveLength(1);
     expect(room.writeBacks).toEqual([{ ticket: childTicket(), pageId: pageChild, text: "Start and more" }]);
+  });
+
+  it("retries a failed write-back without a new change: on the next alarm while connected, then while idle a few times", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild, pageParent]));
+    a.connect();
+    await room.drain();
+    a.type(pageParent, "Must reach D1");
+    await room.drain();
+    room.failWriteBacks = true;
+    room.clock.t += snapshotIntervalMs;
+    await room.core.alarm();
+    expect(room.writeBacks).toEqual([]);
+    // D1 is back; nothing changed in the document since.
+    room.failWriteBacks = false;
+    room.clock.t += recheckIntervalMs;
+    await room.core.alarm();
+    expect(room.writeBacks.map((w) => w.text)).toEqual(["Must reach D1"]);
+
+    // The last person leaves while D1 is down: the room keeps an alarm to retry, then gives up waiting for the next connection.
+    a.type(pageParent, " again");
+    await room.drain();
+    room.failWriteBacks = true;
+    a.socket?.close();
+    await room.drain();
+    expect(room.alarm).toBe(room.clock.now() + snapshotIntervalMs);
+    room.failWriteBacks = false;
+    room.clock.t += snapshotIntervalMs;
+    await room.core.alarm();
+    expect(room.writeBacks.map((w) => w.text)).toEqual(["Must reach D1", "Must reach D1 again"]);
+    expect(room.alarm).toBeNull();
+  });
+
+  it("stops retrying a write-back while idle after the limit, until someone connects", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild, pageParent]));
+    a.connect();
+    await room.drain();
+    a.type(pageParent, "Stuck");
+    await room.drain();
+    room.failWriteBacks = true;
+    a.socket?.close();
+    await room.drain();
+    let alarms = 0;
+    while (room.alarm !== null && alarms < 20) {
+      room.clock.t = room.alarm;
+      await room.core.alarm();
+      alarms++;
+    }
+    expect(alarms).toBe(maxWriteBackRetries);
+    expect(room.logs.some((l) => l.event === "room.writeback_waiting")).toBe(true);
   });
 
   it("takes a snapshot at most every interval while people edit", async () => {

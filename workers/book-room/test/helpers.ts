@@ -62,6 +62,7 @@ export class TestRoom {
   readonly logs: Logged[] = [];
   readonly writeBacks: { ticket: BookRoomTicket; pageId: string; text: string }[] = [];
   alarm: number | null = null;
+  failWriteBacks = false;
   wiped = 0;
   /** What `access.check` answers for a ticket's session (or throws). */
   checks = new Map<string, () => BookRoomAccess>();
@@ -74,6 +75,7 @@ export class TestRoom {
       return answer();
     },
     writeBack: async (ticket, pageId, text) => {
+      if (this.failWriteBacks) throw new Error("synthetic d1 outage");
       this.writeBacks.push({ ticket, pageId, text });
     },
   };
@@ -84,6 +86,7 @@ export class TestRoom {
     later: (fn) => {
       this.timers.push(fn);
     },
+    getAlarm: async () => this.alarm,
     setAlarm: async (at) => {
       this.alarm = at;
     },

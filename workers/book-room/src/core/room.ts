@@ -59,6 +59,8 @@ export interface RoomHost {
   now(): number;
   /** Run `fn` after `ms` (keeps the object in memory until then). */
   later(fn: () => Promise<void>, ms: number): void;
+  /** When the alarm is set for, or null. */
+  getAlarm(): Promise<number | null>;
   setAlarm(at: number): Promise<void>;
   deleteAlarm(): Promise<void>;
   /** Delete everything the room stores. */
@@ -82,7 +84,11 @@ const meta = {
   lastSnapshotAt: "last_snapshot_at",
   dirty: "dirty",
   tooLarge: "too_large",
+  writeBackRetries: "write_back_retries",
 } as const;
+
+/** With nobody connected, a failed write-back is retried this many times (every snapshot interval), then waits for the next connection. */
+export const maxWriteBackRetries = 6;
 
 function personOf(ticket: BookRoomTicket): PersonKey {
   return ticket.actor.kind === "parent" ? { kind: "parent", id: ticket.actor.parentUserId } : { kind: "child", id: ticket.actor.childProfileId };
@@ -234,7 +240,11 @@ export class RoomCore {
     if (this.tooLarge()) this.send(socket, { type: "notice", code: "too_large" });
     socket.send(encodeSync({ kind: "step1", stateVector: Y.encodeStateVector(this.ensureDoc()) }));
     this.presence();
-    await this.host.setAlarm(now + recheckIntervalMs);
+    this.store.setMeta(meta.writeBackRetries, "0");
+    // Keep an earlier deadline: a new socket must never postpone the re-check of the sockets already open.
+    const due = now + recheckIntervalMs;
+    const current = await this.host.getAlarm();
+    if (current === null || current > due) await this.host.setAlarm(due);
   }
 
   async message(socket: RoomSocket, data: string | ArrayBuffer | Uint8Array): Promise<void> {
@@ -327,6 +337,30 @@ export class RoomCore {
     }
     await this.flush();
     if (this.store.getMeta(meta.dirty) === "1") await this.snapshot();
+    else if (this.pendingWriteBacks() > 0) await this.writeBack();
+    this.store.setMeta(meta.writeBackRetries, "0");
+    await this.scheduleIdle();
+  }
+
+  /** Pages changed in the room whose words haven't reached D1 yet. */
+  private pendingWriteBacks(): number {
+    return this.store.pageSync().filter((row) => row.editor !== null).length;
+  }
+
+  /**
+   * Nobody is connected: no re-checks are needed, but a write-back that
+   * failed (D1 unavailable, or the editor's session ended) is retried every
+   * snapshot interval, a few times, so the room's words still reach D1. After
+   * that it waits for the next connection.
+   */
+  private async scheduleIdle(): Promise<void> {
+    const retries = Number(this.store.getMeta(meta.writeBackRetries) ?? 0);
+    if (this.pendingWriteBacks() > 0 && retries < maxWriteBackRetries) {
+      this.store.setMeta(meta.writeBackRetries, String(retries + 1));
+      await this.host.setAlarm(this.host.now() + snapshotIntervalMs);
+      return;
+    }
+    if (this.pendingWriteBacks() > 0) this.log.log("warn", "room.writeback_waiting");
     await this.host.deleteAlarm();
   }
 
@@ -356,10 +390,13 @@ export class RoomCore {
     await this.flush();
     if (this.store.getMeta(meta.dirty) === "1" && this.host.now() - Number(this.store.getMeta(meta.lastSnapshotAt) ?? 0) >= snapshotIntervalMs) {
       await this.snapshot();
+    } else if (this.pendingWriteBacks() > 0) {
+      // A write-back that failed earlier: retry it, even with no new change.
+      await this.writeBack();
     }
     const open = this.host.sockets().filter((s) => s.getState() !== null);
     if (open.length > 0) await this.host.setAlarm(this.host.now() + recheckIntervalMs);
-    else await this.host.deleteAlarm();
+    else await this.scheduleIdle();
   }
 
   private closeFor(socket: RoomSocket, error: unknown): void {

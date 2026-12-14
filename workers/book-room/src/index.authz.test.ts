@@ -60,6 +60,7 @@ function fakeState() {
     waitUntil: () => undefined,
     storage: {
       sql: sqlite(),
+      getAlarm: async () => state.alarm,
       setAlarm: async (at) => {
         state.alarm = at;
       },

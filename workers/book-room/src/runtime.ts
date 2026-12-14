@@ -19,6 +19,7 @@ export interface DurableObjectStateLike {
   waitUntil(promise: Promise<unknown>): void;
   readonly storage: {
     readonly sql: SqlRunner;
+    getAlarm(): Promise<number | null>;
     setAlarm(scheduledTime: number): Promise<void>;
     deleteAlarm(): Promise<void>;
     deleteAll(): Promise<void>;
