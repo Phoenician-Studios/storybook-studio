@@ -16,6 +16,7 @@ import {
   type AccessContext,
   type Database,
   type KeepForPrivatePrintInput,
+  type ReviewDecisionInput,
 } from "../../src/access";
 import { auditLog, book, cover, moderationFlag, page } from "../../src/schema";
 import { localD1 } from "./d1";
@@ -292,6 +293,34 @@ describe("keepForPrivatePrint: holds only while the field's words are unchanged"
     const check = await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve");
     expect(check).toMatchObject({ cleared: false });
     expect(check.personalInfo[0]).toMatchObject({ keptForPrivatePrint: false, keepable: true });
+  });
+
+  it("revokes the print approval when the kept words are replaced with clean ones (Codex, PR #53)", async () => {
+    await keepChildPage();
+    await approveBook(as(parentAPin), ids.bookA);
+    await new Promise((r) => setTimeout(r, 5));
+    await updatePageText(as(actors.childA), ids.childPage, clean);
+    // Personal information never clears itself: the flag is open again, unkept, and the approval is gone.
+    expect(await piFlag()).toMatchObject({ status: "open", keptForPrintRevision: null });
+    expect((await bookRow())?.status).toBe("review");
+    expect((await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).cleared).toBe(false);
+  });
+
+  it("revokes the print approval when a reviewer escalates or asks to change a kept flag (Codex, PR #53)", async () => {
+    for (const decision of ["escalate", "request_change"] as const) {
+      await db.delete(moderationFlag);
+      await db.update(book).set({ status: "draft" }).where(eq(book.id, ids.bookA));
+      await updatePageText(as(actors.childA), ids.childPage, decision === "escalate" ? school : otherSchool);
+      await keepChildPage();
+      await approveBook(as(parentAPin), ids.bookA);
+      const flag = await piFlag();
+      const input: ReviewDecisionInput =
+        decision === "escalate"
+          ? { kind: "flag", flagId: flag!.id, decision, reasonCode: "second_opinion" }
+          : { kind: "flag", flagId: flag!.id, decision, reasonCode: "remove_personal_info" };
+      await decideReviewItem(as(staff1), input);
+      expect((await bookRow())?.status, decision).toBe("review");
+    }
   });
 
   it("lapses on a book-title change too", async () => {

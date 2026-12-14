@@ -785,6 +785,10 @@ async function decideOnce(ctx: AccessContext, input: ReviewDecisionInput, now: D
           .where(and(eq(moderationFlag.id, flag.id), eq(moderationFlag.status, "open")))
           .returning({ id: moderationFlag.id }),
         decisionAudit(ctx, me.staffId, familyId, ref, "request_change", metadata, at, openDecisionLanded(flag.id, "change_requested", at)),
+        // The flag stays open, and a parent's keep for a private print no
+        // longer covers it (SS-173): a print approval given with the keep
+        // doesn't stand (Codex, PR #53).
+        unapproveIfLanded(ctx, bookId, openDecisionLanded(flag.id, "change_requested", at)),
       ]);
       if (updated.length === 0) throw new ReviewNotAllowedError("not_open");
       return { resolved: null };
@@ -798,11 +802,23 @@ async function decideOnce(ctx: AccessContext, input: ReviewDecisionInput, now: D
           .where(and(eq(moderationFlag.id, flag.id), eq(moderationFlag.status, "open"), isNull(moderationFlag.escalatedBy)))
           .returning({ id: moderationFlag.id }),
         decisionAudit(ctx, me.staffId, familyId, ref, "escalate", metadata, at, openDecisionLanded(flag.id, "escalated", at)),
+        // The flag stays open, and a parent's keep for a private print no
+        // longer covers it (SS-173): a print approval given with the keep
+        // doesn't stand (Codex, PR #53).
+        unapproveIfLanded(ctx, bookId, openDecisionLanded(flag.id, "escalated", at)),
       ]);
       if (updated.length === 0) throw new ReviewNotAllowedError("already_escalated");
       return { resolved: null };
     }
   }
+}
+
+/** Send an approved book back to `review`, once `landed` holds. Put it after the decision's audit row (which reads changes()). */
+function unapproveIfLanded(ctx: AccessContext, bookId: string, landed: SQL) {
+  return ctx.db
+    .update(book)
+    .set({ status: "review" })
+    .where(and(eq(book.id, bookId), eq(book.status, "approved"), landed));
 }
 
 /** SQL: this batch's resolving update landed on the flag. */

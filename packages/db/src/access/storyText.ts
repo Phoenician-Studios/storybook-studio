@@ -227,8 +227,16 @@ export function flagStatements(
             .set({ status: "resolved", resolvedBy: rescanResolver, resolvedAt: now })
             .where(and(sameTarget(target), inArray(moderationFlag.category, cleared), current)),
         ];
+  // An open flag on the field after this batch, that a parent's keep doesn't
+  // cover, sends an approved book back to `review`, so a print order can't
+  // use an approval given before it. On stored text this also covers a keep
+  // that lapsed with clean words (Codex, PR #53): personal information never
+  // clears itself, so the flag holds the book again. A finding a reviewer
+  // already decided isn't open, so it doesn't undo an approval. A flag the
+  // parent kept for a private print doesn't either (SS-173): "approved" is
+  // the private-print approval, and public releases re-check flags themselves.
   const unapprove =
-    found.size === 0
+    found.size === 0 && basis.kind !== "stored"
       ? []
       : [
           db
@@ -239,12 +247,10 @@ export function flagStatements(
                 eq(book.id, target.bookId),
                 eq(book.status, "approved"),
                 current,
-                // Only when a flag for this field is open after the inserts: a
-                // finding a reviewer already decided doesn't undo an approval.
-                // A flag the parent kept for a private print doesn't undo an
-                // approval for print (SS-173): "approved" is the private-print
-                // approval, and public releases re-check flags themselves.
-                sql`EXISTS (SELECT 1 FROM moderation_flag WHERE ${and(sameTarget(target), inArray(moderationFlag.category, [...found]))} AND NOT ${keptForPrivatePrint})`,
+                sql`EXISTS (SELECT 1 FROM moderation_flag WHERE ${and(
+                  sameTarget(target),
+                  basis.kind === "stored" ? undefined : inArray(moderationFlag.category, [...found]),
+                )} AND NOT ${keptForPrivatePrint})`,
               ),
             ),
         ];
