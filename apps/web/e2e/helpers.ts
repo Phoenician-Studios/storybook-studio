@@ -27,7 +27,19 @@ function verificationLink(email: string): string | null {
   return null;
 }
 
+/**
+ * A random client address for each signed-up parent (TEST-NET-2 and -3, RFC
+ * 5737), so the suite's sign-ups don't share Better Auth's per-IP limit of 5
+ * a minute: every spec signs up a fresh parent from the same machine. The
+ * limit itself is unchanged and tested in packages/db.
+ */
+function nextClientAddress(): string {
+  const [net, host] = crypto.getRandomValues(new Uint8Array(2));
+  return `${(net ?? 0) % 2 === 0 ? "198.51.100" : "203.0.113"}.${((host ?? 0) % 254) + 1}`;
+}
+
 export async function signUpAndVerify(page: Page, email: string) {
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": nextClientAddress() });
   await page.goto("/sign-up");
   await page.getByLabel("Your name").fill("E2E Parent");
   await page.getByLabel("Your email").fill(email);
