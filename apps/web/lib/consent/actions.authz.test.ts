@@ -86,7 +86,7 @@ describe("grantParentalConsent", () => {
     currentParent.mockResolvedValue(parentA);
     for (const fields of [
       { ...validGrant, confirmParent: "" },
-      { ...validGrant, noticeVersion: "direct-notice-older" },
+      { ...validGrant, noticeVersion: "direct-notice-2026-12-draft" },
     ]) {
       await expect(grantParentalConsent(form(fields))).rejects.toEqual(new Redirected("/consent?error=notice"));
     }

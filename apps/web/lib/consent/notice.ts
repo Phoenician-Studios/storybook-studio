@@ -1,19 +1,30 @@
-// The direct notice to parents (COPPA), shown in full before the parent
-// gives consent (SS-61). Its `version` is stored on every consent record, so
-// we can always tell which notice a parent agreed to. Change the version
-// whenever the wording changes in substance: parents who consented to an
-// older version are asked again.
+import { disclosures, retentionSchedule, type RetentionRow } from "@storybook-studio/policy";
+
+// The direct notice to parents (COPPA §312.4(c)(1)), shown in full before
+// the parent gives consent (SS-61). Its `version` is stored on every consent
+// record, so we can always tell which notice a parent agreed to. Change the
+// version whenever the wording changes in substance, including a change to a
+// row's `notice` sentence in the disclosures table or to the retention
+// schedule: both are rendered here. Records already made keep the version
+// they were made under; only new consents record the new one, and a family
+// that agreed to an older version is asked again on /consent.
 //
-// DRAFT. The copy is attorney-drafted (Legal Workplan §4, "Direct notice to
-// parents" and "Consent flow copy"); this placeholder lists what COPPA asks a
-// direct notice to cover, so the flow can be built and tested. Replace it
-// with counsel's text before any real family sees it. Deployed environments
-// can't record consent until a verification method is chosen (SS-54), so
-// this draft is only ever shown in local development.
+// INTERIM, pending attorney review. The content follows the interim legal
+// positions (Confluence, "Interim legal positions (pre-attorney)", SS-112 and
+// SS-53) and the elements §312.4(c)(1) lists. It is still draft copy: counsel
+// supplies the final wording (Legal Workplan §4) before any real family sees
+// it. Deployed environments can't record consent until a verification method
+// is in place (SS-54), so this notice is only ever shown in local development.
+//
+// The recipients are generated from the disclosures table
+// (@storybook-studio/policy) and the retention table from the retention
+// schedule, so the notice can't drift from the gates or the jobs.
 
 export interface NoticeSection {
   readonly heading: string;
   readonly items: readonly string[];
+  /** A table shown after the items (the retention schedule). */
+  readonly table?: readonly RetentionRow[];
 }
 
 export interface DirectNotice {
@@ -25,12 +36,23 @@ export interface DirectNotice {
   readonly sections: readonly NoticeSection[];
 }
 
+/** Shown until the company exists and has a registered address (SS-112). */
+export const operatorContactPlaceholder =
+  "Operator: [company name, postal address, email and phone to be added once the company is formed].";
+
+/** Shown until the online privacy notice is published (§312.4(c)(1)(v), §312.4(d)). */
+export const onlineNoticePlaceholder = "Our full privacy notice: [link to be added once it is published].";
+
+const integralRecipients = disclosures.filter((row) => row.class === "integral").map((row) => row.notice);
+const optionalRecipients = disclosures.filter((row) => row.class === "separate").map((row) => row.notice);
+const neverAllowed = disclosures.filter((row) => row.class === "prohibited").map((row) => row.notice);
+
 export const directNotice: DirectNotice = {
-  version: "direct-notice-2026-12-draft",
+  version: "direct-notice-2026-12-interim-1",
   draft: true,
   title: "Notice to parents: what we collect about your child, and why",
   intro:
-    "Before your child can use Storybook Studio we need your permission. This notice explains what we would collect about your child, how we use it, who else receives it and the choices you have. Nothing about your child is collected until you agree.",
+    "Before your child can use Storybook Studio we need your permission. This notice explains what we would collect about your child, how we use it, who else receives it, how long we keep it and the choices you have. Your consent is required: if you don’t give it, we won’t collect, use or share any information from your child.",
   sections: [
     {
       heading: "What we collect about your child",
@@ -46,31 +68,45 @@ export const directNotice: DirectNotice = {
       items: [
         "To let your child create, save and read their books, and to print the books you order.",
         "AI helpers only work from your child’s own words and drawings, and only at the level you choose for each child (Off, Light or Full).",
-        "We never use your child’s information for advertising, never sell it and never let anyone train AI models on it. There are no third-party trackers on your child’s screens.",
+        "To keep the service safe: we check uploads, AI output and story text for illegal or harmful content.",
       ],
     },
     {
-      heading: "Who else receives it",
+      heading: "Who receives it to provide the service",
+      items: integralRecipients,
+    },
+    {
+      heading: "Who receives it only if you choose",
       items: [
-        "Our hosting and storage providers, which keep the service running under contracts with written security commitments.",
-        "Our print partner, which receives only the print file of a book you order and your shipping address.",
-        "Our AI providers, only for the AI helpers you turn on, under terms that forbid training on the data or keeping it.",
-        "Anyone else only when you choose to share at that moment: an invited relative, a private share link or the public gallery. Each is asked separately.",
+        ...optionalRecipients,
+        "Each of these is a separate choice, off until you turn it on in Settings, and you can turn it off at any time.",
       ],
+    },
+    {
+      heading: "What we never do",
+      items: neverAllowed,
     },
     {
       heading: "Your choices",
       items: [
+        "You can consent to us collecting and using your child’s information without consenting to us sharing it with anyone, except the sharing above that the service needs to work.",
         "You can review your child’s information, ask us to delete it, or withdraw this permission at any time in Settings.",
         "If you withdraw permission, we stop collecting and using your child’s information straight away. You can still see and delete what is already there.",
-        "You can agree to this notice without agreeing to any of the optional extras (narration, sharing, the gallery). Those are separate choices.",
       ],
     },
     {
-      heading: "How long we keep it, and how to reach us",
+      heading: "How long we keep it",
       items: [
-        "We keep your child’s information only as long as needed to provide the service, as set out in our retention schedule. We delete it when you delete it or close your account.",
-        "Operator name, address, email and phone: to be added with the attorney-drafted notice.",
+        "We keep your child’s information only as long as we need it for the reason we collected it, never indefinitely. This is our retention schedule:",
+      ],
+      table: retentionSchedule,
+    },
+    {
+      heading: "How to give consent, and how to reach us",
+      items: [
+        "To give consent, verify that you’re a parent using the method below, then confirm that you have read this notice and agree.",
+        onlineNoticePlaceholder,
+        operatorContactPlaceholder,
       ],
     },
   ],

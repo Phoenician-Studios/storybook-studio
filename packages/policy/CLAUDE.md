@@ -12,6 +12,7 @@ The shared authorization layer: `can(actor, action, resource)`. D1 has no row-le
 | `src/relation.ts` | How an actor relates to a resource: `familyParent`, `familyChild`, `coAuthor`, `staff`, `system`, `outsider` |
 | `src/rules.ts` | One rule per action. Deny by default |
 | `src/disclosures.ts` | The integral/separate-consent table (SS-62): one row per disclosure; each `separate` row is a parent toggle and gates its `actions` in `decide`. See [docs/consent.md](../../docs/consent.md) |
+| `src/retention.ts` | The written retention schedule for children's information (§312.10), shown inline in the direct notice (SS-163). The retention jobs (SS-115) read their periods from it. Interim, pending attorney review |
 | `src/can.ts` | `decide` (with the deny reason) and `can` (boolean). Applies the consent checks every action gets, the VPC gate on `childDataActions` for every actor (SS-61), and confines each system job to its `systemJobActions` |
 | `eslint-boundary.mjs` | ESLint settings (`@storybook-studio/policy/eslint`) that stop app code importing D1, R2 bindings or Drizzle |
 | `test/exhaustive.authz.test.ts` | The exhaustive matrix: the pinned decision for every action × subject (`test/subjects.ts`: each actor in each situation, cross-family attempts included) |
