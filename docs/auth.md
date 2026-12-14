@@ -54,14 +54,37 @@ If any of these is missing, `/api/auth/*` answers **503** and the sign-up and si
 3. Sign up at http://localhost:3000/sign-up. The Turnstile test keys always pass.
 4. The verification email is written to `apps/web/.dev-outbox/` (gitignored) instead of being sent. Open the newest file and follow the link.
 
-## Before deployed environments can use it
+## Deployed environments
 
-These need a person; nothing here is invented:
+### Staging (SS-162)
 
-1. **Hostnames.** No environment is public yet (docs/environments.md). Choose each environment's hostname and set `APP_URL`.
-2. **Turnstile widgets.** In the Cloudflare dashboard (Turnstile → Add widget), make one widget per environment for that hostname, Managed mode. Put its site key in `TURNSTILE_SITE_KEY` for that environment in `apps/web/wrangler.jsonc`, and its secret with `wrangler secret put TURNSTILE_SECRET_KEY --env <env>`.
-3. **`BETTER_AUTH_SECRET`** per environment, with `wrangler secret put`.
-4. **Email provider and sending domain.** The product plan lists Cloudflare Email Service or Postmark. Pick one, check its terms (DPA, retention), then add a sender in `apps/web/lib/email.ts`. Until then sign-up fails closed in dev, staging and production.
+Staging runs on `https://storybook-studio-web-staging.storybook-studio-app.workers.dev`, behind Cloudflare Access: only members of the Storybook Studio team Access group, managed in the Zero Trust dashboard, can reach it. Sign-in steps and the rules for test data are in [environments.md](environments.md#staging-access). **Synthetic data only.**
+
+| Setting | Staging |
+|---|---|
+| `APP_URL` | The `workers.dev` URL above (`wrangler.jsonc`) |
+| `TURNSTILE_SITE_KEY` | The staging widget's site key (`wrangler.jsonc`). The widget allows that hostname only, Managed mode |
+| `TURNSTILE_SECRET_KEY` | Set as a Worker secret on `storybook-studio-web-staging` |
+| `BETTER_AUTH_SECRET` | Set as a Worker secret |
+| Email sender | **Not configured.** See below |
+
+So `/api/auth/*` on staging still answers **503** until an email sender exists, and the sign-up and sign-in pages say sign-in isn't available. That is the intended fail-closed state, not a bug.
+
+**Why there is no email sender yet.** Cloudflare Email Sending (the preferred option) needs a sending domain onboarded under Email Service, which needs a domain using Cloudflare DNS on the account, and sending to any recipient needs the Workers Paid plan. The account has no domain yet (the brand domain waits on SS-47), and no paid plan is turned on for this. To finish it, a person:
+
+1. Adds a domain (or a subdomain of the future brand domain, for example `mail.<domain>`) to the Cloudflare account and onboards it under **Email Service → Email Sending**.
+2. Decides on the Workers Paid plan (Email Sending to arbitrary recipients is not on the free plan), or keeps staging to the free option of sending only to verified destination addresses (the team's own inboxes, verified under Email Routing).
+3. Checks the provider terms (DPA, retention) as for any vendor that handles parent email.
+4. Adds a `send_email` binding to `env.staging` in `apps/web/wrangler.jsonc` and a sender in `apps/web/lib/email.ts` for `APP_ENV=staging`.
+
+### Dev and production
+
+Both are closed (no `workers.dev`, routes or custom domains). The production domain is SS-47. For each, once it has a hostname:
+
+1. **Hostname.** Set `APP_URL`.
+2. **Turnstile widget.** In the Cloudflare dashboard (Turnstile → Add widget), one widget for that hostname, Managed mode. Its site key goes in `TURNSTILE_SITE_KEY` for that environment in `apps/web/wrangler.jsonc`, its secret with `wrangler secret put TURNSTILE_SECRET_KEY --env <env>`.
+3. **`BETTER_AUTH_SECRET`** with `wrangler secret put`.
+4. **Email sender**, as for staging above.
 
 ## Where the code is
 
