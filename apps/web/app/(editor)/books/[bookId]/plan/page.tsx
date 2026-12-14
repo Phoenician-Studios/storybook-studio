@@ -1,4 +1,5 @@
 import { AccessDeniedError, getStoryPlan, type StoryPlanView } from "@storybook-studio/db/access";
+import { isStoryPageCount } from "@storybook-studio/book-layout";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { SavedPlanner } from "@/components/planner/SavedPlanner";
@@ -32,7 +33,11 @@ export default async function BookPlanPage({ params }: { params: Promise<{ bookI
   return (
     <div className="min-h-screen bg-paper-kid">
       <main className="mx-auto max-w-5xl p-6 font-body text-ink">
-        <SavedPlanner bookId={bookId} initialPlan={plan} />
+        <SavedPlanner
+          bookId={bookId}
+          initialPlan={plan}
+          pageCount={saved?.pageCount != null && isStoryPageCount(saved.pageCount) ? saved.pageCount : null}
+        />
       </main>
     </div>
   );

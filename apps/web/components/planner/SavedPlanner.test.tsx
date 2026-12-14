@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { emptyJuniorPlan, type StoryPlan } from "@/lib/planner/story-plan";
+import { juniorCards } from "@/lib/planner/junior-cards";
+import { answer, emptyJuniorPlan, type StoryPlan } from "@/lib/planner/story-plan";
 import type { SavePlanResult } from "@/lib/planner/actions";
 
 // The server action module is replaced: these tests pass their own `save`.
-vi.mock("@/lib/planner/actions", () => ({ saveStoryPlanAction: vi.fn() }));
+vi.mock("@/lib/planner/actions", () => ({ saveStoryPlanAction: vi.fn(), makeOutlinePagesAction: vi.fn() }));
 const { SavedPlanner, SAVE_DELAY_MS } = await import("./SavedPlanner");
 
 beforeEach(() => {
@@ -142,6 +143,23 @@ describe("SavedPlanner", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(leave()).toBe(false);
+  });
+
+  it("keeps the made pages when the child goes back to a card and returns to the summary", async () => {
+    let complete = emptyJuniorPlan;
+    for (const card of juniorCards) complete = answer(complete, card.step, { kind: "choice", choiceId: card.choices[0]!.id });
+    const makePages = vi.fn(async () => ({ ok: true, storyPages: 16 }) as const);
+    render(<SavedPlanner bookId="book-a" initialPlan={complete} save={vi.fn(async () => ({ ok: true }) as const)} makePages={makePages} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Make my pages" }));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByRole("heading", { name: "Your 16 pages are ready" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Change ending" }));
+    fireEvent.click(screen.getByRole("button", { name: /^See my story plan/ }));
+    expect(screen.getByRole("heading", { name: "Your 16 pages are ready" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Make my pages" })).toBeNull();
+    expect(makePages).toHaveBeenCalledTimes(1);
   });
 
   it("sends a waiting save when the planner closes", async () => {

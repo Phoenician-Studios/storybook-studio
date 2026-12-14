@@ -6,7 +6,8 @@ Page geometry for every book: trim sizes, bleed, safe area and the four page lay
 
 - **Pure TypeScript, no DOM, no I/O.** It must run in the browser, in Workers and in tests alike.
 - **Inches everywhere**, origin at the top-left corner of the bleed edge. Convert to pixels only at the edge, with `inchesToPixels` or `boxToPixels`.
-- **Ids match the D1 enums**: `trimIds` matches `printProducts` and `layoutIds` matches `pageLayouts` in `packages/db/src/schema/enums.ts`. Change both together.
+- **Ids match the D1 enums**: `trimIds` matches `printProducts`, `layoutIds` matches `pageLayouts` and `storyPageCounts` matches `storyPageCounts` in `packages/db/src/schema/enums.ts` (tested). Change both together.
+- **Page counts** (`pageCounts.ts`, SS-70): the outline lengths and the 24 to 32 printed pages (product plan §5), with the keepsake pages and the blank pages needed to reach the minimum. Preflight (SS-95) checks against the same numbers.
 - Text boxes always sit inside one page's safe area, never across a spread's gutter. The tests check this for every trim and layout; keep them passing when you add one.
 - Changing a size or margin changes printed books. Check it against the print vendor's spec and say so in the PR.
 - **Themes** use only fonts under a license that allows print embedding (OFL), and their cover text must meet 4.5:1 contrast (tested). Every theme needs a vendor print test before launch (SS-44).
