@@ -73,6 +73,9 @@ export function PageEditor({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeLayerId, setActiveLayerId] = useState<string>(emptyDrawing.layers[0]?.id ?? "");
   const drawing = history.present;
+  // While an AI version is in the book (SS-86), the child's drawing is kept
+  // untouched under it: no tool, panel, undo or key may change it unseen.
+  const drawingLocked = aiPicture !== undefined;
   const speller = providedSpeller ?? browserSpeller;
 
   const geometry = pageGeometry(trim, layout);
@@ -119,6 +122,7 @@ export function PageEditor({
       className="flex flex-wrap items-start gap-6"
       onKeyDown={(e) => {
         if ((e.target as HTMLElement).closest("[contenteditable=true], input, textarea")) return;
+        if (drawingLocked) return;
         // Drawing undo: Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (the text box has its own).
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
           e.preventDefault();
@@ -139,7 +143,7 @@ export function PageEditor({
         }
       }}
     >
-      {picture ? (
+      {picture && !drawingLocked ? (
         <ToolRail
           tool={tool}
           color={color}
@@ -158,7 +162,7 @@ export function PageEditor({
           <button
             type="button"
             aria-label="Undo drawing"
-            disabled={!canUndo(history)}
+            disabled={!canUndo(history) || drawingLocked}
             onClick={() => setHistory(undo)}
             className="grid h-14 w-14 place-items-center rounded-2xl border-2 border-line bg-white text-ink disabled:opacity-40 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal"
           >
@@ -170,7 +174,7 @@ export function PageEditor({
           <button
             type="button"
             aria-label="Redo drawing"
-            disabled={!canRedo(history)}
+            disabled={!canRedo(history) || drawingLocked}
             onClick={() => setHistory(redo)}
             className="grid h-14 w-14 place-items-center rounded-2xl border-2 border-line bg-white text-ink disabled:opacity-40 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal"
           >
@@ -270,7 +274,7 @@ export function PageEditor({
         <aside className="w-[320px] rounded-[20px] bg-white p-[18px]">
           <LayoutPicker value={layout} onChange={setLayout} />
         </aside>
-        {picture && (tool === "shapes" || tool === "stickers") ? (
+        {picture && !drawingLocked && (tool === "shapes" || tool === "stickers") ? (
           <PlacePanel
             tool={tool}
             shape={shape}
@@ -296,7 +300,7 @@ export function PageEditor({
             onDone={() => setSelectedId(null)}
           />
         ) : null}
-        {picture && mode === "explorer" ? (
+        {picture && !drawingLocked && mode === "explorer" ? (
           <LayersPanel
             drawing={drawing}
             activeLayerId={layerId}
