@@ -1,11 +1,10 @@
 import { createOTP } from "@better-auth/utils/otp";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, exists, gt, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { staffAuthAccount, staffEnrollment, staffTwoFactor, staffUser } from "../../schema";
+import { staffAuthAccount, staffAuthEvent, staffEnrollment, staffTwoFactor, staffUser } from "../../schema";
 import type { Database } from "../db";
 import { hashEnrollmentToken } from "./accounts";
-import { staffAuthEventInsert } from "./events";
 import { generateRecoveryCodes, hashRecoveryCode } from "./recoveryCodes";
 import { staffMinPasswordLength, type StaffAuth } from "./staffAuth";
 
@@ -125,32 +124,83 @@ export async function completeStaffEnrollment(
   const recoveryCodes = generateRecoveryCodes();
   const hashes = await Promise.all(recoveryCodes.map((code) => hashRecoveryCode(secretKey, code)));
   const passwordHash = await ctx.password.hash(input.password);
-  const at = new Date(now);
-  // One batch (a D1 transaction). staff_two_factor allows one row per account,
-  // so if another request finished this enrollment first, the whole batch
-  // fails and nothing of this one is kept.
+  const encryptedSecret = await symmetricEncrypt({ key: ctx.secretConfig, data: secret });
+  // One batch (a D1 transaction). Every write is conditional on this very
+  // enrollment row still being there and unexpired, checked inside the
+  // transaction, and the row is deleted last. So if the link was reset,
+  // disabled or used by another request after it was read above (password
+  // hashing takes a while), nothing of this request is written. A second
+  // completion of the same link also fails on staff_two_factor's one row
+  // per account.
+  const atMs = new Date(now);
+  // Selecting from the enrollment row itself is the guard: no row, no write.
+  const fromValidLink = and(eq(staffEnrollment.id, row.id), eq(staffEnrollment.staffUserId, row.staffUserId), gt(staffEnrollment.expiresAt, atMs));
+  const value = <T>(v: T, name: string) => sql<T>`${v}`.as(name);
+  let installed: unknown[];
   try {
-    await db.batch([
-    db.insert(staffAuthAccount).values({
-      staffUserId: row.staffUserId,
-      accountId: row.staffUserId,
-      providerId: "credential",
-      password: passwordHash,
-      createdAt: at,
-      updatedAt: at,
-    }),
-    db.insert(staffTwoFactor).values({
-      staffUserId: row.staffUserId,
-      secret: await symmetricEncrypt({ key: ctx.secretConfig, data: secret }),
-      backupCodes: JSON.stringify(hashes),
-      verified: true,
-    }),
-    db.update(staffUser).set({ twoFactorEnabled: true, updatedAt: at }).where(eq(staffUser.id, row.staffUserId)),
-    db.delete(staffEnrollment).where(eq(staffEnrollment.id, row.id)),
-    staffAuthEventInsert(db, { kind: "enrolled", staffUserId: row.staffUserId, staffHandle: row.handle, byHandle: "self" }, now),
+    const results = await db.batch([
+      db
+        .insert(staffTwoFactor)
+        .select(
+          db
+            .select({
+              id: value(crypto.randomUUID(), "id"),
+              staffUserId: value(row.staffUserId, "staff_user_id"),
+              secret: value(encryptedSecret, "secret"),
+              backupCodes: value(JSON.stringify(hashes), "backup_codes"),
+              verified: value(1, "verified"),
+              failedVerificationCount: value(0, "failed_verification_count"),
+              lockedUntil: sql<null>`NULL`.as("locked_until"),
+            })
+            .from(staffEnrollment)
+            .where(fromValidLink),
+        )
+        .returning({ id: staffTwoFactor.id }),
+      db.insert(staffAuthAccount).select(
+        db
+          .select({
+            id: value(crypto.randomUUID(), "id"),
+            staffUserId: value(row.staffUserId, "staff_user_id"),
+            accountId: value(row.staffUserId, "account_id"),
+            providerId: value("credential", "provider_id"),
+            accessToken: sql<null>`NULL`.as("access_token"),
+            refreshToken: sql<null>`NULL`.as("refresh_token"),
+            idToken: sql<null>`NULL`.as("id_token"),
+            accessTokenExpiresAt: sql<null>`NULL`.as("access_token_expires_at"),
+            refreshTokenExpiresAt: sql<null>`NULL`.as("refresh_token_expires_at"),
+            scope: sql<null>`NULL`.as("scope"),
+            password: value(passwordHash, "password"),
+            createdAt: value(now, "created_at"),
+            updatedAt: value(now, "updated_at"),
+          })
+          .from(staffEnrollment)
+          .where(fromValidLink),
+      ),
+      db
+        .update(staffUser)
+        .set({ twoFactorEnabled: true, updatedAt: atMs })
+        .where(and(eq(staffUser.id, row.staffUserId), exists(db.select({ id: staffEnrollment.id }).from(staffEnrollment).where(fromValidLink)))),
+      db.insert(staffAuthEvent).select(
+        db
+          .select({
+            id: value(crypto.randomUUID(), "id"),
+            staffUserId: value(row.staffUserId, "staff_user_id"),
+            staffHandle: value(row.handle, "staff_handle"),
+            kind: value("enrolled", "kind"),
+            method: sql<null>`NULL`.as("method"),
+            byHandle: value("self", "by_handle"),
+            occurredAt: value(now, "occurred_at"),
+          })
+          .from(staffEnrollment)
+          .where(fromValidLink),
+      ),
+      // Last: the link is used up.
+      db.delete(staffEnrollment).where(eq(staffEnrollment.id, row.id)),
     ]);
+    installed = results[0];
   } catch {
     throw new StaffEnrollmentRefusedError("invalid_link");
   }
+  if (!Array.isArray(installed) || installed.length === 0) throw new StaffEnrollmentRefusedError("invalid_link");
   return { handle: row.handle, recoveryCodes };
 }

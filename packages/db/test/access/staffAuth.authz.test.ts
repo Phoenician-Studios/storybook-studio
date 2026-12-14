@@ -1,5 +1,5 @@
 import { createOTP } from "@better-auth/utils/otp";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AccessDeniedError,
@@ -467,6 +467,52 @@ describe("operator account changes", () => {
     const trail = await events(member.handle);
     expect(trail.filter((e) => e.byHandle === "operator-two").map((e) => e.kind).sort()).toEqual(["disabled", "removed"]);
     await expect(removeStaffAccount(db, { handle: member.handle, operator: "operator-two" })).rejects.toEqual(new StaffAccountRefusedError("not_found"));
+  });
+});
+
+// Codex review on PR #47: regressions for the two findings.
+describe("review fixes", () => {
+  it("never reuses a handle while any record names it: removed accounts, the purge, legal-hold records", async () => {
+    const member = await enrolledStaff("reuse");
+    await removeStaffAccount(db, { handle: member.handle, operator: "operator-one" });
+    await expect(createStaffAccount(db, { handle: member.handle, email: "someone-new@example.test", operator: "operator-one" })).rejects.toEqual(
+      new StaffAccountRefusedError("handle_taken"),
+    );
+    // A handle only the legal-hold trail knows (a hold set before the roster existed).
+    await db.run(sql`INSERT INTO legal_hold (id, family_id, reason_code, set_by, set_at, expires_at) VALUES ('hold-reuse', NULL, 'litigation', 'hold-only-handle', 1, 2)`);
+    await expect(createStaffAccount(db, { handle: "hold-only-handle", email: "hold-only@example.test", operator: "operator-one" })).rejects.toEqual(
+      new StaffAccountRefusedError("handle_taken"),
+    );
+    // An operator handle in the audit trail is taken too.
+    await expect(createStaffAccount(db, { handle: "operator-one", email: "operator-one@example.test", operator: "operator-one" })).rejects.toEqual(
+      new StaffAccountRefusedError("handle_taken"),
+    );
+  });
+
+  it("an enrollment that was reset while it was being completed installs nothing; the new link still works", async () => {
+    const handle = "race-one";
+    const link = await createStaffAccount(db, { handle, email: "race-one@example.test", operator: "operator-one" });
+    const setup = await startStaffEnrollment(staff(), db, link.token);
+    // Reset the enrollment while the old request is hashing its password.
+    const racing = staff();
+    const ctx = await racing.$context;
+    const hash = ctx.password.hash.bind(ctx.password);
+    let newToken = "";
+    ctx.password.hash = async (pw: string) => {
+      newToken = (await resetStaffEnrollment(db, { handle, operator: "operator-one" })).token;
+      return hash(pw);
+    };
+    await expect(completeStaffEnrollment(racing, db, { token: link.token, password, code: await codeFor(setup.setupKey) }, staffSecret)).rejects.toEqual(
+      new StaffEnrollmentRefusedError("invalid_link"),
+    );
+    const [user] = await db.select().from(staffUser).where(eq(staffUser.handle, handle));
+    expect(user?.twoFactorEnabled).toBe(false);
+    expect(await db.select().from(staffTwoFactor).where(eq(staffTwoFactor.staffUserId, user?.id ?? ""))).toHaveLength(0);
+    expect((await events(handle)).some((e) => e.kind === "enrolled")).toBe(false);
+    // The new link enrolls as normal.
+    const fresh = await startStaffEnrollment(staff(), db, newToken);
+    await completeStaffEnrollment(staff(), db, { token: newToken, password, code: await codeFor(fresh.setupKey) }, staffSecret);
+    expect(await isActiveStaffHandle(db, handle)).toBe(true);
   });
 });
 

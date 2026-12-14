@@ -1,5 +1,5 @@
 import { staffAuthPeriods } from "@storybook-studio/policy";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { staffAuthAccount, staffAuthSession, staffEnrollment, staffTwoFactor, staffUser } from "../../schema";
 import type { Database } from "../db";
@@ -75,6 +75,25 @@ async function findByHandle(db: Database, handle: string) {
 }
 
 /**
+ * Whether a handle is taken: by an account, or by any record that still
+ * names it (the staff audit trail, legal holds and their events). Handles
+ * are how those records say who acted, so a removed member's handle can't
+ * go to someone new while any of them remains; once the nightly sweep has
+ * deleted the last one, nothing could be misattributed. No separate list of
+ * retired handles is kept (it would never expire). A new table that records
+ * staff handles must be added here.
+ */
+async function handleTaken(db: Database, handle: string): Promise<boolean> {
+  const [row] = await db.all<{ taken: number }>(sql`SELECT (
+      EXISTS (SELECT 1 FROM staff_user WHERE handle = ${handle})
+      OR EXISTS (SELECT 1 FROM staff_auth_event WHERE staff_handle = ${handle} OR by_handle = ${handle})
+      OR EXISTS (SELECT 1 FROM legal_hold WHERE set_by = ${handle} OR cleared_by = ${handle})
+      OR EXISTS (SELECT 1 FROM legal_hold_event WHERE actor_id = ${handle})
+    ) AS taken`);
+  return Number(row?.taken ?? 0) === 1;
+}
+
+/**
  * Create a staff account (admin role) and its enrollment link. The account
  * has no password and no second factor until the staff member opens the
  * link (./enrollment.ts), so it can't sign in before then.
@@ -87,7 +106,7 @@ export async function createStaffAccount(
   const handle = staffHandle.parse(input.handle);
   const email = staffEmail.parse(input.email);
   const operator = staffHandle.parse(input.operator);
-  if (await findByHandle(db, handle)) throw new StaffAccountRefusedError("handle_taken");
+  if (await handleTaken(db, handle)) throw new StaffAccountRefusedError("handle_taken");
   const [byEmail] = await db.select({ id: staffUser.id }).from(staffUser).where(eq(staffUser.email, email));
   if (byEmail) throw new StaffAccountRefusedError("email_taken");
   const id = crypto.randomUUID();
