@@ -402,6 +402,31 @@ describe("a deletion while the ZIP is being written (SS-166 review)", () => {
   });
 });
 
+describe("a deletion that finished before the ZIP was registered (SS-166 review)", () => {
+  it("a child gone since the snapshot (no media of their own) fails the ZIP and leaves nothing behind", async () => {
+    await db.insert(childProfile).values({ id: "kid-x5", familyId: famX, nickname: "Kid X Five", ageBand: "5-8", avatar: "avatar-cat", pinHash: "hash:synthetic" });
+    let writtenKey: string | null = null;
+    // The child's deletion landed after exportChildData read them but before the ZIP's row existed,
+    // so nothing removed the row: here, the profile is removed while the ZIP is written.
+    const late: MediaBucket = {
+      get: (k) => bucket.get(k),
+      delete: (k) => bucket.delete(k),
+      put: async (k, value, options) => {
+        if (k.startsWith("export/")) {
+          writtenKey = k;
+          await db.delete(childProfile).where(eq(childProfile.id, "kid-x5"));
+        }
+        return bucket.put(k, value, options);
+      },
+    };
+    await expect(createChildDataArchive(as(withPin(parentX)), { ...media(), bucket: late }, famX)).rejects.toBeInstanceOf(ArchiveInterruptedError);
+    expect(writtenKey).not.toBeNull();
+    expect(await bucket.get(writtenKey!)).toBeNull();
+    expect(await db.select().from(dataExport)).toEqual([]);
+    expect(await db.select().from(mediaDeletion).where(eq(mediaDeletion.r2Key, writtenKey!))).toEqual([]);
+  });
+});
+
 describe("deleting with the child's data", () => {
   it("deleting a child deletes the family's ZIP and its object", async () => {
     // A throwaway child in family X, so the shared seed stays.

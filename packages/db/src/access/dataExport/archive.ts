@@ -1,6 +1,6 @@
 import { retentionPeriods } from "@storybook-studio/policy";
-import { and, asc, count, eq, gt, sql } from "drizzle-orm";
-import { asset, auditLog, dataExport, mediaDeletion } from "../../schema";
+import { and, asc, count, eq, gt, inArray, sql } from "drizzle-orm";
+import { asset, auditLog, childProfile, dataExport, mediaDeletion } from "../../schema";
 import { authorize } from "../authorize";
 import { childPages, notOnLegalHold } from "../childDeletion";
 import { exportChildData, type ChildDataExport } from "../childData";
@@ -282,14 +282,29 @@ export async function createChildDataArchive(ctx: AccessContext, media: MediaCon
     throw error;
   }
 
-  // A deletion of the family's data, or a newer ZIP, may have removed the row
-  // while the bytes were in flight; it purged the key before the object
-  // existed. Queue the key again and delete it now, so no ZIP is left in R2
-  // untracked (the nightly media rule retries if R2 fails here).
+  // A deletion may have raced this ZIP. Two cases, checked once the object
+  // exists: a deletion while the bytes were in flight removed the row (and
+  // purged the key before the object existed); a deletion that finished after
+  // the snapshot but before the row was written left the row, but a child in
+  // the snapshot is gone. Either way the ZIP holds data that was deleted:
+  // drop the row, queue the key and delete the object now (the nightly media
+  // rule retries if R2 fails). A deletion after this check finds the row and
+  // deletes the ZIP itself.
+  const childIds = data.children.map((c) => c.profile.id);
   const [still] = await ctx.db.select({ id: dataExport.id }).from(dataExport).where(eq(dataExport.id, exportId));
-  if (!still) {
+  const [left] =
+    childIds.length === 0
+      ? [{ n: 0 }]
+      : await ctx.db
+          .select({ n: count() })
+          .from(childProfile)
+          .where(and(eq(childProfile.familyId, familyId), inArray(childProfile.id, childIds)));
+  if (!still || Number(left?.n ?? 0) !== childIds.length) {
     const requestId = crypto.randomUUID();
-    await ctx.db.insert(mediaDeletion).values({ r2Key, requestId, familyId }).onConflictDoNothing({ target: mediaDeletion.r2Key });
+    await ctx.db.batch([
+      ctx.db.insert(mediaDeletion).values({ r2Key, requestId, familyId }).onConflictDoNothing({ target: mediaDeletion.r2Key }),
+      ctx.db.delete(dataExport).where(eq(dataExport.id, exportId)),
+    ]);
     await purgeQueuedMedia(ctx.db, bucket, requestId);
     throw new ArchiveInterruptedError();
   }
