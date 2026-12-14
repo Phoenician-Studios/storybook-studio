@@ -8,7 +8,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const currentParent = vi.fn();
 const turnstileSiteKey = vi.fn();
-vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent(), turnstileSiteKey: () => turnstileSiteKey() }));
+const currentKidMode = vi.fn();
+vi.mock("@/lib/auth", () => ({
+  currentParent: () => currentParent(),
+  currentKidMode: () => currentKidMode(),
+  turnstileSiteKey: () => turnstileSiteKey(),
+}));
 vi.mock("next/script", () => ({ default: () => null }));
 
 class Redirected extends Error {
@@ -29,6 +34,8 @@ beforeEach(() => {
   currentParent.mockReset();
   turnstileSiteKey.mockReset();
   turnstileSiteKey.mockResolvedValue("synthetic-site-key");
+  currentKidMode.mockReset();
+  currentKidMode.mockResolvedValue({ state: "signed_out" });
 });
 
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
@@ -66,5 +73,11 @@ describe("/sign-in", () => {
     const names = [...html.matchAll(/name="([^"]+)"/g)].map((m) => m[1]);
     expect(names.every((n) => ["name", "email", "password"].includes(n ?? ""))).toBe(true);
     for (const word of ["nickname", "age band", "avatar", "birthday", "school"]) expect(html).not.toContain(word);
+  });
+
+  it("denied: a device in kid mode (SS-64) goes back to kid sign-in, not the parent form", async () => {
+    currentParent.mockResolvedValue(null);
+    currentKidMode.mockResolvedValue({ state: "kid_mode", child: null });
+    await expect(Page()).rejects.toEqual(new Redirected("/kids"));
   });
 });

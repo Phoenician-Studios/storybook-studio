@@ -32,6 +32,12 @@ export interface ActionResourceMap {
   "childProfile.read": ChildProfileResource;
   "childProfile.update": ChildProfileResource;
   "childProfile.delete": ChildProfileResource;
+  /**
+   * Sign a child in under this parent's session, with the child's PIN or
+   * picture password (SS-64). Acted by the parent session the device holds,
+   * never by a child: a signed-in child can't switch to a sibling.
+   */
+  "childProfile.signIn": ChildProfileResource;
 
   "book.list": FamilyResource;
   "book.create": FamilyResource;
@@ -86,6 +92,7 @@ const actionList = {
   "childProfile.read": true,
   "childProfile.update": true,
   "childProfile.delete": true,
+  "childProfile.signIn": true,
   "book.list": true,
   "book.create": true,
   "book.read": true,

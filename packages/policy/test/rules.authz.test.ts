@@ -104,3 +104,56 @@ describe("child data needs verifiable parental consent (SS-61)", () => {
     for (const action of childDataActions) expect(actions).toContain(action);
   });
 });
+
+// SS-64 acceptance criterion: a signed-in child can't reach parent settings,
+// checkout or sharing, even with VPC and every separate consent granted.
+describe("child session limits (SS-64)", () => {
+  const everything = scope("fam-a", ["vpc", "ai_features", "narration", "gallery", "co_authors", "share_links", "analytics"]);
+  const family = { ...familyA, family: everything };
+  const book = bookIn(everything);
+  const parentSettings: Action[] = [
+    "family.read",
+    "family.update",
+    "family.delete",
+    "consent.read",
+    "consent.record",
+    "consent.grantSeparate",
+    "address.read",
+    "address.manage",
+    "auditLog.read",
+    "childProfile.list",
+    "childProfile.create",
+  ];
+  const checkout: Action[] = ["order.list", "order.create"];
+
+  it("denies parent settings", () => {
+    for (const action of parentSettings) {
+      expect(decide(childA, action, family as never), action).toEqual({ allowed: false, reason: "child_not_allowed" });
+    }
+  });
+
+  it("denies checkout and orders", () => {
+    for (const action of checkout) {
+      expect(decide(childA, action, family as never), action).toEqual({ allowed: false, reason: "child_not_allowed" });
+    }
+    expect(decide(childA, "order.read", { type: "order", family: everything, orderId: "order-a" })).toEqual({
+      allowed: false,
+      reason: "child_not_allowed",
+    });
+  });
+
+  it("denies sharing, publishing, inviting and approving", () => {
+    for (const action of ["book.createShareLink", "book.publishToGallery", "book.inviteCoAuthor", "book.approve"] as const) {
+      expect(decide(childA, action, book), action).toEqual({ allowed: false, reason: "child_not_allowed" });
+    }
+  });
+
+  it("denies signing in another child, or itself again", () => {
+    for (const id of ["child-a", "sibling-a"]) {
+      expect(decide(childA, "childProfile.signIn", { type: "childProfile", family: everything, childProfileId: id })).toEqual({
+        allowed: false,
+        reason: "child_not_allowed",
+      });
+    }
+  });
+});

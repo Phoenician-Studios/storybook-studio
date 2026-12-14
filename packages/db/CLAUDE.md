@@ -12,6 +12,7 @@ The D1 (SQLite) schema, written with Drizzle ORM, its SQL migrations, and the da
 | `src/schema/book.ts` | `book`, `asset`, `contributor`, `story_plan`, `page`, `cover`, `theme`, `version` |
 | `src/schema/commerce.ts` | `orders`, `order_item`, `print_job` |
 | `src/schema/auth.ts` | `auth_session`, `auth_account`, `auth_verification`: Better Auth's tables for parent sign-in (SS-60). Its `user` model is `parent_user` |
+| `src/schema/kidMode.ts` | `child_session` (kid mode on a parent session) and `child_sign_in_attempt` (the PIN rate limit), SS-64. IDs and times only |
 | `src/schema/safety.ts` | `moderation_flag`, `consent_record`, `audit_log` |
 | `src/access/` | Data-access modules (`@storybook-studio/db/access`). Each function loads what the policy needs, calls `authorize()` and only then reads or writes |
 | `src/access/authorize.ts` | Calls `decide` from `@storybook-studio/policy`; on a denial (or a missing resource) writes an `audit_log` row and throws `AccessDeniedError` |
@@ -19,6 +20,7 @@ The D1 (SQLite) schema, written with Drizzle ORM, its SQL migrations, and the da
 | `src/access/auth/` | Parent sign-up and sign-in (SS-60): Better Auth on D1, Turnstile, email verification, and `getParentActor` (session to policy actor). See [docs/auth.md](../../docs/auth.md) |
 | `src/access/consent/` | Verifiable parental consent (SS-61): status and history, recording VPC after a pluggable `VpcVerifier` confirms the parent, revocation, and the separate-consent toggles (SS-62, `setSeparateConsent`), each with an `audit_log` row. See [docs/consent.md](../../docs/consent.md) |
 | `src/access/childProfiles.ts`, `src/access/childPin.ts` | Child profiles (SS-63): create (after VPC, re-checked in the write), list and read, the preset avatars, and PIN hashing. See [docs/child-profiles.md](../../docs/child-profiles.md) |
+| `src/access/kidMode.ts`, `src/access/auth/session.ts` | Kid mode (SS-64): `startKidMode`, `getChildActor`, `getKidModeState` and `endChildSession` (session layer, own session row only), and `listKidModeProfiles` and `signInChild` (through `authorize()`, rate-limited). `getParentActor` returns null in kid mode. See [docs/child-profiles.md](../../docs/child-profiles.md) |
 | `src/access/media/` | R2 media (SS-32): object keys, signed URL tokens, issuing URLs (after `authorize()`) and redeeming them. See [docs/media-storage.md](../../docs/media-storage.md) |
 | `src/access/backups/` | Nightly D1 export (SS-35): the export API client, storing the dump in the backups bucket and pruning after 30 days, after `authorize("database.backup")`. See [docs/backups.md](../../docs/backups.md) |
 | `scripts/order-dump.mjs`, `scripts/restore-drill.mjs` | Restore helpers: reorder an export for an empty database, and the CI restore drill (`npm run db:restore-drill`) |

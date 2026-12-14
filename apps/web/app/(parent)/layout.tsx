@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { SessionKeepAlive } from "@/components/account/SessionKeepAlive";
-import { currentParent } from "@/lib/auth";
+import { currentKidMode, currentParent } from "@/lib/auth";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -12,10 +12,14 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 // Route group for the parent (account owner) area. Only a signed-in parent
-// with a verified email gets in (SS-60), checked on the server. Pages inside
-// still go through the policy layer for every family resource they load.
+// with a verified email gets in (SS-60), checked on the server. A device in
+// kid mode (SS-64) has no parent actor and goes back to kid sign-in. Pages
+// inside still go through the policy layer for every family resource they load.
 export default async function ParentLayout({ children }: { children: ReactNode }) {
-  if (!(await currentParent())) redirect("/sign-in");
+  if (!(await currentParent())) {
+    const session = await currentKidMode();
+    redirect(session.state === "kid_mode" ? "/kids" : "/sign-in");
+  }
   return (
     <div data-route-group="parent">
       <SessionKeepAlive />
