@@ -406,6 +406,47 @@ describe("decideReviewItem", () => {
     await expectRefused(() => decideReviewItem(as(staff1), { kind: "book", bookId: ids.bookA, decision: "escalate", reasonCode: "second_opinion" }), "not_for_this_category");
   });
 
+  it("a reviewer who loses a race leaves no audit row for the refused decision (Codex, PR #45)", async () => {
+    /** A context whose next batch runs just after another reviewer's change landed. */
+    const racing = (actor: Actor, other: () => Promise<unknown>): AccessContext => {
+      const proxy = new Proxy(db, {
+        get(target, key, receiver) {
+          if (key === "batch") {
+            return async (statements: Parameters<Database["batch"]>[0]) => {
+              await other();
+              return target.batch(statements);
+            };
+          }
+          return Reflect.get(target, key, receiver) as unknown;
+        },
+      });
+      return { db: proxy, actor };
+    };
+    const decisions = async () => (await auditRows()).filter((r) => r.action.startsWith("staffReview.") && r.action !== "staffReview.viewContext");
+
+    // A held book: the other reviewer lifts it first.
+    await db.update(book).set({ reviewHold: "needs_review", reviewHoldAt: new Date(), reviewHoldBy: "job:retention" }).where(eq(book.id, ids.bookA));
+    const lift = { kind: "book", bookId: ids.bookA, decision: "approve", reasonCode: "no_issue_found" } as const;
+    const liftFirst = () => db.update(book).set({ reviewHold: null, reviewHoldBy: null }).where(eq(book.id, ids.bookA));
+    await expectRefused(() => decideReviewItem(racing(staff1, liftFirst), lift), "not_held");
+    expect(await decisions()).toEqual([]);
+
+    // A flag: the other reviewer resolves it first.
+    await flagChildPage();
+    const resolveFirst = () => db.update(moderationFlag).set({ status: "resolved", resolvedBy: "staff:staff-2", resolvedAt: new Date() }).where(eq(moderationFlag.id, "flag-1"));
+    await expectRefused(() => decideReviewItem(racing(staff1, resolveFirst), approve()), "not_open");
+    await db.update(moderationFlag).set({ status: "open", resolvedBy: null, resolvedAt: null }).where(eq(moderationFlag.id, "flag-1"));
+    await expectRefused(() => decideReviewItem(racing(staff1, resolveFirst), { kind: "flag", flagId: "flag-1", decision: "block", reasonCode: "policy_other" }), "not_open");
+    expect(await decisions()).toEqual([]);
+    expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: null });
+
+    // Without a race, the same decisions are audited once each.
+    await db.update(moderationFlag).set({ status: "open", resolvedBy: null, resolvedAt: null }).where(eq(moderationFlag.id, "flag-1"));
+    await decideReviewItem(as(staff1), { kind: "flag", flagId: "flag-1", decision: "block", reasonCode: "policy_other" });
+    await decideReviewItem(as(staff1), lift);
+    expect((await decisions()).map((r) => r.action)).toEqual(["staffReview.block", "staffReview.approve"]);
+  });
+
   it("denied: the family's parent (with the PIN), a child, a co-author, another family, a job and staff on a book not under review", async () => {
     await flagChildPage();
     await expectDenied(() => decideReviewItem(as(parentAPin), approve()), "staff_not_allowed");

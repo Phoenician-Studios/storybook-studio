@@ -576,7 +576,14 @@ function unapprove(ctx: AccessContext, bookId: string, landed: SQL) {
   return ctx.db.update(book).set({ status: "review" }).where(and(eq(book.id, bookId), eq(book.status, "approved"), landed));
 }
 
-/** The audit row for a decision, written only if the decision's own update landed (`landed`). */
+/**
+ * The audit row for a decision, written only if the decision's own update
+ * changed a row. Put it in the batch **straight after** that update:
+ * `changes()` is the row count of the statement just before it, so a
+ * reviewer who lost a race (the other batch got there first) leaves no row
+ * claiming a decision that was refused (Codex, PR #45). `landed` re-checks
+ * the resulting state as well.
+ */
 function decisionAudit(
   ctx: AccessContext,
   staffId: string,
@@ -593,7 +600,7 @@ function decisionAudit(
   return ctx.db.insert(auditLog).select(sql`
     SELECT ${crypto.randomUUID()}, ${at}, NULL, 'staff', ${staffId}, ${`staffReview.${decision}`},
       ${target.type}, ${target.id}, ${JSON.stringify({ ...metadata, resourceFamilyId: familyId })}
-    WHERE ${landed}`);
+    WHERE changes() > 0 AND ${landed}`);
 }
 
 /**
@@ -665,12 +672,12 @@ export async function decideReviewItem(ctx: AccessContext, input: ReviewDecision
           .set({ status: "resolved", decision: "blocked", decidedAt: now, resolvedBy: resolver, resolvedAt: now })
           .where(and(eq(moderationFlag.id, flag.id), eq(moderationFlag.status, "open")))
           .returning({ id: moderationFlag.id }),
+        decisionAudit(ctx, me.staffId, familyId, ref, "block", metadata, at, flagLanded(flag.id, "blocked", at, resolver)),
         ctx.db
           .update(book)
           .set(blockHold(me.staffId, now, isProtected))
           .where(and(eq(book.id, bookId), sql`${flagLanded(flag.id, "blocked", at, resolver)}`)),
         unapprove(ctx, bookId, flagLanded(flag.id, "blocked", at, resolver)),
-        decisionAudit(ctx, me.staffId, familyId, ref, "block", metadata, at, flagLanded(flag.id, "blocked", at, resolver)),
       ]);
       if (updated.length === 0) throw new ReviewNotAllowedError("not_open");
       return { resolved: { item: "flag", source: flag.source, category: flag.category, decision: "block", msToResolve: Math.max(0, at - flag.createdAt.getTime()) } };
@@ -800,8 +807,8 @@ async function decideBook(
   const landed = sql`EXISTS (SELECT 1 FROM book WHERE id = ${bookId} AND review_hold = 'blocked')`;
   await ctx.db.batch([
     ctx.db.update(book).set(blockHold(staffId, now, false)).where(eq(book.id, bookId)),
-    unapprove(ctx, bookId, landed),
     decisionAudit(ctx, staffId, familyId, ref, "block", metadata, at, landed),
+    unapprove(ctx, bookId, landed),
   ]);
   return { resolved: null };
 }
