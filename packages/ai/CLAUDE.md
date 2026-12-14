@@ -11,8 +11,8 @@ The one server-side AI client (SS-34): every AI provider call in the product goe
 | `src/providers.ts` | The vendor registry (terms status per vendor) and `isProviderEnabled`. All vendors are unsigned (SS-116), so nothing is enabled |
 | `src/config.ts` | `readAiGatewayConfig(env)`: the gateway per environment; null (refuse everything) when anything is missing |
 | `src/gateway.ts` | The gateway URL and headers. Payload logging off, cache skipped, metadata = the feature name only. The only file that names the gateway host |
-| `src/hooks.ts` | The plug points: `AiAccessCheck` and `AiUseRecorder` (SS-82), `AiModerator` (SS-83), `RateLimiter`. Defaults deny, block and refuse |
-| `src/rateLimits.ts` | Per-family and per-child limits, and the check against the limiter bindings |
+| `src/hooks.ts` | The plug points: `AiAccessCheck` and `AiUseRecorder` (SS-82), `AiModerator` (SS-83), `AiRateLimiter` (D1: `consumeAiQuota`). Defaults deny, block and refuse |
+| `src/rateLimits.ts` | The fail-closed limiter check, and `bindingRateLimiter` (the Workers binding option, not wired). The limits live with the D1 counter (`aiQuotaLimits`) |
 | `src/labels.ts` | The label and provenance on every output ("AI helper" / "A computer helped with this.", "Computer voice" for read-aloud) |
 | `src/errors.ts` | Typed errors with fixed reason codes. Boundaries map them to a generic response |
 | `test/no-browser-ai.test.ts` | The guard: no AI host outside this package, no AI SDKs, no client component importing this package |

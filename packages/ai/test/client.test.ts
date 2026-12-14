@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createAiClient } from "../src/client";
 import { AiOutputBlockedError, AiProviderError, AiRefusedError, AiUseLogError } from "../src/errors";
-import { blockAllModerator, denyAllAccessCheck, unavailableUseRecorder, type AiAccessCheck, type RateLimiter } from "../src/hooks";
+import { blockAllModerator, denyAllAccessCheck, unavailableUseRecorder, type AiAccessCheck, type AiRateLimiter } from "../src/hooks";
+import { bindingRateLimiter, type RateLimitBinding } from "../src/rateLimits";
 import { vendorTerms } from "../src/providers";
 import {
   allowFull,
@@ -12,7 +13,6 @@ import {
   storyCoachRequest,
   syntheticChildWords,
   syntheticConfig,
-  unlimited,
 } from "./helpers";
 
 async function refusal(promise: Promise<unknown>): Promise<string> {
@@ -100,7 +100,7 @@ describe("createAiClient: the happy path", () => {
 describe("createAiClient: refuses before any network call", () => {
   const cases: Array<[string, Parameters<typeof baseDeps>[0], Parameters<typeof storyCoachRequest>[0], string]> = [
     ["no gateway config (local, or secrets unset)", { config: null }, {}, "not_configured"],
-    ["no rate limiters wired", { rateLimiters: null }, {}, "not_configured"],
+    ["no rate limiter wired", { rateLimiter: null }, {}, "not_configured"],
     ["a provider the environment doesn't allow", { config: { ...syntheticConfig, enabledProviders: new Set() } }, {}, "provider_not_enabled"],
     ["an allowlisted provider whose terms aren't signed", { registry: vendorTerms }, {}, "provider_not_enabled"],
     ["an unknown provider", { config: { ...syntheticConfig, enabledProviders: new Set(["madeup"]) } }, { provider: "madeup" }, "provider_not_enabled"],
@@ -155,31 +155,52 @@ describe("createAiClient: refuses before any network call", () => {
 });
 
 describe("createAiClient: rate limits", () => {
-  const over: RateLimiter = { limit: async () => ({ success: false }) };
-
-  it("refuses when the child is over their limit", async () => {
-    const client = createAiClient(baseDeps({ rateLimiters: { perFamily: unlimited, perChild: over }, fetch: recordingFetch().fetch }));
+  it("refuses when the limiter says the call doesn't fit", async () => {
+    const client = createAiClient(baseDeps({ rateLimiter: { consume: async () => false }, fetch: recordingFetch().fetch }));
     expect(await refusal(client.run(storyCoachRequest()))).toBe("rate_limited");
   });
 
-  it("refuses when the family is over its limit", async () => {
-    const client = createAiClient(baseDeps({ rateLimiters: { perFamily: over, perChild: unlimited }, fetch: recordingFetch().fetch }));
-    expect(await refusal(client.run(storyCoachRequest()))).toBe("rate_limited");
-  });
-
-  it("counts a parent-mode call against the family only", async () => {
-    const keys: string[] = [];
-    const spy: RateLimiter = { limit: async ({ key }) => (keys.push(key), { success: true }) };
-    await createAiClient(baseDeps({ rateLimiters: { perFamily: spy, perChild: spy }, fetch: recordingFetch().fetch })).run(
-      storyCoachRequest({ context: { ...storyCoachRequest().context, childProfileId: null } }),
+  it("asks for the feature's cost with the call context", async () => {
+    const seen: unknown[] = [];
+    const limiter: AiRateLimiter = { consume: async (ctx, units) => (seen.push([ctx.childProfileId, units]), true) };
+    const image = recordingFetch(() => new Response(new Uint8Array([1])));
+    await createAiClient(baseDeps({ rateLimiter: limiter, accessCheck: allowFull, fetch: image.fetch })).run(
+      storyCoachRequest({
+        context: { ...storyCoachRequest().context, feature: "magic_polish" },
+        childInput: { kind: "drawing", assetId: "asset_test_1" },
+        readOutput: async () => ({ kind: "image", bytes: new Uint8Array([1]), contentType: "image/png" }),
+      }),
     );
-    expect(keys).toEqual(["family:fam_test_1"]);
+    expect(seen).toEqual([["kid_test_1", 5]]);
   });
 
-  it("treats a failing limiter as over the limit", async () => {
-    const broken: RateLimiter = { limit: async () => Promise.reject(new Error("binding missing")) };
-    const client = createAiClient(baseDeps({ rateLimiters: { perFamily: broken, perChild: broken }, fetch: recordingFetch().fetch }));
+  it("treats a failing limiter (D1 down) as over the limit", async () => {
+    const client = createAiClient(baseDeps({ rateLimiter: { consume: async () => Promise.reject(new Error("d1 down")) }, fetch: recordingFetch().fetch }));
     expect(await refusal(client.run(storyCoachRequest()))).toBe("rate_limited");
+  });
+
+  it("treats a non-boolean answer as over the limit", async () => {
+    const client = createAiClient(baseDeps({ rateLimiter: { consume: async () => "yes" as never }, fetch: recordingFetch().fetch }));
+    expect(await refusal(client.run(storyCoachRequest()))).toBe("rate_limited");
+  });
+});
+
+describe("bindingRateLimiter (the Workers binding option, not wired)", () => {
+  const ok: RateLimitBinding = { limit: async () => ({ success: true }) };
+  const over: RateLimitBinding = { limit: async () => ({ success: false }) };
+  const ctx = storyCoachRequest().context;
+
+  it("checks the child, then the family", async () => {
+    expect(await bindingRateLimiter({ perFamily: ok, perChild: over }).consume(ctx, 1)).toBe(false);
+    expect(await bindingRateLimiter({ perFamily: over, perChild: ok }).consume(ctx, 1)).toBe(false);
+    expect(await bindingRateLimiter({ perFamily: ok, perChild: ok }).consume(ctx, 1)).toBe(true);
+  });
+
+  it("counts a parent-mode call against the family only, with opaque keys", async () => {
+    const keys: string[] = [];
+    const spy: RateLimitBinding = { limit: async ({ key }) => (keys.push(key), { success: true }) };
+    await bindingRateLimiter({ perFamily: spy, perChild: spy }).consume({ ...ctx, childProfileId: null }, 2);
+    expect(keys).toEqual(["family:fam_test_1"]);
   });
 });
 

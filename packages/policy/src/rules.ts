@@ -184,6 +184,9 @@ export const rules: Rules = {
   "page.delete": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
   // Credits are generated from pages; to change one, a parent reassigns the page (CLAUDE.md).
   "page.reassignCredit": parentOnly(pageFamily),
+  // AI quota for a call on a page (SS-34): whoever may change the page. VPC
+  // (childDataActions) and ai_features (disclosures.ts) are checked in decide.
+  "aiQuota.consume": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
 
   "asset.read": (actor, resource, relation) => {
     if (resource.book !== null) return readBook(resource.book, relation);
@@ -242,5 +245,9 @@ export const rules: Rules = {
   // retention job; a parent's own deletion queues the objects and purges them
   // in the same request through the data-access layer.
   "media.purge": (actor, _resource, relation) =>
+    relation === "system" && actor.kind === "system" && actor.job === "retention" ? allow : deny("system_only"),
+
+  // Expired AI rate-limit windows (SS-34). Only the nightly retention job.
+  "aiQuota.purgeExpired": (actor, _resource, relation) =>
     relation === "system" && actor.kind === "system" && actor.job === "retention" ? allow : deny("system_only"),
 };

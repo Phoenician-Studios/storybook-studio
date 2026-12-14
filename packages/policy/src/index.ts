@@ -16,7 +16,7 @@ export {
   type SeparateConsentPurpose,
   type SeparateDisclosure,
 } from "./disclosures";
-export { retentionSchedule, withdrawalGraceDays, withdrawalReminderDays, type RetentionRow } from "./retention";
+export { aiRateLimitRetentionHours, retentionSchedule, withdrawalGraceDays, withdrawalReminderDays, type RetentionRow } from "./retention";
 export { allow, deny, denyReasons, type Decision, type DenyReason } from "./decision";
 export { relationTo, type Relation } from "./relation";
 export {

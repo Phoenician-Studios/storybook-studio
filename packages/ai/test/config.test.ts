@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { readAiGatewayConfig } from "../src/config";
 import { aiFeatures, aiFeatureSpecs, aiLevelAllows } from "../src/features";
 import { aiProviderIds, isProviderEnabled, termsCleared, vendorTerms } from "../src/providers";
-import { aiRateLimitSettings } from "../src/rateLimits";
 
 const env = {
   APP_ENV: "dev",
@@ -70,11 +69,12 @@ describe("AI levels and features", () => {
     for (const f of aiFeatures) expect(aiLevelAllows("full", f)).toBe(true);
   });
 
-  it("every feature costs at least one rate-limit unit and fits in the child limit", () => {
+  it("every feature costs a whole number of rate-limit units, at most 5", () => {
+    // packages/db's consumeAiQuota accepts 1 to 20 units (the child limit).
     for (const f of aiFeatures) {
+      expect(Number.isInteger(aiFeatureSpecs[f].rateLimitCost)).toBe(true);
       expect(aiFeatureSpecs[f].rateLimitCost).toBeGreaterThanOrEqual(1);
-      expect(aiFeatureSpecs[f].rateLimitCost).toBeLessThanOrEqual(aiRateLimitSettings.perChild.limit);
+      expect(aiFeatureSpecs[f].rateLimitCost).toBeLessThanOrEqual(5);
     }
-    expect(aiRateLimitSettings.perChild.limit).toBeLessThanOrEqual(aiRateLimitSettings.perFamily.limit);
   });
 });

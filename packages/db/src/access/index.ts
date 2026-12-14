@@ -150,3 +150,11 @@ export {
   type ParentAuth,
   type ParentAuthConfig,
 } from "./auth";
+export {
+  aiQuotaLimits,
+  aiQuotaWindowMs,
+  aiQuotaWindowStart,
+  consumeAiQuota,
+  purgeExpiredAiQuota,
+  type AiQuotaResult,
+} from "./aiQuota";

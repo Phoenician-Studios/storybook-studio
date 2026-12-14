@@ -1,49 +1,44 @@
 import { aiFeatureSpecs, type AiFeature } from "./features";
-import type { AiRateLimiters } from "./hooks";
+import type { AiCallContext, AiRateLimiter } from "./hooks";
 
 // Per-family and per-child AI rate limits (SS-34). Each feature call uses
-// `rateLimitCost` units (features.ts). The limits are interim product choices
-// that keep a family's use, and our vendor spend, bounded; tune them with
-// real usage. The Workers Rate Limiting binding supports periods of 10 or 60
-// seconds only, and counts per Cloudflare location (approximate), so the
-// gateway-wide limit on each AI Gateway (300 requests a minute, sliding) is
-// the hard backstop.
+// `rateLimitCost` units (features.ts). The limits themselves live with the
+// counter: today D1 (`aiQuotaLimits` in @storybook-studio/db/access: 60 units
+// a minute per family, 20 per child), wired by the boundary as an
+// `AiRateLimiter`. AI Gateway's gateway-wide limit (300 requests a minute on
+// each gateway) is the backstop.
 //
-// A child's calls count against both the child and the family. A parent's
-// own calls (parent mode, no child) count against the family only.
+// The Workers Rate Limiting binding was not used: its price isn't stated in
+// Cloudflare's docs, its window is 10 or 60 seconds only, and it counts per
+// Cloudflare location (approximate), so it can't hold a per-child quota.
+// `bindingRateLimiter` keeps the option open.
 
-export interface RateLimitSetting {
-  readonly limit: number;
-  readonly period: 10 | 60;
+/** True when the call fits under every limit that applies. Any limiter failure counts as over the limit (fail closed). */
+export async function withinRateLimits(limiter: AiRateLimiter, feature: AiFeature, context: AiCallContext): Promise<boolean> {
+  try {
+    return (await limiter.consume(context, aiFeatureSpecs[feature].rateLimitCost)) === true;
+  } catch {
+    return false;
+  }
 }
 
-export const aiRateLimitSettings: Readonly<{ perFamily: RateLimitSetting; perChild: RateLimitSetting }> = {
-  perFamily: { limit: 60, period: 60 },
-  perChild: { limit: 20, period: 60 },
-};
+/** Shape of the Workers Rate Limiting binding (`ratelimits` in wrangler.jsonc). */
+export interface RateLimitBinding {
+  limit(options: { key: string; delta?: number }): Promise<{ success: boolean }>;
+}
 
 /** Rate-limit keys use opaque IDs only, prefixed by scope so they can't collide. */
 export function rateLimitKeys(familyId: string, childProfileId: string | null): { family: string; child: string | null } {
   return { family: `family:${familyId}`, child: childProfileId === null ? null : `child:${childProfileId}` };
 }
 
-/** True when the call fits under every limit that applies. Any limiter failure counts as over the limit. */
-export async function withinRateLimits(
-  limiters: AiRateLimiters,
-  feature: AiFeature,
-  familyId: string,
-  childProfileId: string | null,
-): Promise<boolean> {
-  const delta = aiFeatureSpecs[feature].rateLimitCost;
-  const keys = rateLimitKeys(familyId, childProfileId);
-  try {
-    if (keys.child !== null) {
-      const child = await limiters.perChild.limit({ key: keys.child, delta });
-      if (!child.success) return false;
-    }
-    const family = await limiters.perFamily.limit({ key: keys.family, delta });
-    return family.success;
-  } catch {
-    return false;
-  }
+/** An `AiRateLimiter` over two Workers Rate Limiting bindings (one per scope). Not wired today. */
+export function bindingRateLimiter(bindings: { readonly perFamily: RateLimitBinding; readonly perChild: RateLimitBinding }): AiRateLimiter {
+  return {
+    async consume(context, units) {
+      const keys = rateLimitKeys(context.familyId, context.childProfileId);
+      if (keys.child !== null && !(await bindings.perChild.limit({ key: keys.child, delta: units })).success) return false;
+      return (await bindings.perFamily.limit({ key: keys.family, delta: units })).success;
+    },
+  };
 }

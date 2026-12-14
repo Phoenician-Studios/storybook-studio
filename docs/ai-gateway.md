@@ -41,7 +41,7 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 2. Refuses if the Worker has no gateway config (`APP_ENV` local, or the secrets aren't set).
 3. Refuses a provider that isn't both on the environment's `AI_ENABLED_PROVIDERS` list **and** recorded with signed terms in `packages/ai/src/providers.ts`.
 4. Asks the access check (SS-82: the family's `ai_features` consent and the child's AI level, from D1 through the policy layer), then checks the level against the feature itself. Off allows nothing; Light allows Story Coach, word help and read-aloud; Full adds Magic Polish.
-5. Checks the per-child (20 units a minute) and per-family (60 units a minute) rate limits. Magic Polish costs 5 units, read-aloud 2, the rest 1.
+5. Checks the per-child (20 units a minute) and per-family (60 units a minute) rate limits, counted in D1 (`consumeAiQuota`, below). Magic Polish costs 5 units, read-aloud 2, the rest 1.
 6. Calls the gateway with payload logging off and the cache skipped.
 7. Moderates the output. If the moderator blocks it, throws or is missing, the output is held back.
 8. Writes the per-book AI-use log (feature, page, model, time; no content). If that fails, the output is held back.
@@ -54,9 +54,23 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 | Gateways, client, allowlist, config vars | Done (SS-34) |
 | Access check (consent + AI level from D1) and AI-use log table | Interfaces only. SS-82 implements them; the defaults deny every call |
 | Moderation | Interface only. SS-83 brings the vendor; the default blocks every output |
-| Rate limiter bindings | Interface and limits only. The Workers Rate Limiting bindings get added when the first AI endpoint is wired; without them the client refuses every call |
+| Rate limits | Done: `consumeAiQuota` in `@storybook-studio/db/access`. The boundary wires it as the client's `AiRateLimiter` when the first endpoint lands (SS-77); without one the client refuses every call |
 | `AI_GATEWAY_ACCOUNT_ID`, `AI_GATEWAY_TOKEN` secrets | Not set. Set them with `wrangler secret put <NAME> --env <env>` when the first provider is enabled |
 | Providers | None enabled. Each needs signed terms (SS-116) |
+
+## Rate limits (D1)
+
+Per-family and per-child limits are counted in D1, in fixed one-minute windows (`ai_quota_window`: scope, subject ID, window start and units; IDs and counts only). `consumeAiQuota(ctx, { pageId, units })` is authorized as `aiQuota.consume` on the page: whoever may change the page, with VPC and the family's `ai_features` consent. Each window is one atomic upsert that adds the units only while the total stays within the limit, and if one scope is over, the other scope's units are given back. The nightly retention sweep (`ai-quota-windows` rule, `aiQuota.purgeExpired`) deletes windows older than a day. Deleting a family or a child deletes their windows at once.
+
+The Workers Rate Limiting binding was not used. Its price isn't stated in Cloudflare's docs, its window is only 10 or 60 seconds, and it counts per Cloudflare location (approximately), so it can't hold a per-child quota. `bindingRateLimiter` in `packages/ai` keeps it available as an option. The 300-a-minute limit on each gateway stays as the backstop.
+
+The boundary wires it like this (SS-77):
+
+```ts
+const rateLimiter: AiRateLimiter = {
+  consume: async (call, units) => (await consumeAiQuota(access, { pageId: call.pageId, units })).allowed,
+};
+```
 
 ## Enabling the first provider
 

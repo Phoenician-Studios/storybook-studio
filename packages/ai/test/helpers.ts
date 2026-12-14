@@ -1,6 +1,6 @@
 import type { AiClientDeps, AiRunRequest } from "../src/client";
 import type { AiGatewayConfig } from "../src/config";
-import type { AiAccessCheck, AiModerator, AiUseEntry, AiUseRecorder, RateLimiter } from "../src/hooks";
+import type { AiAccessCheck, AiModerator, AiRateLimiter, AiUseEntry, AiUseRecorder } from "../src/hooks";
 import { vendorTerms, type AiProviderId, type VendorTerms } from "../src/providers";
 
 // Synthetic data only (CLAUDE.md). The IDs, words and token are made up.
@@ -37,7 +37,7 @@ export function storyCoachRequest(overrides: Partial<AiRunRequest> = {}): AiRunR
 export const allowLight: AiAccessCheck = { authorize: async () => ({ allowed: true, aiLevel: "light" }) };
 export const allowFull: AiAccessCheck = { authorize: async () => ({ allowed: true, aiLevel: "full" }) };
 export const allowAll: AiModerator = { moderate: async () => ({ decision: "allow" }) };
-export const unlimited: RateLimiter = { limit: async () => ({ success: true }) };
+export const unlimited: AiRateLimiter = { consume: async () => true };
 
 export function memoryRecorder(): AiUseRecorder & { entries: AiUseEntry[] } {
   const entries: AiUseEntry[] = [];
@@ -73,7 +73,7 @@ export function baseDeps(overrides: Partial<AiClientDeps> = {}): AiClientDeps {
   return {
     config: syntheticConfig,
     accessCheck: allowLight,
-    rateLimiters: { perFamily: unlimited, perChild: unlimited },
+    rateLimiter: unlimited,
     moderator: allowAll,
     useRecorder: memoryRecorder(),
     registry: signedAnthropicRegistry,

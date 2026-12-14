@@ -2,6 +2,7 @@ import type { SystemActor } from "@storybook-studio/policy";
 import {
   createDatabase,
   purgeDeletedMedia,
+  purgeExpiredAiQuota,
   purgeWithdrawnChildData,
   sendWithdrawalReminders,
   type D1Client,
@@ -96,11 +97,23 @@ export const deletedMediaRule: RetentionRule = {
 };
 
 /**
+ * Delete AI rate-limit windows older than a day (SS-34): IDs and counts only,
+ * useless once their minute is over. Fails on a D1 error, so it alerts.
+ */
+export const aiQuotaWindowsRule: RetentionRule = {
+  name: "ai-quota-windows",
+  async run(ctx) {
+    return { deleted: await purgeExpiredAiQuota(accessFor(ctx)) };
+  },
+};
+
+/**
  * The rules the sweep runs, in order: the withdrawal deletions first, so the
  * "done" email goes out the same night, and the media purge last, to catch
- * any object an earlier rule couldn't delete. SS-115 adds the rest.
+ * any object an earlier rule couldn't delete. The AI rate-limit windows
+ * (SS-34) don't depend on the others. SS-115 adds the rest.
  */
-export const retentionRules: readonly RetentionRule[] = [withdrawalDeletionRule, createWithdrawalReminderRule(), deletedMediaRule];
+export const retentionRules: readonly RetentionRule[] = [withdrawalDeletionRule, createWithdrawalReminderRule(), deletedMediaRule, aiQuotaWindowsRule];
 
 export function createRetentionHandler(rules: readonly RetentionRule[]): JobHandler<"retention"> {
   return async (job, ctx) => {

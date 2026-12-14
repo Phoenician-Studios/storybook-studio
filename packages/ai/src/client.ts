@@ -9,7 +9,7 @@ import type {
   AiCallContext,
   AiModerator,
   AiOutputContent,
-  AiRateLimiters,
+  AiRateLimiter,
   AiUseRecorder,
 } from "./hooks";
 import { aiOutputLabel, type AiOutputLabel, type AiProvenance } from "./labels";
@@ -87,7 +87,8 @@ export interface AiClientDeps {
   /** From `readAiGatewayConfig(env)`; null refuses every call. */
   readonly config: AiGatewayConfig | null;
   readonly accessCheck: AiAccessCheck;
-  readonly rateLimiters: AiRateLimiters | null;
+  /** Per-family and per-child limits; null refuses every call. */
+  readonly rateLimiter: AiRateLimiter | null;
   readonly moderator: AiModerator;
   readonly useRecorder: AiUseRecorder;
   readonly fetch?: typeof fetch;
@@ -142,8 +143,8 @@ export function createAiClient(deps: AiClientDeps): AiClient {
       if (!access.allowed) refuse(feature, "access_denied");
       if (!aiLevelAllows(access.aiLevel, feature)) refuse(feature, "ai_level_too_low");
 
-      if (deps.rateLimiters === null) refuse(feature, "not_configured");
-      if (!(await withinRateLimits(deps.rateLimiters, feature, context.familyId, context.childProfileId))) {
+      if (deps.rateLimiter === null) refuse(feature, "not_configured");
+      if (!(await withinRateLimits(deps.rateLimiter, feature, context))) {
         refuse(feature, "rate_limited");
       }
 

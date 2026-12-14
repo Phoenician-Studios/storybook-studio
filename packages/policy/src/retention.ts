@@ -24,6 +24,12 @@ export const withdrawalGraceDays = 30;
 /** Days after a withdrawal on which the parent is reminded of the coming deletion (SS-66). */
 export const withdrawalReminderDays = [1, 23] as const;
 
+/**
+ * AI rate-limit windows (SS-34) older than this are deleted by the nightly
+ * retention job. Windows last one minute; a day covers the job's cadence.
+ */
+export const aiRateLimitRetentionHours = 24;
+
 export interface RetentionRow {
   /** Stable key for tests, docs and the jobs. */
   readonly id: string;
@@ -83,6 +89,15 @@ export const retentionSchedule: readonly RetentionRow[] = [
     data: "Our AI gateway’s request logs",
     keptFor: "Content is never logged; request details for 30 days",
     deletion: "Deleted automatically",
+  },
+  {
+    // SS-34: the per-family and per-child AI rate-limit counters. One-minute
+    // windows; a window is useless once it ends, so the nightly retention
+    // job deletes every window older than `aiRateLimitRetentionHours`.
+    id: "ai_rate_limits",
+    data: "Counts of AI helper use per minute, to stop overuse (IDs and counts only, never content)",
+    keptFor: "Up to 1 day",
+    deletion: "Deleted automatically every night",
   },
   {
     id: "moderation_flags",

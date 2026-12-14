@@ -14,6 +14,9 @@ import { disclosures, retentionSchedule, type RetentionRow } from "@storybook-st
 // and deleted information can stay in backups for up to 30 days. SS-163 had
 // deliberately left this out until the deletion was built.
 //
+// interim-3 (SS-34): the retention schedule adds the AI rate-limit counters
+// (IDs and counts per minute, deleted nightly).
+//
 // INTERIM, pending attorney review. The content follows the interim legal
 // positions (Confluence, "Interim legal positions (pre-attorney)", SS-112 and
 // SS-53) and the elements §312.4(c)(1) lists. It is still draft copy: counsel
@@ -53,7 +56,7 @@ const optionalRecipients = disclosures.filter((row) => row.class === "separate")
 const neverAllowed = disclosures.filter((row) => row.class === "prohibited").map((row) => row.notice);
 
 export const directNotice: DirectNotice = {
-  version: "direct-notice-2026-12-interim-2",
+  version: "direct-notice-2026-12-interim-3",
   draft: true,
   title: "Notice to parents: what we collect about your child, and why",
   intro:

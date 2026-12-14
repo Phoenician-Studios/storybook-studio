@@ -15,12 +15,11 @@ export {
   type AiCallContext,
   type AiModerator,
   type AiOutputContent,
-  type AiRateLimiters,
+  type AiRateLimiter,
   type AiUseEntry,
   type AiUseRecorder,
   type ModerationVerdict,
-  type RateLimiter,
 } from "./hooks";
 export { aiOutputLabel, type AiOutputLabel, type AiProvenance } from "./labels";
 export { aiProviderIds, isAiProviderId, isProviderEnabled, termsCleared, vendorTerms, type AiProviderId, type VendorTerms } from "./providers";
-export { aiRateLimitSettings, rateLimitKeys, withinRateLimits, type RateLimitSetting } from "./rateLimits";
+export { bindingRateLimiter, rateLimitKeys, withinRateLimits, type RateLimitBinding } from "./rateLimits";

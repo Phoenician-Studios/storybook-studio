@@ -61,15 +61,16 @@ export interface AiModerator {
   moderate(output: AiOutputContent, context: AiCallContext): Promise<ModerationVerdict>;
 }
 
-/** Shape of the Workers Rate Limiting binding (`ratelimits` in wrangler.jsonc). */
-export interface RateLimiter {
-  limit(options: { key: string; delta?: number }): Promise<{ success: boolean }>;
-}
-
-/** One limiter per scope; each binding carries its own limit and period. */
-export interface AiRateLimiters {
-  readonly perFamily: RateLimiter;
-  readonly perChild: RateLimiter;
+/**
+ * Per-family and per-child rate limits. `consume` uses `units` of the
+ * family's quota and, for a child's call, the child's own, and says whether
+ * the call fits. Today the boundary wires it to D1 (`consumeAiQuota` in
+ * @storybook-studio/db/access, fixed one-minute windows, through the policy
+ * layer); `bindingRateLimiter` (rateLimits.ts) adapts the Workers Rate
+ * Limiting binding if that is ever preferred.
+ */
+export interface AiRateLimiter {
+  consume(context: AiCallContext, units: number): Promise<boolean>;
 }
 
 /** Until SS-82: no call is allowed. */

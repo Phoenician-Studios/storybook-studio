@@ -274,6 +274,14 @@ const expected: { readonly [A in Action]: Row } = {
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed",
   },
+  // AI quota (SS-34): as page.update; VPC and ai_features are checked too.
+  "aiQuota.consume": {
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
+    child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
+    coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed",
+  },
   "page.delete": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
     child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
@@ -354,6 +362,14 @@ const expected: { readonly [A in Action]: Row } = {
   },
   // The media deletion queue (SS-66): the retention job only.
   "media.purge": {
+    parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
+    child: "system_only", sibling: "system_only", childNoVpc: "system_only",
+    coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
+    otherParent: "system_only", otherChild: "system_only",
+    staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y,
+  },
+  // Expired AI rate-limit windows (SS-34): the retention job only.
+  "aiQuota.purgeExpired": {
     parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
     child: "system_only", sibling: "system_only", childNoVpc: "system_only",
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",

@@ -140,6 +140,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "page.update": coAuthorPage,
   "page.delete": coAuthorPage,
   "page.reassignCredit": coAuthorPage,
+  "aiQuota.consume": coAuthorPage,
   "asset.read": bookAssetByChild,
   "asset.upload": bookA,
   "asset.delete": bookAssetByChild,
@@ -150,6 +151,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "staffQueue.review": staffQueue,
   "database.backup": database,
   "media.purge": database,
+  "aiQuota.purgeExpired": database,
 };
 
 export interface Retarget {
