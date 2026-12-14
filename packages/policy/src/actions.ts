@@ -21,6 +21,8 @@ export interface ActionResourceMap {
   "family.delete": FamilyResource;
   "consent.read": FamilyResource;
   "consent.record": FamilyResource;
+  /** Turn a separate-consent toggle on (SS-62). Turning one off is `consent.record`, always open to the parent. */
+  "consent.grantSeparate": FamilyResource;
   "address.read": FamilyResource;
   "address.manage": FamilyResource;
   "auditLog.read": FamilyResource;
@@ -75,6 +77,7 @@ const actionList = {
   "family.delete": true,
   "consent.read": true,
   "consent.record": true,
+  "consent.grantSeparate": true,
   "address.read": true,
   "address.manage": true,
   "auditLog.read": true,

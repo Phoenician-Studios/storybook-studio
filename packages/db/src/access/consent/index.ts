@@ -11,4 +11,5 @@ export {
   type ParentalConsentView,
 } from "./consent";
 export { ConsentVerificationError } from "./errors";
+export { setSeparateConsent, type SeparateConsentChange } from "./separate";
 export type { ConsentMethod, VpcSubject, VpcVerificationResult, VpcVerifier } from "./verifier";

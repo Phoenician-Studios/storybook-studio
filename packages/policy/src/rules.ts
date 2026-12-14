@@ -101,6 +101,8 @@ export const rules: Rules = {
   "family.delete": parentOnly(ownFamily, { pin: true }),
   "consent.read": parentOnly(ownFamily),
   "consent.record": parentOnly(ownFamily),
+  // A separate consent can't stand without VPC, so it can only be turned on after it (SS-62).
+  "consent.grantSeparate": parentOnly(ownFamily, { consents: ["vpc"] }),
   "address.read": parentOnly(ownFamily),
   "address.manage": parentOnly(ownFamily),
   // The family's activity log (IDs only), for the family's parents and for staff support.

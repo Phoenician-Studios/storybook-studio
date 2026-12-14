@@ -38,13 +38,13 @@ export interface ConsentHistoryEntry {
 }
 
 /** Notice versions are short labels such as `direct-notice-2026-12-draft`. */
-const noticeVersionPattern = /^[a-z0-9][a-z0-9.-]{0,63}$/;
+export const noticeVersionPattern = /^[a-z0-9][a-z0-9.-]{0,63}$/;
 
-function familyTarget(familyId: string) {
+export function familyTarget(familyId: string) {
   return { type: "family", id: familyId } as const;
 }
 
-async function currentStatus(ctx: AccessContext, familyId: string): Promise<ConsentStatus> {
+export async function currentStatus(ctx: AccessContext, familyId: string): Promise<ConsentStatus> {
   const scope = await loadFamilyScope(ctx.db, familyId);
   if (!scope.consents.has("vpc")) return { vpc: null, granted: [...scope.consents] };
   const [grant] = await ctx.db
@@ -99,7 +99,7 @@ export interface ParentalConsentInput {
   readonly noticeVersion: string;
 }
 
-function auditRow(
+export function auditRow(
   ctx: AccessContext,
   familyId: string,
   row: { id: string; purpose: ConsentPurpose; method: ConsentMethod | null; noticeVersion: string },

@@ -12,7 +12,7 @@ const listConsentHistory = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
-vi.mock("@/lib/consent/actions", () => ({ revokeParentalConsentAction: async () => undefined }));
+vi.mock("@/lib/consent/actions", () => ({ revokeParentalConsentAction: async () => undefined, setSeparateConsentAction: async () => undefined }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   getConsentStatus: (...args: unknown[]) => getConsentStatus(...args),
@@ -34,7 +34,7 @@ const { AccessDeniedError } = await import("@storybook-studio/db/access");
 const { default: Page } = await import("./page");
 
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
-const params = (p: { error?: string; revoked?: string } = {}) => ({ searchParams: Promise.resolve(p) });
+const params = (p: { error?: string; revoked?: string; saved?: string; toggleError?: string } = {}) => ({ searchParams: Promise.resolve(p) });
 const granted = {
   vpc: { method: "local_test", noticeVersion: "direct-notice-test", recordedAt: new Date(0) },
   granted: ["vpc"],
@@ -59,6 +59,36 @@ describe("/settings/consent", () => {
     expect(html).toContain("Local test check");
     expect(html).toContain("direct-notice-test");
     expect(html).toContain('name="confirmRevoke"');
+  });
+
+  it("renders one toggle per separate-consent purpose, all off by default, never bundled (SS-62)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const { separateConsentToggles } = await import("@storybook-studio/policy");
+    const html = renderToStaticMarkup(await Page(params()));
+    for (const toggle of separateConsentToggles) {
+      expect(html).toContain(`name="purpose" value="${toggle.purpose}"`);
+    }
+    expect(html.match(/aria-pressed="false"/g)?.length).toBe(separateConsentToggles.length);
+    expect(html).not.toContain('aria-pressed="true"');
+    expect(html).not.toContain('value="vpc"');
+  });
+
+  it("shows a granted toggle as on, offering to turn it off", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue({ ...granted, granted: ["vpc", "narration"] });
+    const html = renderToStaticMarkup(await Page(params({ saved: "1" })));
+    expect(html.match(/aria-pressed="true"/g)?.length).toBe(1);
+    expect(html).toContain('name="purpose" value="narration"/><input type="hidden" name="value" value="off"/>');
+    expect(html).toContain("Saved.");
+  });
+
+  it("without VPC, every toggle is off and locked", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue({ vpc: null, granted: [] });
+    const html = renderToStaticMarkup(await Page(params({ toggleError: "vpc" })));
+    expect(html).not.toContain('aria-pressed="true"');
+    expect(html).toContain("disabled");
+    expect(html).toContain("Give parental consent first.");
   });
 
   it("with no consent, offers the notice instead of a withdraw form", async () => {

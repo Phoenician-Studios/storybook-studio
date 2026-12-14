@@ -2,10 +2,12 @@ import { getConsentStatus, listConsentHistory } from "@storybook-studio/db/acces
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { isSeparateConsentPurpose, separateConsentToggles, type SeparateConsentPurpose } from "@storybook-studio/policy";
+import { SeparateConsentToggles } from "@/components/consent/SeparateConsentToggles";
 import { checkboxClass } from "@/components/consent/VerifyFields";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
-import { revokeParentalConsentAction } from "@/lib/consent/actions";
+import { revokeParentalConsentAction, setSeparateConsentAction } from "@/lib/consent/actions";
 import { methodLabels } from "@/lib/consent/verifiers";
 
 export const metadata: Metadata = { title: "Your consent" };
@@ -13,14 +15,10 @@ export const metadata: Metadata = { title: "Your consent" };
 // Per request: it depends on the session and the family's consent.
 export const dynamic = "force-dynamic";
 
+// History labels: VPC, then one per toggle from the integral/separate-consent table.
 const purposeLabels: Record<string, string> = {
   vpc: "Parental consent",
-  ai_features: "AI helpers",
-  narration: "Narration recording",
-  gallery: "Public gallery",
-  co_authors: "Invited co-authors",
-  share_links: "Private share links",
-  analytics: "Product analytics",
+  ...Object.fromEntries(separateConsentToggles.map((toggle) => [toggle.purpose, toggle.title])),
 };
 
 const errors: Record<string, string> = {
@@ -28,15 +26,22 @@ const errors: Record<string, string> = {
   failed: "We couldn’t withdraw your consent. Please try again.",
 };
 
+const toggleErrors: Record<string, string> = {
+  failed: "We couldn’t save that change. Please try again.",
+  invalid: "We couldn’t save that change. Please try again.",
+  vpc: "Give parental consent first. These options unlock once you have.",
+};
+
 const date = (value: Date) => value.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 
-// The family's consent record and the way to withdraw consent (SS-61), in
-// the parent settings ("Your data" on the Settings mockup board). Read and
-// changed through the policy layer, for the signed-in parent's own family.
+// The family's consent record, the separate-consent toggles (SS-62,
+// "Privacy and sharing" on the Settings mockup board) and the way to
+// withdraw consent (SS-61). Read and changed through the policy layer, for
+// the signed-in parent's own family.
 export default async function ConsentSettingsPage({
   searchParams,
 }: {
-  readonly searchParams: Promise<{ error?: string; revoked?: string }>;
+  readonly searchParams: Promise<{ error?: string; revoked?: string; saved?: string; toggleError?: string }>;
 }) {
   const parent = await currentParent();
   if (!parent) redirect("/sign-in");
@@ -46,7 +51,9 @@ export default async function ConsentSettingsPage({
     getConsentStatus(ctx, parent.familyId),
     listConsentHistory(ctx, parent.familyId),
   ]);
-  const { error, revoked } = await searchParams;
+  const { error, revoked, saved, toggleError } = await searchParams;
+  const toggleMessage = toggleError ? (toggleErrors[toggleError] ?? null) : null;
+  const granted = new Set<SeparateConsentPurpose>(status.granted.filter(isSeparateConsentPurpose));
   const message = error ? (errors[error] ?? null) : null;
 
   return (
@@ -90,6 +97,27 @@ export default async function ConsentSettingsPage({
         )}
       </section>
 
+      <section id="privacy" aria-labelledby="privacy-h" className="flex flex-col gap-1 rounded-[20px] border border-line bg-white p-6">
+        <h2 id="privacy-h" className="text-[22px] font-semibold">
+          Privacy and sharing
+        </h2>
+        <p className="mb-2 leading-relaxed text-ink-muted">
+          Each of these goes beyond what we need to make and print your books, so each one stays off until you turn it on.
+          You can turn any of them off at any time, and it stops straight away. Printing and shipping your books don’t
+          need a switch.
+        </p>
+        {!status.vpc ? (
+          <p className="mb-2 font-bold">These unlock once you’ve given parental consent.</p>
+        ) : null}
+        <p role="status" aria-live="polite" className="min-h-6 font-bold text-success">
+          {saved && !toggleMessage ? "Saved." : ""}
+        </p>
+        <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
+          {toggleMessage ?? ""}
+        </p>
+        <SeparateConsentToggles granted={granted} vpcGiven={status.vpc !== null} action={setSeparateConsentAction} />
+      </section>
+
       {status.vpc ? (
         <section aria-labelledby="revoke-h" className="flex flex-col gap-3 rounded-2xl border-2 border-[#F2C9C5] bg-white p-6">
           <h2 id="revoke-h" className="text-[22px] font-semibold text-[#8C1D18]">
@@ -97,7 +125,7 @@ export default async function ConsentSettingsPage({
           </h2>
           <p className="leading-relaxed text-ink-muted">
             Your children won’t be able to sign in or make anything, and we stop collecting and using their information
-            straight away. Optional permissions (narration, sharing, co-authors) are turned off too. Their books stay
+            straight away. Everything under Privacy and sharing is turned off too. Their books stay
             here for you to see, download or delete.
           </p>
           <form action={revokeParentalConsentAction} className="flex flex-col gap-3">

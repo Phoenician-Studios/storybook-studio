@@ -105,6 +105,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "family.delete": familyA,
   "consent.read": familyA,
   "consent.record": familyA,
+  "consent.grantSeparate": familyA,
   "address.read": familyA,
   "address.manage": familyA,
   "auditLog.read": familyA,
