@@ -21,6 +21,11 @@ import { disclosures, retentionSchedule, type RetentionRow } from "@storybook-st
 // (gone from storage within 7 days, always within 30) and the sign-in
 // records (kid-mode sign-ins and PIN attempts, deleted nightly once expired).
 //
+// interim-6 (SS-167): the safety-holds row names every kind of legal hold
+// (NCMEC report, law-enforcement preservation request, lawsuit) and its
+// period, says normal deletion resumes when a hold ends, and that the record
+// of a hold (dates only) is deleted 3 years after.
+//
 // INTERIM, pending attorney review. The content follows the interim legal
 // positions (Confluence, "Interim legal positions (pre-attorney)", SS-112 and
 // SS-53) and the elements §312.4(c)(1) lists. It is still draft copy: counsel
@@ -60,7 +65,7 @@ const optionalRecipients = disclosures.filter((row) => row.class === "separate")
 const neverAllowed = disclosures.filter((row) => row.class === "prohibited").map((row) => row.notice);
 
 export const directNotice: DirectNotice = {
-  version: "direct-notice-2026-12-interim-5",
+  version: "direct-notice-2026-12-interim-6",
   draft: true,
   title: "Notice to parents: what we collect about your child, and why",
   intro:

@@ -36,14 +36,14 @@ The nightly retention sweep (cron `17 8 * * *`, the `retention` queue, `workers/
 | `deletion-window` | `deletion_requests` | Deletes nothing: alerts (`retention.deletion.overdue`, error) on any file queued past the 7-day target | `checkDeletionWindow` | `media.purge` |
 | backup cron (`41 9 * * *`) | `backups` | Exports older than 30 days (SS-35, [backups.md](backups.md)) | `runBackup` | `database.backup` |
 
-Rows with no rule, and why: `child_profile` (no period; deleted by the parent), `ai_use_log` (cascades with the book, page, child and family), `ai_request_logs` (AI Gateway's own setting), `safety_holds` (no hold records exist until SS-108/SS-109), `print_files` (no print files until print rendering is built), `consent_records` (no clock runs until account closing exists), `service_logs` (Workers Logs' platform retention). The reasons are in `retention.ts`.
+Rows with no rule, and why: `child_profile` (no period; deleted by the parent), `ai_use_log` (cascades with the book, page, child and family), `ai_request_logs` (AI Gateway's own setting), `print_files` (no print files until print rendering is built), `consent_records` (no clock runs until account closing exists), `service_logs` (Workers Logs' platform retention). The reasons are in `retention.ts`.
 
 ### Safe, idempotent batches
 
 - Each deletion is one D1 batch per book or family. Every statement re-checks its condition in SQL when the batch runs (still due, still warned long enough, not on legal hold), so an edit or a sign-in at the last moment wins and a repeated run deletes nothing more.
 - R2 objects are queued in `media_deletion` in the same batch, deleted straight after, and left for `deleted-media` if R2 fails.
 - Each rule works through at most 200 families or books a night (`nightlyLimit`); the rest wait for the next night. The sign-in sweep deletes in chunks of 500.
-- `family.legal_hold` pauses every rule for that family; held items are counted (`retention.rule.held`, warn) and checked again each night.
+- `family.legal_hold` pauses every rule for that family; held items are counted (`retention.rule.held`, warn) and checked again each night. The first rule, `legal-hold-expiry` (SS-167), ends holds past their expiry, so what they paused is deleted in the same sweep, and deletes hold records 3 years after the hold ended. It enforces the `safety_holds` row. See [legal-hold.md](legal-hold.md).
 - Audit rows (IDs and counts only): `book.deleted_untouched`, `child_data.deleted_inactive` plus one `child_profile.deleted` (reason `account_inactive`) per child, `retention.warning_sent`.
 
 ## Warnings before deletion
@@ -89,4 +89,4 @@ Deleted data can stay in the nightly D1 export and in D1 Time Travel for up to 3
 
 - **[ATTORNEY]** Every period, the 30-day warning floor, and the inactivity deletion keeping the parent account.
 - Email provider: the outbox waits for it (SS-170).
-- Print files, safety holds, consent records after account closing: rules come with the features that create that data (see `notEnforcedByJob`).
+- Print files, consent records after account closing: rules come with the features that create that data (see `notEnforcedByJob`).

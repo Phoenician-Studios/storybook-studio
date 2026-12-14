@@ -19,6 +19,7 @@ import {
   createWithdrawalReminderRule,
   deletedMediaRule,
   handleRetention,
+  legalHoldExpiryRule,
   RetentionRuleFailedError,
   retentionActor,
   withdrawalDeletionRule,
@@ -415,5 +416,64 @@ describe("retention sweep: the SS-115 schedule rules", () => {
     await createRetentionHandler([deletionWindowRule])(job, { env: env(), log, attempt: 1 });
     expect(log.entries.find((e) => e.event === "retention.deletion.overdue")).toMatchObject({ level: "error", fields: { files: 1, alert: true } });
     await exec("DELETE FROM media_deletion");
+  });
+});
+
+describe("retention sweep: expired legal holds (SS-167)", () => {
+  async function holdOn(fam: string, id: string, expiresAt: number) {
+    await exec(
+      "INSERT INTO legal_hold (id, family_id, reason_code, set_by, set_at, expires_at) VALUES (?, ?, 'litigation', 'staff-synthetic', ?, ?)",
+      id,
+      fam,
+      expiresAt - 30 * day,
+      expiresAt,
+    );
+    await exec("UPDATE family SET legal_hold = 1 WHERE id = ?", fam);
+  }
+
+  it("runs first, so a withdrawal deletion a hold paused resumes in the same sweep", () => {
+    expect(retentionRules[0]).toBe(legalHoldExpiryRule);
+    expect(legalHoldExpiryRule.enforces).toEqual(["safety_holds"]);
+  });
+
+  it("allowed: ends an expired hold, and the paused deletion runs the same night; counts only in the logs", async () => {
+    const w = await withdrawnFamily(30, { held: true });
+    await holdOn(w.fam, "hold-j30", Date.now() - day);
+    const log = memoryLogger();
+    await createRetentionHandler([legalHoldExpiryRule, withdrawalDeletionRule])(job, { env: env(), log, attempt: 1 });
+    expect(await childCount(w.fam)).toBe(0);
+    const ended = (await db.prepare("SELECT clear_reason FROM legal_hold WHERE id = 'hold-j30'").bind().all()).results;
+    expect(ended).toEqual([{ clear_reason: "expired" }]);
+    expect(log.entries.find((e) => e.event === "retention.legal_hold.expired")).toMatchObject({ level: "info", fields: { holds: 1, released: 1, stillHeld: 0 } });
+    // Never a family ID or a reason code in a log line.
+    expect(JSON.stringify(log.entries)).not.toMatch(/fam-j30|litigation|hold-j30/);
+  });
+
+  it("cross-family: a hold not yet expired keeps its family's data, whatever another family's hold does", async () => {
+    const kept = await withdrawnFamily(31, { held: true });
+    const freed = await withdrawnFamily(32, { held: true });
+    await holdOn(kept.fam, "hold-j31", Date.now() + 10 * day);
+    await holdOn(freed.fam, "hold-j32", Date.now() - day);
+    await createRetentionHandler([legalHoldExpiryRule, withdrawalDeletionRule])(job, { env: env(), log: memoryLogger(), attempt: 1 });
+    expect(await childCount(kept.fam)).toBe(1);
+    expect(await childCount(freed.fam)).toBe(0);
+  });
+
+  it("denied: run as the backup job, nothing is ended", async () => {
+    const w = await withdrawnFamily(33, { held: true });
+    await holdOn(w.fam, "hold-j33", Date.now() - day);
+    const { createDatabase, expireLegalHolds, purgeLegalHoldRecords } = await import("@storybook-studio/db/access");
+    const asBackup = { db: createDatabase(db as never), actor: { kind: "system", job: "backup" } as const };
+    await expect(expireLegalHolds(asBackup)).rejects.toMatchObject({ reason: "system_not_allowed" });
+    await expect(purgeLegalHoldRecords(asBackup)).rejects.toMatchObject({ reason: "system_not_allowed" });
+    const asParent = { db: createDatabase(db as never), actor: { kind: "parent", parentUserId: "parent-j33", familyId: w.fam, grownUpPinVerified: true } as const };
+    await expect(expireLegalHolds(asParent)).rejects.toMatchObject({ reason: "system_only" });
+    expect((await db.prepare("SELECT cleared_at FROM legal_hold WHERE id = 'hold-j33'").bind().all()).results).toEqual([{ cleared_at: null }]);
+    expect(await childCount(w.fam)).toBe(1);
+  });
+
+  it("a D1 failure fails the sweep (retry, then alert)", async () => {
+    const broken = { ...env(), DB: { prepare: () => { throw new Error("synthetic D1 outage"); } } };
+    await expect(createRetentionHandler([legalHoldExpiryRule])(job, { env: broken as Env, log: memoryLogger(), attempt: 1 })).rejects.toBeInstanceOf(RetentionRuleFailedError);
   });
 });

@@ -125,6 +125,7 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, type
 | DB: check schema and migrations are in sync | `npm run db:check` |
 | DB migration (local) | `npm run db:migrate:local` (local D1 via Wrangler, in `packages/db/.wrangler`) |
 | Restore drill (backup export into an empty D1, local) | `npm run db:restore-drill`. See [docs/backups.md](docs/backups.md) |
+| Legal hold (staff; set, clear, show, list) | `npm run legal-hold -- <command> --env <env> --staff <handle> ...`. See [docs/legal-hold.md](docs/legal-hold.md) |
 | DB migration (remote) | CI only (`.github/workflows/deploy.yml`): `npm run db:migrate:<dev\|staging\|production>`, run before each deploy. See [docs/environments.md](docs/environments.md) |
 | Deploy (dev / staging / prod) | CI only: staging on every merge to `main`; production (from `main`) and dev by running the Deploy workflow manually. See [docs/environments.md](docs/environments.md) |
 

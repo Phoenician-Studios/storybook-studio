@@ -477,6 +477,52 @@ const expected: { readonly [A in Action]: Row } = {
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed",
   },
+  // Legal holds (SS-167): staff only. The family's own parents get staff_only
+  // too, so no one in the family can set, clear or see a hold. (A child with
+  // no VPC is stopped earlier by the consent check every action gets.)
+  "legalHold.read": {
+    parent: "staff_only", parentPin: "staff_only", parentNoVpc: "staff_only",
+    child: "staff_only", sibling: "staff_only", childNoVpc: "consent_required",
+    coAuthor: "staff_only", coAuthorUninvited: "staff_only", coAuthorRevoked: "staff_only",
+    otherParent: "staff_only", otherChild: "staff_only",
+    staff: Y, staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed",
+  },
+  "legalHold.list": {
+    parent: "staff_only", parentPin: "staff_only", parentNoVpc: "staff_only",
+    child: "staff_only", sibling: "staff_only", childNoVpc: "staff_only",
+    coAuthor: "staff_only", coAuthorUninvited: "staff_only", coAuthorRevoked: "staff_only",
+    otherParent: "staff_only", otherChild: "staff_only",
+    staff: Y, staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed",
+  },
+  "legalHold.set": {
+    parent: "staff_only", parentPin: "staff_only", parentNoVpc: "staff_only",
+    child: "staff_only", sibling: "staff_only", childNoVpc: "consent_required",
+    coAuthor: "staff_only", coAuthorUninvited: "staff_only", coAuthorRevoked: "staff_only",
+    otherParent: "staff_only", otherChild: "staff_only",
+    staff: Y, staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed",
+  },
+  "legalHold.clear": {
+    parent: "staff_only", parentPin: "staff_only", parentNoVpc: "staff_only",
+    child: "staff_only", sibling: "staff_only", childNoVpc: "consent_required",
+    coAuthor: "staff_only", coAuthorUninvited: "staff_only", coAuthorRevoked: "staff_only",
+    otherParent: "staff_only", otherChild: "staff_only",
+    staff: Y, staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed",
+  },
+  // Expired holds and old hold records: the retention job only.
+  "legalHold.expire": {
+    parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
+    child: "system_only", sibling: "system_only", childNoVpc: "consent_required",
+    coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
+    otherParent: "system_only", otherChild: "system_only",
+    staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y,
+  },
+  "legalHold.purgeRecords": {
+    parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
+    child: "system_only", sibling: "system_only", childNoVpc: "system_only",
+    coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
+    otherParent: "system_only", otherChild: "system_only",
+    staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y,
+  },
 };
 
 describe("exhaustive authorization matrix: every action × subject", () => {

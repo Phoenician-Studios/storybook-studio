@@ -25,6 +25,17 @@ export {
   withdrawalReminderDays,
   type RetentionRow,
 } from "./retention";
+export {
+  isLegalHoldReasonCode,
+  legalHoldMaximumDays,
+  legalHoldReasonCodes,
+  legalHoldRecordDays,
+  legalHoldStaffClearReasons,
+  legalHoldTerms,
+  type LegalHoldReasonCode,
+  type LegalHoldStaffClearReason,
+  type LegalHoldTerms,
+} from "./legalHold";
 export { allow, deny, denyReasons, type Decision, type DenyReason } from "./decision";
 export { relationTo, type Relation } from "./relation";
 export {

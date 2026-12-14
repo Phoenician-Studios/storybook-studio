@@ -2,11 +2,13 @@ import type { SystemActor } from "@storybook-studio/policy";
 import {
   checkDeletionWindow,
   createDatabase,
+  expireLegalHolds,
   purgeDeletedMedia,
   purgeExpiredAiQuota,
   purgeExpiredSessions,
   purgeIdleAiVersions,
   purgeInactiveAccounts,
+  purgeLegalHoldRecords,
   purgeNarrationOff,
   purgeRawUploads,
   purgeResolvedModerationFlags,
@@ -81,6 +83,25 @@ function accessFor(ctx: JobContext) {
   // The binding is the Workers D1Database; runtime.ts types it opaquely.
   return { db: createDatabase(ctx.env.DB as D1Client), actor: retentionActor };
 }
+
+/**
+ * End legal holds whose expiry has passed (SS-167), so every deletion they
+ * paused resumes in this same sweep: the rule runs first. Then delete the
+ * records of holds that ended 3 years ago (IDs, codes and dates only). Logs
+ * counts only, never a family or a reason code: nothing about a report
+ * leaves the database.
+ */
+export const legalHoldExpiryRule: RetentionRule = {
+  name: "legal-hold-expiry",
+  enforces: ["safety_holds"],
+  async run(ctx) {
+    const access = accessFor(ctx);
+    const r = await expireLegalHolds(access);
+    const purged = await purgeLegalHoldRecords(access);
+    if (r.expired > 0) ctx.log.log("info", "retention.legal_hold.expired", { holds: r.expired, released: r.released, stillHeld: r.stillHeld });
+    return { deleted: purged, held: r.stillHeld };
+  },
+};
 
 /**
  * Delete all the child data of families whose consent withdrawal is 30 days
@@ -277,12 +298,14 @@ export const deletionWindowRule: RetentionRule = {
 };
 
 /**
- * The rules the sweep runs, in order: the withdrawal deletions first, so the
+ * The rules the sweep runs, in order: expired legal holds first (SS-167), so
+ * the deletions they paused run tonight; then the withdrawal deletions, so the
  * "done" email goes out the same night; the warnings before the deletions
  * that need them; the media purge and the deletion window last, to catch any
  * object an earlier rule couldn't delete.
  */
 export const retentionRules: readonly RetentionRule[] = [
+  legalHoldExpiryRule,
   withdrawalDeletionRule,
   createWithdrawalReminderRule(),
   retentionWarningsRule,

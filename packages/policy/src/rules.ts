@@ -54,6 +54,15 @@ function retentionJobOnly(actor: Actor, _resource: unknown, relation: Relation):
   return relation === "system" && actor.kind === "system" && actor.job === "retention" ? allow : deny("system_only");
 }
 
+/**
+ * Staff only (SS-167): legal holds. Every other person gets `staff_only`,
+ * the family's own parents included, so a parent can neither set, clear nor
+ * see a hold. Jobs are stopped earlier, in decide.
+ */
+function staffOnly(_actor: Actor, _resource: unknown, relation: Relation): Decision {
+  return relation === "staff" ? allow : deny("staff_only");
+}
+
 const ownFamily = (resource: { readonly family: FamilyScope }) => resource.family;
 const pageFamily = (resource: { readonly book: BookResource }) => resource.book.family;
 
@@ -287,4 +296,14 @@ export const rules: Rules = {
   },
   // The dashboard notice of a coming retention deletion: the family's parents, no PIN.
   "retentionNotice.read": parentOnly(ownFamily),
+
+  // Legal holds (SS-167): staff set, clear and see them; the retention job
+  // ends expired ones and deletes old records. Never gated on consent: a
+  // hold must work for a family that withdrew consent too.
+  "legalHold.read": staffOnly,
+  "legalHold.list": staffOnly,
+  "legalHold.set": staffOnly,
+  "legalHold.clear": staffOnly,
+  "legalHold.expire": retentionJobOnly,
+  "legalHold.purgeRecords": retentionJobOnly,
 };
