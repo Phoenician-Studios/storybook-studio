@@ -253,6 +253,7 @@ export {
   type CoverTextView,
   type CoverView,
 } from "./cover";
+export { getBookPreflight, type BookPreflightView } from "./bookPreflight";
 export {
   approveBook,
   BookNeedsReviewError,

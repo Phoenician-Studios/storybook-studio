@@ -10,6 +10,7 @@ import {
 } from "@storybook-studio/db/access";
 import type { JobHandler } from "../consumer";
 import { buildPrintDocuments, PrintLayoutError } from "../print/html";
+import { blockingLayoutIssues } from "../print/layoutChecks";
 import { preflight, type PreflightFailure } from "../print/preflight";
 import { createBrowserRenderer, type PdfRenderer } from "../print/renderer";
 import type { Env } from "../runtime";
@@ -90,6 +91,8 @@ export function createPrintRenderHandler(renderer: (env: Env) => PdfRenderer | n
       if (error instanceof PrintLayoutError) return failPreflight([`layout_${error.message}`]);
       throw error;
     }
+    const blocking = blockingLayoutIssues(start.input, docs.spec);
+    if (blocking.length > 0) return failPreflight(blocking.map((code) => `layout_${code}`));
 
     const pdfRenderer = renderer(ctx.env);
     if (pdfRenderer === null) throw new PrintRendererUnavailableError("No Browser Rendering binding");

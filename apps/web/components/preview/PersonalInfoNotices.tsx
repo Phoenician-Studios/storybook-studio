@@ -56,7 +56,16 @@ function CheckIcon() {
   );
 }
 
-export function PersonalInfoNotices({ bookId, spots }: { readonly bookId: string; readonly spots: readonly PersonalInfoSpot[] }) {
+export function PersonalInfoNotices({
+  bookId,
+  spots,
+  trim,
+}: {
+  readonly bookId: string;
+  readonly spots: readonly PersonalInfoSpot[];
+  /** The print format being checked (SS-95), carried back after "Keep it". */
+  readonly trim?: string;
+}) {
   if (spots.length === 0) return null;
   return (
     <ul className="flex flex-col gap-3">
@@ -84,6 +93,7 @@ export function PersonalInfoNotices({ bookId, spots }: { readonly bookId: string
             {spot.keepable && spot.revision !== null ? (
               <form action={keepForPrivatePrintAction} className="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="bookId" value={bookId} />
+                {trim ? <input type="hidden" name="trim" value={trim} /> : null}
                 <input type="hidden" name="field" value={spot.field} />
                 <input type="hidden" name="pageId" value={spot.pageId ?? ""} />
                 <input type="hidden" name="revision" value={String(spot.revision)} />

@@ -296,6 +296,21 @@ describe("print-render handler (SS-97)", () => {
     expect(log.entries.find((e) => e.event === "print.preflight_failed")).toMatchObject({ level: "error", fields: { failures: "interior_image_failed", alert: true } });
   });
 
+  // SS-95: the print checks run again on what is about to print. A picture too small to print clearly blocks.
+  it("a drawing far under 300 DPI fails the print checks (layout_very_low_resolution) and stores nothing", async () => {
+    const key = `media/00000000-0000-4000-a000-${String(n).padStart(12, "0")}`;
+    // A PNG header for a 100 × 100 px picture: synthetic, no image data.
+    const tiny = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 100, 0, 0, 0, 100, 8, 6, 0, 0, 0]);
+    await media.delete(key);
+    await media.put(key, tiny.buffer, { httpMetadata: { contentType: "image/png" }, onlyIf: { etagDoesNotMatch: "*" } });
+    const log = memoryLogger();
+    const renderer = createFakeRenderer();
+    await createPrintRenderHandler(() => renderer)(message(fam.printJobId), { env: env(), log, attempt: 1 });
+    expect(await statusOf(fam.printJobId)).toBe("preflight_failed");
+    expect(await printFilesOf(fam.book)).toEqual([]);
+    expect(log.entries.find((e) => e.event === "print.preflight_failed")).toMatchObject({ level: "error", fields: { failures: "layout_very_low_resolution", alert: true } });
+  });
+
   it("a cover picture that doesn't decode fails preflight (cover_image_failed)", async () => {
     const coverKey = `media/00000000-0000-4000-c000-${String(n).padStart(12, "0")}`;
     await media.put(coverKey, new Uint8Array([1, 2, 3]).buffer, { httpMetadata: { contentType: "image/png" }, onlyIf: { etagDoesNotMatch: "*" } });

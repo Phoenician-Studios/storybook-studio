@@ -62,6 +62,14 @@ describe("keepForPrivatePrintAction", () => {
     expect(keepForPrivatePrint).toHaveBeenCalledWith({ db, actor: parentAPin }, { bookId: "book-a", field: "page_text", pageId: "page-child", revision: 1_700_000_000_000 });
   });
 
+  // Regression (Codex review on PR #67): "Keep it" dropped the print format being checked.
+  it("goes back to the format being checked, and ignores one that isn't a format", async () => {
+    currentParent.mockResolvedValue(parentAPin);
+    await expect(keepForPrivatePrintAction(form({ ...notice, trim: "softcover_8x8" }))).rejects.toEqual(new Redirected("/books/book-a/preview?trim=softcover_8x8&kept=1"));
+    await expect(keepForPrivatePrintAction(form({ ...notice, trim: "https://evil.example.test" }))).rejects.toEqual(new Redirected("/books/book-a/preview?kept=1"));
+    expect(keepForPrivatePrint).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ bookId: "book-a" }));
+  });
+
   it("a book-level field sends no page", async () => {
     currentParent.mockResolvedValue(parentAPin);
     await expect(keepForPrivatePrintAction(form({ ...notice, field: "dedication", pageId: "" }))).rejects.toEqual(new Redirected("/books/book-a/preview?kept=1"));

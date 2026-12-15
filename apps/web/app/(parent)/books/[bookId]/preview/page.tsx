@@ -1,9 +1,11 @@
-import { AccessDeniedError, checkBookForRelease, getBook, getGrownUpPinStatus, type ReleaseCheck } from "@storybook-studio/db/access";
+import { isTrimId, type TrimId } from "@storybook-studio/book-layout";
+import { AccessDeniedError, checkBookForRelease, getBook, getBookPreflight, getGrownUpPinStatus, type BookPreflightView, type ReleaseCheck } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { GrownUpPinGate } from "@/components/grownUp/GrownUpPinGate";
 import { keepErrors, PersonalInfoNotices } from "@/components/preview/PersonalInfoNotices";
+import { PreflightChecks } from "@/components/preview/PreflightChecks";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { bookPreviewPathFor } from "@/lib/grownUp/paths";
@@ -20,19 +22,28 @@ export const dynamic = "force-dynamic";
 // on the server. A personal-info notice offers "Keep it" for the printed copy
 // only. The actor is the verified parent session; someone else's book and a
 // missing one both show "not found".
+//
+// Above them, the print checks on the layout (SS-95, `getBookPreflight`):
+// page count, picture resolution, words and the edges, empty pages, for the
+// format in `?trim=` (the hardcover until a format is chosen at checkout, as
+// the flipbook preview does).
+const defaultTrim: TrimId = "hardcover_8_5x8_5";
+
 export default async function BookPreviewPage({
   params,
   searchParams,
 }: {
   readonly params: Promise<{ bookId: string }>;
-  readonly searchParams: Promise<{ kept?: string; keepError?: string; pinError?: string }>;
+  readonly searchParams: Promise<{ kept?: string; keepError?: string; pinError?: string; trim?: string | string[] }>;
 }) {
   const { bookId } = await params;
   const parent = await currentParent();
   if (!parent) redirect("/sign-in");
-  const here = bookPreviewPathFor(bookId);
+  const query = await searchParams;
+  // The format being checked stays in the return path, so the PIN and "Keep it" come back to it.
+  const here = bookPreviewPathFor(bookId, query.trim);
   if (here === null) notFound();
-  const { db } = await getBindings();
+  const { db, media } = await getBindings();
   const ctx = { db, actor: parent };
 
   let title: string;
@@ -43,12 +54,16 @@ export default async function BookPreviewPage({
     throw error;
   }
   const pin = await getGrownUpPinStatus(ctx, parent.familyId);
-  const { kept, keepError, pinError } = await searchParams;
+  const { kept, keepError, pinError } = query;
+  const explicitTrim = isTrimId(query.trim) ? query.trim : undefined;
+  const trim = explicitTrim ?? defaultTrim;
 
   let check: ReleaseCheck | null = null;
+  let preflight: BookPreflightView | null = null;
   if (pin.unlocked && parent.grownUpPinVerified) {
     try {
       check = await checkBookForRelease(ctx, bookId, "book.approve");
+      preflight = await getBookPreflight(ctx, media.bucket, bookId, trim);
     } catch (error) {
       // The gate closed in between: ask for the PIN again.
       if (!(error instanceof AccessDeniedError)) throw error;
@@ -76,6 +91,8 @@ export default async function BookPreviewPage({
         {message ?? ""}
       </p>
 
+      {preflight !== null ? <PreflightChecks result={preflight.result} product={preflight.product} /> : null}
+
       {check === null ? (
         <GrownUpPinGate status={pin} next={here} purpose="see this book’s print checks" error={pinError} id="preview-pin" />
       ) : (
@@ -85,13 +102,13 @@ export default async function BookPreviewPage({
               Things to look at
             </h2>
             <span className="text-sm font-bold text-ink-muted">
-              {check.cleared ? "Ready for a grown-up to approve for print" : "Not ready to print yet"}
+              {check.cleared && preflight?.result.approvable !== false ? "Ready for a grown-up to approve for print" : "Not ready to print yet"}
             </span>
           </div>
           {check.personalInfo.length === 0 && check.changesRequested.length === 0 && !check.otherReview ? (
             <p className="leading-relaxed">Nothing to look at in the words.</p>
           ) : null}
-          <PersonalInfoNotices bookId={bookId} spots={check.personalInfo} />
+          <PersonalInfoNotices bookId={bookId} spots={check.personalInfo} trim={explicitTrim} />
           {check.changesRequested.length > 0 ? (
             <p className="leading-relaxed">Our team asked for a change in this book. Have a look at the pages they named.</p>
           ) : null}

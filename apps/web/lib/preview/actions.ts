@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
-import { bookPreviewPathFor } from "@/lib/grownUp/paths";
+import { bookPreviewPathFor, withQueryParam } from "@/lib/grownUp/paths";
 import { errorName, serverLog } from "@/lib/log";
 
 // The "Keep it" action on a personal-info notice in the print checks
@@ -61,11 +61,12 @@ async function keep(bookId: string, formData: FormData): Promise<KeepActionOutco
 
 /** Keep one personal-info notice for a private print, then go back to the book's print checks. */
 export async function keepForPrivatePrintAction(formData: FormData): Promise<void> {
-  const back = bookPreviewPathFor(field(formData, "bookId") ?? "");
+  const bookId = field(formData, "bookId") ?? "";
+  // Back to the format being checked (SS-95), if the form names a valid one.
+  const back = bookPreviewPathFor(bookId, field(formData, "trim"));
   if (back === null) redirect("/family");
-  const bookId = back.slice("/books/".length, -"/preview".length);
   const outcome = await keep(bookId, formData);
   if (outcome === "signed_out") redirect("/sign-in");
   if (outcome === "not_found") redirect("/family");
-  redirect(outcome === "kept" ? `${back}?kept=1` : `${back}?keepError=${outcome}`);
+  redirect(outcome === "kept" ? withQueryParam(back, "kept", "1") : withQueryParam(back, "keepError", outcome));
 }
