@@ -70,12 +70,11 @@ export async function handleBookRoomUpgrade(request: Request, env: unknown): Pro
   if (!sameOrigin(request, env.APP_URL)) return status(403);
 
   const db = createDatabase(env.DB as D1Client);
-  const appEnv = typeof env.APP_ENV === "string" ? env.APP_ENV : "local";
   let ticket;
   try {
     const config = parseParentAuthConfig(
       { APP_ENV: env.APP_ENV, APP_URL: env.APP_URL, BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET, TURNSTILE_SECRET_KEY: env.TURNSTILE_SECRET_KEY },
-      emailSenderFor(appEnv),
+      emailSenderFor({ APP_ENV: env.APP_ENV, PLUNK_SECRET_KEY: env.PLUNK_SECRET_KEY, EMAIL_FROM: env.EMAIL_FROM }),
       (level, message) => serverLog.log(level, "auth.better_auth", { message }),
     );
     ({ ticket } = await openBookRoom(createParentAuth(db, config), db, request.headers, bookId));

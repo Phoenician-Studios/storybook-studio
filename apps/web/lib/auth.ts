@@ -22,7 +22,7 @@ import { serverLog } from "./log";
 
 export async function getParentAuth(): Promise<{ auth: ParentAuth; db: Database }> {
   const bindings = await getBindings();
-  const config = parseParentAuthConfig(bindings.authSettings, emailSenderFor(bindings.appEnv), (level, message) =>
+  const config = parseParentAuthConfig(bindings.authSettings, emailSenderFor(bindings.emailSettings), (level, message) =>
     serverLog.log(level, "auth.better_auth", { message }),
   );
   return { auth: createParentAuth(bindings.db, config), db: bindings.db };

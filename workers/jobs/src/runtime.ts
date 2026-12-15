@@ -119,4 +119,8 @@ export interface Env {
   readonly CF_ACCOUNT_ID?: string;
   /** Secret: an API token with Account → D1 → Edit, set with `wrangler secret put`. */
   readonly D1_EXPORT_API_TOKEN?: string;
+  /** Secret (SS-170): the Plunk secret key (`sk_…`) for this environment's Plunk project. Unset: no email. See docs/email.md. */
+  readonly PLUNK_SECRET_KEY?: string;
+  /** Secret (SS-170): the sender address, on a domain verified in Plunk. Set with PLUNK_SECRET_KEY, never alone. */
+  readonly EMAIL_FROM?: string;
 }

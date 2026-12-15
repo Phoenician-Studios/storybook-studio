@@ -32,6 +32,7 @@
     "@storybook-studio/book-room": "0.0.0",
     "@storybook-studio/book-layout": "0.0.0",
     "@storybook-studio/db": "0.0.0",
+    "@storybook-studio/email": "0.0.0",
     "@storybook-studio/flags": "0.0.0",
     "@storybook-studio/observability": "0.0.0",
     "@tiptap/core": "^3.35.2",

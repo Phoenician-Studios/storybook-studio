@@ -95,10 +95,26 @@ export const disclosures: readonly Disclosure[] = [
   {
     id: "hosting",
     class: "integral",
-    recipient: "Hosting, database, file storage and parent email (service providers)",
+    recipient: "Hosting, database and file storage (service providers)",
     data: "Everything the service stores, under a DPA and written security assurances",
     notice:
-      "Our hosting, database, file-storage and email providers (service providers), to run the service. They act only on our instructions, under contracts with written security commitments.",
+      "Our hosting, database and file-storage providers (service providers), to run the service. They act only on our instructions, under contracts with written security commitments.",
+  },
+  {
+    // SS-170: Plunk (useplunk.com) sends the account and retention emails to
+    // the parent. It receives the parent's address and the email itself; our
+    // emails carry no child content (no nicknames, titles, drawings or story
+    // text), so no child information reaches it. A processor under its DPA
+    // (EU hosted, no sale, no training); it also screens a sample of outgoing
+    // email for phishing with an AI model it routes through OpenRouter, as
+    // its own controller (docs/email.md). Interim terms check, pending
+    // attorney review.
+    id: "parent_email",
+    class: "integral",
+    recipient: "Email delivery provider (Plunk), a service provider",
+    data: "The parent's email address and the account and deletion-warning emails we send it (no child information)",
+    notice:
+      "Our email delivery provider, to send you account emails and the reminders before we delete anything. It receives your email address and those emails, which never include your child’s name, books or drawings.",
   },
   {
     // Internal operations under §312.2 (security, integrity, legal

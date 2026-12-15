@@ -64,11 +64,11 @@ Rows with no rule, and why: `child_profile` (no period; deleted by the parent), 
 
 **Why 30 days (interim, pending attorney review).** COPPA requires deletion once data isn't needed and doesn't require notice before it; the notice is ours. 30 days matches what we post (a warning at 11 months before the 12-month draft deletion; the last account warning 30 days before), the 30-day withdrawal grace period (SS-112), and published practice (Khan Academy gives about 90 days before an inactivity deletion; Clever handles deletion requests within 30). A longer floor would keep children's data longer than posted; a shorter one would give parents less time than we promise.
 
-**Channels today.** There is no email provider yet (the sending domain comes later, and Cloudflare Email needs one). So:
+**Channels.** Email goes through Plunk (SS-170, [email.md](email.md)), turned on per environment by the `PLUNK_SECRET_KEY` and `EMAIL_FROM` Worker secrets. No environment has them yet (no sending domain exists). So:
 
-- The jobs send through a `Mailer` (`workers/jobs/src/email.ts`, the same shape as the web app's `EmailSender`). `mailerFor(env)` returns none in every environment: `retention-warning-emails` sends nothing, leaves the warnings in the outbox and logs `retention.warning_email.skipped` (warn) every night. When a provider is set up, the outbox drains on the next sweep.
+- The jobs send through a `Mailer` (`workers/jobs/src/email.ts`, the same shape as the web app's `EmailSender`). `mailerFor(env)` returns the Plunk mailer where both secrets are set, and none elsewhere. Without it, `retention-warning-emails` sends nothing, leaves the warnings in the outbox and logs `retention.warning_email.skipped` (warn, `reason: "email_not_configured"`). That warning is expected only while email is off in that environment; once the secrets are set it stops, and the outbox drains on the next sweep. A failed send leaves the warning in the outbox, fails the rule (retry, alert) and goes again the next night. Half-set secrets fail the rule too.
 - The **family page** (`/family`) lists drafts due for deletion with their date and a **Keep this draft** button (`listRetentionNotices`, `keepDraft`). It's not behind the grown-up PIN: keeping a draft deletes nothing.
-- An inactive-account warning can't be shown in the app (signing in cancels it), so until email works the 60- and 30-day warnings are recorded but reach no one. **Email must be connected before launch**, or this copy changes (follow-up SS-170).
+- An inactive-account warning can't be shown in the app (signing in cancels it), so until email is on in an environment the 60- and 30-day warnings are recorded but reach no one there. **The Plunk secrets must be set in production before launch** ([email.md](email.md#turning-email-on-owner)), or this copy changes.
 
 `parent_user.last_signed_in_at` (written by the auth module when a session starts) is what "grown-up sign-in" means. For accounts from before the column, the rule counts from the newest session or the account's creation.
 
@@ -95,7 +95,7 @@ Deleted data can stay in the nightly D1 export and in D1 Time Travel for up to 3
 ## Open items
 
 - **[ATTORNEY]** Every period, the 30-day warning floor, and the inactivity deletion keeping the parent account.
-- Email provider: the outbox waits for it (SS-170).
+- Email: the Plunk adapter is in (SS-170); the outbox waits for each environment's secrets ([email.md](email.md#turning-email-on-owner)). Plunk keeps parents' contacts and email records until we delete them: SS-180 deletes them, before production email is on. **[ATTORNEY]** the Plunk terms check in email.md.
 - Download ZIPs (SS-166): add an R2 lifecycle rule on `export/` (1 day) in dev, staging and production as a backstop to the `data-exports` rule.
 - Print files (SS-97, 2026-12-14): the `print-files` rule enforces our copy. **[ATTORNEY]** the 60/90/30-day periods. The print vendor's copy (at most 30 days after shipping) is a contract term for SS-99. Print files also go with the book, with the child's profile (every book the child worked on) and with the account. `delivered_at` is set by the vendor integration (SS-99); until then the 90-day shipping backstop applies.
 - Orders of open accounts: `orderRecordDays` (7 years) is enforced only for closed accounts (`closed-accounts`); the rule for open accounts comes with checkout, which creates the first orders. **[ATTORNEY]** the 7-year period is unverified.

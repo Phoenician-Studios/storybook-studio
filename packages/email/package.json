@@ -1,0 +1,25 @@
+{
+  "name": "@storybook-studio/email",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Transactional email to parents (SS-170): the Plunk adapter behind the EmailSender interface, and reading its settings from a Worker's env. Used by the web app's account email and the jobs Worker's retention emails. No child content, no logging, fetch injected.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}
