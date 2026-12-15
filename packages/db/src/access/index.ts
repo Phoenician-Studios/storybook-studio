@@ -354,3 +354,4 @@ export {
   type BookMode,
   type ContributorRole,
 } from "./contributors";
+export { listPageCredits, reassignPageCredit, type CreditPart, type PageCreditsView } from "./credits";

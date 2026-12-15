@@ -1,8 +1,17 @@
-import { AccessDeniedError, getBook, listBookContributors, listChildProfiles, type BookContributorView } from "@storybook-studio/db/access";
+import {
+  AccessDeniedError,
+  getBook,
+  listBookContributors,
+  listChildProfiles,
+  listPageCredits,
+  type BookContributorView,
+  type PageCreditsView,
+} from "@storybook-studio/db/access";
+import type { PersonRef } from "@storybook-studio/policy";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { setBookModeAction, setContributorRolesAction } from "@/lib/books/contributorActions";
+import { reassignPageCreditAction, setBookModeAction, setContributorRolesAction } from "@/lib/books/contributorActions";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 
@@ -23,6 +32,7 @@ const results = {
   saved: "Saved.",
   failed: "That didn’t save. Please try again.",
   credited: "They’re credited on a page in that role. Their pages stay theirs until you give those pages to someone else.",
+  no_role: "Only someone who does that part of the book can be given it. Tick their box above first.",
 } as const;
 
 export default async function BookPeoplePage({
@@ -40,8 +50,9 @@ export default async function BookPeoplePage({
   const ctx = { db, actor: parent };
   let book: Awaited<ReturnType<typeof getBook>>;
   let people: BookContributorView[];
+  let credits: PageCreditsView[];
   try {
-    [book, people] = await Promise.all([getBook(ctx, bookId), listBookContributors(ctx, bookId)]);
+    [book, people, credits] = await Promise.all([getBook(ctx, bookId), listBookContributors(ctx, bookId), listPageCredits(ctx, bookId)]);
   } catch (error) {
     if (error instanceof AccessDeniedError) notFound();
     throw error;
@@ -55,6 +66,16 @@ export default async function BookPeoplePage({
     ...children.map((c) => ({ kind: "child" as const, id: c.id, name: c.nickname })),
   ];
   const guests = people.filter((p) => !p.inFamily);
+  const keyOf = (person: PersonRef) => (person.kind === "parent" ? `parent:${person.parentUserId}` : `child:${person.childProfileId}`);
+  const nameOf = (person: PersonRef | null) => {
+    if (person === null) return "No one yet";
+    const member = family.find((m) => `${m.kind}:${m.id}` === keyOf(person));
+    return member?.name ?? "An invited grown-up";
+  };
+  // Who can be given each part (SS-87 roles): the part's own role, or editor.
+  const canTake = { writer: ["writer", "editor"], illustrator: ["illustrator", "editor"] } as const;
+  const takers = (part: keyof typeof canTake) => people.filter((p) => p.roles.some((r) => (canTake[part] as readonly string[]).includes(r)));
+  const partNames = { writer: "Words by", illustrator: "Pictures by" } as const;
   const message = result && result in results ? results[result as keyof typeof results] : null;
 
   return (
@@ -125,6 +146,56 @@ export default async function BookPeoplePage({
           </p>
         ) : null}
       </section>
+
+      {credits.length > 0 ? (
+        <section aria-labelledby="credits-h" className="flex flex-col gap-3">
+          <h2 id="credits-h" className="text-lg font-semibold">
+            Who made each page
+          </h2>
+          <p className="text-sm text-ink-muted">
+            A page is credited to whoever writes its first words and draws its first picture. To change that, give the page to someone else here.
+          </p>
+          <ol className="flex flex-col gap-3">
+            {credits.map((c) => (
+              <li key={c.pageId} className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-5">
+                <h3 className="font-bold">Page {c.position + 1}</h3>
+                {(["writer", "illustrator"] as const).map((part) => {
+                  const current = c[part];
+                  const options = takers(part);
+                  return (
+                    <form key={part} action={reassignPageCreditAction} className="flex flex-wrap items-center gap-3">
+                      <input type="hidden" name="bookId" value={bookId} />
+                      <input type="hidden" name="pageId" value={c.pageId} />
+                      <input type="hidden" name="part" value={part} />
+                      <label className="flex flex-wrap items-center gap-2">
+                        <span>
+                          {partNames[part]} {nameOf(current)}. Give to
+                        </span>
+                        <select
+                          name="person"
+                          defaultValue={current ? keyOf(current) : ""}
+                          aria-label={`${partNames[part]} on page ${c.position + 1}`}
+                          className="min-h-12 rounded-xl border-2 border-line px-3"
+                        >
+                          {current ? null : <option value="">Choose someone</option>}
+                          {options.map((p) => (
+                            <option key={keyOf(p.person)} value={keyOf(p.person)}>
+                              {nameOf(p.person)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button type="submit" className="min-h-12 rounded-xl border-2 border-line px-4 font-bold">
+                        Save {part === "writer" ? "words" : "pictures"} on page {c.position + 1}
+                      </button>
+                    </form>
+                  );
+                })}
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
     </main>
   );
 }

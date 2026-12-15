@@ -1,6 +1,6 @@
 "use server";
 
-import { AccessDeniedError, InvalidInputError, setBookContributor, setBookMode } from "@storybook-studio/db/access";
+import { AccessDeniedError, InvalidInputError, reassignPageCredit, setBookContributor, setBookMode } from "@storybook-studio/db/access";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { currentParent } from "@/lib/auth";
@@ -20,12 +20,13 @@ const personInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("child"), id: z.string().min(1).max(64) }),
 ]);
 
-function back(id: string, outcome: "saved" | "failed" | "credited"): never {
+function back(id: string, outcome: "saved" | "failed" | "credited" | "no_role"): never {
   redirect(`/books/${encodeURIComponent(id)}/people?result=${outcome}`);
 }
 
 function refused(id: string, error: unknown): never {
   if (error instanceof InvalidInputError && error.field === "credited") back(id, "credited");
+  if (error instanceof InvalidInputError && error.field === "person") back(id, "no_role");
   if (error instanceof AccessDeniedError || error instanceof InvalidInputError) {
     serverLog.log("warn", "book.contributor_refused", { error: errorName(error) });
     back(id, "failed");
@@ -73,6 +74,42 @@ export async function setBookModeAction(form: FormData): Promise<void> {
   const { db } = await getBindings();
   try {
     await setBookMode({ db, actor: parent }, parsed.data.bookId, parsed.data.mode);
+  } catch (error) {
+    refused(parsed.data.bookId, error);
+  }
+  back(parsed.data.bookId, "saved");
+}
+
+/**
+ * Give a page's words or picture to someone else (SS-88): the only way a
+ * credit changes. The person is posted as "child:<id>" or "parent:<id>"; the
+ * data-access layer checks they hold a role covering that part.
+ */
+export async function reassignPageCreditAction(form: FormData): Promise<void> {
+  const parsed = z
+    .object({
+      bookId,
+      pageId: z.string().min(1).max(64),
+      part: z.enum(["writer", "illustrator"]),
+      person: z.string().regex(/^(child|parent):[^:]{1,64}$/),
+    })
+    .safeParse({ bookId: form.get("bookId"), pageId: form.get("pageId"), part: form.get("part"), person: form.get("person") });
+  const parent = await currentParent();
+  if (!parent) redirect("/sign-in");
+  if (!parsed.success) {
+    const raw = form.get("bookId");
+    if (typeof raw === "string" && bookId.safeParse(raw).success) back(raw, "failed");
+    redirect("/family");
+  }
+  const [kind, id] = parsed.data.person.split(":") as ["child" | "parent", string];
+  const { db } = await getBindings();
+  try {
+    await reassignPageCredit(
+      { db, actor: parent },
+      parsed.data.pageId,
+      parsed.data.part,
+      kind === "parent" ? { kind: "parent", parentUserId: id } : { kind: "child", childProfileId: id },
+    );
   } catch (error) {
     refused(parsed.data.bookId, error);
   }
