@@ -2,7 +2,7 @@ import type { Actor, AdminActor, SystemActor } from "@storybook-studio/policy";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AccessDeniedError, deleteEmailContacts, EmailContactsNotConfiguredError, type AccessContext, type Database, type EmailContactDeleter, type EmailSender } from "../../src/access";
-import { recordEmailContact, trackedSender } from "../../src/access/emailContacts";
+import { emailContactSettleMs, recordEmailContact, trackedSender } from "../../src/access/emailContacts";
 import { auditLog, emailContact, family, parentUser } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, seed } from "./seed";
@@ -137,6 +137,22 @@ describe("deleteEmailContacts (the nightly rule, retention.deleteEmailContacts)"
     };
     expect(await deleteEmailContacts(as(retentionJob), racing, now)).toEqual({ deleted: 1, held: 0, failed: 0 });
     expect((await rows()).map((r) => r.lastEmailedAt.getTime())).toEqual([now]);
+  });
+
+  it("waits while a send may be in flight: a due row emailed within the last hour is left for the next night (Codex P2)", async () => {
+    const now = Date.now();
+    // Recorded just before a send that hasn't finished yet; the account is then deleted.
+    await recordEmailContact(db, "inflight-synthetic@example.test", "plunk", now - 60_000);
+    await db.update(emailContact).set({ deleteRequestedAt: new Date(now) });
+    const plunk = fakeDeleter([]);
+    expect(await deleteEmailContacts(as(retentionJob), plunk.deleter, now)).toEqual({ deleted: 0, held: 0, failed: 0 });
+    expect(plunk.asked).toEqual([]);
+    expect(await rows()).toHaveLength(1);
+    // The send finished and created the contact; the next night deletes it.
+    plunk.store.add("inflight-synthetic@example.test");
+    expect(await deleteEmailContacts(as(retentionJob), plunk.deleter, now + emailContactSettleMs)).toEqual({ deleted: 1, held: 0, failed: 0 });
+    expect(plunk.store.size).toBe(0);
+    expect(await rows()).toEqual([]);
   });
 
   it("with contacts due and no Plunk configured, fails loudly and keeps them; with none due, does nothing", async () => {

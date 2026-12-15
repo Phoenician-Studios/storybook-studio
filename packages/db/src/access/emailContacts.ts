@@ -25,6 +25,15 @@ import { nightlyLimit } from "./retention/shared";
 // A family on legal hold keeps its parents' contacts (counted as held). The
 // row holds the lowercased address only, and only until the contact is gone.
 
+/**
+ * A row is never due until its last send is this old, so a send still in
+ * flight (the Plunk call times out after 10 seconds) has created its contact
+ * before we look it up: otherwise the rule could find no contact, delete the
+ * row, and the send then create a contact nothing tracks. A due row that was
+ * just emailed waits for the next night.
+ */
+export const emailContactSettleMs = 60 * 60 * 1000;
+
 /** Deletes the provider's contact for one address. Structurally `EmailContactDeleter` in packages/email. */
 export interface EmailContactDeleter {
   deleteContact(address: string): Promise<"deleted" | "not_found">;
@@ -111,7 +120,8 @@ function onHold(): SQL {
 /**
  * Delete the provider contacts that are due (see the top of this file),
  * oldest first, at most `nightlyLimit` a night. The retention job only
- * (`retention.deleteEmailContacts`). Each contact is deleted at the provider
+ * (`retention.deleteEmailContacts`). A row emailed within the last hour
+ * (`emailContactSettleMs`) waits, so no send is in flight. Each contact is deleted at the provider
  * first; only then is its row deleted, and only if no new email went to the
  * address meanwhile. A failed call leaves the row (attempts and the error
  * code recorded) and counts as `failed`: the rule then fails, so the sweep
@@ -122,7 +132,8 @@ function onHold(): SQL {
 export async function deleteEmailContacts(ctx: AccessContext, deleter: EmailContactDeleter | undefined, now: number = Date.now()): Promise<EmailContactPurgeResult> {
   await authorize(ctx, "retention.deleteEmailContacts", { type: "database" }, { type: "email_contact", id: null });
   const idleBy = now - daysToMs(retentionPeriods.emailContactIdleDays);
-  const due = sql`(${emailContact.deleteRequestedAt} IS NOT NULL OR ${emailContact.lastEmailedAt} <= ${idleBy} OR NOT ${ownedByParent()})`;
+  const settledBy = now - emailContactSettleMs;
+  const due = sql`(${emailContact.deleteRequestedAt} IS NOT NULL OR ${emailContact.lastEmailedAt} <= ${idleBy} OR NOT ${ownedByParent()}) AND ${emailContact.lastEmailedAt} <= ${settledBy}`;
   const [heldRow] = await ctx.db.select({ n: sql<number>`count(*)` }).from(emailContact).where(sql`${due} AND ${onHold()}`);
   const rows = await ctx.db
     .select({ id: emailContact.id, email: emailContact.email, lastEmailedAt: emailContact.lastEmailedAt })
