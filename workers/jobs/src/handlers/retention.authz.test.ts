@@ -68,6 +68,33 @@ function env(): Env {
   };
 }
 
+const plunkKey = "sk_plunk_synthetictestkey0000";
+
+/** The env with the Plunk secrets set (synthetic values). Requests go to a fake fetch only. */
+function plunkEnv(): Env {
+  return { ...env(), PLUNK_SECRET_KEY: plunkKey, EMAIL_FROM: "hello@mail.example.test" };
+}
+
+/** A fake Plunk API: records each /v1/send body and answers `status`. Never reaches Plunk. */
+function fakePlunk(status = 200) {
+  const sent: Record<string, unknown>[] = [];
+  let calls = 0;
+  const fetch = async (url: string, init: RequestInit) => {
+    calls++;
+    if (!url.endsWith("/v1/send")) throw new Error("unexpected Plunk path");
+    if (status !== 200) return new Response(JSON.stringify({ success: false, error: { code: "INTERNAL_SERVER_ERROR" } }), { status });
+    sent.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+    return new Response(JSON.stringify({ success: true, data: { emails: [{ status: "queued" }] } }), { status: 200 });
+  };
+  return {
+    fetch,
+    sent,
+    get calls() {
+      return calls;
+    },
+  };
+}
+
 /** A fake BOOK_ROOM namespace: records which room was asked to do what. */
 const rooms = {
   calls: [] as string[],
@@ -224,9 +251,21 @@ describe("retention sweep: deletion after a consent withdrawal (SS-66)", () => {
     expect(log.entries.find((e) => e.event === "retention.reminder.skipped")).toMatchObject({ level: "warn", fields: { reason: "email_not_configured" } });
   });
 
-  it("the Worker's own sender: none configured yet, so the default rule skips", async () => {
+  it("the Worker's own sender: none without the Plunk secrets, so the default rule skips", async () => {
     const { emailSenderFor } = await import("../email");
     expect(emailSenderFor(env())).toBeUndefined();
+  });
+
+  it("with the Plunk secrets, the reminders go through Plunk (a fake fetch) and carry no child content", async () => {
+    const w = await withdrawnFamily(9);
+    const plunk = fakePlunk();
+    const { emailSenderFor } = await import("../email");
+    const log = memoryLogger();
+    await createRetentionHandler([withdrawalDeletionRule, createWithdrawalReminderRule((e) => emailSenderFor(e, plunk.fetch))])(job, { env: plunkEnv(), log, attempt: 1 });
+    expect(await childCount(w.fam)).toBe(0);
+    expect(plunk.sent.map((b) => b.to)).toContain("parent-j9@example.test");
+    for (const body of plunk.sent) expect(JSON.stringify(body)).not.toMatch(/Kid J/);
+    expect(log.entries.find((e) => e.event === "retention.reminder.skipped")).toBeUndefined();
   });
 
   it("a failing send fails the sweep (retry, then alert)", async () => {
@@ -391,9 +430,53 @@ describe("retention sweep: the SS-115 schedule rules", () => {
     expect(JSON.stringify(log.entries)).not.toMatch(/Synthetic draft|Kid R/);
   });
 
-  it("the Worker's own mailer: none configured yet", async () => {
+  it("the Worker's own mailer: none without the Plunk secrets", async () => {
     const { mailerFor } = await import("../email");
     expect(mailerFor(env())).toBeUndefined();
+  });
+
+  it("the Worker's own mailer: half-set Plunk secrets fail the rule (alert), not a silent skip", async () => {
+    await familyWithDraft("8", 340);
+    const half: Env = { ...env(), PLUNK_SECRET_KEY: plunkKey };
+    const log = memoryLogger();
+    await expect(createRetentionHandler([retentionWarningsRule, createRetentionWarningEmailRule()])(job, { env: half, log, attempt: 1 })).rejects.toBeInstanceOf(
+      RetentionRuleFailedError,
+    );
+    expect(log.entries.find((e) => e.event === "retention.rule.failed")).toMatchObject({ fields: { rule: "retention-warning-emails", alert: true } });
+    await exec("DELETE FROM retention_warning WHERE family_id = 'fam-r8'");
+  });
+
+  it("the outbox drains through Plunk on the next sweep: a failed send stays in the outbox and is retried; no child content in the email", async () => {
+    const f = await familyWithDraft("7", 340);
+    const { mailerFor } = await import("../email");
+    const emailedAt = async () =>
+      (await db.prepare("SELECT emailed_at FROM retention_warning WHERE family_id = ?").bind(f.fam).all()).results as { emailed_at: number | null }[];
+
+    // First sweep: Plunk answers 500. The rule fails (retry, alert) and the warning stays unsent.
+    const down = fakePlunk(500);
+    await expect(
+      createRetentionHandler([retentionWarningsRule, createRetentionWarningEmailRule((e) => mailerFor(e, down.fetch))])(job, { env: plunkEnv(), log: memoryLogger(), attempt: 1 }),
+    ).rejects.toBeInstanceOf(RetentionRuleFailedError);
+    expect(down.calls).toBeGreaterThanOrEqual(1);
+    expect(await emailedAt()).toEqual([{ emailed_at: null }]);
+
+    // Next sweep: Plunk accepts it. The outbox drains, the warning is marked sent.
+    const up = fakePlunk();
+    const log = memoryLogger();
+    await createRetentionHandler([retentionWarningsRule, createRetentionWarningEmailRule((e) => mailerFor(e, up.fetch))])(job, { env: plunkEnv(), log, attempt: 1 });
+    expect(up.sent.filter((b) => b.to === "parent-r7@example.test")).toHaveLength(1);
+    const [row] = await emailedAt();
+    expect(row?.emailed_at).not.toBeNull();
+    for (const body of up.sent) expect(body).toMatchObject({ subscribed: false, from: { email: "hello@mail.example.test" } });
+    // No child content: no nickname, no book title, no book or family ID.
+    expect(JSON.stringify(up.sent)).not.toMatch(/Kid R|Synthetic draft|book-r7|fam-r7|kid-r7/);
+    expect(JSON.stringify(log.entries)).not.toMatch(/parent-r7@|Kid R|Synthetic draft/);
+
+    // A third sweep sends nothing more.
+    const again = fakePlunk();
+    await createRetentionHandler([retentionWarningsRule, createRetentionWarningEmailRule((e) => mailerFor(e, again.fetch))])(job, { env: plunkEnv(), log: memoryLogger(), attempt: 1 });
+    expect(again.sent.filter((b) => b.to === "parent-r7@example.test")).toEqual([]);
+    await exec("DELETE FROM retention_warning WHERE family_id = ?", f.fam);
   });
 
   it("a draft warned too recently is kept", async () => {

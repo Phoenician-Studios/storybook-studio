@@ -41,3 +41,14 @@ FLAG_CONTEXT_SECRET=replace-with-openssl-rand-base64-32
 # environments: `wrangler secret put LAUNCHDARKLY_SDK_KEY --env <env>`. Never
 # commit a real key or paste it in chat, Jira or a PR.
 LAUNCHDARKLY_SDK_KEY=replace-with-launchdarkly-sdk-key
+
+# Email to parents through Plunk (SS-170). See docs/email.md.
+# Not used locally: with APP_ENV=local the verification email goes to
+# apps/web/.dev-outbox/. Deployed environments set both, on this Worker and on
+# the jobs Worker (workers/jobs), a different Plunk project and key in each:
+#   wrangler secret put PLUNK_SECRET_KEY --env <env>   (a secret key, sk_...)
+#   wrangler secret put EMAIL_FROM --env <env>         (on a domain verified in Plunk)
+# Both unset: no email. One without the other: email stays off and alerts.
+# Never commit a real key or paste it in chat, Jira or a PR.
+# PLUNK_SECRET_KEY=replace-with-plunk-secret-key
+# EMAIL_FROM=hello@mail.example.com

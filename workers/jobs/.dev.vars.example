@@ -11,3 +11,11 @@ AI_GATEWAY_LOGS_TOKEN=replace-with-an-ai-gateway-edit-token
 
 # Nightly D1 backup (SS-35, docs/backups.md). A token with Account -> D1 -> Edit only.
 D1_EXPORT_API_TOKEN=replace-with-a-d1-edit-token
+
+# Email to parents through Plunk (SS-170, docs/email.md). Both or neither:
+# with both unset the retention emails skip (fail safe); one without the other
+# fails the rule and alerts. Never set a real key locally unless you mean to
+# send real email. Deployed environments: `wrangler secret put PLUNK_SECRET_KEY`
+# and `wrangler secret put EMAIL_FROM` with `--env <env>`, here and in apps/web.
+# PLUNK_SECRET_KEY=replace-with-plunk-secret-key
+# EMAIL_FROM=hello@mail.example.com

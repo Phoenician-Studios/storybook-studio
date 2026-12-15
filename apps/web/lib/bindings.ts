@@ -40,6 +40,12 @@ export interface Bindings {
    * FLAG_CONTEXT_SECRET (secrets). Never log these.
    */
   readonly aiSettings: Readonly<Record<string, unknown>>;
+  /**
+   * Raw settings for account email (SS-170), read by emailSenderFor
+   * (lib/email.ts): APP_ENV (var), PLUNK_SECRET_KEY and EMAIL_FROM
+   * (secrets). Never log these.
+   */
+  readonly emailSettings: Readonly<Record<string, unknown>>;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -94,6 +100,11 @@ export async function getBindings(): Promise<Bindings> {
       AI_GATEWAY_ACCOUNT_ID: raw.AI_GATEWAY_ACCOUNT_ID,
       AI_GATEWAY_TOKEN: raw.AI_GATEWAY_TOKEN,
       FLAG_CONTEXT_SECRET: raw.FLAG_CONTEXT_SECRET,
+    },
+    emailSettings: {
+      APP_ENV: raw.APP_ENV,
+      PLUNK_SECRET_KEY: raw.PLUNK_SECRET_KEY,
+      EMAIL_FROM: raw.EMAIL_FROM,
     },
     turnstileSiteKey: typeof raw.TURNSTILE_SITE_KEY === "string" && raw.TURNSTILE_SITE_KEY !== "" ? raw.TURNSTILE_SITE_KEY : undefined,
   };

@@ -21,6 +21,7 @@
     "@cloudflare/puppeteer": "2.0.1",
     "@storybook-studio/book-layout": "0.0.0",
     "@storybook-studio/db": "0.0.0",
+    "@storybook-studio/email": "0.0.0",
     "@storybook-studio/observability": "0.0.0",
     "@storybook-studio/policy": "0.0.0",
     "pdf-lib": "1.17.1",

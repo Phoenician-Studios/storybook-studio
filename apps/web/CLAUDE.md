@@ -20,7 +20,7 @@ The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Work
 | `open-next.config.ts` | OpenNext adapter config |
 | `lib/bindings.ts` | The only module that reads Cloudflare bindings (D1, the `MEDIA` R2 bucket, the `MEDIA_SIGNING_KEY` secret, the `ANALYTICS` and `SAFETY_METRICS` datasets), for `@storybook-studio/db/access`, `recordProductEvent` and `recordReviewMetric` |
 | `lib/auth.ts` | `currentParent()`: the verified parent for this request as a policy actor (or null, also in kid mode), `currentChild()` and `currentKidMode()` for kid mode (SS-64), and `getParentAuth()` for the auth route. See [docs/auth.md](../../docs/auth.md) |
-| `lib/email.ts` | Account email transport per environment: a local outbox (`.dev-outbox/`, gitignored) for development; none yet in deployed environments |
+| `lib/email.ts` | Account email transport per environment: a local outbox (`.dev-outbox/`, gitignored) for development; Plunk (`packages/email`) in deployed environments once `PLUNK_SECRET_KEY` and `EMAIL_FROM` are set ([docs/email.md](../../docs/email.md)) |
 | `app/api/auth/[...all]/route.ts` | Better Auth's parent endpoints (sign-up, sign-in, sign-out, session, email verification). Fails closed with a 503 when a setting is missing |
 | `components/account/` | Sign-up and sign-in forms, the Turnstile widget and the set-up stepper |
 | `app/(parent)/consent/`, `app/(parent)/settings/consent/` | The direct notice and verifiable parental consent (SS-61), and the consent record with withdrawal. See [docs/consent.md](../../docs/consent.md) |

@@ -65,7 +65,7 @@ Open: a retention job to delete expired sessions, expired verification rows and 
 | `TURNSTILE_SITE_KEY` | var (public) | `wrangler.jsonc`. Locally, Cloudflare's published test key, which always passes |
 | `BETTER_AUTH_SECRET` | secret | `wrangler secret put BETTER_AUTH_SECRET --env <env>`; at least 32 characters, different per environment |
 | `TURNSTILE_SECRET_KEY` | secret | `wrangler secret put TURNSTILE_SECRET_KEY --env <env>`. Locally, Cloudflare's published test secret |
-| Email sender | code | `apps/web/lib/email.ts` |
+| `PLUNK_SECRET_KEY`, `EMAIL_FROM` | secrets | `wrangler secret put <NAME> --env <env>`. The email sender (Plunk, SS-170, `apps/web/lib/email.ts`). Not used locally: local email goes to `.dev-outbox/`. See [email.md](email.md) |
 
 If any of these is missing, `/api/auth/*` answers **503** and the sign-up and sign-in pages say sign-in isn't available. Nothing runs half-configured.
 
@@ -88,16 +88,11 @@ Staging runs on `https://storybook-studio-web-staging.storybook-studio-app.worke
 | `TURNSTILE_SITE_KEY` | The staging widget's site key (`wrangler.jsonc`). The widget allows that hostname only, Managed mode |
 | `TURNSTILE_SECRET_KEY` | Set as a Worker secret on `storybook-studio-web-staging` |
 | `BETTER_AUTH_SECRET` | Set as a Worker secret |
-| Email sender | **Not configured.** See below |
+| Email sender | **Not configured** (`PLUNK_SECRET_KEY` and `EMAIL_FROM` unset). See below |
 
-So `/api/auth/*` on staging still answers **503** until an email sender exists, and the sign-up and sign-in pages say sign-in isn't available. That is the intended fail-closed state, not a bug.
+So `/api/auth/*` on staging still answers **503** until the Plunk secrets are set, and the sign-up and sign-in pages say sign-in isn't available. That is the intended fail-closed state, not a bug.
 
-**Why there is no email sender yet.** Cloudflare Email Sending (the preferred option) needs a sending domain onboarded under Email Service, which needs a domain using Cloudflare DNS on the account, and sending to any recipient needs the Workers Paid plan. The account has no domain yet (the brand domain waits on SS-47), and no paid plan is turned on for this. To finish it, a person:
-
-1. Adds a domain (or a subdomain of the future brand domain, for example `mail.<domain>`) to the Cloudflare account and onboards it under **Email Service → Email Sending**.
-2. Decides on the Workers Paid plan (Email Sending to arbitrary recipients is not on the free plan), or keeps staging to the free option of sending only to verified destination addresses (the team's own inboxes, verified under Email Routing).
-3. Checks the provider terms (DPA, retention) as for any vendor that handles parent email.
-4. Adds a `send_email` binding to `env.staging` in `apps/web/wrangler.jsonc` and a sender in `apps/web/lib/email.ts` for `APP_ENV=staging`.
+**Why there is no email sender yet.** The provider is Plunk (owner decision, SS-170, 2026-12-15; it replaced the earlier Cloudflare Email Sending option, which needed a Cloudflare-DNS domain and the Workers Paid plan). The adapter is in the code; what's missing is a Plunk project with a verified sending domain, which waits on a domain (the brand domain is SS-47). To finish it, the owner follows [email.md](email.md#turning-email-on-owner): a Plunk project per environment with tracking off, the sending domain verified, a send-only secret key, then `wrangler secret put PLUNK_SECRET_KEY --env staging` and `wrangler secret put EMAIL_FROM --env staging` from `apps/web` (and from `workers/jobs`, for the retention emails). No code change is needed.
 
 ### Dev and production
 
@@ -106,7 +101,7 @@ Both are closed (no `workers.dev`, routes or custom domains). The production dom
 1. **Hostname.** Set `APP_URL`.
 2. **Turnstile widget.** In the Cloudflare dashboard (Turnstile → Add widget), one widget for that hostname, Managed mode. Its site key goes in `TURNSTILE_SITE_KEY` for that environment in `apps/web/wrangler.jsonc`, its secret with `wrangler secret put TURNSTILE_SECRET_KEY --env <env>`.
 3. **`BETTER_AUTH_SECRET`** with `wrangler secret put`.
-4. **Email sender**, as for staging above.
+4. **Email sender**: the Plunk secrets, as for staging above (production only after SS-180, [email.md](email.md)).
 
 ## Where the code is
 

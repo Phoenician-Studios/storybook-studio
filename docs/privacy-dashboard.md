@@ -57,7 +57,7 @@ The family row itself stays, with no personal information on it, as the anchor f
 
 **Legal hold.** On hold, nothing is deleted: the parent sees only the generic "We can’t delete this right now. Please contact us and we’ll help." (`?accountError=held`), the request stays recorded as pending, and the `account-deletions` rule, which runs straight after `legal-hold-expiry`, deletes the account the night the hold ends (logging `retention.account_deletion.held`, a count, while it waits). The kept-records list on the dashboard never says "hold" or "report", so it can't tip anyone off. **[ATTORNEY]**: as for a child's deletion, whether a hold should block a parent's request outright.
 
-After the deletion the parent lands on `/account-deleted` (public and static): what was deleted, the storage and backup windows, and what we keep. No "done" email yet: there is no email provider (SS-170), and the parent's address is deleted with the account. **[ATTORNEY]**: the interim schedule says the parent gets an email when a deletion request is done; sending it would mean keeping the address until the files are gone.
+After the deletion the parent lands on `/account-deleted` (public and static): what was deleted, the storage and backup windows, and what we keep. No "done" email yet: the email adapter exists (Plunk, SS-170) but the account deletion doesn't send one, and the parent's address is deleted with the account. **[ATTORNEY]**: the interim schedule says the parent gets an email when a deletion request is done; sending it would mean keeping the address until the files are gone.
 
 ## Downloading everything
 
@@ -100,7 +100,7 @@ Interim legal position (SS-112, pending attorney review **[ATTORNEY]**): withdra
 | Day 30 | The retention job deletes every child profile of the family with everything linked to it (as a parent's deletion does, R2 objects included), marks the row `completed` and writes `child_data.deleted_after_withdrawal` and one `child_profile.deleted` (reason `consent_withdrawn`) per child. Every statement re-checks, when the batch runs, that the row is still scheduled, VPC wasn't given again and no hold is set | `purgeWithdrawnChildData`, rule `withdrawal-deletions` |
 | After | The parent gets a "we've deleted" email, but only once no R2 object of the family is left in the deletion queue, from this deletion or an earlier one (if R2 failed, the email waits for the media purge). The parent account, consent records and the audit log stay | `sendWithdrawalReminders` |
 
-**Email.** The job sends through the `EmailSender` abstraction (`workers/jobs/src/email.ts`), the same interface as the web app's account email. No environment has a sender yet (the provider is still an open decision, [auth.md](auth.md)), so the reminders **fail safe**: nothing is sent or marked, the job logs `retention.reminder.skipped` (warn, a count, `reason: email_not_configured`), and the deletion still runs on day 30. A send that throws fails the rule, which retries and alerts.
+**Email.** The job sends through the `EmailSender` abstraction (`workers/jobs/src/email.ts`), the same interface as the web app's account email. The provider is Plunk (SS-170, [email.md](email.md)); it is on where the `PLUNK_SECRET_KEY` and `EMAIL_FROM` secrets are set, and no environment has them yet. Without a sender the reminders **fail safe**: nothing is sent or marked, the job logs `retention.reminder.skipped` (warn, a count, `reason: email_not_configured`), and the deletion still runs on day 30. A send that throws fails the rule, which retries and alerts.
 
 **Who may run it.** Only the retention system actor, and only while the family has no VPC (`childData.remindWithdrawn`, `childData.purgeWithdrawn`: `consent_granted` otherwise).
 
@@ -126,7 +126,7 @@ The posted window for deletion requests is "within 7 days, and always within 30"
 
 ## Monitoring
 
-Every rule logs `retention.rule.completed` with its count; a failing rule logs `retention.rule.failed` (error, alert) and fails the sweep, which retries and, after its last retry, dead-letters (`job.dead_lettered`, alert). Warnings worth a look: `retention.withdrawal.held`, `retention.withdrawal.files_pending`, `retention.reminder.skipped` (expected every night until an email provider is set up). See [background-jobs.md](background-jobs.md#alerts).
+Every rule logs `retention.rule.completed` with its count; a failing rule logs `retention.rule.failed` (error, alert) and fails the sweep, which retries and, after its last retry, dead-letters (`job.dead_lettered`, alert). Warnings worth a look: `retention.withdrawal.held`, `retention.withdrawal.files_pending`, `retention.reminder.skipped` (expected only while email is off in that environment, [email.md](email.md); after the secrets are set it shouldn't appear). See [background-jobs.md](background-jobs.md#alerts).
 
 ## Tests
 
