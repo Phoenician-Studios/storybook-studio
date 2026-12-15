@@ -129,6 +129,21 @@ describe("unlockGrownUpAction", () => {
     expectNothingSecretLogged();
   });
 
+  // Regression (Codex review on PR #67): unlocking dropped the print format being checked.
+  it("returns to a book's print checks for the format being checked, with a reason after its query", async () => {
+    unlockGrownUpGate.mockResolvedValue("unlocked");
+    await expect(unlockGrownUpAction(form({ pin: "3917", next: "/books/book-a/preview?trim=softcover_8x8" }))).rejects.toEqual(
+      new Redirected("/books/book-a/preview?trim=softcover_8x8"),
+    );
+    unlockGrownUpGate.mockResolvedValue("wrong_pin");
+    await expect(unlockGrownUpAction(form({ pin: "3917", next: "/books/book-a/preview?trim=softcover_8x8" }))).rejects.toEqual(
+      new Redirected("/books/book-a/preview?trim=softcover_8x8&pinError=wrong_pin"),
+    );
+    // Any other query is refused.
+    unlockGrownUpGate.mockResolvedValue("unlocked");
+    await expect(unlockGrownUpAction(form({ pin: "3917", next: "/books/book-a/preview?trim=poster" }))).rejects.toEqual(new Redirected("/family"));
+  });
+
   it("cross-family: uses only this request's cookie, and `next` stays inside the app", async () => {
     unlockGrownUpGate.mockResolvedValue("unlocked");
     await expect(unlockGrownUpAction(form({ pin: "3917", next: "//evil.example.test" }))).rejects.toEqual(new Redirected("/family"));

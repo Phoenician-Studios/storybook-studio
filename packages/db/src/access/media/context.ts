@@ -4,7 +4,8 @@
 
 /** The subset of the Workers R2 binding the media functions use. */
 export interface MediaBucket {
-  get(key: string): Promise<MediaObjectBody | null>;
+  /** With `range`, only those bytes (preflight reads a picture's header, SS-95). */
+  get(key: string, options?: { readonly range: { readonly offset: number; readonly length: number } }): Promise<MediaObjectBody | null>;
   /**
    * With `onlyIf: { etagDoesNotMatch: "*" }` the write happens only if no
    * object exists under the key yet; otherwise R2 returns null and leaves the

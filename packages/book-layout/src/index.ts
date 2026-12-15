@@ -74,3 +74,20 @@ export {
 } from "./printSpec";
 export { type PlannedPage, type InteriorPlan, planInterior } from "./printPlan";
 export { backCoverText, COVER_TYPE, coverTitleBox } from "./coverText";
+export { type PixelSize, IMAGE_HEADER_BYTES, imagePixelSize } from "./imageSize";
+export {
+  preflightChecks,
+  type PreflightCheck,
+  type PreflightSeverity,
+  preflightIssueCodes,
+  type PreflightIssueCode,
+  BLOCKING_DPI,
+  type PreflightPicture,
+  type PreflightStoryPage,
+  type PreflightInput,
+  type PreflightIssue,
+  type PreflightResult,
+  placedDpi,
+  preflightBook,
+} from "./preflight";
+export { type PreflightAudience, formatNames, preflightMessage, preflightPassedMessage } from "./preflightMessages";

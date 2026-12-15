@@ -1,5 +1,5 @@
-import { and, asc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
-import { aiUseLog, aiVersion, asset, book, childProfile, contributor, cover, family, mediaDeletion, moderationFlag, orderItem, page, printJob, theme } from "../schema";
+import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { aiUseLog, asset, book, childProfile, contributor, cover, family, mediaDeletion, moderationFlag, orderItem, page, printJob, theme } from "../schema";
 import type { ageBands, pageLayouts, printProducts } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
@@ -9,6 +9,7 @@ import { newMediaKey } from "./media/keys";
 import { notOnLegalHold } from "./childDeletion";
 import { purgeQueuedMedia, queueAssetMedia } from "./media/purge";
 import { loggedCreditFeatures } from "./aiVersions";
+import { shownPictures } from "./shownPictures";
 import { keptForPrivatePrint, openBookFlagsWhere } from "./storyText";
 
 // Print rendering (SS-97), for the print-render queue's consumer, which acts
@@ -220,14 +221,7 @@ export async function startPrintRender(ctx: AccessContext, bucket: MediaBucket, 
 
   // The picture each page shows: a chosen AI version made from the page's current original, else the original (SS-86).
   const pageIds = pages.map((p) => p.id);
-  const chosen =
-    pageIds.length === 0
-      ? []
-      : await ctx.db
-          .select({ pageId: aiVersion.pageId, sourceAssetId: aiVersion.sourceAssetId, key: asset.r2Key, contentType: asset.contentType })
-          .from(aiVersion)
-          .innerJoin(asset, eq(asset.id, aiVersion.assetId))
-          .where(and(inArray(aiVersion.pageId, pageIds), eq(aiVersion.slot, "drawing"), isNotNull(aiVersion.chosenAt)));
+  const shown = await shownPictures(ctx.db, pages);
   // The book credit follows getBookAiState (SS-172): credited helpers logged on a current page, and
   // AI versions the pages show. Magic Polish counts only through a shown version ("Keep my drawing"
   // gives the credit back); read-aloud never counts.
@@ -240,13 +234,13 @@ export async function startPrintRender(ctx: AccessContext, bucket: MediaBucket, 
           .where(and(eq(aiUseLog.bookId, bookId), inArray(aiUseLog.pageId, pageIds), inArray(aiUseLog.feature, [...loggedCreditFeatures])));
 
   const printPages: PrintStoryPage[] = [];
-  for (const p of pages) {
-    const version = chosen.find((v) => v.pageId === p.id && v.sourceAssetId !== null && v.sourceAssetId === p.drawingAssetId);
+  for (const [i, p] of pages.entries()) {
+    const picture = shown[i] ?? null;
     printPages.push({
       layout: p.layout,
       text: p.text,
-      picture: version ? await readImage(bucket, version.key, version.contentType) : await readImage(bucket, p.drawingKey, p.drawingType),
-      aiPicture: version !== undefined,
+      picture: picture ? await readImage(bucket, picture.key, picture.contentType) : null,
+      aiPicture: picture?.ai ?? false,
     });
   }
 

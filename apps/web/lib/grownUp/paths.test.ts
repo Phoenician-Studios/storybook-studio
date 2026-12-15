@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookPreviewPathFor, isGatedPath, safeNext } from "./paths";
+import { bookPreviewPathFor, isGatedPath, safeNext, withQueryParam } from "./paths";
 
 // Where the grown-up PIN screens may send the parent back to (SS-65), with a
 // book's print checks added (SS-173). Never a URL from outside the app.
@@ -9,6 +9,18 @@ describe("gated paths", () => {
     expect(isGatedPath("/settings/privacy")).toBe(true);
     expect(isGatedPath("/books/book-a/preview")).toBe(true);
     expect(bookPreviewPathFor("3f1c2b9e-0000-4000-8000-000000000001")).toBe("/books/3f1c2b9e-0000-4000-8000-000000000001/preview");
+  });
+
+  it("keeps a print format (SS-95) on a book's print checks, and nothing else", () => {
+    expect(isGatedPath("/books/book-a/preview?trim=softcover_8x8")).toBe(true);
+    expect(isGatedPath("/books/book-a/preview?trim=hardcover_8_5x8_5")).toBe(true);
+    expect(bookPreviewPathFor("book-a", "softcover_8x8")).toBe("/books/book-a/preview?trim=softcover_8x8");
+    expect(bookPreviewPathFor("book-a", "poster")).toBe("/books/book-a/preview");
+    for (const bad of ["/books/a/preview?trim=poster", "/books/a/preview?trim=softcover_8x8&x=1", "/books/a/preview?trim=softcover_8x8#x", "/family?trim=softcover_8x8"]) {
+      expect(isGatedPath(bad), bad).toBe(false);
+    }
+    expect(withQueryParam("/books/a/preview", "kept", "1")).toBe("/books/a/preview?kept=1");
+    expect(withQueryParam("/books/a/preview?trim=softcover_8x8", "pinError", "wrong pin")).toBe("/books/a/preview?trim=softcover_8x8&pinError=wrong%20pin");
   });
 
   it("refuses anything else, so `next` can't be an open redirect", () => {

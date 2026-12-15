@@ -12,9 +12,11 @@ const currentParent = vi.fn();
 const getBook = vi.fn();
 const getGrownUpPinStatus = vi.fn();
 const checkBookForRelease = vi.fn();
+const getBookPreflight = vi.fn();
 const db = { synthetic: true };
+const media = { bucket: { synthetic: "bucket" } };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
-vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
+vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, media, appEnv: "local" }) }));
 vi.mock("@/lib/preview/actions", () => ({ keepForPrivatePrintAction: async () => undefined }));
 vi.mock("@/lib/grownUp/actions", () => ({ unlockGrownUpAction: async () => undefined }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
@@ -22,6 +24,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   getBook: (...args: unknown[]) => getBook(...args),
   getGrownUpPinStatus: (...args: unknown[]) => getGrownUpPinStatus(...args),
   checkBookForRelease: (...args: unknown[]) => checkBookForRelease(...args),
+  getBookPreflight: (...args: unknown[]) => getBookPreflight(...args),
 }));
 
 class Redirected extends Error {
@@ -57,6 +60,20 @@ const check = {
   otherReview: false,
 };
 
+const preflight = {
+  bookId: "book-a",
+  product: "hardcover_8_5x8_5",
+  result: {
+    issues: [
+      { check: "picture_resolution", code: "very_low_resolution", severity: "blocking", page: 4, dpi: 117 },
+      { check: "empty_pages", code: "empty_page", severity: "warning", page: 9 },
+    ],
+    passed: ["page_count", "text_edge"],
+    printedPages: 24,
+    approvable: false,
+  },
+};
+
 beforeEach(() => {
   currentParent.mockReset();
   getBook.mockReset();
@@ -65,6 +82,8 @@ beforeEach(() => {
   getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: true });
   checkBookForRelease.mockReset();
   checkBookForRelease.mockResolvedValue(check);
+  getBookPreflight.mockReset();
+  getBookPreflight.mockResolvedValue(preflight);
 });
 
 describe("/books/[bookId]/preview", () => {
@@ -84,14 +103,44 @@ describe("/books/[bookId]/preview", () => {
     expect(html).toContain("Our team will check this before the book is printed.");
   });
 
+  it("allowed: the parent with the PIN sees the layout print checks (SS-95), blocking issues apart from warnings", async () => {
+    currentParent.mockResolvedValue(parentAPin);
+    const html = renderToStaticMarkup(await Page(props()));
+    expect(getBookPreflight).toHaveBeenCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5");
+    expect(html).toContain("2 passed · 2 to look at");
+    expect(html).toContain("24 pages: fits the 8.5 × 8.5 in hardcover");
+    expect(html).toContain("Fix before approving");
+    expect(html).toContain("Page 4: the picture is only 117 DPI");
+    expect(html).toContain("Worth a look");
+    expect(html).toContain("Page 9 has no words and no picture");
+    expect(html).toContain("Not ready to print yet");
+  });
+
+  it("checks the format in ?trim=, and falls back to the hardcover for anything else", async () => {
+    currentParent.mockResolvedValue(parentAPin);
+    getBookPreflight.mockResolvedValue({ ...preflight, product: "softcover_8x8", result: { ...preflight.result, issues: [], passed: ["page_count"], approvable: true } });
+    const html = renderToStaticMarkup(await Page(props("book-a", { trim: "softcover_8x8" })));
+    expect(getBookPreflight).toHaveBeenCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "softcover_8x8");
+    expect(html).toContain("fits the 8 × 8 in softcover");
+    // "Keep it" carries the format back.
+    expect(html).toContain('name="trim" value="softcover_8x8"');
+    await Page(props("book-a", { trim: "poster" }));
+    expect(getBookPreflight).toHaveBeenLastCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5");
+  });
+
   it("denied: without the PIN, shows the grown-up PIN gate and loads no checks", async () => {
     currentParent.mockResolvedValue(parentA);
     getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: false });
     const html = renderToStaticMarkup(await Page(props()));
     expect(checkBookForRelease).not.toHaveBeenCalled();
+    expect(getBookPreflight).not.toHaveBeenCalled();
+    expect(html).not.toContain("Ready to print?");
     expect(html).toContain("Enter your grown-up PIN");
     expect(html).toContain('value="/books/book-a/preview"');
     expect(html).not.toContain("Keep it");
+    // The format being checked comes back after the PIN (Codex review on PR #67).
+    const softcover = renderToStaticMarkup(await Page(props("book-a", { trim: "softcover_8x8" })));
+    expect(softcover).toContain('value="/books/book-a/preview?trim=softcover_8x8"');
   });
 
   it("denied: no parent session (signed out, or kid mode) goes to sign-in", async () => {
@@ -105,6 +154,7 @@ describe("/books/[bookId]/preview", () => {
     getBook.mockRejectedValue(new AccessDeniedError("outside_family"));
     await expect(Page(props())).rejects.toBeInstanceOf(NotFound);
     expect(checkBookForRelease).not.toHaveBeenCalled();
+    expect(getBookPreflight).not.toHaveBeenCalled();
   });
 
   it("an unsafe book ID is not found", async () => {

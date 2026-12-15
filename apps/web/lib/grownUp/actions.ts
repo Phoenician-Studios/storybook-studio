@@ -13,7 +13,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getParentAuth } from "@/lib/auth";
 import { errorName, serverLog } from "@/lib/log";
-import { safeNext, type GatedPath } from "./paths";
+import { safeNext, withQueryParam, type GatedPath } from "./paths";
 
 // Server actions for the grown-up PIN (SS-65). Every one works from the
 // parent session cookie on this request, never from an ID in the form: the
@@ -31,7 +31,7 @@ const field = (formData: FormData, name: string) => {
 };
 
 function withParam(path: GatedPath, name: string, value: string): string {
-  return `${path}?${name}=${encodeURIComponent(value)}`;
+  return withQueryParam(path, name, value);
 }
 
 type SetOutcome = "saved" | "wrong_password" | "rate_limited" | "weak_pin" | "matches_child_pin" | "mismatch" | "invalid" | "no_session" | "failed";

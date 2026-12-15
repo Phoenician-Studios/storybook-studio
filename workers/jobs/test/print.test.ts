@@ -3,6 +3,7 @@ import type { PrintRenderInput } from "@storybook-studio/db/access";
 import { PDFDict, PDFDocument, PDFName, StandardFonts } from "pdf-lib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildPrintDocuments, escapeHtml, PrintLayoutError, printAiLabel } from "../src/print/html";
+import { blockingLayoutIssues } from "../src/print/layoutChecks";
 import { preflight } from "../src/print/preflight";
 import { createFakeRenderer, pageCountOf } from "./print-fakes";
 
@@ -317,5 +318,37 @@ describe("the generated print fonts", () => {
     expect(new Set(printFontFaces.map((f) => `${f.family} ${f.weight}`))).toEqual(
       new Set(["Fredoka 500", "Fredoka 600", "Atkinson Hyperlegible 400", "Atkinson Hyperlegible 700"]),
     );
+  });
+});
+
+describe("print checks on what is about to print (SS-95)", () => {
+  const be32 = (v: number) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
+  const sized = (w: number, h: number) => ({
+    bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, ...be32(w), ...be32(h), 8, 6, 0, 0, 0]),
+    contentType: "image/png",
+  });
+  const spec = printSpecs.softcover_8x8;
+
+  it("passes whole-page drawings at 300 DPI, and only warns about what it can't measure", () => {
+    // The softcover page with bleed is 8.25 in: 2475 px. The 4-byte `png` has no readable size: a warning only.
+    const pages = [{ layout: "picture_top" as const, text: "x", picture: sized(2475, 2475), aiPicture: false }];
+    expect(blockingLayoutIssues(input({ pages }), spec)).toEqual([]);
+    expect(blockingLayoutIssues(input(), spec)).toEqual([]);
+  });
+
+  it("blocks a picture too small to print clearly, a fitted AI picture or the front cover alike", () => {
+    expect(blockingLayoutIssues(input({ pages: [{ layout: "picture_top", text: "x", picture: sized(400, 400), aiPicture: false }] }), spec)).toEqual(["very_low_resolution"]);
+    expect(blockingLayoutIssues(input({ pages: [{ layout: "picture_top", text: "x", picture: sized(1024, 1024), aiPicture: true }] }), spec)).toEqual(["very_low_resolution"]);
+    expect(blockingLayoutIssues(input({ pages: [{ layout: "text_only", text: "x", picture: null, aiPicture: false }], cover: { ...input().cover, frontImage: sized(300, 300) } }), spec)).toEqual([
+      "very_low_resolution",
+    ]);
+  });
+
+  it("doesn't block on warnings: a softer picture or an empty page", () => {
+    const pages = [
+      { layout: "picture_top" as const, text: "x", picture: sized(2000, 2000), aiPicture: false },
+      { layout: "text_only" as const, text: "", picture: null, aiPicture: false },
+    ];
+    expect(blockingLayoutIssues(input({ pages }), spec)).toEqual([]);
   });
 });
