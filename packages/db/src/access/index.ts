@@ -346,3 +346,11 @@ export {
   type PrintStoryPage,
   type RenderedPdfs,
 } from "./printRender";
+export {
+  listBookContributors,
+  setBookContributor,
+  setBookMode,
+  type BookContributorView,
+  type BookMode,
+  type ContributorRole,
+} from "./contributors";

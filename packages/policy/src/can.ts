@@ -30,6 +30,7 @@ export const childDataActions: readonly Action[] = [
   "book.createShareLink",
   "book.publishToGallery",
   "book.inviteCoAuthor",
+  "book.addContributor",
   "page.create",
   "page.update",
   "page.reassignCredit",

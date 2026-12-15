@@ -10,6 +10,7 @@ const currentParent = vi.fn();
 const getGrownUpPinStatus = vi.fn();
 const getConsentStatus = vi.fn();
 const listRetentionNotices = vi.fn();
+const listFamilyBooks = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
@@ -20,6 +21,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   getGrownUpPinStatus: (...args: unknown[]) => getGrownUpPinStatus(...args),
   getConsentStatus: (...args: unknown[]) => getConsentStatus(...args),
   listRetentionNotices: (...args: unknown[]) => listRetentionNotices(...args),
+  listFamilyBooks: (...args: unknown[]) => listFamilyBooks(...args),
 }));
 vi.mock("@/lib/retention/actions", () => ({ keepDraftAction: async () => undefined }));
 
@@ -48,9 +50,21 @@ beforeEach(() => {
   getConsentStatus.mockReset();
   listRetentionNotices.mockReset();
   listRetentionNotices.mockResolvedValue([]);
+  listFamilyBooks.mockReset();
+  listFamilyBooks.mockResolvedValue([]);
 });
 
 describe("/family", () => {
+  it("lists the family's books, read as the parent, each linking to who's making it (SS-87)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "n", recordedAt: new Date(0) }, granted: ["vpc"] });
+    listFamilyBooks.mockResolvedValue([{ id: "book-a", familyId: "fam-a", title: "", mode: "kid", status: "draft", lastEditedAt: new Date(0) }]);
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(listFamilyBooks).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
+    expect(html).toContain("Untitled story");
+    expect(html).toContain('href="/books/book-a/people"');
+  });
+
   it("a parent without a grown-up PIN is asked to set one first, before consent and kid mode (SS-65)", async () => {
     currentParent.mockResolvedValue(parentA);
     getGrownUpPinStatus.mockResolvedValue({ isSet: false, unlocked: false });

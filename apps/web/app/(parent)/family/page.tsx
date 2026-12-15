@@ -1,4 +1,4 @@
-import { getConsentStatus, getGrownUpPinStatus, listRetentionNotices } from "@storybook-studio/db/access";
+import { getConsentStatus, getGrownUpPinStatus, listFamilyBooks, listRetentionNotices } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -26,11 +26,13 @@ export default async function FamilyPage({
   if (!parent) redirect("/sign-in");
   const { db } = await getBindings();
   const ctx = { db, actor: parent };
-  const [status, pin, notices] = await Promise.all([
+  const [status, pin, notices, books] = await Promise.all([
     getConsentStatus(ctx, parent.familyId),
     getGrownUpPinStatus(ctx, parent.familyId),
     // Retention warnings (SS-115): the channel that works today, until an email provider is set up.
     listRetentionNotices(ctx, parent.familyId),
+    // The family's books (SS-87: who works on each); the full bookshelf is a later ticket.
+    listFamilyBooks(ctx, parent.familyId),
   ]);
   const { consent, locked, draft } = await searchParams;
   const dateLabel = (at: Date) => at.toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
@@ -105,7 +107,25 @@ export default async function FamilyPage({
               Thank you. Your consent is recorded.
             </p>
           ) : null}
-          <p className="text-sm text-ink-muted">You’re signed in. The family bookshelf comes with a later ticket.</p>
+          <section aria-labelledby="books-h" className="flex flex-col gap-2 rounded-2xl border border-line bg-white p-5">
+            <h2 id="books-h" className="text-lg font-semibold">
+              Your family’s books
+            </h2>
+            {books.length === 0 ? (
+              <p className="text-sm text-ink-muted">No books yet. Your child starts one with “Start a story” in kid mode.</p>
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {books.map((b) => (
+                  <li key={b.id} className="flex flex-wrap items-center gap-3">
+                    <span className="font-bold">{b.title || "Untitled story"}</span>
+                    <Link href={`/books/${encodeURIComponent(b.id)}/people`} className="font-bold text-teal">
+                      Who’s making it
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
           <Link href="/family/children" className="self-start font-bold text-teal">
             Your children and their AI help
           </Link>
