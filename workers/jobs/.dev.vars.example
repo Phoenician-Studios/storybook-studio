@@ -1,0 +1,13 @@
+# Copy to .dev.vars (gitignored) for local secrets used by
+# `npx wrangler dev --test-scheduled`. Placeholder values only; never commit
+# real secrets. Deployed environments use `wrangler secret put <NAME> --env <env>`
+# from workers/jobs, a different token in each environment.
+
+# Nightly AI Gateway log deletion (SS-168, docs/ai-gateway.md). A Cloudflare
+# API token with Account -> AI Gateway -> Edit only, on this account. Without
+# it the job fails and alerts. Locally, also pass CF_ACCOUNT_ID and
+# AI_GATEWAY_ID (`--var`) to try it against a dev gateway.
+AI_GATEWAY_LOGS_TOKEN=replace-with-an-ai-gateway-edit-token
+
+# Nightly D1 backup (SS-35, docs/backups.md). A token with Account -> D1 -> Edit only.
+D1_EXPORT_API_TOKEN=replace-with-a-d1-edit-token

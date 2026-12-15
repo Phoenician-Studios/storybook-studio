@@ -19,6 +19,9 @@
 // invented); D1_DATABASE_ID repeats it for the export API. No account_id
 // here: the deploy passes it (--var CF_ACCOUNT_ID, from CLOUDFLARE_ACCOUNT_ID).
 // The export token is the D1_EXPORT_API_TOKEN secret (docs/backups.md).
+// The nightly AI Gateway log deletion (SS-168) uses AI_GATEWAY_ID (a var,
+// per environment) and the AI_GATEWAY_LOGS_TOKEN secret (AI Gateway Edit
+// only; docs/ai-gateway.md).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "storybook-studio-jobs-local",
@@ -48,8 +51,9 @@
     "D1_DATABASE_ID": "00000000-0000-0000-0000-000000000000"
   },
   // One hourly trigger at minute 17 (SS-177, src/queues.ts hourlyCron): the
-  // ZIP clean-up every hour, the retention sweep at 08:17 UTC and the
-  // database backup at 09:17 UTC. One per environment keeps the account
+  // ZIP clean-up every hour, the retention sweep at 08:17 UTC, the
+  // database backup at 09:17 UTC and the AI Gateway log deletion at
+  // 10:17 UTC (SS-168). One per environment keeps the account
   // within the free plan's 5 Cron Triggers.
   "triggers": {
     "crons": ["17 * * * *"]

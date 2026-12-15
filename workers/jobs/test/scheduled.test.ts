@@ -11,7 +11,7 @@ function recording(fail: readonly CronTask[] = []) {
     ran.push(task);
     if (fail.includes(task)) throw new Error(`${task} failed`);
   };
-  return { ran, handlers: { retention: make("retention"), backup: make("backup"), "data-exports": make("data-exports") } };
+  return { ran, handlers: { retention: make("retention"), backup: make("backup"), "data-exports": make("data-exports"), "ai-gateway-logs": make("ai-gateway-logs") } };
 }
 
 describe("cronTasksAt", () => {
@@ -23,9 +23,13 @@ describe("cronTasksAt", () => {
     expect(cronTasksAt(at(9))).toEqual(["data-exports", "backup"]);
   });
 
+  it("runs the AI Gateway log deletion only in the 10:00 UTC hour (SS-168)", () => {
+    expect(cronTasksAt(at(10))).toEqual(["data-exports", "ai-gateway-logs"]);
+  });
+
   it("runs the ZIP clean-up every hour, and nothing else outside those hours", () => {
     for (let hour = 0; hour < 24; hour++) {
-      if (hour === 8 || hour === 9) continue;
+      if (hour === 8 || hour === 9 || hour === 10) continue;
       expect(cronTasksAt(at(hour))).toEqual(["data-exports"]);
     }
   });
@@ -52,6 +56,7 @@ describe("runScheduled", () => {
         ran.push("backup finished");
       },
       "data-exports": async () => void ran.push("data-exports"),
+      "ai-gateway-logs": async () => void ran.push("ai-gateway-logs"),
     };
     const run = runScheduled({ cron: hourlyCron, scheduledTime: at(9) }, env(), memoryLogger(), handlers);
     await Promise.resolve();

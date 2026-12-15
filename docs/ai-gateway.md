@@ -30,7 +30,9 @@ Never turn on Unified Billing, guardrails or Workers AI routing without asking: 
 The interim retention schedule (SS-115) says: AI Gateway payload logging **off**, metadata kept 30 days.
 
 - Every request sends `cf-aig-collect-log-payload: false`, so the gateway logs model, provider, status, tokens and duration, never prompts or outputs. The only custom metadata is the feature name (`cf-aig-metadata: {"feature": ...}`): no family, child, book or page IDs.
-- The gateway has no time-based retention setting, only a cap on the number of entries. The cap is the minimum (10,000) with oldest deleted first. A nightly job that deletes entries older than 30 days through the logs API is a follow-up (SS-168); until then the cap bounds how long metadata stays.
+- The gateway has no time-based retention setting, only a cap on the number of entries. The cap is the minimum (10,000) with oldest deleted first.
+- **Nightly deletion (SS-168).** At 10:17 UTC the jobs Worker deletes every entry created more than 30 days before (`retentionPeriods.aiGatewayLogDays`) through the logs API: `DELETE /accounts/{account}/ai-gateway/gateways/{AI_GATEWAY_ID}/logs` with the filter `created_at lt <cutoff>` and `limit=10000` (`workers/jobs/src/ai-gateway-logs.ts`). It never lists or reads an entry, and logs only the gateway ID, the cutoff, the HTTP status and error class names. The cap stays as a backstop.
+- **The token.** Worker secret `AI_GATEWAY_LOGS_TOKEN` on the jobs Worker, per environment: `wrangler secret put AI_GATEWAY_LOGS_TOKEN --env <env>` from `workers/jobs`. Create it as a custom API token with one permission, **Account → AI Gateway → Edit** ("AI Gateway Write"), on this account only. No zone resources, no other permissions. It is separate from `AI_GATEWAY_TOKEN` (the gateway's own authentication token) and from the deploy token. Until it is set, the job fails every night with `retention.ai_gateway_logs.failed` (error, alert), so the gap can't go unnoticed. *Not set yet (2026-12-15).*
 - Our own logs (`ai.call.*` events in Workers Logs) carry the feature, provider, model, refusal reason or block category only.
 
 ## What one call does
@@ -59,6 +61,7 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 | Moderation | Done for text (SS-159): `createTextModerator`, wired by `createServerAiClient`. Local checks only; the classifier step stays off until a vendor is signed. Image and audio output is withheld until its moderation lands (SS-107) |
 | Moderation flags | Done (SS-159): `moderation_flag` rows (source `ai_output`), written by `recordAiModerationFlag` (`aiModeration.flag` on the page) through `d1FlagRecorder`. Read by the admin review queue (SS-110) |
 | Rate limits | Done: `consumeAiQuota` in `@storybook-studio/db/access`, wired as the client's `AiRateLimiter` by `createServerAiClient` (`d1RateLimiter`, SS-82), so SS-77 and every later endpoint get it without wiring their own |
+| Nightly log deletion | Done (SS-168): the jobs Worker, 10:17 UTC. Needs the `AI_GATEWAY_LOGS_TOKEN` secret, not set yet: until then it alerts nightly |
 | `AI_GATEWAY_ACCOUNT_ID`, `AI_GATEWAY_TOKEN` secrets | Not set. Set them with `wrangler secret put <NAME> --env <env>` when the first provider is enabled |
 | Providers | None enabled. Each needs signed terms (SS-116) |
 
