@@ -146,7 +146,7 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, type
 
 ## Team workflow
 
-- **Never push to `main`.** All changes go through a pull request that passes review (a Codex review for agent PRs, see below).
+- **Never push to `main`.** All changes go through a pull request that passes review (a Codex review for agent PRs, or the `code-review` fallback while Codex is out of usage; see below).
 - Jira project key is **SS**. Reference the issue in the branch name and PR title.
 - **Jira tickets, for agents:** when you work on an SS ticket, keep it in step with the work:
   - Assign it to Orkun Ozekin when you pick it up, if it isn't already.
@@ -163,8 +163,14 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, type
   ```
   gh api repos/Phoenician-Studios/storybook-studio/issues/<PR number>/comments -f body='@codex review'
   ```
-- **Agents merge their own PR once Codex is satisfied.** That means all of these hold on the PR's latest commit:
+- **Agents merge their own PR once Codex (or the `code-review` fallback) is satisfied.** That means all of these hold on the PR's latest commit:
   - Codex's review of that commit reports no issues (its "Didn't find any major issues" comment, or a 👍 reaction), and no Codex findings are left unresolved. After pushing a fix, request `@codex review` again and wait for the new result.
+    - **When Codex is out of usage**, don't wait for it: use the `code-review` skill at `high` on the PR's full diff against `main` instead (for example `code-review high <PR number>`).
+      - **When it applies:** only when `chatgpt-codex-connector[bot]` replies to your latest `@codex review` request for the current head with the usage-limit message (or a failed review that follows it). A usage-limit message from any other account doesn't count (this repo is public). A review in progress (👀) isn't a reason to fall back: wait for it. After every push, request `@codex review` first.
+      - **Blocking findings:** verify each finding against the code, since at `high` the skill reports candidates without verifying them. A finding blocks when it is a verified `important` finding, or a verified `security` finding that this PR adds or makes worse. Fix it (with a regression test where the change is code), push, and review the new head. Pre-existing problems, including pre-existing security ones, don't block: open a Jira ticket for each real one. Nits don't block.
+      - **Round limit:** Codex rounds and `code-review` rounds share one count. After three rounds that each raise new blocking findings, stop and ask the user.
+      - **Summary:** the agent that implemented the PR runs `code-review` itself, on every PR, sensitive ones included. It posts one PR comment for the head commit with its SHA, the level, and every finding with its severity and outcome (fixed, ticket, or why it isn't a problem), ending in "No blocking issues" when that is the result. Only a summary that names the current head SHA and is posted by the account the agents post from counts as that commit's review; an older summary, or one posted by anyone else, doesn't.
+      - If Codex later posts findings on the current head before you merge, handle those too.
   - CI checks pass (when CI exists) and there is no merge conflict.
   - The PR checklist is complete.
 
@@ -199,4 +205,4 @@ Copy into each PR description:
 - Don't invent commands, scripts or config. If a command in this file is TODO, say so.
 - Run lint, typecheck and tests before pushing, and report failures honestly.
 - Work on a branch and open a PR. Never push to `main`.
-- After opening a PR, comment `@codex review` on it and handle the feedback with the `address-pr-feedback` skill. Merge it yourself once Codex is satisfied, following the conditions in Team workflow. Never merge a PR you didn't open.
+- After opening a PR, comment `@codex review` on it and handle the feedback with the `address-pr-feedback` skill. Merge it yourself once Codex is satisfied (or, while Codex is out of usage, the `code-review` skill finds no blocking issues), following the conditions in Team workflow. Never merge a PR you didn't open.
