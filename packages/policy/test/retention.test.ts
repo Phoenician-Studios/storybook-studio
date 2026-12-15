@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountDeletionGraceDays, accountDeletionKeeps, daysToMs, minimumWarningDays, retentionPeriods, retentionSchedule, staffAuthPeriods, staffRetentionSchedule } from "../src";
+import { accountDeletionGraceDays, accountDeletionKeeps, daysToMs, minimumWarningDays, parentRecordSchedule, retentionPeriods, retentionSchedule, staffAuthPeriods, staffRetentionSchedule } from "../src";
 
 // The written retention schedule (COPPA §312.10) shown in the direct notice
 // (SS-163). Interim periods, pending attorney review.
@@ -148,6 +148,33 @@ describe("the staff retention schedule (SS-171)", () => {
 
   it("never stores an IP address, password or code in the audit trail", () => {
     expect(staffRetentionSchedule.find((row) => row.id === "staff_sign_in_audit")?.data).toMatch(/no IP address, password or code/);
+  });
+});
+
+// SS-180: parents' own records at the email provider. Parent-only, so not in
+// the children's schedule (the direct notice). Interim, pending attorney review.
+describe("the parent record schedule (SS-180)", () => {
+  const month = 365 / 12;
+
+  it("has unique ids, distinct from the other schedules, and fills every column", () => {
+    const ids = parentRecordSchedule.map((row) => row.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const others = [...retentionSchedule, ...staffRetentionSchedule].map((row) => row.id);
+    for (const id of ids) expect(others).not.toContain(id);
+    for (const row of parentRecordSchedule) {
+      expect(row.data.trim().length, row.id).toBeGreaterThan(0);
+      expect(`${row.keptFor} ${row.deletion}`, row.id).not.toMatch(/indefinite|forever|permanent/i);
+    }
+  });
+
+  it("deletes Plunk contacts 24 months after the last email, or after the account is deleted (owner decision)", () => {
+    const row = parentRecordSchedule.find((r) => r.id === "parent_email_contacts");
+    expect(row?.keptFor).toMatch(/24 months after the last email/);
+    expect(row?.keptFor).toMatch(/delete your account/);
+    expect(row?.data).toMatch(/Never anything about your children/);
+    expect(row?.notEnforcedByJob).toBeUndefined();
+    expect(retentionPeriods.emailContactIdleDays).toBe(730);
+    expect(Math.round(retentionPeriods.emailContactIdleDays / month)).toBe(24);
   });
 });
 

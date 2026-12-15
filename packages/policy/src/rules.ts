@@ -352,6 +352,8 @@ export const rules: Rules = {
   "legalHold.purgeRecords": retentionJobOnly,
   // The parents' download ZIPs (SS-166): only the nightly retention job deletes leftovers.
   "retention.purgeDataExports": retentionJobOnly,
+  // Parents' contacts at the email provider (SS-180): only the nightly retention job deletes them.
+  "retention.deleteEmailContacts": retentionJobOnly,
 
   // The live editing room (SS-121). Joining follows reading the book (the
   // family bookshelf, invited co-authors), editing follows working on it.

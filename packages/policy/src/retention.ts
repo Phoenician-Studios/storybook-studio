@@ -137,6 +137,18 @@ export const retentionPeriods = {
    */
   bookRoomSnapshots: 50,
   bookRoomSnapshotMinutes: 10,
+  /**
+   * A parent's contact at the email provider (SS-180, Plunk), with the
+   * email and event records the provider keeps on it, is deleted once no
+   * email has been sent to that address for this many days (24 months).
+   * INTERIM, pending attorney review: owner decision 2026-12-15, matching
+   * the 24-month inactive-account period (`inactiveAccountDays`), so a
+   * family that is still active keeps getting its account email, and none
+   * of a parent's email history stays with the vendor indefinitely. A
+   * deleted account's addresses go at the next nightly sweep instead
+   * (`parentRecordSchedule`).
+   */
+  emailContactIdleDays: 730,
 } as const;
 
 /**
@@ -427,5 +439,28 @@ export const retentionSchedule: readonly RetentionRow[] = [
     data: "Backups",
     keptFor: "30 days",
     deletion: "They roll off; if we ever restore one, we delete again what you had deleted",
+  },
+];
+
+/**
+ * Retention of parents' own records outside our database that the
+ * children's schedule above doesn't cover (SS-180). Parent-only data (no
+ * child information), so not part of the direct notice (`retentionSchedule`
+ * is the children's §312.10 schedule); it belongs in the online privacy
+ * notice once that covers parent records. Enforced by the nightly retention
+ * sweep like the rows above. INTERIM, pending attorney review.
+ */
+export const parentRecordSchedule: readonly RetentionRow[] = [
+  {
+    // SS-180: Plunk (packages/email) keeps a contact per recipient until we
+    // delete it, and the email records (recipient, subject, sender, time,
+    // delivery events) indefinitely; deleting the contact deletes those
+    // records too (Plunk's AGPL source: Email and Event cascade from
+    // Contact). The `email-contacts` rule deletes the contact through
+    // Plunk's API, from the `email_contact` outbox. See docs/email.md.
+    id: "parent_email_contacts",
+    data: "Your email address and the record of the account emails we sent you (subject, time, delivery), at our email provider. Never anything about your children",
+    keptFor: "Until 24 months after the last email we sent you, or until you delete your account",
+    deletion: "Deleted automatically at our email provider: the night after you delete your account, or once 24 months pass with no email to you",
   },
 ];

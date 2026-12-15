@@ -35,6 +35,7 @@ import {
   childProfile,
   consentRecord,
   contributor,
+  emailContact,
   family,
   grownUpUnlock,
   mediaDeletion,
@@ -43,6 +44,7 @@ import {
   parentUser,
   withdrawalDeletion,
 } from "../../src/schema";
+import { recordEmailContact } from "../../src/access/emailContacts";
 import { localD1 } from "./d1";
 import { grant, parent } from "./seed";
 
@@ -364,6 +366,31 @@ describe("deleteFamilyAccount", () => {
     expect(queued.map((q) => q.r2Key).sort()).toEqual([...fam.keys].sort());
     expect(await purgeDeletedMedia({ db, actor: retentionJob }, bucket)).toBe(4);
     for (const key of fam.keys) expect(await r2Has(key)).toBe(false);
+  });
+
+  it("allowed: the parents' Plunk contacts are marked for deletion in the same batch (SS-180); another family's are not", async () => {
+    const fam = await makeFamily("plunk");
+    const other = await makeFamily("plunk-other");
+    // As a Plunk send would have recorded them (the test sender is the local outbox, so nothing is tracked by itself).
+    await recordEmailContact(db, fam.email, "plunk");
+    await recordEmailContact(db, other.email, "plunk");
+    expect((await deleteFamilyAccount(auth, db, media(), h(fam.cookie), { password })).status).toBe("deleted");
+    const [mine] = await db.select().from(emailContact).where(eq(emailContact.email, fam.email));
+    expect(mine?.deleteRequestedAt).toBeInstanceOf(Date);
+    const [theirs] = await db.select().from(emailContact).where(eq(emailContact.email, other.email));
+    expect(theirs?.deleteRequestedAt).toBeNull();
+  });
+
+  it("legal hold: the Plunk contacts stay unmarked while the deletion is held, and are marked when it runs (SS-180)", async () => {
+    const fam = await makeFamily("plunk-held");
+    await recordEmailContact(db, fam.email, "plunk");
+    const now = Date.now();
+    await holdFamily(fam.familyId, now + 2 * day);
+    expect(await deleteFamilyAccount(auth, db, media(), h(fam.cookie), { password })).toEqual({ status: "held" });
+    expect((await db.select().from(emailContact).where(eq(emailContact.email, fam.email)))[0]?.deleteRequestedAt).toBeNull();
+    expect((await expireLegalHolds({ db, actor: retentionJob }, now + 3 * day)).released).toBe(1);
+    expect((await resumeAccountDeletions({ db, actor: retentionJob }, media())).deleted).toBe(1);
+    expect((await db.select().from(emailContact).where(eq(emailContact.email, fam.email)))[0]?.deleteRequestedAt).toBeInstanceOf(Date);
   });
 
   it("legal hold: the parent gets `held`, nothing is deleted, the request is recorded and runs once the hold expires (SS-167 expiry rule)", async () => {

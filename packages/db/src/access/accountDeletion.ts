@@ -33,6 +33,7 @@ import { checkAccountPassword } from "./grownUpPin";
 import { loadFamilyScope } from "./loaders";
 import type { MediaBucket } from "./media/context";
 import { dataExportDeletionStatements } from "./dataExport/store";
+import { emailContactDeletionStatement } from "./emailContacts";
 import { purgeQueuedMedia, queueAssetMedia } from "./media/purge";
 import { nightlyLimit, retentionJobActorId } from "./retention/shared";
 
@@ -106,6 +107,8 @@ export interface AccountDeletionCounts {
  *   covers, versions, AI-use log, AI versions, flags and warnings on it).
  * - The family's other data: moderation flags, retention warnings, withdrawal
  *   schedules, AI rate-limit windows, kid-mode and grown-up unlocks, addresses.
+ * - The parents' addresses at the email provider marked for deletion
+ *   (`email_contact`, SS-180): the nightly rule deletes the Plunk contacts.
  * - The parents' verification tokens, then the parent accounts, whose cascade
  *   takes their sessions, credentials and PIN attempts (and their co-author
  *   rows on other families' books: their pages there stay, without a credit).
@@ -168,6 +171,10 @@ function accountDeletionStatements(db: Database, run: AccountDeletionRun, kids: 
     db.delete(childSession).where(and(eq(childSession.familyId, familyId), guard)),
     db.delete(grownUpUnlock).where(and(eq(grownUpUnlock.familyId, familyId), guard)),
     db.delete(address).where(and(eq(address.familyId, familyId), guard)),
+    // SS-180: the parents' contacts at the email provider (Plunk) go too:
+    // marked here, before the parent rows, and deleted through Plunk's API by
+    // the nightly `email-contacts` rule, with retries and an alert.
+    emailContactDeletionStatement(db, familyId, guard, now),
     db
       .delete(authVerification)
       .where(

@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
-import { check, index, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { id, oneOf, timestamp } from "./columns";
 import { book } from "./book";
-import { accountDeletionStatuses, retentionWarningKinds, retentionWarningStages, withdrawalDeletionStatuses } from "./enums";
+import { accountDeletionStatuses, emailContactProviders, retentionWarningKinds, retentionWarningStages, withdrawalDeletionStatuses } from "./enums";
 import { family } from "./family";
 
 /**
@@ -135,5 +135,41 @@ export const accountDeletion = sqliteTable(
     uniqueIndex("account_deletion_one_per_family").on(t.familyId),
     index("account_deletion_status_idx").on(t.status, t.completedAt),
     check("account_deletion_status_check", oneOf(t.status, accountDeletionStatuses)),
+  ],
+);
+
+/**
+ * Every parent address we have emailed through a provider that keeps a
+ * contact per recipient (SS-180, Plunk), so the contact can be deleted there
+ * with the email and event records the provider keeps on it. Written before
+ * each send (`recordEmailContact`), so no contact exists at the provider
+ * without a row here. The row is the outbox: the nightly `email-contacts`
+ * rule deletes the provider's contact, then the row, when the account was
+ * deleted (`delete_requested_at`, set in the account deletion's batch), when
+ * no parent account has the address any more, or when no email has gone to
+ * it for `retentionPeriods.emailContactIdleDays` (24 months).
+ *
+ * Holds the parent's address (lowercased), never anything about a child, and
+ * only until the provider's contact is gone. No foreign key: it must outlive
+ * the parent row it came from. `attempts` and `last_error_code` (a provider
+ * code, never a message) show a deletion that keeps failing.
+ */
+export const emailContact = sqliteTable(
+  "email_contact",
+  {
+    id: id(),
+    email: text("email").notNull(),
+    provider: text("provider", { enum: emailContactProviders }).notNull(),
+    lastEmailedAt: timestamp("last_emailed_at").notNull(),
+    deleteRequestedAt: timestamp("delete_requested_at"),
+    attempts: integer("attempts").notNull().default(0),
+    lastAttemptAt: timestamp("last_attempt_at"),
+    lastErrorCode: text("last_error_code"),
+  },
+  (t) => [
+    uniqueIndex("email_contact_email_idx").on(t.email),
+    index("email_contact_last_emailed_idx").on(t.lastEmailedAt),
+    check("email_contact_provider_check", oneOf(t.provider, emailContactProviders)),
+    check("email_contact_email_lower_check", sql`${t.email} = lower(${t.email})`),
   ],
 );

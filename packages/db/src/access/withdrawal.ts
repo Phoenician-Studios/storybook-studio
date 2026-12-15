@@ -7,6 +7,7 @@ import { childDeletionStatements, isOnLegalHold, notOnLegalHold } from "./childD
 import { isGranted } from "./consent/writes";
 import type { AccessContext } from "./context";
 import type { Database } from "./db";
+import { trackedSender } from "./emailContacts";
 import { AccessDeniedError } from "./errors";
 import { loadFamilyScope } from "./loaders";
 import type { MediaBucket } from "./media/context";
@@ -219,8 +220,10 @@ export async function sendWithdrawalReminders(
       .from(parentUser)
       .where(and(eq(parentUser.familyId, email.familyId), eq(parentUser.emailVerified, true)));
     const message = emailFor(email.kind, email.deleteAfter);
+    // SS-180: each Plunk recipient is recorded before the send, so its contact can be deleted later.
+    const tracked = trackedSender(ctx.db, sender);
     try {
-      for (const parent of parents) await sender.send({ ...message, to: parent.email });
+      for (const parent of parents) await tracked.send({ ...message, to: parent.email });
     } catch {
       failed++;
       continue;

@@ -6,12 +6,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { retentionJob } from "../messages";
 import type { Env, MediaR2Binding } from "../runtime";
 import { memoryLogger, retentionBody } from "../../test/helpers";
+import { contactDeleterFor } from "../email";
 import type { EmailSender, OutgoingEmail } from "@storybook-studio/db/access";
 import {
   accountDeletionsRule,
   aiQuotaWindowsRule,
   bookRoomsRule,
   closedAccountsRule,
+  createEmailContactsRule,
   createRetentionHandler,
   createRetentionWarningEmailRule,
   deletionWindowRule,
@@ -908,5 +910,143 @@ describe("retention sweep: live editing rooms of deleted books and pages (SS-121
     ).rejects.toMatchObject({ reason: "system_only" });
     expect(rooms.calls).toEqual([]);
     expect(await outbox()).toEqual([{ book_id: "book-room4", page_id: null }]);
+  });
+});
+
+describe("retention sweep: parents' contacts at Plunk (SS-180)", () => {
+  async function rows(sql: string, ...values: unknown[]) {
+    return (await db.prepare(sql).bind(...values).all()).results;
+  }
+
+  /** A fake Plunk project holding contacts for these addresses: GET /contacts?search= and DELETE /contacts/:id only. Never reaches Plunk. */
+  function fakePlunkContacts(addresses: string[], fail = false) {
+    const store = new Map(addresses.map((a, i) => [`contact-${i}`, a]));
+    const calls: string[] = [];
+    const fetch = async (url: string, init: RequestInit) => {
+      const u = new URL(url);
+      calls.push(`${init.method ?? "GET"} ${u.pathname}`);
+      if ((init.headers as Record<string, string>).Authorization !== `Bearer ${plunkKey}`) throw new Error("no key");
+      if (fail) return new Response(JSON.stringify({ success: false, error: { code: "INTERNAL_SERVER_ERROR" } }), { status: 503 });
+      if (init.method === "GET" && u.pathname === "/contacts") {
+        const search = (u.searchParams.get("search") ?? "").toLowerCase();
+        const data = [...store].filter(([, email]) => email.includes(search)).map(([id, email]) => ({ id, email }));
+        return new Response(JSON.stringify({ data, total: data.length, cursor: null, hasMore: false }), { status: 200 });
+      }
+      const m = /^\/contacts\/(.+)$/.exec(u.pathname);
+      if (init.method === "DELETE" && m) return store.delete(m[1] ?? "") ? new Response(null, { status: 204 }) : new Response("{}", { status: 404 });
+      throw new Error(`unexpected Plunk path ${u.pathname}`);
+    };
+    return { fetch, store, calls };
+  }
+
+  async function contactRow(email: string, lastEmailedDaysAgo: number, deleteRequested = false) {
+    await exec(
+      "INSERT INTO email_contact (id, email, provider, last_emailed_at, delete_requested_at, attempts) VALUES (?, ?, 'plunk', ?, ?, 0)",
+      crypto.randomUUID(),
+      email,
+      Date.now() - lastEmailedDaysAgo * day,
+      deleteRequested ? Date.now() : null,
+    );
+  }
+
+  async function parentWith(email: string, fam: string, held = false) {
+    await exec("INSERT INTO family (id, legal_hold, created_at, updated_at) VALUES (?, ?, ?, ?)", fam, held ? 1 : 0, Date.now(), Date.now());
+    await exec(
+      "INSERT INTO parent_user (id, family_id, role, name, email, email_verified, created_at, updated_at) VALUES (?, ?, 'owner', 'Synthetic Parent', ?, 1, ?, ?)",
+      `parent-${fam}`,
+      fam,
+      email,
+      Date.now(),
+      Date.now(),
+    );
+  }
+
+  it("is in the sweep, after the deletions that mark contacts, and enforces the parent record row", () => {
+    const names = retentionRules.map((r) => r.name);
+    expect(names.indexOf("email-contacts")).toBeGreaterThan(names.indexOf("account-deletions"));
+    expect(retentionRules.find((r) => r.name === "email-contacts")?.enforces).toEqual(["parent_email_contacts"]);
+  });
+
+  it("allowed: a deleted account's, an orphaned and a 24-month idle contact are deleted at Plunk; an active one stays; counts only in the logs", async () => {
+    await parentWith("active-plunk@example.test", "fam-plunk-active");
+    await parentWith("idle-plunk@example.test", "fam-plunk-idle");
+    await contactRow("closed-plunk@example.test", 1, true);
+    await contactRow("orphan-plunk@example.test", 1);
+    await contactRow("idle-plunk@example.test", 731);
+    await contactRow("active-plunk@example.test", 1);
+    const plunk = fakePlunkContacts(["closed-plunk@example.test", "orphan-plunk@example.test", "idle-plunk@example.test", "active-plunk@example.test"]);
+    const log = memoryLogger();
+    await createRetentionHandler([createEmailContactsRule((e) => contactDeleterFor(e, plunk.fetch))])(job, { env: plunkEnv(), log, attempt: 1 });
+    expect([...plunk.store.values()]).toEqual(["active-plunk@example.test"]);
+    expect(await rows("SELECT email FROM email_contact WHERE email LIKE '%-plunk@example.test'")).toEqual([{ email: "active-plunk@example.test" }]);
+    expect(log.entries.find((e) => e.event === "retention.rule.completed")).toMatchObject({ fields: { rule: "email-contacts", deleted: 3 } });
+    expect(JSON.stringify(log.entries)).not.toMatch(/example\.test/);
+    expect(plunk.calls.filter((c) => c.startsWith("DELETE"))).toHaveLength(3);
+  });
+
+  it("a Plunk outage fails the sweep (retry, then the DLQ alert) and keeps the row for the next try", async () => {
+    await contactRow("outage-plunk@example.test", 1);
+    const log = memoryLogger();
+    const down = fakePlunkContacts(["outage-plunk@example.test"], true);
+    await expect(createRetentionHandler([createEmailContactsRule((e) => contactDeleterFor(e, down.fetch))])(job, { env: plunkEnv(), log, attempt: 1 })).rejects.toBeInstanceOf(RetentionRuleFailedError);
+    expect(log.entries.find((e) => e.event === "retention.rule.failed")).toMatchObject({ level: "error", fields: { rule: "email-contacts", error: "EmailContactDeleteFailedError", alert: true } });
+    expect(await rows("SELECT attempts, last_error_code FROM email_contact WHERE email = 'outage-plunk@example.test'")).toEqual([{ attempts: 1, last_error_code: "INTERNAL_SERVER_ERROR" }]);
+    expect(JSON.stringify(log.entries)).not.toMatch(/example\.test/);
+
+    const up = fakePlunkContacts(["outage-plunk@example.test"]);
+    await createRetentionHandler([createEmailContactsRule((e) => contactDeleterFor(e, up.fetch))])(job, { env: plunkEnv(), log: memoryLogger(), attempt: 2 });
+    expect(await rows("SELECT email FROM email_contact WHERE email = 'outage-plunk@example.test'")).toEqual([]);
+  });
+
+  it("contacts due with Plunk switched off fail the sweep; a half-set key fails it too", async () => {
+    await contactRow("off-plunk@example.test", 1);
+    await expect(createRetentionHandler([createEmailContactsRule()])(job, { env: env(), log: memoryLogger(), attempt: 1 })).rejects.toBeInstanceOf(RetentionRuleFailedError);
+    const half = { ...env(), PLUNK_SECRET_KEY: plunkKey };
+    await expect(createRetentionHandler([createEmailContactsRule()])(job, { env: half, log: memoryLogger(), attempt: 1 })).rejects.toBeInstanceOf(RetentionRuleFailedError);
+    expect(await rows("SELECT email FROM email_contact WHERE email = 'off-plunk@example.test'")).toHaveLength(1);
+    await exec("DELETE FROM email_contact WHERE email = 'off-plunk@example.test'");
+  });
+
+  it("cross-family: a held family's parent keeps their contact; another family's idle contact goes", async () => {
+    await parentWith("held-plunk@example.test", "fam-plunk-held", true);
+    await parentWith("free-plunk@example.test", "fam-plunk-free");
+    await contactRow("held-plunk@example.test", 800);
+    await contactRow("free-plunk@example.test", 800);
+    const plunk = fakePlunkContacts(["held-plunk@example.test", "free-plunk@example.test"]);
+    const log = memoryLogger();
+    await createRetentionHandler([createEmailContactsRule((e) => contactDeleterFor(e, plunk.fetch))])(job, { env: plunkEnv(), log, attempt: 1 });
+    expect([...plunk.store.values()]).toEqual(["held-plunk@example.test"]);
+    expect(log.entries.find((e) => e.event === "retention.rule.held")).toMatchObject({ level: "warn", fields: { rule: "email-contacts", held: 1 } });
+    await exec("DELETE FROM email_contact WHERE email = 'held-plunk@example.test'");
+  });
+
+  it("denied: run as the backup job or a parent, nothing is deleted", async () => {
+    await contactRow("denied-plunk@example.test", 1);
+    const { createDatabase, deleteEmailContacts } = await import("@storybook-studio/db/access");
+    const plunk = fakePlunkContacts(["denied-plunk@example.test"]);
+    const deleter = contactDeleterFor(plunkEnv(), plunk.fetch);
+    await expect(deleteEmailContacts({ db: createDatabase(db as never), actor: { kind: "system", job: "backup" } }, deleter)).rejects.toMatchObject({ reason: "system_not_allowed" });
+    await expect(deleteEmailContacts({ db: createDatabase(db as never), actor: { kind: "parent", parentUserId: "parent-fam-plunk-free", familyId: "fam-plunk-free", grownUpPinVerified: true } }, deleter)).rejects.toMatchObject({ reason: "system_only" });
+    expect(plunk.calls).toEqual([]);
+    await createRetentionHandler([createEmailContactsRule((e) => contactDeleterFor(e, plunk.fetch))])(job, { env: plunkEnv(), log: memoryLogger(), attempt: 1 });
+    expect(plunk.store.size).toBe(0);
+  });
+
+  it("a Plunk send records its recipient in email_contact first (the warning emails), so its contact can be deleted later", async () => {
+    const { mailerFor } = await import("../email");
+    await parentWith("Warned-Plunk@Example.test", "fam-plunk-warned");
+    // Remove any other family's waiting warnings so only this one is sent.
+    await exec("UPDATE retention_warning SET emailed_at = ? WHERE emailed_at IS NULL", Date.now());
+    await exec(
+      "INSERT INTO retention_warning (id, family_id, book_id, kind, stage, recorded_at, deletes_after, emailed_at) VALUES ('warn-plunk', 'fam-plunk-warned', NULL, 'inactive_account', 'account_60_days', ?, ?, NULL)",
+      Date.now(),
+      Date.now() + 60 * day,
+    );
+    const up = fakePlunk();
+    await createRetentionHandler([createRetentionWarningEmailRule((e) => mailerFor(e, up.fetch))])(job, { env: plunkEnv(), log: memoryLogger(), attempt: 1 });
+    expect(up.sent.map((b) => b.to)).toEqual(["Warned-Plunk@Example.test"]);
+    expect(await rows("SELECT email, provider, delete_requested_at FROM email_contact WHERE email = 'warned-plunk@example.test'")).toEqual([
+      { email: "warned-plunk@example.test", provider: "plunk", delete_requested_at: null },
+    ]);
   });
 });

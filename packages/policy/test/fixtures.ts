@@ -194,6 +194,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "legalHold.expire": familyA,
   "legalHold.purgeRecords": database,
   "retention.purgeDataExports": database,
+  "retention.deleteEmailContacts": database,
 };
 
 export interface Retarget {

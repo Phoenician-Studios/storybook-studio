@@ -92,7 +92,7 @@ Staging runs on `https://storybook-studio-web-staging.storybook-studio-app.worke
 
 So `/api/auth/*` on staging still answers **503** until the Plunk secrets are set, and the sign-up and sign-in pages say sign-in isn't available. That is the intended fail-closed state, not a bug.
 
-**Why there is no email sender yet.** The provider is Plunk (owner decision, SS-170, 2026-12-15; it replaced the earlier Cloudflare Email Sending option, which needed a Cloudflare-DNS domain and the Workers Paid plan). The adapter is in the code; what's missing is a Plunk project with a verified sending domain, which waits on a domain (the brand domain is SS-47). To finish it, the owner follows [email.md](email.md#turning-email-on-owner): a Plunk project per environment with tracking off, the sending domain verified, a send-only secret key, then `wrangler secret put PLUNK_SECRET_KEY --env staging` and `wrangler secret put EMAIL_FROM --env staging` from `apps/web` (and from `workers/jobs`, for the retention emails). No code change is needed.
+**Why there is no email sender yet.** The provider is Plunk (owner decision, SS-170, 2026-12-15; it replaced the earlier Cloudflare Email Sending option, which needed a Cloudflare-DNS domain and the Workers Paid plan). The adapter is in the code; what's missing is a Plunk project with a verified sending domain, which waits on a domain (the brand domain is SS-47). To finish it, the owner follows [email.md](email.md#turning-email-on-owner): a Plunk project per environment with tracking off, the sending domain verified, a secret key with `emails: write` and `contacts: write` only (SS-180), then `wrangler secret put PLUNK_SECRET_KEY --env staging` and `wrangler secret put EMAIL_FROM --env staging` from `apps/web` (and from `workers/jobs`, for the retention emails). No code change is needed.
 
 ### Dev and production
 
@@ -101,7 +101,7 @@ Both are closed (no `workers.dev`, routes or custom domains). The production dom
 1. **Hostname.** Set `APP_URL`.
 2. **Turnstile widget.** In the Cloudflare dashboard (Turnstile → Add widget), one widget for that hostname, Managed mode. Its site key goes in `TURNSTILE_SITE_KEY` for that environment in `apps/web/wrangler.jsonc`, its secret with `wrangler secret put TURNSTILE_SECRET_KEY --env <env>`.
 3. **`BETTER_AUTH_SECRET`** with `wrangler secret put`.
-4. **Email sender**: the Plunk secrets, as for staging above (production only after SS-180, [email.md](email.md)).
+4. **Email sender**: the Plunk secrets, as for staging above (production only after the attorney's review of the terms, [email.md](email.md)).
 
 ## Where the code is
 

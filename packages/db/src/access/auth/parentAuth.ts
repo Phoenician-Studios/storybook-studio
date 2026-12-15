@@ -5,6 +5,7 @@ import { captcha } from "better-auth/plugins/captcha";
 import { authAccount, authSession, authVerification, family, parentUser } from "../../schema";
 import type { Database } from "../db";
 import type { ParentAuthConfig } from "./config";
+import { trackedSender } from "../emailContacts";
 import { verificationEmail } from "./email";
 
 // Parent sign-up and sign-in (SS-60): Better Auth on D1, parents only
@@ -65,6 +66,8 @@ const disabledPaths = [
  */
 export function createParentAuth(db: Database, config: ParentAuthConfig) {
   const secure = config.appEnv !== "local";
+  // SS-180: a Plunk recipient is recorded in email_contact before the send, so its contact can be deleted later.
+  const email = trackedSender(db, config.email);
   return betterAuth({
     appName: "Storybook Studio",
     baseURL: config.baseURL,
@@ -112,7 +115,7 @@ export function createParentAuth(db: Database, config: ParentAuthConfig) {
       autoSignInAfterVerification: true,
       expiresIn: verificationTtlSeconds,
       sendVerificationEmail: async ({ user, url }) => {
-        await config.email.send(verificationEmail(user.email, url));
+        await email.send(verificationEmail(user.email, url));
       },
     },
     databaseHooks: {

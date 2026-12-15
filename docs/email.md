@@ -49,15 +49,34 @@ Sources: [Terms of Service](https://www.useplunk.com/terms), [Privacy Policy](ht
 | Where data is stored | EEA: Hetzner (Germany) for the app, database and files; AWS EMEA SARL (Sweden) for sending, delivery notices and backups (DPA §8, Annex III). Transfers outside the EEA rely on adequacy (incl. the EU-US DPF) or SCCs | OK. Data leaves the US for the EU; note it in the privacy notice |
 | Subprocessors | Hetzner, AWS (EU), Shipmail (support mail, Germany). 30 days' email notice before a change, with a right to object and end the contract (DPA §5). Plunk's own controller recipients also include Cloudflare (bot protection), Stripe and OpenRouter | OK |
 | DPA | Yes: it forms part of the Terms and is accepted with them. Countersigned copy on request (DPA §1). GDPR Art. 28 terms, SCC Module 4 for non-EEA customers, UK and Swiss addenda | Request the countersigned copy. It is a GDPR DPA: no CCPA/CPRA "service provider" or COPPA §312.8 language, so the attorney should check whether a US addendum is needed **[ATTORNEY]** |
-| Retention | Rendered email bodies cleared 90 days after sending; API logs 30 days; backups every 3 hours, the last five kept (gone within a day). **Email metadata (recipient, subject, sender, time, delivery events) kept indefinitely**, and contacts kept until we delete them. At the end of the contract, deletion within 30 days after any export period (DPA §10, data-retention docs) | **Gap:** indefinite retention of parent addresses. SS-180 deletes Plunk contacts on account deletion and on a schedule; it must merge before production email is on |
+| Retention | Rendered email bodies cleared 90 days after sending; API logs 30 days; backups every 3 hours, the last five kept (gone within a day). **Email metadata (recipient, subject, sender, time, delivery events) kept indefinitely**, and contacts kept until we delete them. At the end of the contract, deletion within 30 days after any export period (DPA §10, data-retention docs) | Closed by SS-180: we delete each parent's contact, which deletes its email and event records too ([Retention at Plunk](#retention-at-plunk-ss-180)) |
 | Security | TLS in transit, hashed passwords, per-project API keys with permissions and allowed sending domains, logical separation by project, ISO 27001 data centres, 30-day security logs (DPA Annex II). Breach notice within 48 hours (DPA §7). Audit once a year on 30 days' notice (DPA §9) | OK for parent email |
 | Children | Plunk's own accounts are 18+ (Terms §2; Privacy §11). The acceptable-use rules forbid sexual content involving minors. Nothing about recipients' age | No conflict: we send only to parents, and no child data |
 | Tracking | Open and click tracking is a project setting: Enabled, Disabled or Marketing only (tracking docs) | **Set it to Disabled** in every project. No pixels in our emails |
 | Liability | Business customers: capped at the greater of 12 months' fees or EUR 100 (Terms §11.3); we indemnify Plunk for our content and contact lists (§11.6) | Low cap **[ATTORNEY]** |
 
-**Conclusion (interim):** nothing rules Plunk out. It doesn't sell, advertise with or (under its terms) train on our data, and it hosts in the EU under a DPA that comes with the Terms. Conditions: no child content in any email (already true and tested), tracking Disabled, SS-180 before production, and the attorney's review of the DPA (US coverage, an express no-training clause) and of the sampled AI screening.
+**Conclusion (interim):** nothing rules Plunk out. It doesn't sell, advertise with or (under its terms) train on our data, and it hosts in the EU under a DPA that comes with the Terms. Conditions: no child content in any email (already true and tested), tracking Disabled, contact deletion (SS-180, done), and the attorney's review of the DPA (US coverage, an express no-training clause) and of the sampled AI screening.
 
 The disclosures table lists Plunk as an integral service provider (`parent_email`, `packages/policy/src/disclosures.ts`) because it receives parents' addresses, though no child information. That row changed the direct notice, now `direct-notice-2026-12-interim-11`.
+
+## Retention at Plunk (SS-180)
+
+**What Plunk keeps.** Every `POST /v1/send` creates or updates a **contact** for the recipient. Plunk keeps the contact until we delete it, and the **email records** on it (recipient, subject, sender, send time, status, delivery and open events) indefinitely; only the rendered body is cleared after 90 days ([data retention](https://docs.useplunk.com/data-retention)).
+
+**What deleting a contact removes (checked 2026-12-15 in Plunk's AGPL source, branch `next`).** `DELETE /contacts/:id` (`apps/api/src/controllers/Contacts.ts`, needs `contacts: write`) calls `ContactService.delete`, which deletes the contact row. In `packages/db/prisma/schema.prisma`, `Email.contact` and `Event.contact` are `onDelete: Cascade` (so are the contact's segment memberships, workflow runs and throttle claims), so the contact's email records and events go with it. **Gap in the docs, not the code:** the data-retention page says email metadata is "never removed" and says nothing about contact deletion. Campaign counters are plain numbers and probably don't change (we send no campaigns). Not verified: the hosted service runs the same code, and nothing else (a webhook arriving after the delete) recreates a record. Ask Plunk to confirm in writing with the DPA request (legal@useplunk.com) **[ATTORNEY]**.
+
+**What we do.** Interim, pending attorney review; owner decision 2026-12-15 (24 months).
+
+| When | What | Code |
+|---|---|---|
+| Before every Plunk send | The recipient's address (lowercased) is recorded in `email_contact` with the send time. Recorded first, so a contact never exists without a row | `trackedSender` / `recordEmailContact`, `packages/db/src/access/emailContacts.ts` (the verification email, retention warnings, withdrawal reminders) |
+| Whole-account deletion (SS-165) | The parents' rows are marked `delete_requested_at` in the deletion's own batch, before the parent rows go. Not while the family is on legal hold: the deletion itself waits | `emailContactDeletionStatement`, `accountDeletion.ts` |
+| Each night (the retention sweep, 08:17 UTC) | The `email-contacts` rule finds the contact (`GET /contacts?search=<address>`, exact match kept) and deletes it (`DELETE /contacts/:id`; 404 counts as done), then the row. Due: a deleted account's address, an address no parent account has any more (an unfinished sign-up deleted), or one with no email for 24 months (`retentionPeriods.emailContactIdleDays`). Families on legal hold keep theirs | `deleteEmailContacts` (`retention.deleteEmailContacts`, the retention job only), `workers/jobs/src/handlers/retention.ts` |
+| A failed Plunk call | The row stays (`attempts`, `last_error_code`), the rule fails, so the sweep retries (3 times) and then dead-letters with an alert; the next night tries again. Rows due while Plunk is switched off also fail the rule | as above |
+
+A deleted account's contact goes the night after the deletion. An active family loses nothing: Plunk recreates the contact on the next send. The parent record row is `parent_email_contacts` in `parentRecordSchedule` (`packages/policy/src/retention.ts`), not in the children's schedule, so the direct notice doesn't change; it belongs in the online notice once that covers parent records.
+
+The `email_contact` row is itself personal information (the parent's address): it lives only until the Plunk contact is gone, and in the D1 backups for up to 30 days after.
 
 ## Turning email on (owner)
 
@@ -66,14 +85,14 @@ Nothing here is done yet. No Plunk account, project, key or sending domain exist
 1. **Create the Plunk account** at useplunk.com, and one **project per environment** (dev, staging, production), so keys, contacts and suppression lists never mix.
 2. In each project, **Settings → Tracking → Disabled**.
 3. **Verify the sending domain** in each project (Domains): add the 3 DKIM CNAMEs, the SPF TXT record (merge it into an existing SPF record rather than adding a second) and the bounce MX record that Plunk shows; DMARC is recommended. This needs a domain or subdomain we control, for example `mail.<brand domain>` (the brand domain waits on SS-47).
-4. **Create a secret key** in each project with send permission only, limited to that sending domain ([API keys](https://docs.useplunk.com/api-keys)).
+4. **Create a secret key** in each project with the **Custom** template: `emails: write` (sending) and `contacts: write` (finding and deleting contacts, SS-180), nothing else, limited to that sending domain ([API keys](https://docs.useplunk.com/api-keys)). Without `contacts: write` the nightly `email-contacts` rule fails with `API_KEY_PERMISSION_DENIED` and alerts.
 5. **Request the countersigned DPA** from legal@useplunk.com, and pass this page to the attorney.
 6. **Set the secrets** for each environment, from `apps/web` and from `workers/jobs`:
    ```
    wrangler secret put PLUNK_SECRET_KEY --env <dev|staging|production>
    wrangler secret put EMAIL_FROM --env <dev|staging|production>
    ```
-   Production: only after SS-180 has merged and the attorney has reviewed the terms. Staging: synthetic test inboxes only.
+   Production: only after the attorney has reviewed the terms (SS-180, contact deletion, is in). Staging: synthetic test inboxes only.
 7. Check the next nightly sweep: `retention.warning_email.skipped` and `retention.reminder.skipped` stop, and parent sign-up stops answering 503.
 
 ## Where the code is
@@ -82,5 +101,7 @@ Nothing here is done yet. No Plunk account, project, key or sending domain exist
 |---|---|
 | `packages/email/src/plunk.ts` | The Plunk adapter (`createPlunkSender`) |
 | `packages/email/src/config.ts` | `readEmailConfig`: the two settings, fail closed when half set |
+| `packages/email/src/contacts.ts` | `createPlunkContacts`: find and delete a parent's Plunk contact (SS-180) |
+| `packages/db/src/access/emailContacts.ts` | The `email_contact` outbox: `trackedSender`, the account-deletion statement and `deleteEmailContacts` (SS-180) |
 | `apps/web/lib/email.ts` | The web app's sender per environment |
 | `workers/jobs/src/email.ts` | `mailerFor(env)` / `emailSenderFor(env)` for the retention rules |
