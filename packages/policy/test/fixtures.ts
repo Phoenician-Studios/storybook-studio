@@ -146,6 +146,8 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "book.publishToGallery": bookA,
   "book.inviteCoAuthor": bookA,
   "book.removeContributor": bookA,
+  "book.addContributor": bookA,
+  "book.setMode": bookA,
   "page.read": childPage,
   "page.create": bookA,
   "page.update": coAuthorPage,

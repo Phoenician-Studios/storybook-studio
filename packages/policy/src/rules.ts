@@ -211,6 +211,9 @@ export const rules: Rules = {
   // Parent-only invites, with consent to disclose to that person (Legal Workplan §3).
   "book.inviteCoAuthor": parentOnly(ownFamily, { pin: true, consents: ["vpc", "co_authors"] }),
   "book.removeContributor": parentOnly(ownFamily),
+  // Family members only (SS-87); people outside the family join by invitation (book.inviteCoAuthor).
+  "book.addContributor": parentOnly(ownFamily, { consents: ["vpc"] }),
+  "book.setMode": parentOnly(ownFamily),
 
   "page.read": (_actor, resource, relation) => readBook(resource.book, relation),
   "page.create": (actor, resource, relation) => contributeToBook(actor, resource, relation),

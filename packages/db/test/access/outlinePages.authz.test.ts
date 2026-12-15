@@ -1,7 +1,7 @@
 import type { Actor } from "@storybook-studio/policy";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { AccessDeniedError, createBook, createOutlinePages, getStoryPlan, InvalidInputError, saveStoryPlan, type AccessContext, type Database } from "../../src/access";
+import { AccessDeniedError, createBook, createOutlinePages, getStoryPlan, InvalidInputError, saveStoryPlan, setBookContributor, type AccessContext, type Database } from "../../src/access";
 import { auditLog, book, contributor, page, storyPlan } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, ids, revoke, seed } from "./seed";
@@ -55,6 +55,17 @@ describe("createOutlinePages", () => {
     const illustrator = roles.find((r) => r.role === "illustrator" && r.childProfileId === ids.childA)?.id;
     expect(pages.every((p) => p.writerContributorId === writer && p.illustratorContributorId === illustrator)).toBe(true);
     expect((await db.select().from(storyPlan).where(eq(storyPlan.bookId, kidBook)))[0]?.pageCount).toBe(12);
+  });
+
+  it("credits an editor-only child for both words and pictures (SS-87)", async () => {
+    const familyBook = (await createBook(as(actors.parentA), ids.famA, { title: "", mode: "co" })).id;
+    await setBookContributor(as(actors.parentA), familyBook, { kind: "child", childProfileId: ids.siblingA }, ["editor"]);
+    const [editorRow] = await db
+      .select({ id: contributor.id })
+      .from(contributor)
+      .where(and(eq(contributor.bookId, familyBook), eq(contributor.childProfileId, ids.siblingA)));
+    const pages = await createOutlinePages(as(actors.siblingA), familyBook, 12);
+    expect(pages.every((p) => p.writerContributorId === editorRow!.id && p.illustratorContributorId === editorRow!.id)).toBe(true);
   });
 
   it("creates all 24 pages in one go, keeping a saved plan's answers", async () => {

@@ -180,6 +180,11 @@ const cases: Case[] = [
   c("book.inviteCoAuthor", coAuthorB, bookA, "co_author_not_allowed", "co-authors can't invite others"),
   c("book.removeContributor", parentA, bookA, true, "parent"),
   c("book.removeContributor", childA, bookA, "child_not_allowed", "child"),
+  c("book.addContributor", parentA, bookA, true, "the family's parent adds a family member"),
+  c("book.addContributor", childA, bookA, "child_not_allowed", "children don't choose who works on a book"),
+  c("book.addContributor", coAuthorB, bookA, "co_author_not_allowed", "co-authors can't add people"),
+  c("book.setMode", parentA, bookA, true, "the family's parent sets the mode"),
+  c("book.setMode", childA, bookA, "child_not_allowed", "child"),
 
   // Pages.
   c("page.read", parentA, childPage, true, "parent"),

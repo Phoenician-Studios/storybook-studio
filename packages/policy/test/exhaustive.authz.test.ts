@@ -253,6 +253,20 @@ const expected: { readonly [A in Action]: Row } = {
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
   },
+  "book.addContributor": {
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+  },
+  "book.setMode": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+  },
   "page.read": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
     child: Y, sibling: Y, childNoVpc: "consent_required",

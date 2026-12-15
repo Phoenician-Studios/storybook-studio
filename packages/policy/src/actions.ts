@@ -88,6 +88,14 @@ export interface ActionResourceMap {
   "book.publishToGallery": BookResource;
   "book.inviteCoAuthor": BookResource;
   "book.removeContributor": BookResource;
+  /**
+   * Add a family member (the parent, or one of the family's children) to a
+   * book with roles, or change their roles (SS-87). Parent-only; a child on
+   * a book is the child's data, so VPC first.
+   */
+  "book.addContributor": BookResource;
+  /** Set the book's mode: kid, parent or co-authored (SS-87). Parent-only. */
+  "book.setMode": BookResource;
 
   "page.read": PageResource;
   "page.create": BookResource;
@@ -364,6 +372,8 @@ const actionList = {
   "book.publishToGallery": true,
   "book.inviteCoAuthor": true,
   "book.removeContributor": true,
+  "book.addContributor": true,
+  "book.setMode": true,
   "page.read": true,
   "page.create": true,
   "page.update": true,

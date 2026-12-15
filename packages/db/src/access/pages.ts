@@ -118,8 +118,10 @@ export async function createOutlinePages(ctx: AccessContext, bookId: string, sto
         : null;
   if (person === null) throw new Error("Policy allowed page.create for a non-family actor");
   const roles = await ctx.db.select({ id: contributor.id, role: contributor.role }).from(contributor).where(and(eq(contributor.bookId, bookId), person));
-  const writer = roles.find((r) => r.role === "writer")?.id ?? null;
-  const illustrator = roles.find((r) => r.role === "illustrator")?.id ?? null;
+  // An editor does both (SS-87), so an editor-only person is credited for both.
+  const editor = roles.find((r) => r.role === "editor")?.id ?? null;
+  const writer = roles.find((r) => r.role === "writer")?.id ?? editor;
+  const illustrator = roles.find((r) => r.role === "illustrator")?.id ?? editor;
 
   const now = new Date();
   const rows = Array.from({ length: storyPages }, (_, position) => ({
