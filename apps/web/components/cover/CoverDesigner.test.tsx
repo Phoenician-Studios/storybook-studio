@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { themes } from "@storybook-studio/book-layout";
+import type { SaveCoverResult } from "@/lib/cover/actions";
+import { COVER_SAVE_DELAY_MS, CoverDesigner } from "./CoverDesigner";
+
+// The cover designer (SS-91). Synthetic text only.
+
+const initial = { title: "Pip and the Synthetic Night", backBlurb: "A made-up blurb.", dedication: "For Testgran" };
+const limits = { title: 120, backBlurb: 600, dedication: 300 };
+
+function setup(save = vi.fn(async (): Promise<SaveCoverResult> => ({ ok: true, personalInfo: false }))) {
+  render(<CoverDesigner bookId="book-a" bookTitle="Synthetic Book Name" initial={initial} limits={limits} pageLayouts={["picture_top", "spread", "picture_top"]} save={save} />);
+  return save;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("CoverDesigner", () => {
+  it("shows the title on the front and the blurb then the dedication on the back, with browser spellcheck and autocorrect off", () => {
+    setup();
+    expect(screen.getByTestId("front-title").textContent).toBe(initial.title);
+    expect(screen.getByTestId("back-cover-text").textContent).toBe(`${initial.backBlurb}\n\n${initial.dedication}`);
+    expect(screen.queryByTestId("dedication-page")).toBeNull();
+    for (const name of ["Title", "Back-cover blurb", "Dedication"]) {
+      const field = screen.getByLabelText(name);
+      expect(field.getAttribute("spellcheck")).toBe("false");
+      expect(field.getAttribute("autocorrect")).toBe("off");
+      expect(field.getAttribute("autocapitalize")).toBe("off");
+      expect(field.getAttribute("data-gramm")).toBe("false");
+    }
+  });
+
+  it("lays out back, spine and front, and puts the title on the spine only when it is wide enough", () => {
+    setup();
+    const spread = screen.getByTestId("cover-spread");
+    expect([...spread.querySelectorAll("[data-panel]")].map((el) => el.getAttribute("data-panel"))).toEqual(["back", "spine", "front"]);
+    // With the interim specs the hardcover's spine is wide enough; the softcover's isn't.
+    expect(screen.queryByTestId("spine-title")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Softcover/ }));
+    expect(screen.queryByTestId("spine-title")).toBeNull();
+  });
+
+  it("changes the preview's theme", () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Berry" }));
+    expect(screen.getByRole("button", { name: "Berry" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("cover-spread").style.background).toBe("rgb(140, 47, 90)");
+    expect(themes.berry.coverColor).toBe("#8C2F5A");
+  });
+
+  it("saves the words as typed, once typing pauses, with the latest text", async () => {
+    const save = setup();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Pip teh" } });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Pip teh Brave " } });
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByRole("status").textContent).toBe("Saving…");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(COVER_SAVE_DELAY_MS);
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({ bookId: "book-a", ...initial, title: "Pip teh Brave " });
+    expect(screen.getByRole("status").textContent).toBe("Saved");
+  });
+
+  it("shows the gentle prompt when the filter finds personal information, and keeps the words", async () => {
+    setup(vi.fn(async (): Promise<SaveCoverResult> => ({ ok: true, personalInfo: true })));
+    fireEvent.change(screen.getByLabelText("Dedication"), { target: { value: "Call 555-010-0199" } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(COVER_SAVE_DELAY_MS);
+    });
+    expect(screen.getByText("Keep it private")).not.toBeNull();
+    expect((screen.getByLabelText("Dedication") as HTMLTextAreaElement).value).toBe("Call 555-010-0199");
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(screen.queryByText("Keep it private")).toBeNull();
+  });
+
+  it("says when a save failed", async () => {
+    setup(vi.fn(async (): Promise<SaveCoverResult> => ({ ok: false, reason: "failed" })));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Pip" } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(COVER_SAVE_DELAY_MS);
+    });
+    expect(screen.getAllByRole("status").some((el) => el.textContent?.startsWith("Not saved yet"))).toBe(true);
+  });
+
+  it("asks before the tab closes while a save is waiting or running, and sends it at once", async () => {
+    let finish: (r: SaveCoverResult) => void = () => undefined;
+    const save = setup(vi.fn(() => new Promise<SaveCoverResult>((resolve) => (finish = resolve))));
+    const unload = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(unload()).toBe(false);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Pip" } });
+    expect(unload()).toBe(true);
+    expect(save).toHaveBeenCalledTimes(1);
+    // Still running: keep asking.
+    expect(unload()).toBe(true);
+    await act(async () => {
+      finish({ ok: true, personalInfo: false });
+      await Promise.resolve();
+    });
+    expect(unload()).toBe(false);
+  });
+
+  it("sizes the cover text from the print typography, relative to the sheet", async () => {
+    const { COVER_TYPE } = await import("@storybook-studio/book-layout");
+    setup();
+    const title = screen.getByTestId("front-title");
+    expect(title.style.textAlign === "center" || title.className.includes("text-center")).toBe(true);
+    expect(title.style.lineHeight).toBe(String(COVER_TYPE.title.lineHeight));
+    expect(title.style.fontSize).toMatch(/cqi$/);
+    expect(screen.getByTestId("back-cover-text").style.lineHeight).toBe(String(COVER_TYPE.backText.lineHeight));
+  });
+
+  it("previews the book's name when the cover title is cleared, as print does, and keeps the field empty", () => {
+    setup();
+    expect(screen.queryByTestId("title-fallback")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "" } });
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("");
+    expect(screen.getByTestId("front-title").textContent).toBe("Synthetic Book Name");
+    expect(screen.getByTestId("title-fallback")).not.toBeNull();
+  });
+});

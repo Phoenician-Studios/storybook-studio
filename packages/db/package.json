@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./access": "./src/access/index.ts",
+    "./access/book-room": "./src/access/bookRoom/index.ts",
     "./schema": "./src/schema/index.ts"
   },
   "scripts": {

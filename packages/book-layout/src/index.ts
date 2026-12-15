@@ -30,6 +30,7 @@ export {
   borderStyles,
   type BorderStyle,
   printFonts,
+  printFontWeights,
   type PrintFont,
   borderBox,
   BORDER_INSET_IN,
@@ -68,5 +69,8 @@ export {
   spineWidthIn,
   coverGeometry,
   interiorPageSizeIn,
+  SPINE_TEXT_MIN_IN,
+  spineTextFits,
 } from "./printSpec";
 export { type PlannedPage, type InteriorPlan, planInterior } from "./printPlan";
+export { backCoverText, COVER_TYPE, coverTitleBox } from "./coverText";

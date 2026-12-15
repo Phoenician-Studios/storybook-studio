@@ -125,11 +125,15 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      # The web app, then the jobs Worker (SS-33), which attaches the queue
-      # consumers and dead-letter queues; the token needs Queues: Edit too.
+      # The book-room Worker first (SS-121): it declares the BookRoom Durable
+      # Object class (SQLite storage, `new_sqlite_classes`), which the web
+      # app's and the jobs Worker's BOOK_ROOM bindings point at, so it must
+      # exist before they deploy. Then the web app, then the jobs Worker
+      # (SS-33), which attaches the queue consumers and dead-letter queues;
+      # the token needs Queues: Edit too.
       # The jobs deploy also passes CLOUDFLARE_ACCOUNT_ID to the Worker as the
       # CF_ACCOUNT_ID var, for the nightly backup's export call (SS-35).
-      - name: Deploy the Workers (web app, then jobs)
+      - name: Deploy the Workers (book room, web app, then jobs)
         run: npm run "deploy:$TARGET_ENV"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

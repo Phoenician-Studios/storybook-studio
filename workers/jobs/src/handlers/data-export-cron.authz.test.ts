@@ -35,7 +35,7 @@ const event = { cron: hourlyCron, scheduledTime: Date.now() };
 
 function env(bucket: MediaR2Binding = media): Env {
   const unused = () => Promise.reject(new Error("unused"));
-  return { APP_ENV: "local", RETENTION_QUEUE: { send: unused }, DB: db, BACKUPS: { put: unused, list: unused, delete: unused }, MEDIA: bucket };
+  return { APP_ENV: "local", RETENTION_QUEUE: { send: unused }, DB: db, BACKUPS: { put: unused, list: unused, delete: unused }, MEDIA: bucket, BOOK_ROOM: { idFromName: () => { throw new Error("unused"); }, get: () => { throw new Error("unused"); } } };
 }
 
 async function exec(sql: string, ...values: unknown[]) {

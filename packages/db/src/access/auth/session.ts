@@ -1,6 +1,6 @@
 import type { ChildActor, ParentActor } from "@storybook-studio/policy";
 import { and, eq, gt, isNotNull } from "drizzle-orm";
-import { childSession, grownUpUnlock, parentUser } from "../../schema";
+import { authSession, childSession, grownUpUnlock, parentUser } from "../../schema";
 import type { Database } from "../db";
 import { loadFamilyScope } from "../loaders";
 import type { ParentAuth } from "./parentAuth";
@@ -36,6 +36,29 @@ export interface VerifiedSession {
 export async function resolveSession(auth: ParentAuth, db: Database, headers: Headers): Promise<VerifiedSession | null> {
   const session = await auth.api.getSession({ headers, query: { disableRefresh: true } });
   if (!session) return null;
+  return verifiedSession(db, session.session.id, session.user.id);
+}
+
+/**
+ * The same verified session, found again by its `auth_session.id` alone
+ * (SS-121): for a live editing room that checked the cookie when the
+ * WebSocket opened and must re-check, while the socket stays open, that the
+ * session still exists, hasn't expired and is in the same kid-mode state.
+ * Null when the row is gone (signed out, the parent or family deleted) or
+ * expired. The ID is never sent to the client. Internal to the data-access
+ * modules.
+ */
+export async function resolveSessionById(db: Database, sessionId: string, now: Date = new Date()): Promise<VerifiedSession | null> {
+  const [row] = await db
+    .select({ parentUserId: authSession.parentUserId })
+    .from(authSession)
+    .where(and(eq(authSession.id, sessionId), gt(authSession.expiresAt, now)));
+  if (!row) return null;
+  return verifiedSession(db, sessionId, row.parentUserId);
+}
+
+async function verifiedSession(db: Database, sessionId: string, parentUserId: string): Promise<VerifiedSession | null> {
+  const session = { session: { id: sessionId }, user: { id: parentUserId } };
   const [row] = await db
     .select({
       id: parentUser.id,

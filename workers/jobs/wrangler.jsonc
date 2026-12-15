@@ -54,6 +54,18 @@
   "triggers": {
     "crons": ["17 * * * *"]
   },
+  // The live editing rooms (SS-121): the BookRoom Durable Object class of
+  // workers/book-room's Worker in this environment, for the nightly wipe of
+  // deleted books' rooms (retention rule book-rooms). No cron of its own.
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "BOOK_ROOM",
+        "class_name": "BookRoom",
+        "script_name": "storybook-studio-book-room-local"
+      }
+    ]
+  },
   "d1_databases": [
     {
       "binding": "DB",
@@ -181,6 +193,15 @@
       "triggers": {
         "crons": ["17 * * * *"]
       },
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "BOOK_ROOM",
+            "class_name": "BookRoom",
+            "script_name": "storybook-studio-book-room-dev"
+          }
+        ]
+      },
       "d1_databases": [
         {
           "binding": "DB",
@@ -307,6 +328,15 @@
       "triggers": {
         "crons": ["17 * * * *"]
       },
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "BOOK_ROOM",
+            "class_name": "BookRoom",
+            "script_name": "storybook-studio-book-room-staging"
+          }
+        ]
+      },
       "d1_databases": [
         {
           "binding": "DB",
@@ -432,6 +462,15 @@
       },
       "triggers": {
         "crons": ["17 * * * *"]
+      },
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "BOOK_ROOM",
+            "class_name": "BookRoom",
+            "script_name": "storybook-studio-book-room-production"
+          }
+        ]
       },
       "d1_databases": [
         {

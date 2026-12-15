@@ -49,6 +49,7 @@ const coreTables = [
   "staff_two_factor",
   "staff_enrollment",
   "staff_auth_event",
+  "book_room_deletion",
 ];
 
 describe("migrations", () => {
@@ -319,6 +320,22 @@ describe("deletion", () => {
     db.prepare("DELETE FROM book WHERE id = ?").run(ids.book);
     expect(count(db, "page")).toBe(0);
     expect(count(db, "asset")).toBe(0);
+  });
+
+  it("deleting a book queues its live editing room for the wipe, and a page deleted on its own queues just that page (SS-121)", () => {
+    const db = migratedDb();
+    const ids = seedFamily(db, "a");
+    seedBookContent(db, ids);
+    db.prepare("INSERT INTO page (id, book_id, position, created_at, updated_at) VALUES ('p2', ?, 1, ?, ?)").run(ids.book, now, now);
+    db.prepare("DELETE FROM page WHERE id = 'p2'").run();
+    db.prepare("DELETE FROM book WHERE id = ?").run(ids.book);
+    const rows = db.prepare("SELECT book_id, page_id, family_id, queued_at FROM book_room_deletion ORDER BY page_id").all() as Record<string, unknown>[];
+    // The cascade's page p1 adds no row: the book's row wipes the whole room.
+    expect(rows.map((r) => [r.book_id, r.page_id, r.family_id])).toEqual([
+      [ids.book, null, ids.family],
+      [ids.book, "p2", ids.family],
+    ]);
+    for (const r of rows) expect(Number(r.queued_at)).toBeGreaterThan(0);
   });
 
   it("deleting a family deletes its children, books, addresses and consent records, and nothing of another family", () => {

@@ -31,7 +31,9 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "storybook-studio-web-local",
-  "main": ".open-next/worker.js",
+  // The Worker entry (SS-121): worker.ts answers book rooms' WebSocket
+  // upgrades and hands everything else to the OpenNext build (.open-next/worker.js).
+  "main": "worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {
@@ -72,6 +74,18 @@
       "service": "storybook-studio-web-local"
     }
   ],
+  // The live editing rooms (SS-121): workers/book-room's BookRoom class in
+  // this environment, one Durable Object per book. The upgrade at
+  // /api/books/<id>/room forwards to it (lib/bookRoom/upgrade.ts).
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "BOOK_ROOM",
+        "class_name": "BookRoom",
+        "script_name": "storybook-studio-book-room-local"
+      }
+    ]
+  },
   "d1_databases": [
     {
       "binding": "DB",
@@ -139,6 +153,15 @@
           "service": "storybook-studio-web-dev"
         }
       ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "BOOK_ROOM",
+            "class_name": "BookRoom",
+            "script_name": "storybook-studio-book-room-dev"
+          }
+        ]
+      },
       "d1_databases": [
         {
           "binding": "DB",
@@ -208,6 +231,15 @@
           "service": "storybook-studio-web-staging"
         }
       ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "BOOK_ROOM",
+            "class_name": "BookRoom",
+            "script_name": "storybook-studio-book-room-staging"
+          }
+        ]
+      },
       "d1_databases": [
         {
           "binding": "DB",
@@ -272,6 +304,15 @@
           "service": "storybook-studio-web-production"
         }
       ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "BOOK_ROOM",
+            "class_name": "BookRoom",
+            "script_name": "storybook-studio-book-room-production"
+          }
+        ]
+      },
       "d1_databases": [
         {
           "binding": "DB",

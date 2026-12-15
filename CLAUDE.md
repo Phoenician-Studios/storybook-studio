@@ -85,11 +85,11 @@ Dev, staging and prod each have their own D1, R2 and Durable Object namespaces. 
 
 ## Repo layout
 
-An npm workspaces monorepo (Node 22, see `.nvmrc`). `apps/web/` (SS-30), `packages/db/` (SS-31), `packages/policy/` (SS-27), `packages/book-layout/` (SS-71), `workers/jobs/` (SS-33), `packages/observability/` (SS-35), `packages/ai/` (SS-34), `packages/flags/` (SS-36) and `packages/text-scan/` (SS-106) exist so far; the other directories are **proposed** and get created by the ticket that first needs them.
+An npm workspaces monorepo (Node 22, see `.nvmrc`). `apps/web/` (SS-30), `packages/db/` (SS-31), `packages/policy/` (SS-27), `packages/book-layout/` (SS-71), `workers/jobs/` (SS-33), `packages/observability/` (SS-35), `packages/ai/` (SS-34), `packages/flags/` (SS-36), `packages/text-scan/` (SS-106) and `workers/book-room/` (SS-121) exist so far; the other directories are **proposed** and get created by the ticket that first needs them.
 
 ```
 apps/web/            Next.js app (marketing, parent, kid and editor screens)  [exists]
-workers/book-room/   Durable Object for live co-editing (Yjs)                 [proposed]
+workers/book-room/   Durable Object for live co-editing (Yjs)                 [exists]
 workers/jobs/        Queue consumers and cron (print, vendor orders, retention, backups) [exists]
 packages/policy/     Authorization: can(actor, action, resource) and its tests [exists]
 packages/db/         Drizzle schema, migrations, data-access modules           [exists]
@@ -102,7 +102,7 @@ packages/ui/         Shared components, including kid-sized controls           [
 docs/                Product plan, dev environment guide, Cloudflare environments
 ```
 
-When one of these directories is created, add it to the root `workspaces` list if it has a `package.json`, and add a short `CLAUDE.md` inside it for area-specific rules (for example, migration rules in `packages/db`). See [apps/web/CLAUDE.md](apps/web/CLAUDE.md) for the web app, [packages/db/CLAUDE.md](packages/db/CLAUDE.md) for the schema, migrations and data access, [packages/policy/CLAUDE.md](packages/policy/CLAUDE.md) for authorization, [packages/book-layout/CLAUDE.md](packages/book-layout/CLAUDE.md) for page geometry, [workers/jobs/CLAUDE.md](workers/jobs/CLAUDE.md) for background jobs, [packages/observability/CLAUDE.md](packages/observability/CLAUDE.md) for analytics and logs, [packages/ai/CLAUDE.md](packages/ai/CLAUDE.md) for the AI client, [packages/flags/CLAUDE.md](packages/flags/CLAUDE.md) for feature flags, and [packages/text-scan/CLAUDE.md](packages/text-scan/CLAUDE.md) for the shared text checks.
+When one of these directories is created, add it to the root `workspaces` list if it has a `package.json`, and add a short `CLAUDE.md` inside it for area-specific rules (for example, migration rules in `packages/db`). See [apps/web/CLAUDE.md](apps/web/CLAUDE.md) for the web app, [packages/db/CLAUDE.md](packages/db/CLAUDE.md) for the schema, migrations and data access, [packages/policy/CLAUDE.md](packages/policy/CLAUDE.md) for authorization, [packages/book-layout/CLAUDE.md](packages/book-layout/CLAUDE.md) for page geometry, [workers/jobs/CLAUDE.md](workers/jobs/CLAUDE.md) for background jobs, [packages/observability/CLAUDE.md](packages/observability/CLAUDE.md) for analytics and logs, [packages/ai/CLAUDE.md](packages/ai/CLAUDE.md) for the AI client, [packages/flags/CLAUDE.md](packages/flags/CLAUDE.md) for feature flags, [packages/text-scan/CLAUDE.md](packages/text-scan/CLAUDE.md) for the shared text checks, and [workers/book-room/CLAUDE.md](workers/book-room/CLAUDE.md) for live co-editing.
 
 ## Commands
 
@@ -113,9 +113,9 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, type
 | Install | `npm ci` |
 | Dev server | `npm run dev` (Next.js on Node, http://localhost:3000) |
 | Workers build (OpenNext adapter) | `npm run build:worker` |
-| Check the Worker bundles, no deploy | `npm run check:worker` (after `build:worker`; dry runs the web app and the jobs Worker for local, dev, staging and production; needs no Cloudflare account) |
+| Check the Worker bundles, no deploy | `npm run check:worker` (after `build:worker`; dry runs the web app, the jobs Worker and the book-room Worker for local, dev, staging and production; needs no Cloudflare account) |
 | Run the built Worker locally | `npm run preview` (workerd, http://localhost:8787) |
-| Unit tests | `npm test` (Vitest, in each workspace that has tests; today `packages/db`, `packages/policy`, `packages/book-layout`, `packages/observability`, `packages/ai`, `packages/flags`, `packages/text-scan` and `workers/jobs`) |
+| Unit tests | `npm test` (Vitest, in each workspace that has tests; today `packages/db`, `packages/policy`, `packages/book-layout`, `packages/observability`, `packages/ai`, `packages/flags`, `packages/text-scan`, `workers/jobs` and `workers/book-room`) |
 | Authorization tests only | `npm run test:authz` (policy matrix, data-access tests on a local D1, route tests, then the coverage check). A required check on `main`; see [docs/access-review.md](docs/access-review.md) |
 | Authorization coverage check only | `npm run check:authz-coverage` (every route and data-access function has an authorization test) |
 | E2E tests | `npm run test:e2e` (Playwright against `next dev` on a local D1; needs `apps/web/.dev.vars` and access to `challenges.cloudflare.com`). First flow: consent, see [docs/consent.md](docs/consent.md) |

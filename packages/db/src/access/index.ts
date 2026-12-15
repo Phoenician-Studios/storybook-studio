@@ -247,9 +247,11 @@ export {
   maxBackBlurbLength,
   maxCoverTitleLength,
   maxDedicationLength,
+  getCover,
   updateCoverText,
   type CoverTextChange,
   type CoverTextView,
+  type CoverView,
 } from "./cover";
 export {
   approveBook,
