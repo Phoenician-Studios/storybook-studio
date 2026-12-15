@@ -11,7 +11,7 @@ Cloud sessions can't use GitHub GraphQL, so `gh pr view`, `gh pr comment` and `g
 
 ## 1. Wait for the review
 
-Codex usually answers within a few minutes. If `chatgpt-codex-connector[bot]` replies to your latest request that its usage limit is reached, or posts nothing on the current head within 15 minutes, follow CLAUDE.md's "When Codex is out of usage" rule instead of waiting. Don't poll in a tight loop: subscribe to the PR's activity if you can, or check back after a few minutes.
+Codex usually answers within a few minutes. If `chatgpt-codex-connector[bot]` replies to your latest request that its usage limit is reached, follow CLAUDE.md's "When Codex is out of usage" rule instead of waiting. Don't poll in a tight loop: subscribe to the PR's activity if you can, or check back after a few minutes.
 
 Get the PR's current head commit first. Only feedback on that commit counts:
 
@@ -21,7 +21,7 @@ gh api $R/pulls/$N --jq '{head: .head.sha, state: .state, mergeable: .mergeable,
 
 ## 2. Collect all feedback
 
-Read all four sources. Codex can answer in any of them. Your own `code-review` summary comments aren't reviewer feedback; only a summary that names the current head SHA counts as that commit's review.
+Read all four sources. Codex can answer in any of them. Don't treat the findings in your own `code-review` summary as new comments to answer. A summary you posted that names the current head SHA is that commit's review; an older one isn't, and neither is one posted by another account.
 
 ```
 gh api $R/issues/$N/comments --paginate          # top-level comments, including "Didn't find any major issues"
@@ -80,13 +80,13 @@ gh api $R/issues/$N/comments -f body='@codex review'
 
 Stop after three review rounds that keep raising new issues, and ask the user how to proceed.
 
-If Codex is out of usage, use the `code-review` skill instead, as CLAUDE.md describes under Team workflow ("When Codex is out of usage"), including when it applies, which findings block and the independent review for sensitive PRs. Codex and `code-review` rounds share the three-round count; CLAUDE.md's definition (rounds that raise new blocking findings) applies.
+If Codex is out of usage, use the `code-review` skill instead, as CLAUDE.md describes under Team workflow ("When Codex is out of usage"), including when it applies and which findings block. You run it yourself, on every PR. Codex and `code-review` rounds share the three-round count; CLAUDE.md's definition (rounds that raise new blocking findings) applies.
 
 ## 7. Merge when ready
 
 Merge only when all of these hold on the head commit:
 
-- Codex's review of that commit reports no issues ("Didn't find any major issues", or a 👍), and no findings are left unresolved. While Codex is out of usage, a `code-review` summary comment naming that commit's SHA with no blocking issues counts instead; on sensitive PRs it must come from a different session (CLAUDE.md).
+- Codex's review of that commit reports no issues ("Didn't find any major issues", or a 👍), and no findings are left unresolved. While Codex is out of usage, your own `code-review` summary comment naming that commit's SHA with no blocking issues counts instead (CLAUDE.md).
 - CI passes (once CI exists) and `mergeable_state` is `clean`.
 - The PR checklist in the description is complete.
 - Human review comments, if any, are addressed. Don't wait for a human approval: CLAUDE.md lets agents merge once Codex (or the `code-review` fallback) is satisfied. On PRs that touch auth, consent, authorization, payments, AI or retention, the open decisions are listed in the PR description.
