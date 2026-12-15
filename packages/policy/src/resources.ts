@@ -47,12 +47,31 @@ export interface ChildProfileResource {
   readonly childProfileId: string;
 }
 
+/**
+ * Contributor roles (SS-87): writer (words), illustrator (pictures), editor
+ * (both). Must match `contributorRoles` in packages/db/src/schema/enums.ts;
+ * a test in packages/db checks that.
+ */
+export const contributorRoles = ["writer", "illustrator", "editor"] as const;
+export type ContributorRole = (typeof contributorRoles)[number];
+
+/** One role a family child holds on a book. */
+export interface ChildRole {
+  readonly childProfileId: string;
+  readonly role: ContributorRole;
+}
+
 export interface BookResource {
   readonly type: "book";
   readonly family: FamilyScope;
   readonly bookId: string;
   /** Everyone with a contributor row on the book, in any role. */
   readonly contributors: readonly PersonRef[];
+  /**
+   * The roles of the children on the book (SS-87). A child may change only
+   * the parts of a page their roles cover; grown-ups are not limited by role.
+   */
+  readonly childRoles: readonly ChildRole[];
   /**
    * True while the book is in a staff queue (an open moderation flag, a
    * review hold such as `needs_review` or `blocked`, SS-110, or an active

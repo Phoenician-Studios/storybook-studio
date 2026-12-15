@@ -99,7 +99,12 @@ export interface ActionResourceMap {
 
   "page.read": PageResource;
   "page.create": BookResource;
+  /** Change a page's layout and other non-content settings: whoever may change the page. */
   "page.update": PageResource;
+  /** Change a page's words (SS-87): as page.update, and a child needs the writer or editor role. */
+  "page.write": PageResource;
+  /** Change a page's picture (SS-87): as page.update, and a child needs the illustrator or editor role. */
+  "page.illustrate": PageResource;
   "page.delete": PageResource;
   "page.reassignCredit": PageResource;
   /**
@@ -377,6 +382,8 @@ const actionList = {
   "page.read": true,
   "page.create": true,
   "page.update": true,
+  "page.write": true,
+  "page.illustrate": true,
   "page.delete": true,
   "page.reassignCredit": true,
   "aiQuota.consume": true,

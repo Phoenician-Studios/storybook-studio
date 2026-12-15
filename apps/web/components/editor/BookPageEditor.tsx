@@ -25,6 +25,9 @@ export interface BookPageView {
   readonly aiPicture?: { readonly imageUrl: string; readonly label: AiLabelView };
   /** The outline's note for this page (SS-70), if the pages came from a plan. */
   readonly note?: string;
+  /** What this person may change here (SS-87); both when not given. */
+  readonly canWrite?: boolean;
+  readonly canDraw?: boolean;
 }
 
 /**
@@ -93,6 +96,8 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
         onSaveText={saveText}
         onSaveDrawing={saveDrawing}
         onLayoutChange={saveLayout}
+        canWrite={page.canWrite ?? true}
+        canDraw={page.canDraw ?? true}
       />
     </div>
   );

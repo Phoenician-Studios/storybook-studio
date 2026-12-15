@@ -89,7 +89,7 @@ export async function loadBookResource(db: Database, bookId: string): Promise<Bo
   if (!row) return null;
 
   const people = await db
-    .select({ parentUserId: contributor.parentUserId, childProfileId: contributor.childProfileId })
+    .select({ parentUserId: contributor.parentUserId, childProfileId: contributor.childProfileId, role: contributor.role })
     .from(contributor)
     .where(eq(contributor.bookId, bookId));
 
@@ -98,6 +98,8 @@ export async function loadBookResource(db: Database, bookId: string): Promise<Bo
     family: await loadFamilyScope(db, row.familyId),
     bookId: row.id,
     contributors: dedupe(people.map(personRef).filter((p): p is PersonRef => p !== null)),
+    // The children's roles (SS-87): which parts of a page each may change.
+    childRoles: people.flatMap((p) => (p.childProfileId ? [{ childProfileId: p.childProfileId, role: p.role }] : [])),
     underStaffReview: await isUnderStaffReview(db, row.id),
   };
 }

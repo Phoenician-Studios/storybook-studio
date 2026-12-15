@@ -4,6 +4,8 @@ export const denyReasons = [
   "outside_family",
   /** A child who is not a contributor on this book. */
   "not_a_contributor",
+  /** A child on the book whose roles don't cover this part of a page (SS-87: writer for words, illustrator for pictures, editor for both). */
+  "role_not_allowed",
   /** Children can't do this (buy, share, publish, invite, message, manage the family...). */
   "child_not_allowed",
   /** Invited co-authors can't do this. */

@@ -2,6 +2,7 @@ import { isStoryPageCount, type TrimId } from "@storybook-studio/book-layout";
 import {
   AccessDeniedError,
   getChildProfile,
+  getPageAbilities,
   getStoryPlan,
   listPages,
   type AccessContext,
@@ -52,7 +53,7 @@ export default async function BookPage({ params }: { params: Promise<{ bookId: s
   // The page's picture as the book shows it (SS-86): the child's original,
   // and the AI version chosen for the book, if any, which the editor shows
   // over the drawing with its label and the one-tap "Keep my drawing".
-  const picture = await loadPagePictureView(ctx, media, page.id);
+  const [picture, abilities] = await Promise.all([loadPagePictureView(ctx, media, page.id), getPageAbilities(ctx, page.id)]);
   const savedPictureUrl = picture.originalImageUrl ?? undefined;
   const shownVersion = picture.versions.find((v) => v.id === picture.shownVersionId);
 
@@ -88,6 +89,8 @@ export default async function BookPage({ params }: { params: Promise<{ bookId: s
           layout: page.layout,
           text: page.text,
           savedPictureUrl,
+          canWrite: abilities.write,
+          canDraw: abilities.illustrate,
           aiPicture: shownVersion ? { imageUrl: shownVersion.imageUrl, label: shownVersion.label } : undefined,
           note,
         }}
