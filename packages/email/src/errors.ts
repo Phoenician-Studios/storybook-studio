@@ -17,6 +17,22 @@ export class EmailSendError extends Error {
   }
 }
 
+/** The provider couldn't delete a contact (or couldn't be reached), SS-180. */
+export class EmailContactError extends Error {
+  override readonly name = "EmailContactError";
+
+  constructor(
+    /** HTTP status, or 0 when the request never got an answer (network error, timeout). */
+    readonly status: number,
+    /** The provider's machine-readable error code when it sent one, else a local code. */
+    readonly code: string,
+    /** True for errors a later attempt may get past: no answer, 429 or 5xx. */
+    readonly retryable: boolean,
+  ) {
+    super(`Email contact not deleted (status ${status}, ${code})`);
+  }
+}
+
 /** The email settings are set but invalid, or only half set. Fix the environment's secrets. */
 export class EmailConfigError extends Error {
   override readonly name = "EmailConfigError";

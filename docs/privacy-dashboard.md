@@ -57,7 +57,7 @@ The family row itself stays, with no personal information on it, as the anchor f
 
 **Legal hold.** On hold, nothing is deleted: the parent sees only the generic "We can’t delete this right now. Please contact us and we’ll help." (`?accountError=held`), the request stays recorded as pending, and the `account-deletions` rule, which runs straight after `legal-hold-expiry`, deletes the account the night the hold ends (logging `retention.account_deletion.held`, a count, while it waits). The kept-records list on the dashboard never says "hold" or "report", so it can't tip anyone off. **[ATTORNEY]**: as for a child's deletion, whether a hold should block a parent's request outright.
 
-After the deletion the parent lands on `/account-deleted` (public and static): what was deleted, the storage and backup windows, and what we keep. No "done" email yet: the email adapter exists (Plunk, SS-170) but the account deletion doesn't send one, and the parent's address is deleted with the account. **[ATTORNEY]**: the interim schedule says the parent gets an email when a deletion request is done; sending it would mean keeping the address until the files are gone.
+After the deletion the parent lands on `/account-deleted` (public and static): what was deleted, the storage and backup windows, and what we keep. No "done" email yet: the email adapter exists (Plunk, SS-170) but the account deletion doesn't send one, and the parent's address is deleted with the account (at Plunk too, the next night: SS-180, [email.md](email.md#retention-at-plunk-ss-180)). **[ATTORNEY]**: the interim schedule says the parent gets an email when a deletion request is done; sending it would mean keeping the address until the files are gone.
 
 ## Downloading everything
 

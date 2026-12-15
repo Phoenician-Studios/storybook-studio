@@ -4,6 +4,7 @@ import { auditLog, book, family, parentUser, retentionWarning } from "../../sche
 import type { EmailSender } from "../auth/email";
 import { authorize } from "../authorize";
 import type { AccessContext } from "../context";
+import { trackedSender } from "../emailContacts";
 import { loadFamilyScope } from "../loaders";
 import { accountWarnBy, cutoffs, deletesAfter, hasChildDataOrBooks, lastGrownUpActivity, nightlyLimit, retentionJobActorId } from "./shared";
 
@@ -188,8 +189,10 @@ export async function sendRetentionWarningEmails(
       .from(parentUser)
       .where(and(eq(parentUser.familyId, warning.familyId), eq(parentUser.emailVerified, true)));
     const message = retentionWarningEmail(warning.kind, warning.deletesAfter);
+    // SS-180: each Plunk recipient is recorded before the send, so its contact can be deleted later.
+    const tracked = trackedSender(ctx.db, sender);
     try {
-      for (const parent of parents) await sender.send({ ...message, to: parent.email });
+      for (const parent of parents) await tracked.send({ ...message, to: parent.email });
     } catch {
       failed++;
       continue;

@@ -155,6 +155,13 @@
       "when": 1797283746632,
       "tag": "0021_add_book_room_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1797351082307,
+      "tag": "0022_add_email_contact",
+      "breakpoints": true
     }
   ]
 }

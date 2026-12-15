@@ -12,6 +12,12 @@ export interface OutgoingEmail {
 
 /** Sends account email. Throw if the message wasn't accepted. */
 export interface EmailSender {
+  /**
+   * Set when the provider keeps a contact per recipient (SS-180: Plunk). The
+   * senders in packages/db then record the address in `email_contact`
+   * before each send (`trackedSender`), so the contact can be deleted later.
+   */
+  readonly provider?: "plunk";
   send(message: OutgoingEmail): Promise<void>;
 }
 

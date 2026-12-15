@@ -98,6 +98,7 @@ export {
   type DataExportDownload,
   type DataExportPurgeResult,
 } from "./dataExport";
+export { deleteEmailContacts, EmailContactsNotConfiguredError, type EmailContactDeleter, type EmailContactPurgeResult } from "./emailContacts";
 export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook, type SavedBookView } from "./books";
 export { createOutlinePages, listPages, updatePageLayout, updatePageText, type PageView, type SavedPageView } from "./pages";
 export {

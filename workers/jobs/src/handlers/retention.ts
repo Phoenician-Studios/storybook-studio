@@ -2,6 +2,8 @@ import type { SystemActor } from "@storybook-studio/policy";
 import {
   checkDeletionWindow,
   createDatabase,
+  deleteEmailContacts,
+  type EmailContactDeleter,
   expireLegalHolds,
   purgeDeletedMedia,
   purgeExpiredPrintFiles,
@@ -28,7 +30,7 @@ import {
 import { purgeDeletedBookRooms, type BookRoomPurger } from "@storybook-studio/db/access/book-room";
 import { recordRetentionMetric } from "@storybook-studio/observability";
 import type { JobContext, JobHandler } from "../consumer";
-import { emailSenderFor, mailerFor, type Mailer } from "../email";
+import { contactDeleterFor, emailSenderFor, mailerFor, type Mailer } from "../email";
 import type { Env } from "../runtime";
 import { errorName } from "../log";
 
@@ -80,6 +82,10 @@ export class ReminderSendFailedError extends Error {
 
 export class WarningSendFailedError extends Error {
   override name = "WarningSendFailedError";
+}
+
+export class EmailContactDeleteFailedError extends Error {
+  override name = "EmailContactDeleteFailedError";
 }
 
 /** The retention job as the policy sees it. Built here, never from a message. */
@@ -204,6 +210,32 @@ export const dataExportsRule: RetentionRule = {
     return { deleted: r.deleted, held: r.held };
   },
 };
+
+/**
+ * Parents' contacts at the email provider (SS-180, Plunk), with the email and
+ * event records Plunk keeps on them: deleted through Plunk's API the night
+ * after an account deletion marked them, once no parent account has the
+ * address, or after 24 months with no email to it. Runs after the deletions
+ * above, so an account resumed tonight loses its contacts tonight. A failed
+ * call leaves the row for the next try and fails the rule, so the sweep
+ * retries and alerts; contacts due with Plunk switched off also fail it.
+ * Skips families on legal hold. Counts only in the log, never an address.
+ */
+export function createEmailContactsRule(deleterFor: (env: Env) => EmailContactDeleter | undefined = contactDeleterFor): RetentionRule {
+  return {
+    name: "email-contacts",
+    enforces: ["parent_email_contacts"],
+    async run(ctx) {
+      const r = await deleteEmailContacts(accessFor(ctx), deleterFor(ctx.env));
+      logHeld(ctx, "email-contacts", r.held, 0);
+      if (r.failed > 0) {
+        ctx.log.log("warn", "retention.email_contacts.failed", { failed: r.failed, deleted: r.deleted });
+        throw new EmailContactDeleteFailedError(`${r.failed} email contact deletion(s) failed`);
+      }
+      return { deleted: r.deleted, held: r.held };
+    },
+  };
+}
 
 /** The rooms of the BOOK_ROOM binding, one Durable Object per book (`idFromName(bookId)`). */
 export function bookRoomPurger(env: Env): BookRoomPurger {
@@ -438,6 +470,7 @@ export const retentionRules: readonly RetentionRule[] = [
   closedAccountsRule,
   bookRoomsRule,
   dataExportsRule,
+  createEmailContactsRule(),
   deletedMediaRule,
   deletionWindowRule,
 ];

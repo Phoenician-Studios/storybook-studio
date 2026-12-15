@@ -174,6 +174,9 @@ export const withdrawalDeletionStatuses = ["scheduled", "cancelled", "completed"
  */
 export const accountDeletionStatuses = ["pending", "completed"] as const;
 
+/** Email providers that keep a contact per recipient, whose contacts we delete (SS-180). */
+export const emailContactProviders = ["plunk"] as const;
+
 /**
  * What a retention warning is about (SS-115): a draft nobody has edited for
  * 11 months, or a family with no grown-up sign-in for 22 or 23 months.

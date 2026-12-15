@@ -22,6 +22,7 @@ export {
   daysToMs,
   minimumWarningDays,
   retentionPeriods,
+  parentRecordSchedule,
   retentionSchedule,
   withdrawalGraceDays,
   withdrawalReminderDays,

@@ -50,6 +50,7 @@ const coreTables = [
   "staff_enrollment",
   "staff_auth_event",
   "book_room_deletion",
+  "email_contact",
 ];
 
 describe("migrations", () => {

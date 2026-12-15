@@ -63,6 +63,7 @@ export function createPlunkSender(config: EmailConfig, options: PlunkOptions = {
   const doFetch: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
   const timeoutMs = options.timeoutMs ?? defaultTimeoutMs;
   return {
+    provider: "plunk",
     async send(message) {
       let response: Response;
       try {

@@ -317,6 +317,13 @@ export interface ActionResourceMap {
    * 24 hours old, with their R2 objects. The retention job only.
    */
   "retention.purgeDataExports": DatabaseResource;
+  /**
+   * Delete parents' contacts at the email provider (SS-180, Plunk), with
+   * the email and event records the provider keeps on them: a deleted
+   * account's addresses, and any address with no email for 24 months. The
+   * retention job only.
+   */
+  "retention.deleteEmailContacts": DatabaseResource;
 }
 
 export type Action = keyof ActionResourceMap;
@@ -405,6 +412,7 @@ const actionList = {
   "legalHold.expire": true,
   "legalHold.purgeRecords": true,
   "retention.purgeDataExports": true,
+  "retention.deleteEmailContacts": true,
 } satisfies Record<Action, true>;
 
 /** All actions, for tests and audit metadata. */

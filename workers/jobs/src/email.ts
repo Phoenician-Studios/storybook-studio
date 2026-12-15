@@ -1,5 +1,5 @@
 import type { EmailSender } from "@storybook-studio/db/access";
-import { emailTransportFor, type FetchLike } from "@storybook-studio/email";
+import { emailContactsFor, emailTransportFor, type EmailContactDeleter, type FetchLike } from "@storybook-studio/email";
 import type { Env } from "./runtime";
 
 // How the jobs Worker emails parents (SS-66 withdrawal reminders, SS-115
@@ -31,4 +31,14 @@ export function mailerFor(env: Env, fetchImpl?: FetchLike): Mailer | undefined {
 /** The sender for this environment, or undefined where email is off. Throws EmailConfigError when half set or invalid. */
 export function emailSenderFor(env: Env, fetchImpl?: FetchLike): EmailSender | undefined {
   return emailTransportFor({ PLUNK_SECRET_KEY: env.PLUNK_SECRET_KEY, EMAIL_FROM: env.EMAIL_FROM }, fetchImpl === undefined ? {} : { fetch: fetchImpl });
+}
+
+/**
+ * The Plunk contact deleter for this environment (SS-180), or undefined where
+ * email is off. Same two secrets as the sender; the key needs `contacts:
+ * write` as well as `emails: write` (docs/email.md). Throws EmailConfigError
+ * when half set or invalid.
+ */
+export function contactDeleterFor(env: Env, fetchImpl?: FetchLike): EmailContactDeleter | undefined {
+  return emailContactsFor({ PLUNK_SECRET_KEY: env.PLUNK_SECRET_KEY, EMAIL_FROM: env.EMAIL_FROM }, fetchImpl === undefined ? {} : { fetch: fetchImpl });
 }

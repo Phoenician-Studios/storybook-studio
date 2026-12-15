@@ -14,6 +14,8 @@ export interface EmailMessage {
 
 /** Sends one email. Throws (an `EmailSendError`) if the provider didn't accept it. */
 export interface EmailTransport {
+  /** Which provider keeps a contact per recipient (SS-180): the address is tracked so its contact can be deleted later. */
+  readonly provider?: "plunk";
   send(message: EmailMessage): Promise<void>;
 }
 
