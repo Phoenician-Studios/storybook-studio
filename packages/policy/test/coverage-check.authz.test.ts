@@ -164,6 +164,17 @@ describe("authorization coverage check", () => {
     );
     expect(checkRepo(root).errors).toEqual([expect.stringContaining("deleteBook() has no authorization test")]);
   });
+
+  it("checks every ./access subpath packages/db exports, not only the main index (SS-121)", () => {
+    scaffold();
+    write("packages/db/package.json", JSON.stringify({ exports: { "./access": "./src/access/index.ts", "./access/room": "./src/access/room/index.ts", "./schema": "./src/schema/index.ts" } }));
+    write("packages/db/src/access/room/index.ts", 'export { openRoom } from "./open";\n');
+    write("packages/db/src/access/room/open.ts", "export async function openRoom() {}\n");
+    expect(dataAccessFunctions(path.join(root, "packages/db"))).toEqual(["getBook", "openRoom"]);
+    expect(checkRepo(root).errors).toEqual([expect.stringContaining("openRoom() has no authorization test")]);
+    write("packages/db/test/access/room.authz.test.ts", 'it("x", async () => { await openRoom(); });\n');
+    expect(checkRepo(root).errors).toEqual([]);
+  });
 });
 
 describe("parsing helpers", () => {

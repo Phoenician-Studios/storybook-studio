@@ -24,6 +24,11 @@ export const denyReasons = [
   "grown_up_pin_required",
   /** Messaging is closed (no direct chat with children; children message no one). */
   "messaging_not_allowed",
+  /**
+   * The family is on legal hold (SS-167): live editing of its books is closed
+   * (SS-121). Logged only; the family is never told why.
+   */
+  "legal_hold",
   /** The resource doesn't exist. Logged like a denial so IDs can't be probed. */
   "not_found",
   /** An action the policy doesn't know. Denied by default. */

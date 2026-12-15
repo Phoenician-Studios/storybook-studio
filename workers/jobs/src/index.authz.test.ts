@@ -37,7 +37,7 @@ afterAll(async () => {
 });
 
 function env(sent: unknown[]): Env {
-  return { DB: bindings.DB, BACKUPS: bindings.BACKUPS, MEDIA: bindings.MEDIA, APP_ENV: "local", RETENTION_QUEUE: { send: (b: unknown) => Promise.resolve(void sent.push(b)) } };
+  return { DB: bindings.DB, BACKUPS: bindings.BACKUPS, MEDIA: bindings.MEDIA, APP_ENV: "local", RETENTION_QUEUE: { send: (b: unknown) => Promise.resolve(void sent.push(b)) }, BOOK_ROOM: { idFromName: () => { throw new Error("unused"); }, get: () => { throw new Error("unused"); } } };
 }
 
 describe("jobs Worker scheduled()", () => {

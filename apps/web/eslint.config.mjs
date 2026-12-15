@@ -35,6 +35,8 @@ export default defineConfig([
     },
   },
   globalIgnores([
+    // The Worker entry imports the OpenNext build output, which exists only after build:worker.
+    "worker.ts",
     ".next/**",
     ".open-next/**",
     ".wrangler/**",

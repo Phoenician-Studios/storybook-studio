@@ -61,6 +61,17 @@ export interface BookResource {
   readonly underStaffReview: boolean;
 }
 
+/**
+ * A book's live editing room (SS-121): the Durable Object that holds the
+ * book's Yjs document. The book, plus whether its family is on legal hold
+ * (SS-167): a hold closes live editing, so the content stays as it is.
+ */
+export interface BookRoomResource {
+  readonly type: "bookRoom";
+  readonly book: BookResource;
+  readonly familyOnLegalHold: boolean;
+}
+
 export interface PageResource {
   readonly type: "page";
   readonly book: BookResource;
@@ -109,6 +120,7 @@ export type Resource =
   | ChildProfileResource
   | BookResource
   | PageResource
+  | BookRoomResource
   | AssetResource
   | OrderResource
   | MessageResource
@@ -119,6 +131,7 @@ export type Resource =
 export function familyOf(resource: Resource): FamilyScope | null {
   switch (resource.type) {
     case "page":
+    case "bookRoom":
       return resource.book.family;
     case "staffQueue":
     case "database":

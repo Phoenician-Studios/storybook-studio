@@ -89,6 +89,13 @@ describe("the retention schedule", () => {
       expect(byId.get("ai_versions")?.data).toMatch(/original drawing is always kept/);
     });
 
+    it("live editing: bounded snapshots, deleted with the book (SS-121)", () => {
+      expect(byId.get("live_editing")?.keptFor).toMatch(new RegExp(`only the ${retentionPeriods.bookRoomSnapshots} most recent versions`));
+      expect(byId.get("live_editing")?.deletion).toMatch(/Deleted with the book/);
+      expect(retentionPeriods.bookRoomSnapshots).toBeGreaterThan(0);
+      expect(retentionPeriods.bookRoomSnapshotMinutes).toBeGreaterThan(0);
+    });
+
     it("download ZIPs: deleted after the download, or after 24 hours (SS-166)", () => {
       expect(byId.get("data_exports")?.keptFor).toMatch(new RegExp(`never more than ${retentionPeriods.dataExportHours} hours`));
       expect(byId.get("data_exports")?.deletion).toMatch(new RegExp(`after ${retentionPeriods.dataExportHours} hours`));

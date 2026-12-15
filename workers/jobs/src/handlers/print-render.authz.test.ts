@@ -38,6 +38,7 @@ function env(): Env {
   return {
     APP_ENV: "local",
     RETENTION_QUEUE: { send: () => Promise.resolve() },
+    BOOK_ROOM: { idFromName: () => { throw new Error("unused"); }, get: () => { throw new Error("unused"); } },
     DB: db,
     BACKUPS: { put: unused, list: unused, delete: unused },
     MEDIA: media,
