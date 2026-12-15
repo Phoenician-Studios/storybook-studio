@@ -14,7 +14,7 @@ COPPA ([16 CFR §312.10](https://www.ecfr.gov/current/title-16/chapter-I/subchap
 - `minimumWarningDays` (30): no warned deletion happens unless its warning was recorded at least this long before (below).
 - `notEnforcedByJob`: on a row no job enforces, the reason (no period of its own, a platform setting, data that doesn't exist yet). Not shown to parents.
 
-`workers/jobs/test/retention.test.ts` fails if any row has neither an enforcing rule (`RetentionRule.enforces`, or the backup job's `backupEnforces`) nor a reason, if a rule names a row that doesn't exist, or if a row is both enforced and excused.
+`workers/jobs/test/retention.test.ts` fails if any row has neither an enforcing rule (`RetentionRule.enforces`, the backup job's `backupEnforces`, or the AI Gateway log job's `aiGatewayLogsEnforces`) nor a reason, if a rule names a row that doesn't exist, or if a row is both enforced and excused.
 
 ## The rules
 
@@ -42,8 +42,9 @@ The nightly retention sweep (08:17 UTC, from the jobs Worker's one hourly trigge
 | `deleted-media` | `deletion_requests` | R2 objects a deletion couldn't delete at once (SS-66) | `purgeDeletedMedia` | `media.purge` |
 | `deletion-window` | `deletion_requests` | Deletes nothing: alerts (`retention.deletion.overdue`, error) on any file queued past the 7-day target | `checkDeletionWindow` | `media.purge` |
 | backup (09:17 UTC, hourly trigger) | `backups` | Exports older than 30 days (SS-35, [backups.md](backups.md)) | `runBackup` | `database.backup` |
+| `ai-gateway-logs` (10:17 UTC, hourly trigger) | `ai_request_logs` | The environment's AI Gateway log entries created more than 30 days (`aiGatewayLogDays`) before the run (SS-168): one `DELETE …/ai-gateway/gateways/{id}/logs` with a `created_at lt <cutoff>` filter (`workers/jobs/src/handlers/ai-gateway-logs-cron.ts`). Entries hold request details only (payload logging is off); the job never reads one. The gateway's 10,000-entry cap stays as a backstop. Interim, pending attorney review | none: Cloudflare's API, not D1 (`authz-exempt.json`) | none (no family data) |
 
-Rows with no rule, and why: `child_profile` (no period; deleted by the parent), `ai_use_log` (cascades with the book, page, child and family), `ai_request_logs` (AI Gateway's own setting), `service_logs` (Workers Logs' platform retention). The reasons are in `retention.ts`.
+Rows with no rule, and why: `child_profile` (no period; deleted by the parent), `ai_use_log` (cascades with the book, page, child and family), `service_logs` (Workers Logs' platform retention). The reasons are in `retention.ts`.
 
 ### Safe, idempotent batches
 
@@ -79,6 +80,7 @@ A parent's deletion (`deleteChildProfile`, SS-66) removes the rows at once and t
 ## Monitoring
 
 - Logs: `retention.rule.completed` (count) and `retention.rule.failed` (error, alert) per rule, `retention.sweep.completed`. A failing rule fails the sweep, which retries and, after its last retry, dead-letters (`job.dead_lettered`, alert). See [background-jobs.md](background-jobs.md#alerts).
+- The AI Gateway log job (SS-168) logs `retention.ai_gateway_logs.completed` or `retention.ai_gateway_logs.failed` (error, alert: a missing `AI_GATEWAY_LOGS_TOKEN`, account or gateway ID, or the API refusing), and writes its own `ai-gateway-logs` data point (the API returns no count, so `deleted` is 0; watch the outcome). It isn't queued: a failed night alerts and the next night tries again.
 - Workers Analytics Engine: one data point per rule per night in `storybook_studio_<env>_retention_metrics` (binding `RETENTION_METRICS`): the rule name, outcome and counts (deleted, warned, held, pending). No IDs, titles or content (`packages/observability/src/jobMetrics.ts`). A rule whose count goes flat, or a failed outcome, is worth a look. Example query:
 
   ```sql
@@ -95,6 +97,7 @@ Deleted data can stay in the nightly D1 export and in D1 Time Travel for up to 3
 ## Open items
 
 - **[ATTORNEY]** Every period, the 30-day warning floor, and the inactivity deletion keeping the parent account.
+- AI Gateway logs (SS-168): the job fails and alerts every night until the `AI_GATEWAY_LOGS_TOKEN` secret is set in each environment (an API token with **Account → AI Gateway → Edit** only, on this account). See [ai-gateway.md](ai-gateway.md#logs-interim-pending-attorney-review).
 - Email: the Plunk adapter is in (SS-170); the outbox waits for each environment's secrets ([email.md](email.md#turning-email-on-owner)). Plunk keeps parents' contacts and email records until we delete them: SS-180 deletes them, before production email is on. **[ATTORNEY]** the Plunk terms check in email.md.
 - Download ZIPs (SS-166): add an R2 lifecycle rule on `export/` (1 day) in dev, staging and production as a backstop to the `data-exports` rule.
 - Print files (SS-97, 2026-12-14): the `print-files` rule enforces our copy. **[ATTORNEY]** the 60/90/30-day periods. The print vendor's copy (at most 30 days after shipping) is a contract term for SS-99. Print files also go with the book, with the child's profile (every book the child worked on) and with the account. `delivered_at` is set by the vendor integration (SS-99); until then the 90-day shipping backstop applies.

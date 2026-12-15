@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRetentionHandler, RetentionRuleFailedError, retentionRules, type RetentionRule } from "../src/handlers/retention";
 import { handleCron } from "../src/handlers/retention-cron";
+import { aiGatewayLogsEnforces } from "../src/handlers/ai-gateway-logs-cron";
 import { backupEnforces } from "../src/handlers/backup-cron";
 import { retentionJob } from "../src/messages";
 import { retentionSchedule, staffRetentionSchedule } from "@storybook-studio/policy";
@@ -112,10 +113,10 @@ describe("retention sweep", () => {
 });
 
 // SS-115: no row of the published schedule can be left unenforced. Every
-// row with a time limit has a rule (or the backup job) that names it, or a
+// row with a time limit has a rule (or the backup or AI Gateway log job) that names it, or a
 // written reason in `notEnforcedByJob`; and no rule names a row that doesn't exist.
 describe("every retention row is enforced or says why (SS-115)", () => {
-  const enforced = new Set([...retentionRules.flatMap((r) => r.enforces), ...backupEnforces]);
+  const enforced = new Set([...retentionRules.flatMap((r) => r.enforces), ...backupEnforces, ...aiGatewayLogsEnforces]);
   // SS-171: the internal staff schedule's rows are held to the same rule.
   const rows = [...retentionSchedule, ...staffRetentionSchedule];
   const rowIds = new Set(rows.map((row) => row.id));

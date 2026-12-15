@@ -52,6 +52,10 @@ SS-115 adds a rule for every other row of the published retention schedule that 
 
 In the 09:00 UTC hour (09:17 UTC, after the retention sweep), the same trigger exports the environment's D1 database to its private backups bucket and deletes exports older than 30 days. It runs in the scheduled invocation itself, not through a queue: a failure alerts (`backup.failed`) and the next night tries again. See [backups.md](backups.md).
 
+## AI Gateway log cron (SS-168)
+
+In the 10:00 UTC hour (10:17 UTC, after the backup), the same trigger deletes the environment's AI Gateway log entries created more than 30 days before (`retentionPeriods.aiGatewayLogDays`), with one call to the AI Gateway logs API (`DELETE /accounts/{account}/ai-gateway/gateways/{AI_GATEWAY_ID}/logs`, filter `created_at lt <cutoff>`, limit 10,000: the gateway's whole cap). It runs in the scheduled invocation, not through a queue, and touches no D1. It needs the `AI_GATEWAY_LOGS_TOKEN` secret (an API token with **Account → AI Gateway → Edit** only, on this account) and `CF_ACCOUNT_ID` (passed at deploy). Until both are set it fails every night with `retention.ai_gateway_logs.failed` (`missing` names the setting). A failure alerts and the next night tries again. See [retention.md](retention.md) and [ai-gateway.md](ai-gateway.md#logs-interim-pending-attorney-review).
+
 ## Alerts
 
 Everything that needs a person is logged at **error** level, with `"alert": true`, in the jobs Worker's Workers Logs (observability is on):
@@ -64,6 +68,7 @@ Everything that needs a person is logged at **error** level, with `"alert": true
 | `retention.deletion.overdue` | Files a deletion left in the media queue for more than 7 days (the posted target; the limit is 30), not on legal hold (SS-115) |
 | `queue.unknown`, `cron.unknown` | The Worker got a batch or a cron it isn't configured for |
 | `backup.failed` | The nightly database backup failed or isn't configured ([backups.md](backups.md)) |
+| `retention.ai_gateway_logs.failed` | The nightly AI Gateway log deletion failed or isn't configured (SS-168): `missing` names an unset setting, `status` the API's HTTP status |
 
 Failed scheduled runs (for example the cron couldn't enqueue the sweep) show up as failed invocations.
 

@@ -119,6 +119,14 @@ export interface Env {
   readonly CF_ACCOUNT_ID?: string;
   /** Secret: an API token with Account → D1 → Edit, set with `wrangler secret put`. */
   readonly D1_EXPORT_API_TOKEN?: string;
+  /** The environment's AI Gateway (SS-34), a var in wrangler.jsonc. Its old log entries are deleted nightly (SS-168). */
+  readonly AI_GATEWAY_ID?: string;
+  /**
+   * Secret (SS-168): an API token with Account → AI Gateway → Edit only, on
+   * this account, set with `wrangler secret put`. Until it is set, the
+   * nightly AI Gateway log deletion fails and alerts.
+   */
+  readonly AI_GATEWAY_LOGS_TOKEN?: string;
   /** Secret (SS-170): the Plunk secret key (`sk_…`) for this environment's Plunk project. Unset: no email. See docs/email.md. */
   readonly PLUNK_SECRET_KEY?: string;
   /** Secret (SS-170): the sender address, on a domain verified in Plunk. Set with PLUNK_SECRET_KEY, never alone. */

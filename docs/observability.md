@@ -73,7 +73,7 @@ Anything that needs a person is logged at **error** level with `"alert": true`. 
 |---|---|---|
 | `media.failed` | web | A media request failed (500), or signing isn't configured (503) |
 | `backup.failed` | jobs | The nightly backup failed (see [backups.md](backups.md)) |
-| `job.dead_lettered`, `job.rejected`, `retention.rule.failed`, `retention.deletion.overdue`, `queue.unknown`, `cron.unknown` | jobs | See [background-jobs.md](background-jobs.md) |
+| `job.dead_lettered`, `job.rejected`, `retention.rule.failed`, `retention.deletion.overdue`, `retention.ai_gateway_logs.failed`, `queue.unknown`, `cron.unknown` | jobs | See [background-jobs.md](background-jobs.md) |
 
 **Getting notified (one-time, by a person).** The destination is a contact detail, so it isn't in this repo. In the Cloudflare dashboard: Workers & Pages → each Worker (`storybook-studio-web-<env>`, `storybook-studio-jobs-<env>`) → Observability → Issues → add an **Issues automation** with an occurrence threshold of 1 that sends to the team's email or webhook. Do production first, then staging. An API token that manages automations needs **Workers Observability: Edit**.
 
