@@ -74,6 +74,23 @@ describe("setPageDrawing", () => {
     expect(after!.getTime()).toBeGreaterThanOrEqual(before!.getTime());
   });
 
+  it("the first picture credits whoever draws it; replacing it keeps the credit (SS-88)", async () => {
+    const illustratorOf = async () =>
+      (await db.select({ i: page.illustratorContributorId }).from(page).where(eq(page.id, ids.childPage)))[0]?.i ?? null;
+    const original = await illustratorOf();
+    await db.update(page).set({ illustratorContributorId: null }).where(eq(page.id, ids.childPage));
+    try {
+      await drawing("d-first");
+      await drawing("d-parent");
+      await setPageDrawing(as(actors.childA), bucket, ids.childPage, "d-first");
+      expect(await illustratorOf()).toBe("contrib-child-a-illustrator");
+      await setPageDrawing(as(actors.parentA), bucket, ids.childPage, "d-parent");
+      expect(await illustratorOf()).toBe("contrib-child-a-illustrator");
+    } finally {
+      await db.update(page).set({ illustratorContributorId: original }).where(eq(page.id, ids.childPage));
+    }
+  });
+
   it("replaces the drawing, deleting the old file and its object", async () => {
     const oldKey = await drawing("d-old");
     await drawing("d-new");

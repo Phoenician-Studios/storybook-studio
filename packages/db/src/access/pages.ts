@@ -3,6 +3,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { book, contributor, page, pageLayouts, storyPageCounts, storyPlan } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
+import { creditFor } from "./credits";
 import { InvalidInputError } from "./errors";
 import { loadBookResource, loadPageResource } from "./loaders";
 import { authorizeFlagging, checkFor, flagStatements, scanStoryText, type StoryTextCheck } from "./storyText";
@@ -77,11 +78,32 @@ export async function updatePageText(ctx: AccessContext, pageId: string, text: s
   const found = scanStoryText(text);
   const now = new Date();
   const target = { familyId: resource.book.family.familyId, bookId: resource.book.bookId, pageId, field: "page_text" } as const;
-  const [rows] = await ctx.db.batch([
+  // SS-88: the first words on the page credit whoever saves them (credits.ts).
+  // "Empty" is decided with JavaScript's trim() on the text read here (SQLite's
+  // trim() strips only spaces); the UPDATE checks the text is still that one.
+  const credit = text.trim() === "" ? null : await creditFor(ctx, resource.book.bookId, "writer");
+  const [old] = credit === null ? [] : await ctx.db.select({ text: page.text }).from(page).where(eq(page.id, pageId));
+  const wasEmpty = old !== undefined && old.text.trim() === "";
+  const writer =
+    credit === null
+      ? page.writerContributorId
+      : wasEmpty
+        ? sql`CASE WHEN ${page.writerContributorId} IS NULL OR ${page.text} IS ${old.text} THEN ${credit.contributorId} ELSE ${page.writerContributorId} END`
+        : sql`CASE WHEN ${page.writerContributorId} IS NULL THEN ${credit.contributorId} ELSE ${page.writerContributorId} END`;
+  const [, rows] = await ctx.db.batch([
+    // A parent's first role row on the book when doing the work adds one
+    // (credits.ts); otherwise a harmless repeat of the book's edit time below,
+    // so the batch keeps one shape.
+    credit?.addParent ?? ctx.db.update(book).set({ lastEditedAt: now }).where(eq(book.id, resource.book.bookId)),
     ctx.db
       .update(page)
       // The text's own timestamp moves only when the words change (storyText.ts ScanBasis).
-      .set({ text, textUpdatedAt: sql`CASE WHEN ${page.text} IS ${text} THEN ${page.textUpdatedAt} ELSE ${now.getTime()} END`, updatedAt: now })
+      .set({
+        text,
+        textUpdatedAt: sql`CASE WHEN ${page.text} IS ${text} THEN ${page.textUpdatedAt} ELSE ${now.getTime()} END`,
+        writerContributorId: writer,
+        updatedAt: now,
+      })
       .where(eq(page.id, pageId))
       .returning(viewColumns),
     ctx.db.update(book).set({ lastEditedAt: now }).where(eq(book.id, resource.book.bookId)),

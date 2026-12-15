@@ -1,6 +1,7 @@
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { aiVersion, asset, book, page } from "../schema";
 import { authorize } from "./authorize";
+import { creditFor } from "./credits";
 import { notOnLegalHold } from "./childDeletion";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
@@ -67,10 +68,19 @@ export async function setPageDrawing(ctx: AccessContext, bucket: MediaBucket, pa
       )
     : undefined;
 
-  const [rows] = await ctx.db.batch([
+  // SS-88: the first picture on the page credits whoever saves it (credits.ts).
+  const credit = await creditFor(ctx, bookId, "illustrator");
+  const illustrator =
+    credit === null
+      ? page.illustratorContributorId
+      : sql`CASE WHEN ${page.illustratorContributorId} IS NULL OR ${page.drawingAssetId} IS NULL THEN ${credit.contributorId} ELSE ${page.illustratorContributorId} END`;
+  const [, rows] = await ctx.db.batch([
+    // A parent's first role row on the book, or a harmless repeat of the
+    // book's edit time below, so the batch keeps one shape.
+    credit?.addParent ?? ctx.db.update(book).set({ lastEditedAt: now }).where(eq(book.id, bookId)),
     ctx.db
       .update(page)
-      .set({ drawingAssetId: assetId, updatedAt: now })
+      .set({ drawingAssetId: assetId, illustratorContributorId: illustrator, updatedAt: now })
       // Only if the drawing is still the one read above: a racing save wins once.
       .where(and(eq(page.id, pageId), current.drawing === null ? isNull(page.drawingAssetId) : eq(page.drawingAssetId, current.drawing)))
       .returning({ pageId: page.id, drawingAssetId: page.drawingAssetId }),

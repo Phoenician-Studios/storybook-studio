@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const currentParent = vi.fn();
 const setBookContributor = vi.fn();
 const setBookMode = vi.fn();
+const reassignPageCredit = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
@@ -17,6 +18,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   setBookContributor: (...args: unknown[]) => setBookContributor(...args),
   setBookMode: (...args: unknown[]) => setBookMode(...args),
+  reassignPageCredit: (...args: unknown[]) => reassignPageCredit(...args),
 }));
 class Redirected extends Error {
   constructor(readonly to: string) {
@@ -30,7 +32,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const { AccessDeniedError, InvalidInputError } = await import("@storybook-studio/db/access");
-const { setBookModeAction, setContributorRolesAction } = await import("./contributorActions");
+const { reassignPageCreditAction, setBookModeAction, setContributorRolesAction } = await import("./contributorActions");
 
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
 
@@ -50,7 +52,7 @@ async function redirectOf(run: () => Promise<unknown>) {
 }
 
 beforeEach(() => {
-  for (const fn of [currentParent, setBookContributor, setBookMode]) fn.mockReset();
+  for (const fn of [currentParent, setBookContributor, setBookMode, reassignPageCredit]) fn.mockReset();
   currentParent.mockResolvedValue(null);
 });
 
@@ -105,5 +107,39 @@ describe("setBookModeAction", () => {
     currentParent.mockResolvedValue({ ...parentA, familyId: "fam-c" });
     setBookMode.mockRejectedValue(new AccessDeniedError("outside_family"));
     expect(await redirectOf(() => setBookModeAction(form({ bookId: "book-a", mode: "co" })))).toBe("/books/book-a/people?result=failed");
+  });
+});
+
+describe("reassignPageCreditAction (SS-88)", () => {
+  const fields = { bookId: "book-a", pageId: "page-1", part: "writer", person: "child:child-s" };
+
+  it("allowed: gives the page's words to a child, as the session's parent", async () => {
+    currentParent.mockResolvedValue(parentA);
+    expect(await redirectOf(() => reassignPageCreditAction(form(fields)))).toBe("/books/book-a/people?result=saved");
+    expect(reassignPageCredit).toHaveBeenCalledWith({ db, actor: parentA }, "page-1", "writer", { kind: "child", childProfileId: "child-s" });
+  });
+
+  it("someone without a covering role comes back with a plain explanation", async () => {
+    currentParent.mockResolvedValue(parentA);
+    reassignPageCredit.mockRejectedValue(new InvalidInputError("person"));
+    expect(await redirectOf(() => reassignPageCreditAction(form({ ...fields, person: "parent:parent-a" })))).toBe("/books/book-a/people?result=no_role");
+  });
+
+  it("denied: no parent session (kid mode) never reaches the data layer", async () => {
+    expect(await redirectOf(() => reassignPageCreditAction(form(fields)))).toBe("/sign-in");
+    expect(reassignPageCredit).not.toHaveBeenCalled();
+  });
+
+  it("denied: the policy refuses (another family's page) comes back as failed", async () => {
+    currentParent.mockResolvedValue(parentA);
+    reassignPageCredit.mockRejectedValue(new AccessDeniedError("outside_family"));
+    expect(await redirectOf(() => reassignPageCreditAction(form(fields)))).toBe("/books/book-a/people?result=failed");
+  });
+
+  it("rejects a malformed part or person before the data layer", async () => {
+    currentParent.mockResolvedValue(parentA);
+    expect(await redirectOf(() => reassignPageCreditAction(form({ ...fields, part: "cover" })))).toBe("/books/book-a/people?result=failed");
+    expect(await redirectOf(() => reassignPageCreditAction(form({ ...fields, person: "staff:x" })))).toBe("/books/book-a/people?result=failed");
+    expect(reassignPageCredit).not.toHaveBeenCalled();
   });
 });
