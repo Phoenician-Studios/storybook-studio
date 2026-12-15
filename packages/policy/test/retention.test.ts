@@ -89,6 +89,11 @@ describe("the retention schedule", () => {
       expect(byId.get("ai_versions")?.data).toMatch(/original drawing is always kept/);
     });
 
+    it("AI gateway request logs: details for 30 days, enforced by a job (SS-168)", () => {
+      expect(byId.get("ai_request_logs")?.keptFor).toMatch(new RegExp(`request details for ${retentionPeriods.aiGatewayLogDays} days`));
+      expect(byId.get("ai_request_logs")?.notEnforcedByJob).toBeUndefined();
+    });
+
     it("live editing: bounded snapshots, deleted with the book (SS-121)", () => {
       expect(byId.get("live_editing")?.keptFor).toMatch(new RegExp(`only the ${retentionPeriods.bookRoomSnapshots} most recent versions`));
       expect(byId.get("live_editing")?.deletion).toMatch(/Deleted with the book/);

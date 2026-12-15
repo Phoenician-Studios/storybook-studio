@@ -3,5 +3,6 @@
   "src/handlers/vendor-submit.ts": "Skeleton (SS-33): validates the job and throws not-implemented, no data access yet",
   "src/handlers/ai-jobs.ts": "Skeleton (SS-33): validates the job and throws not-implemented, no data access yet",
   "src/handlers/retention-cron.ts": "Nightly cron: enqueues a retention sweep message, no data access",
-  "src/handlers/dead-letter.ts": "Dead-letter alert: logs IDs from the job envelope and acknowledges, no data access"
+  "src/handlers/dead-letter.ts": "Dead-letter alert: logs IDs from the job envelope and acknowledges, no data access",
+  "src/handlers/ai-gateway-logs-cron.ts": "Nightly AI Gateway log deletion (SS-168): one Cloudflare API call on our own gateway's request logs, no family data, no D1"
 }

@@ -75,6 +75,13 @@ export const retentionPeriods = {
   /** Backups (the nightly export and D1 Time Travel) roll off after this many days. */
   backupDays: 30,
   /**
+   * AI Gateway request logs (metadata only: payload logging is off) are
+   * deleted this many days after the request, each night, by the jobs
+   * Worker (SS-168) through the AI Gateway logs API. INTERIM, pending
+   * attorney review (the SS-115 schedule).
+   */
+  aiGatewayLogDays: 30,
+  /**
    * A closed account's consent records and audit log are deleted this many
    * days after the account was deleted (3 years; "while your account
    * exists, and 3 years after"). SS-165.
@@ -339,12 +346,16 @@ export const retentionSchedule: readonly RetentionRow[] = [
     deletion: "Deleted with the book (or with the page, or the child it belongs to), within a day. Older versions are replaced automatically",
   },
   {
+    // SS-34: payload logging is off, so the gateway logs request details
+    // (model, provider, status, tokens, duration, feature) and never
+    // prompts or outputs. SS-168: the jobs Worker deletes every entry older
+    // than `aiGatewayLogDays` each night through the AI Gateway logs API
+    // (workers/jobs/src/handlers/ai-gateway-logs-cron.ts); the gateway's
+    // 10,000-entry cap (oldest deleted first) stays as a backstop.
     id: "ai_request_logs",
     data: "Our AI gateway’s request logs",
     keptFor: "Content is never logged; request details for 30 days",
     deletion: "Deleted automatically",
-    notEnforcedByJob:
-      "Not in our database: AI Gateway’s own log retention, with payload logging off (docs/ai-gateway.md). Set per gateway in Cloudflare.",
   },
   {
     // SS-34: the per-family and per-child AI rate-limit counters. One-minute

@@ -64,11 +64,18 @@ export const retentionHourUtc = 8;
  */
 export const backupHourUtc = 9;
 
+/**
+ * The hour (UTC) of the nightly deletion of AI Gateway request logs older
+ * than 30 days (SS-168): after the retention sweep and the backup, in an
+ * hour of its own, so neither can delay it.
+ */
+export const aiGatewayLogsHourUtc = 10;
+
 /** Every cron this Worker runs, in wrangler.jsonc order. */
 export const crons = [hourlyCron] as const;
 
 /** A job the hourly trigger runs. */
-export type CronTask = "retention" | "backup" | "data-exports";
+export type CronTask = "retention" | "backup" | "data-exports" | "ai-gateway-logs";
 
 /**
  * The jobs one run of the hourly trigger does, in order. The retention sweep
@@ -84,6 +91,7 @@ export function cronTasksAt(scheduledTime: number): readonly CronTask[] {
   const tasks: CronTask[] = ["data-exports"];
   if (hour === retentionHourUtc) tasks.push("retention");
   if (hour === backupHourUtc) tasks.push("backup");
+  if (hour === aiGatewayLogsHourUtc) tasks.push("ai-gateway-logs");
   return tasks;
 }
 
