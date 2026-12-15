@@ -56,6 +56,11 @@ export function bookIn(family: FamilyScope, overrides: Partial<BookResource> = {
       { kind: "parent", parentUserId: "parent-a" },
       { kind: "parent", parentUserId: "parent-b" },
     ],
+    // child-a writes and draws bookA (SS-87).
+    childRoles: [
+      { childProfileId: "child-a", role: "writer" },
+      { childProfileId: "child-a", role: "illustrator" },
+    ],
     underStaffReview: false,
     ...overrides,
   };
@@ -64,7 +69,7 @@ export function bookIn(family: FamilyScope, overrides: Partial<BookResource> = {
 export const bookA = bookIn(famA);
 export const bookAUnderReview = bookIn(famA, { underStaffReview: true });
 /** A family A book with no co-author invited. */
-export const bookA2 = bookIn(famA, { bookId: "book-a2", contributors: [{ kind: "parent", parentUserId: "parent-a" }] });
+export const bookA2 = bookIn(famA, { bookId: "book-a2", contributors: [{ kind: "parent", parentUserId: "parent-a" }], childRoles: [] });
 
 /** A page on bookA written and drawn by childA. */
 export const childPage: PageResource = {
@@ -151,6 +156,8 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "page.read": childPage,
   "page.create": bookA,
   "page.update": coAuthorPage,
+  "page.write": coAuthorPage,
+  "page.illustrate": coAuthorPage,
   "page.delete": coAuthorPage,
   "page.reassignCredit": coAuthorPage,
   "aiQuota.consume": coAuthorPage,

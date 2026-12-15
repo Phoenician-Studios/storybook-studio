@@ -2,7 +2,7 @@ import type { Action, ResourceFor } from "./actions";
 import type { Actor } from "./actors";
 import { allow, deny, type Decision, type DenyReason } from "./decision";
 import { isContributor, personOf, samePerson, type Relation } from "./relation";
-import type { BookResource, BookRoomResource, ConsentPurpose, FamilyScope, PersonRef } from "./resources";
+import type { BookResource, BookRoomResource, ConsentPurpose, ContributorRole, FamilyScope, PersonRef } from "./resources";
 
 // The rules, one per action. Deny is the default everywhere: a rule allows
 // only the relations it names. Checks every action gets before its rule
@@ -123,6 +123,25 @@ function changePage(actor: Actor, book: BookResource, credits: readonly PersonRe
 }
 
 /**
+ * Changing the words or the picture of a page (SS-87): as `changePage`, and a
+ * child must hold one of the roles that covers that part on the book.
+ * Grown-ups (the family's parents, invited co-authors) aren't limited by role.
+ */
+function changePagePart(
+  actor: Actor,
+  book: BookResource,
+  credits: readonly PersonRef[],
+  relation: Relation,
+  allowedRoles: readonly ContributorRole[],
+): Decision {
+  const base = changePage(actor, book, credits, relation);
+  if (!base.allowed || relation !== "familyChild") return base;
+  const me = personOf(actor);
+  if (me === null || me.kind !== "child") return deny("not_a_contributor");
+  return book.childRoles.some((r) => r.childProfileId === me.childProfileId && allowedRoles.includes(r.role)) ? allow : deny("role_not_allowed");
+}
+
+/**
  * The live editing room (SS-121): `base` decides who, then the family's
  * legal hold closes it for everyone (SS-167), staff and jobs never join.
  */
@@ -218,6 +237,8 @@ export const rules: Rules = {
   "page.read": (_actor, resource, relation) => readBook(resource.book, relation),
   "page.create": (actor, resource, relation) => contributeToBook(actor, resource, relation),
   "page.update": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
+  "page.write": (actor, resource, relation) => changePagePart(actor, resource.book, resource.credits, relation, ["writer", "editor"]),
+  "page.illustrate": (actor, resource, relation) => changePagePart(actor, resource.book, resource.credits, relation, ["illustrator", "editor"]),
   "page.delete": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
   // Credits are generated from pages; to change one, a parent reassigns the page (CLAUDE.md).
   "page.reassignCredit": parentOnly(pageFamily),
@@ -239,9 +260,9 @@ export const rules: Rules = {
   // AI versions of the page's picture (SS-86): saving, choosing and undoing
   // change the page; VPC (childDataActions) applies to all three, and
   // ai_features (disclosures.ts) to saving and choosing, never to undo.
-  "aiVersion.save": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
-  "aiVersion.choose": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
-  "aiVersion.keepOriginal": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
+  "aiVersion.save": (actor, resource, relation) => changePagePart(actor, resource.book, resource.credits, relation, ["illustrator", "editor"]),
+  "aiVersion.choose": (actor, resource, relation) => changePagePart(actor, resource.book, resource.credits, relation, ["illustrator", "editor"]),
+  "aiVersion.keepOriginal": (actor, resource, relation) => changePagePart(actor, resource.book, resource.credits, relation, ["illustrator", "editor"]),
   "aiVersion.read": (_actor, resource, relation) => readBook(resource.book, relation),
 
   "asset.read": (actor, resource, relation) => {

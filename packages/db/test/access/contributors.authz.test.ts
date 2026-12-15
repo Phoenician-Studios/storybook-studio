@@ -1,4 +1,4 @@
-import type { Actor } from "@storybook-studio/policy";
+import { contributorRoles as policyContributorRoles, type Actor } from "@storybook-studio/policy";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -8,11 +8,13 @@ import {
   InvalidInputError,
   listBookContributors,
   setBookContributor,
+  getPageAbilities,
   setBookMode,
+  updatePageText,
   type AccessContext,
   type Database,
 } from "../../src/access";
-import { auditLog, book, contributor, family, page } from "../../src/schema";
+import { auditLog, book, contributor, contributorRoles, family, page } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, ids, revoke, seed } from "./seed";
 
@@ -170,6 +172,35 @@ describe("listBookContributors", () => {
     await expectDenied(() => listBookContributors(as(actors.childB), kidBook), "outside_family");
     await expectDenied(() => listBookContributors(as(admin), kidBook), "staff_not_allowed");
     await expectDenied(() => listBookContributors(as(actors.parentA), "no-such-book"), "not_found");
+  });
+});
+
+describe("roles decide which part of a page a child may change (SS-87)", () => {
+  it("a child on the book only as illustrator can't change the words; as writer they can", async () => {
+    await createOutlinePages(as(actors.childA), kidBook, 12);
+    const [first] = await db.select({ id: page.id }).from(page).where(and(eq(page.bookId, kidBook), eq(page.position, 0)));
+    await setBookContributor(as(actors.parentA), kidBook, sibling, ["illustrator"]);
+    await expectDenied(() => updatePageText(as(actors.siblingA), first!.id, "Synthetic words"), "role_not_allowed");
+    await setBookContributor(as(actors.parentA), kidBook, sibling, ["writer"]);
+    await updatePageText(as(actors.siblingA), first!.id, "Synthetic words");
+    // The family's parent isn't limited by role.
+    await updatePageText(as(actors.parentA), first!.id, "Synthetic parent words");
+  });
+
+  it("getPageAbilities tells the editor which parts the actor may change, and denies other families", async () => {
+    await createOutlinePages(as(actors.childA), kidBook, 12);
+    const [first] = await db.select({ id: page.id }).from(page).where(and(eq(page.bookId, kidBook), eq(page.position, 0)));
+    await setBookContributor(as(actors.parentA), kidBook, sibling, ["illustrator"]);
+    expect(await getPageAbilities(as(actors.siblingA), first!.id)).toEqual({ write: false, illustrate: true });
+    expect(await getPageAbilities(as(actors.childA), first!.id)).toEqual({ write: true, illustrate: true });
+    expect(await getPageAbilities(as(actors.parentA), first!.id)).toEqual({ write: true, illustrate: true });
+    await expectDenied(() => getPageAbilities(as(actors.parentC), first!.id), "outside_family");
+    await expectDenied(() => getPageAbilities(as(admin), first!.id), "staff_not_allowed");
+    await expectDenied(() => getPageAbilities(as(actors.parentA), "no-such-page"), "not_found");
+  });
+
+  it("the policy's roles match the database's", () => {
+    expect([...policyContributorRoles]).toEqual([...contributorRoles]);
   });
 });
 

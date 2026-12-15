@@ -29,7 +29,7 @@ export interface PageDrawingView {
  */
 export async function setPageDrawing(ctx: AccessContext, bucket: MediaBucket, pageId: string, assetId: string): Promise<PageDrawingView> {
   const resource = await loadPageResource(ctx.db, pageId);
-  await authorize(ctx, "page.update", resource, { type: "page", id: pageId });
+  await authorize(ctx, "page.illustrate", resource, { type: "page", id: pageId });
   if (resource === null) throw new Error("authorize() lets a missing page through");
   if (typeof assetId !== "string" || assetId.length === 0 || assetId.length > 64) throw new InvalidInputError("assetId");
 

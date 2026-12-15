@@ -166,6 +166,15 @@ describe("openBookRoom", () => {
     expect(access.canEdit).toBe(true);
   });
 
+  it("allowed per page: a child who only draws this book may change no page's words in the room (SS-87)", async () => {
+    const fam = await familyWithBook();
+    await db.update(contributor).set({ role: "illustrator" }).where(and(eq(contributor.bookId, fam.bookId), eq(contributor.childProfileId, fam.childId)));
+    await startKidMode(auth, db, h(fam.cookie));
+    expect(await signInChild(auth, db, h(fam.cookie), fam.childId, "2468")).toBe("signed_in");
+    const { access } = await openBookRoom(auth, db, h(fam.cookie), fam.bookId);
+    expect(access.pages.map((p) => p.editable)).toEqual([false, false]);
+  });
+
   it("allowed to watch, not to edit: a sibling who isn't a contributor", async () => {
     const fam = await familyWithBook();
     const sibling = await createChildProfile({ db, actor: parent(fam.parentUserId, fam.familyId, true) }, fam.familyId, {

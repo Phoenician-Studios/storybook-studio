@@ -43,6 +43,37 @@ describe("browser text help is off", () => {
   });
 });
 
+describe("contributor roles (SS-87)", () => {
+  it("locks the words for a child who only draws, and says why", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} canWrite={false} />);
+    await waitFor(() => expect(document.querySelector("[contenteditable]")?.getAttribute("contenteditable")).toBe("false"));
+    expect(screen.getByText("You’re drawing this book. Someone else writes the words.")).toBeTruthy();
+  });
+
+  it("offers no spelling changes in words the child can't change", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} canWrite={false} initialText="The dragn flew" />);
+    await waitFor(() => expect(document.querySelector("[contenteditable]")?.textContent).toContain("dragn"));
+    // The word is still underlined, but tapping it offers nothing to change.
+    const flagged = await waitFor(() => {
+      const el = document.querySelector('[data-word="dragn"]');
+      if (!el) throw new Error("not flagged yet");
+      return el;
+    });
+    expect(screen.queryByRole("button", { name: /Spelling hints/ })).toBeNull();
+    fireEvent.click(flagged);
+    expect(screen.queryByRole("button", { name: /dragon/i })).toBeNull();
+    expect(document.querySelector("[contenteditable]")?.textContent).toContain("dragn");
+  });
+
+  it("locks the drawing tools for a child who only writes", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} canDraw={false} />);
+    const el = await textbox();
+    expect(el.getAttribute("contenteditable")).toBe("true");
+    expect(screen.getByText("You’re writing this book. Someone else draws the pictures.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Undo drawing" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
 describe("gentle spellcheck", () => {
   it("underlines a misspelled word and never changes it on its own", async () => {
     render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);

@@ -66,6 +66,8 @@ export function PageEditor({
   initialText,
   savedPictureUrl,
   onLayoutChange,
+  canWrite = true,
+  canDraw = true,
   saveDelayMs = SAVE_DELAY_MS,
   aiPicture,
 }: {
@@ -96,6 +98,10 @@ export function PageEditor({
   savedPictureUrl?: string;
   /** Saves a new layout for the page (SS-70). */
   onLayoutChange?: (layout: LayoutId) => void;
+  /** Whether this person may change the words (SS-87: writer or editor; grown-ups always). */
+  canWrite?: boolean;
+  /** Whether this person may change the picture (SS-87: illustrator or editor; grown-ups always). */
+  canDraw?: boolean;
   saveDelayMs?: number;
   /**
    * An AI version is in the book in place of the child's drawing (SS-86):
@@ -214,7 +220,7 @@ export function PageEditor({
   const shownPicture = pictureCopy ?? savedPictureUrl;
   // While an AI version is in the book (SS-86), the child's drawing is kept
   // untouched under it: no tool, panel, undo or key may change it unseen.
-  const drawingLocked = aiPicture !== undefined;
+  const drawingLocked = aiPicture !== undefined || !canDraw;
   const speller = providedSpeller ?? browserSpeller;
 
   const geometry = pageGeometry(trim, layout);
@@ -294,6 +300,16 @@ export function PageEditor({
         />
       ) : null}
       <div className="flex flex-col items-center gap-3 pb-40">
+        {!canWrite || !canDraw ? (
+          // SS-87: the part of the page that's someone else's job, said plainly.
+          <p className="rounded-full bg-white px-4 py-2 text-[16px] font-bold text-ink">
+            {!canWrite && !canDraw
+              ? "Someone else makes this page. You can look at it."
+              : !canWrite
+                ? "You’re drawing this book. Someone else writes the words."
+                : "You’re writing this book. Someone else draws the pictures."}
+          </p>
+        ) : null}
         <div className="flex items-center gap-2">
           <span className="rounded-full bg-white px-3 py-1.5 text-[14px] font-bold text-ink-muted">
             Layout: {layoutName(layout)}
@@ -369,7 +385,7 @@ export function PageEditor({
                     tool={tool}
                     color={color}
                     selectedId={selected?.id ?? null}
-                    disabled={layerHidden}
+                    disabled={layerHidden || !canDraw}
                     onStroke={(stroke) => change((d) => addItem(d, layerId, stroke))}
                     onPlace={placeCurrent}
                     onFill={(at) => {
@@ -415,6 +431,7 @@ export function PageEditor({
                   content={content}
                   onChange={setContent}
                   speller={speller}
+                  readOnly={!canWrite}
                 />
               </div>
             </div>

@@ -14,6 +14,7 @@ const listPages = vi.fn();
 const getStoryPlan = vi.fn();
 const getChildProfile = vi.fn();
 const loadPagePictureView = vi.fn();
+const getPageAbilities = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: { synthetic: true }, signingSecret: "synthetic" };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
@@ -23,6 +24,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   listPages: (...args: unknown[]) => listPages(...args),
   getStoryPlan: (...args: unknown[]) => getStoryPlan(...args),
   getChildProfile: (...args: unknown[]) => getChildProfile(...args),
+  getPageAbilities: (...args: unknown[]) => getPageAbilities(...args),
 }));
 // The picture state (SS-86): AI versions and signed URLs, each authorized by
 // its data-access function (tested in packages/db and lib/aiVersions).
@@ -70,7 +72,8 @@ function propsOf(html: string) {
 }
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities]) fn.mockReset();
+  getPageAbilities.mockResolvedValue({ write: true, illustrate: true });
   currentChild.mockResolvedValue(null);
   currentParent.mockResolvedValue(null);
   listPages.mockResolvedValue(pages);
@@ -84,6 +87,24 @@ beforeEach(() => {
 });
 
 describe("/books/[bookId]/pages/[number]", () => {
+  it("allowed: a child who only draws this book gets the words locked (SS-87), asked as that child", async () => {
+    currentChild.mockResolvedValue(childA);
+    currentParent.mockResolvedValue(parentA);
+    getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "5-8" });
+    getPageAbilities.mockResolvedValue({ write: false, illustrate: true });
+    const props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(getPageAbilities).toHaveBeenCalledWith({ db, actor: childA }, "page-0");
+    expect(props.page).toMatchObject({ canWrite: false, canDraw: true });
+  });
+
+  it("denied: when the page's abilities can't be read, the route doesn't open", async () => {
+    currentChild.mockResolvedValue(childA);
+    currentParent.mockResolvedValue(parentA);
+    getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "5-8" });
+    getPageAbilities.mockRejectedValue(new AccessDeniedError("outside_family"));
+    await expect(Page({ params: params("book-a", "1") })).rejects.toBeTruthy();
+  });
+
   it("allowed: the kid-mode child opens page 1 of their book, read as that child, with the note, picture and Junior mode", async () => {
     currentChild.mockResolvedValue(childA);
     currentParent.mockResolvedValue(parentA);

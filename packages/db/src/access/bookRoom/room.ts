@@ -110,9 +110,10 @@ async function access(ctx: AccessContext, bookId: string): Promise<BookRoomAcces
       const person = id === null ? undefined : people.get(id);
       return person === undefined ? [] : [person];
     });
-    // The same decision updatePageText makes, per page, without an audit row
-    // for each page the person may only watch.
-    const editable = canEdit && decide(ctx.actor, "page.update", { type: "page", book: room.book, pageId: row.id, credits }).allowed;
+    // The same decision updatePageText makes (`page.write`, SS-87: a child
+    // changes the words only as the book's writer or editor), per page,
+    // without an audit row for each page the person may only watch.
+    const editable = canEdit && decide(ctx.actor, "page.write", { type: "page", book: room.book, pageId: row.id, credits }).allowed;
     return { id: row.id, text: row.text, editable };
   });
   return { canEdit, pages };

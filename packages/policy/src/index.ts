@@ -45,7 +45,10 @@ export { allow, deny, denyReasons, type Decision, type DenyReason } from "./deci
 export { relationTo, type Relation } from "./relation";
 export {
   consentPurposes,
+  contributorRoles,
   familyOf,
+  type ChildRole,
+  type ContributorRole,
   type AssetResource,
   type BookResource,
   type BookRoomResource,

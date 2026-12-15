@@ -1,3 +1,4 @@
+import { can } from "@storybook-studio/policy";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { book, contributor, page, pageLayouts, storyPageCounts, storyPlan } from "../schema";
 import { authorize } from "./authorize";
@@ -68,7 +69,7 @@ export type SavedPageView = PageView & { readonly textCheck: StoryTextCheck };
  */
 export async function updatePageText(ctx: AccessContext, pageId: string, text: string): Promise<SavedPageView> {
   const resource = await loadPageResource(ctx.db, pageId);
-  await authorize(ctx, "page.update", resource, { type: "page", id: pageId });
+  await authorize(ctx, "page.write", resource, { type: "page", id: pageId });
   if (typeof text !== "string" || text.length > maxPageTextLength) throw new InvalidInputError("text");
   if (resource === null) throw new Error("authorize() lets a missing page through");
   await authorizeFlagging(ctx, resource.book, resource.book.bookId);
@@ -150,4 +151,23 @@ export async function createOutlinePages(ctx: AccessContext, bookId: string, sto
     throw error;
   }
   return ctx.db.select(viewColumns).from(page).where(eq(page.bookId, bookId)).orderBy(asc(page.position));
+}
+
+/** What the actor may change on a page (SS-87): its words, its picture. */
+export interface PageAbilities {
+  readonly write: boolean;
+  readonly illustrate: boolean;
+}
+
+/**
+ * Which parts of a page the actor may change, so the editor can lock the
+ * rest (SS-87). Reading it is `page.read`; the answers come from the same
+ * policy rules the saves are authorized with (`page.write`,
+ * `page.illustrate`), so the editor and the server can't disagree.
+ */
+export async function getPageAbilities(ctx: AccessContext, pageId: string): Promise<PageAbilities> {
+  const resource = await loadPageResource(ctx.db, pageId);
+  await authorize(ctx, "page.read", resource, { type: "page", id: pageId });
+  if (resource === null) throw new Error("authorize() lets a missing page through");
+  return { write: can(ctx.actor, "page.write", resource), illustrate: can(ctx.actor, "page.illustrate", resource) };
 }

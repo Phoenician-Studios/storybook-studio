@@ -49,6 +49,7 @@ export function PageTextBox({
   content,
   onChange,
   speller,
+  readOnly = false,
 }: {
   /** The layout's text box, in inches from the page's bleed edge. */
   box: Box;
@@ -56,6 +57,8 @@ export function PageTextBox({
   content: JSONContent | undefined;
   onChange: (content: JSONContent) => void;
   speller: Speller;
+  /** Words someone else writes on this page (SS-87): shown, not changeable. */
+  readOnly?: boolean;
 }) {
   const [measurer] = useState(() => new TextMeasurer());
   const frame = useRef<HTMLDivElement>(null);
@@ -89,6 +92,7 @@ export function PageTextBox({
 
   const editor = useEditor({
     immediatelyRender: false,
+    editable: !readOnly,
     extensions: [
       Document,
       Paragraph,
@@ -116,6 +120,10 @@ export function PageTextBox({
   // Check spelling a moment after typing stops. Results only add underlines.
   const text = useEditorText(editor);
   useEffect(() => {
+    editor?.setEditable(!readOnly);
+  }, [editor, readOnly]);
+
+  useEffect(() => {
     if (!editor) return;
     const timer = setTimeout(async () => {
       const unique = [...new Set(wordsIn(text).map((w) => w.word))];
@@ -142,7 +150,8 @@ export function PageTextBox({
   };
 
   const useSuggestion = (replacement: string) => {
-    if (!editor || !hint) return;
+    // Someone else writes these words (SS-87): commands would still change them.
+    if (!editor || !hint || readOnly) return;
     const { from, to, word } = hint.target;
     // Only replace if the word is still where it was when the child tapped it.
     const inBounds = from >= 0 && to <= editor.state.doc.content.size && from < to;
@@ -198,7 +207,7 @@ export function PageTextBox({
         <p aria-live="polite" className="text-[15px] font-bold text-error">
           {full ? "This page is full. Make it shorter or pick the “Words only” layout." : ""}
         </p>
-        {flaggedCount > 0 && !hint ? (
+        {flaggedCount > 0 && !hint && !readOnly ? (
           <button
             type="button"
             onClick={() => {
@@ -210,7 +219,7 @@ export function PageTextBox({
             Spelling hints ({flaggedCount})
           </button>
         ) : null}
-        {hint ? (
+        {hint && !readOnly ? (
           <WordHelper word={hint.target.word} suggestions={hint.suggestions} onUse={useSuggestion} onKeep={keepWord} />
         ) : null}
       </div>

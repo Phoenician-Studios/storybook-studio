@@ -77,6 +77,8 @@ export async function seed(db: Database): Promise<void> {
   ]);
   await db.insert(contributor).values([
     { id: ids.contribChildA, bookId: ids.bookA, childProfileId: ids.childA, role: "writer" },
+    // Child A also draws book A's pictures (SS-87: page.illustrate needs the illustrator or editor role).
+    { id: "contrib-child-a-illustrator", bookId: ids.bookA, childProfileId: ids.childA, role: "illustrator" },
     { id: ids.contribParentB, bookId: ids.bookA, parentUserId: ids.parentB, role: "writer", invitedByParentUserId: ids.parentA },
   ]);
   await db.insert(page).values([
