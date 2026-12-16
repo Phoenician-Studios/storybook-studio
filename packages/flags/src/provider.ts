@@ -2,9 +2,9 @@ import type { FamilyFlagContext } from "./context";
 import type { FlagKey } from "./flags";
 
 // The seam between the product and the flag vendor (SS-36). The product only
-// ever talks to a FlagProvider; LaunchDarkly sits behind one
-// (./launchdarkly.ts), and tests use the in-memory fake (./fake.ts). No real
-// LaunchDarkly calls in tests or CI.
+// ever talks to a FlagProvider; Cloudflare Flagship sits behind one
+// (./flagship.ts), and tests use the in-memory fake (./fake.ts) or an
+// in-memory Flagship binding. No real Flagship calls in tests or CI.
 
 export interface FlagProvider {
   /**

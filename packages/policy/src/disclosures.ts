@@ -117,6 +117,21 @@ export const disclosures: readonly Disclosure[] = [
       "Our email delivery provider, to send you account emails and the reminders before we delete anything. It receives your email address and those emails, which never include your child’s name, books or drawings.",
   },
   {
+    // SS-169: Cloudflare Flagship, our feature-flag service (staged rollouts
+    // and kill switches), evaluated on the server through a Workers binding.
+    // It receives an opaque key per family (an HMAC-SHA-256 of the family ID
+    // under a server secret, which it can't reverse) and the environment
+    // name. No child, name, email, IP, user agent or raw ID, so no child
+    // information reaches it. Cloudflare is already our host (the `hosting`
+    // row) and acts as our service provider. Interim, pending attorney review.
+    id: "feature_flags",
+    class: "integral",
+    recipient: "Feature-flag service (Cloudflare Flagship), a service provider",
+    data: "An opaque, keyed code for the family and the environment name (no child information)",
+    notice:
+      "Our feature-flag service, to switch features on gradually and off quickly. It receives only a code for your family that it can’t turn back into your account, never your child’s information.",
+  },
+  {
     // Internal operations under §312.2 (security, integrity, legal
     // compliance), so no toggle. These vendors must be service providers on
     // terms that rule out training (SS-53, SS-108).

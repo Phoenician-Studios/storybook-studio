@@ -41,6 +41,13 @@ export interface Bindings {
    */
   readonly aiSettings: Readonly<Record<string, unknown>>;
   /**
+   * Raw settings for feature flags (SS-169), read by flagshipProviderFromEnv
+   * and createFlagEvaluatorFromEnv: APP_ENV (var), FLAG_CONTEXT_SECRET
+   * (secret) and FLAGS (the Cloudflare Flagship binding, absent until its app
+   * exists: then every flag is off). Never log these.
+   */
+  readonly flagSettings: Readonly<Record<string, unknown>>;
+  /**
    * Raw settings for account email (SS-170), read by emailSenderFor
    * (lib/email.ts): APP_ENV (var), PLUNK_SECRET_KEY and EMAIL_FROM
    * (secrets). Never log these.
@@ -100,6 +107,11 @@ export async function getBindings(): Promise<Bindings> {
       AI_GATEWAY_ACCOUNT_ID: raw.AI_GATEWAY_ACCOUNT_ID,
       AI_GATEWAY_TOKEN: raw.AI_GATEWAY_TOKEN,
       FLAG_CONTEXT_SECRET: raw.FLAG_CONTEXT_SECRET,
+    },
+    flagSettings: {
+      APP_ENV: raw.APP_ENV,
+      FLAG_CONTEXT_SECRET: raw.FLAG_CONTEXT_SECRET,
+      FLAGS: raw.FLAGS,
     },
     emailSettings: {
       APP_ENV: raw.APP_ENV,

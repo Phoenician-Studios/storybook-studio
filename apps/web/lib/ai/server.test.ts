@@ -1,15 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The request's AI client (SS-82): the data-access functions are bound to
-// the verified actor, and with no flag provider (until SS-169) every call is
-// refused before any D1 quota or gateway call. Synthetic data only.
+// the verified actor, and the flags come from the Flagship FLAGS binding
+// (SS-169). Without that binding every flag is off; and with no AI vendor
+// enabled (SS-116) every call is refused before any D1 quota or gateway
+// call. Synthetic data only; the Flagship binding is an in-memory fake.
 
 const getBindings = vi.fn();
 const getAiLevelForPage = vi.fn();
 const consumeAiQuota = vi.fn();
 const recordAiUse = vi.fn();
 const recordAiModerationFlag = vi.fn();
+const createServerAiClientSpy = vi.fn();
 vi.mock("@/lib/bindings", () => ({ getBindings: () => getBindings() }));
+vi.mock("@storybook-studio/ai", async (original) => {
+  const real = await original<typeof import("@storybook-studio/ai")>();
+  return {
+    ...real,
+    createServerAiClient: (deps: Parameters<typeof real.createServerAiClient>[0]) => {
+      createServerAiClientSpy(deps);
+      return real.createServerAiClient(deps);
+    },
+  };
+});
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   getAiLevelForPage: (...args: unknown[]) => getAiLevelForPage(...args),
@@ -35,7 +48,7 @@ const settings = {
 
 beforeEach(() => {
   for (const fn of [getBindings, getAiLevelForPage, consumeAiQuota, recordAiUse, recordAiModerationFlag]) fn.mockReset();
-  getBindings.mockResolvedValue({ db, aiSettings: settings });
+  getBindings.mockResolvedValue({ db, aiSettings: settings, flagSettings: { APP_ENV: settings.APP_ENV, FLAG_CONTEXT_SECRET: settings.FLAG_CONTEXT_SECRET } });
   getAiLevelForPage.mockResolvedValue({ aiLevel: "full", scope: { familyId: "fam-a", bookId: "book-a", childProfileId: "child-a" } });
 });
 
@@ -61,7 +74,7 @@ describe("AI client wiring (SS-82)", () => {
     expect(recordAiModerationFlag).toHaveBeenCalledWith({ db, actor: childA }, { pageId: "page-a", feature: "word_helper", category: "profanity", flaggedAt: occurredAt });
   });
 
-  it("refuses every call today (no vendor with signed terms, SS-116; no flag provider, SS-169) before any quota, log or model call", async () => {
+  it("refuses every call today (no vendor with signed terms, SS-116; no FLAGS binding, SS-169) before any quota, log or model call", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const client = await aiClientFor(childA);
     await expect(
@@ -80,5 +93,31 @@ describe("AI client wiring (SS-82)", () => {
     expect(recordAiModerationFlag).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
+  });
+
+  it("asks the Flagship binding for the flags, with only the opaque family key and the environment", async () => {
+    const calls: { flag: string; context: unknown }[] = [];
+    const FLAGS = {
+      getBooleanValue: async (flag: string, _fallback: boolean, context: unknown) => {
+        calls.push({ flag, context });
+        return true;
+      },
+    };
+    getBindings.mockResolvedValue({ db, aiSettings: settings, flagSettings: { APP_ENV: "staging", FLAG_CONTEXT_SECRET: settings.FLAG_CONTEXT_SECRET, FLAGS } });
+    createServerAiClientSpy.mockReset();
+    await aiClientFor(childA);
+    const flags = (createServerAiClientSpy.mock.calls[0]?.[0] as { flags: { isEnabled(flag: string, familyId: string): Promise<boolean> } }).flags;
+    expect(await flags.isEnabled("ai-helpers", "fam-a")).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.flag).toBe("ai-helpers");
+    expect(Object.keys(calls[0]?.context as object).sort()).toEqual(["environment", "targetingKey"]);
+    expect(JSON.stringify(calls[0]?.context)).not.toContain("fam-a");
+  });
+
+  it("turns every flag off when there is no FLAGS binding", async () => {
+    createServerAiClientSpy.mockReset();
+    await aiClientFor(childA);
+    const flags = (createServerAiClientSpy.mock.calls[0]?.[0] as { flags: { isEnabled(flag: string, familyId: string): Promise<boolean> } }).flags;
+    expect(await flags.isEnabled("ai-helpers", "fam-a")).toBe(false);
   });
 });

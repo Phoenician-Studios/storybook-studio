@@ -44,6 +44,10 @@ import { disclosures, retentionSchedule, type RetentionRow } from "@storybook-st
 // among the recipients that provide the service: the parent's address and
 // our emails, never child information. The hosting row no longer names email.
 //
+// interim-12 (SS-169): the feature-flag service (Cloudflare Flagship) gets its
+// own row among the recipients that provide the service: an opaque code per
+// family, never child information.
+//
 // INTERIM, pending attorney review. The content follows the interim legal
 // positions (Confluence, "Interim legal positions (pre-attorney)", SS-112 and
 // SS-53) and the elements §312.4(c)(1) lists. It is still draft copy: counsel
@@ -83,7 +87,7 @@ const optionalRecipients = disclosures.filter((row) => row.class === "separate")
 const neverAllowed = disclosures.filter((row) => row.class === "prohibited").map((row) => row.notice);
 
 export const directNotice: DirectNotice = {
-  version: "direct-notice-2026-12-interim-11",
+  version: "direct-notice-2026-12-interim-12",
   draft: true,
   title: "Notice to parents: what we collect about your child, and why",
   intro:

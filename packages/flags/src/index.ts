@@ -14,3 +14,12 @@ export type { FlagProvider } from "./provider";
 export { allFlagsOff, createFlagEvaluator, defaultFlagTimeoutMs, type FlagEvaluator, type FlagEvaluatorDeps } from "./evaluate";
 export { createInMemoryFlagProvider, type FakeFlagRule, type InMemoryFlagProvider } from "./fake";
 export { createFlagEvaluatorFromEnv, type FlagEnv } from "./config";
+export {
+  createFlagshipProvider,
+  flagshipContext,
+  flagshipProviderFromEnv,
+  isFlagshipBinding,
+  type FlagshipBinding,
+  type FlagshipContext,
+  type FlagshipEnv,
+} from "./flagship";
