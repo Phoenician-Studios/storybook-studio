@@ -29,7 +29,7 @@ The closed list is in `packages/flags/src/flags.ts`. Every flag is a boolean, an
 | `ai-read-aloud` | Rollout | No read-aloud |
 | `ai-magic-polish` | Rollout | No Magic Polish (the child's drawing is untouched) |
 
-To add a flag, put it in `flagDefinitions` with tests, then create it in each environment's Flagship app as a boolean flag whose default variation is **off** (`false`), with no rule that serves `true` until you mean to roll it out (see the owner steps below).
+To add a flag, put it in `flagDefinitions` with tests, then create it in each environment's Flagship app as a boolean flag whose default variation is **off** (`false`), with no rule that serves `true` until you mean to roll it out (see "Managing the flags" below).
 
 ## What Flagship sees
 
@@ -64,30 +64,29 @@ Logs carry the flag key and an error class name only, never the family ID or its
 
 `flagshipProviderFromEnv(env)` reads the `FLAGS` binding. It returns null, so every flag is off, when the Worker has no binding or it isn't a Flagship binding, and it builds one provider per binding (once per isolate).
 
-The binding works through OpenNext: the web app reads it with `getCloudflareContext()` like any other binding. In `npm run dev` (Next.js on Node, Wrangler's platform proxy), `wrangler dev` and the Vitest integration, Flagship bindings use a **local flag store** by default (Wrangler 4.135 or later; we use 4.173). The store starts empty, so every flag gives the default we pass, off, and nothing calls the real Flagship. `wrangler deploy --dry-run` accepts the binding without an account, so `npm run check:worker` keeps working once the bindings are added. Tests use in-memory fakes (`createInMemoryFlagProvider`, or a fake binding), never Flagship.
+The binding works through OpenNext: the web app reads it with `getCloudflareContext()` like any other binding. In `npm run dev` (Next.js on Node, Wrangler's platform proxy), `wrangler dev` and the Vitest integration, Flagship bindings use a **local flag store** by default (Wrangler 4.135 or later; we use 4.173). The store starts empty, so every flag gives the default we pass, off, and nothing calls the real Flagship. `wrangler deploy --dry-run` accepts the binding without an account, so `npm run check:worker` runs with the bindings in place. Tests use in-memory fakes (`createInMemoryFlagProvider`, or a fake binding), never Flagship.
 
-## Status: adapter built, Flagship not enabled (SS-169)
+## Status: wired, every flag off (SS-169)
 
 | Piece | Status |
 |---|---|
 | `FlagProvider` interface, family keyer, evaluator, in-memory fake, browser guard | Done (SS-36; guard widened to every flag vendor in SS-169) |
 | AI access check (D1 level + flags) | Done (SS-36) and wired with the parent screen (SS-82) |
 | Flagship adapter (`createFlagshipProvider`, `flagshipProviderFromEnv`) | Done (SS-169), wired into the web app and the jobs Worker |
-| Flagship apps and flags (dev, staging, production) | **Not created.** Flagship's docs don't state its price or whether it's free on the Workers Free plan (checked 2026-12-16: the docs cover limits, but have no pricing page). We enable nothing whose cost we can't confirm, so the owner confirms the price first (owner steps below) |
-| `FLAGS` bindings in `apps/web/wrangler.jsonc` and `workers/jobs/wrangler.jsonc` | Not added: they need the app IDs |
-| `FLAG_CONTEXT_SECRET` secret | Not set. `wrangler secret put FLAG_CONTEXT_SECRET --env <env>` on both Workers, with the same value for both Workers in one environment and a different value in each environment. Locally, the placeholder is in `apps/web/.dev.vars.example` |
+| Flagship apps | Created by the coordinator with the owner's approval (2026-12-16): `storybook-studio-dev`, `storybook-studio-staging` and `storybook-studio-production`. Each holds the five flags in `flags.ts` as booleans (`off: false`, `on: true`), with default `off`, no rules and the flag disabled, so every flag is off |
+| `FLAGS` bindings | In every environment of `apps/web/wrangler.jsonc` and `workers/jobs/wrangler.jsonc`, one app per environment. The top-level (local) config names the dev app, but locally the binding uses the empty local flag store |
+| `FLAG_CONTEXT_SECRET` secret | **Not set yet.** `wrangler secret put FLAG_CONTEXT_SECRET --env <env>` on both Workers, with the same value for both Workers in one environment and a different value in each environment (`openssl rand -base64 32`). Until it's set, every flag is off whatever Flagship says (SS-181). Locally, the placeholder is in `apps/web/.dev.vars.example` |
+| Pricing | **Not published.** Flagship is in public beta (since 2026-05-26). Its docs have no pricing page and don't say whether it's free on the Workers Free plan, and the API works on our account with no subscription. Revisit before Flagship goes GA (SS-181) |
 
-Until the bindings exist, every flag is off and every AI helper with it. That changes nothing in practice, because no AI vendor is enabled yet either (SS-116).
+Even with the bindings in place, every flag is off: each flag is disabled with default `off`, and the secret isn't set. No AI vendor is enabled yet either (SS-116). Turning a flag on is the owner's call.
 
-### Owner steps to turn Flagship on
+### Managing the flags
 
-Only once Cloudflare confirms that Flagship is free on our plan (or the owner accepts its price). Use only the project's Cloudflare account, and pass it explicitly (`CLOUDFLARE_ACCOUNT_ID`). Needs Wrangler logged in with Flagship read and write.
+Use only the project's Cloudflare account, and pass it explicitly (`CLOUDFLARE_ACCOUNT_ID`). Wrangler needs Flagship read and write.
 
-1. Create one app per environment: `npx wrangler flagship apps create "storybook-studio-dev"`, then the same for `-staging` and `-production`. Note each app ID.
-2. In each app, create every flag in `packages/flags/src/flags.ts` as a boolean flag, default off: `npx wrangler flagship flags create <APP_ID> ai-helpers -V on=true -V off=false --default off --description "<description from flags.ts>"`. Repeat for `ai-story-coach`, `ai-word-helper`, `ai-read-aloud` and `ai-magic-polish`. No targeting rules yet.
-3. Add the binding to every environment of both Workers (Wrangler doesn't inherit bindings): in `apps/web/wrangler.jsonc` and `workers/jobs/wrangler.jsonc`, under `env.dev`, `env.staging` and `env.production`, add `"flagship": [{ "binding": "FLAGS", "app_id": "<that environment's app ID>" }]`. The top-level (local) config can bind the dev app ID; locally it uses the local store. App IDs aren't secrets, but keep them out of Jira and chat anyway. Then run `npm run cf-typegen` in `apps/web` and `npm run check:worker`.
-4. Set the secret: `npx wrangler secret put FLAG_CONTEXT_SECRET --env <env>` for both Workers in each environment (`openssl rand -base64 32`).
-5. Roll out: turn on the `ai-helpers` kill switch, then a feature flag with a rule on `environment`, or a percentage rollout on `targetingKey` (`npx wrangler flagship flags rollout <APP_ID> <flag> --to on --percentage 10 --by targetingKey`). Never target on any other attribute.
+- **New flag:** add it to `flags.ts` with tests, then create it in each environment's app as a boolean with default off: `npx wrangler flagship flags create <APP_ID> <key> -V on=true -V off=false --default off --disabled --description "<description from flags.ts>"`.
+- **Roll out:** enable the `ai-helpers` kill switch, then a feature flag. Use a rule on `environment`, or a percentage rollout bucketed on `targetingKey` (the dashboard's rollout attribute, or `wrangler flagship flags rollout <APP_ID> <flag> --to on --percentage 10 --by targetingKey`). Never target on any other attribute.
+- **Kill switch:** `npx wrangler flagship flags disable <APP_ID> ai-helpers`. Changes reach every location within about 30 seconds.
 
 ## Retention
 

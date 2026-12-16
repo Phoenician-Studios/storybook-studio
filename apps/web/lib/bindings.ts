@@ -43,8 +43,8 @@ export interface Bindings {
   /**
    * Raw settings for feature flags (SS-169), read by flagshipProviderFromEnv
    * and createFlagEvaluatorFromEnv: APP_ENV (var), FLAG_CONTEXT_SECRET
-   * (secret) and FLAGS (the Cloudflare Flagship binding, absent until its app
-   * exists: then every flag is off). Never log these.
+   * (secret) and FLAGS (the Cloudflare Flagship binding; where it's missing,
+   * every flag is off). Never log these.
    */
   readonly flagSettings: Readonly<Record<string, unknown>>;
   /**

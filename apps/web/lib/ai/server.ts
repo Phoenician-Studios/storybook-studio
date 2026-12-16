@@ -26,10 +26,11 @@ import { getBindings } from "@/lib/bindings";
 // AiCallContext from that same actor and the loaded page; the access check
 // refuses a context that names another family, book or child.
 //
-// Flags come from the Cloudflare Flagship `FLAGS` binding (SS-169). Until a
-// Worker environment has that binding, every flag is off; and no AI provider
-// has signed terms yet (SS-116). So today every call is refused. That is the
-// intended state. No moderation classifier is passed: none is signed, so the
+// Flags come from the Cloudflare Flagship `FLAGS` binding (SS-169). Every
+// flag is off today (each is disabled in Flagship, and without the binding or
+// FLAG_CONTEXT_SECRET they are off anyway), and no AI provider has signed
+// terms yet (SS-116). So today every call is refused. That is the intended
+// state. No moderation classifier is passed: none is signed, so the
 // local checks stand alone.
 
 /** Bind the data-access functions to this request's database and verified actor. */
