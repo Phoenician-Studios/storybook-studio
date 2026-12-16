@@ -346,6 +346,14 @@ export const retentionSchedule: readonly RetentionRow[] = [
     deletion: "Deleted automatically, and always with the book or the drawing they were made from",
   },
   {
+    // SS-90: a grown-up's suggestions on a page. Only open ones are stored;
+    // taking or dismissing one deletes it.
+    id: "suggestions",
+    data: "Suggestions grown-ups leave on a page (new words or a note), until your child takes or dismisses them",
+    keptFor: "Until it’s taken or dismissed, and never longer than the page",
+    deletion: "Deleted as soon as it’s taken or dismissed, and with the page, the book or the grown-up’s account",
+  },
+  {
     // SS-121: the book's live editing room (a Durable Object): the shared
     // working copy of the book's words while people edit together, and its
     // version snapshots. Not a copy kept for anything else: the book's pages

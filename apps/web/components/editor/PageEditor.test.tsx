@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { Editor } from "@tiptap/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadTestSpeller } from "@/lib/editor/test-speller";
+import { flushPendingSaves, lockPageWords, replacePageWords } from "@/lib/editor/pendingSaves";
 import { PageEditor } from "./PageEditor";
 import { editorAttributes } from "./PageTextBox";
 
@@ -407,6 +408,207 @@ describe("saving when the child moves on (SS-70)", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     visibility.mockRestore();
     expect(onSaveText).toHaveBeenLastCalledWith("Pip flew home.");
+  });
+});
+
+describe("finishing saves before a suggestion replaces the words (SS-90)", () => {
+  it("sends waiting words and resolves only once that save has landed", async () => {
+    let land: () => void = () => undefined;
+    const onSaveText = vi.fn(
+      () =>
+        new Promise<{ personalInfo: boolean }>((resolve) => {
+          land = () => resolve({ personalInfo: false });
+        }),
+    );
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} onSaveText={onSaveText} saveDelayMs={60_000} />);
+    const editor = await editorOf();
+    await act(async () => {
+      editor.commands.insertContent("Pip flew home.");
+    });
+    let done = false;
+    const flushed = flushPendingSaves().then(() => {
+      done = true;
+    });
+    expect(onSaveText).toHaveBeenLastCalledWith("Pip flew home.");
+    await Promise.resolve();
+    expect(done).toBe(false);
+    await act(async () => {
+      land();
+      await flushed;
+    });
+    expect(done).toBe(true);
+  });
+
+  it("the pause timer doesn't send the same words again after a flush sent them", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const onSaveText = vi.fn(async () => ({ personalInfo: false }));
+      render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} onSaveText={onSaveText} saveDelayMs={1_000} />);
+      const editor = await editorOf();
+      await act(async () => {
+        editor.commands.insertContent("Pip flew home.");
+      });
+      await act(async () => {
+        await flushPendingSaves();
+      });
+      expect(onSaveText).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        vi.advanceTimersByTime(2_000);
+      });
+      expect(onSaveText).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("undoing back to the words in flight replaces newer queued words, so the server ends with what's on screen", async () => {
+    const landers: (() => void)[] = [];
+    const onSaveText = vi.fn(
+      () =>
+        new Promise<{ personalInfo: boolean }>((resolve) => {
+          landers.push(() => resolve({ personalInfo: false }));
+        }),
+    );
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} onSaveText={onSaveText} saveDelayMs={10} />);
+    const editor = await editorOf();
+    await act(async () => {
+      editor.commands.insertContent("A");
+    });
+    await waitFor(() => expect(onSaveText).toHaveBeenCalledTimes(1)); // "A" in flight
+    await act(async () => {
+      editor.commands.insertContent("B");
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }); // "AB" queued behind it
+    await act(async () => {
+      editor.commands.undo();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    await act(async () => {
+      landers.shift()?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      landers.shift()?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(onSaveText.mock.calls.at(-1)).toEqual([editor.getText({ blockSeparator: "\n" })]);
+  });
+
+  it("shows words the server just saved in place, without sending them back or losing the drawing tools' state", async () => {
+    const onSaveText = vi.fn(async () => ({ personalInfo: false }));
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" initialText="Pip woke up." onSaveText={onSaveText} saveDelayMs={10} />);
+    await editorOf();
+    // Editor state that a reload would reset: a layout the child just picked.
+    fireEvent.click(layoutButton("Words only"));
+    await act(async () => {
+      replacePageWords("page-2", "Another page's words.");
+    });
+    expect((await textbox()).textContent).toBe("Pip woke up.");
+    await act(async () => {
+      replacePageWords("page-1", "The dragon flew home.");
+    });
+    await waitFor(async () => expect((await textbox()).textContent).toBe("The dragon flew home."));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(onSaveText).not.toHaveBeenCalled();
+    // The rest of the editor stayed mounted: the layout the child picked is still picked.
+    expect(layoutButton("Words only").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("locking the words stops typing until they're unlocked", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" initialText="Pip woke up." />);
+    await editorOf();
+    let releaseOther: () => void = () => undefined;
+    await act(async () => {
+      releaseOther = lockPageWords("page-2");
+    });
+    expect((await textbox()).getAttribute("contenteditable")).toBe("true");
+    releaseOther();
+    let release: () => void = () => undefined;
+    await act(async () => {
+      release = lockPageWords("page-1");
+    });
+    await waitFor(async () => expect((await textbox()).getAttribute("contenteditable")).toBe("false"));
+    await act(async () => {
+      release();
+    });
+    await waitFor(async () => expect((await textbox()).getAttribute("contenteditable")).toBe("true"));
+  });
+
+  it("after a failed save, going back to those same words saves them again", async () => {
+    let fail = true;
+    const onSaveText = vi.fn(async (_text: string) => {
+      if (fail) throw new Error("offline");
+      return { personalInfo: false };
+    });
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} onSaveText={onSaveText} saveDelayMs={10} />);
+    const editor = await editorOf();
+    await act(async () => {
+      editor.commands.insertContent("Pip flew home.");
+    });
+    // The save of these words has run, and failed, before anything else.
+    await waitFor(() => expect(onSaveText.mock.calls.some(([text]) => text === "Pip flew home.")).toBe(true));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    fail = false;
+    const before = onSaveText.mock.calls.length;
+    // Type a letter and take it back before the pause: the words are the failed ones again.
+    await act(async () => {
+      editor.commands.insertContent("!");
+      const end = editor.state.doc.content.size;
+      editor.commands.deleteRange({ from: end - 2, to: end - 1 });
+    });
+    await act(async () => {
+      await flushPendingSaves();
+    });
+    expect(onSaveText.mock.calls.slice(before)).toEqual([["Pip flew home."]]);
+  });
+
+  it("after a suggestion's words, a failed save falls back to those words, so going back to the old draft saves it", async () => {
+    let fail = false;
+    const onSaveText = vi.fn(async (_text: string) => {
+      if (fail) throw new Error("offline");
+      return { personalInfo: false };
+    });
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" initialText="Old draft." onSaveText={onSaveText} saveDelayMs={10} />);
+    await editorOf();
+    await act(async () => {
+      replacePageWords("page-1", "Suggested words.");
+    });
+    await waitFor(async () => expect((await textbox()).textContent).toBe("Suggested words."));
+    const fresh = await editorOf();
+    fail = true;
+    await act(async () => {
+      fresh.commands.setContent("<p>Suggested words. More</p>", { emitUpdate: true });
+    });
+    await waitFor(() => expect(onSaveText.mock.calls.some(([t]) => t === "Suggested words. More")).toBe(true));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    fail = false;
+    const before = onSaveText.mock.calls.length;
+    // Back to the old draft's words: the server has the suggestion, so this must be saved.
+    await act(async () => {
+      fresh.commands.setContent("<p>Old draft.</p>", { emitUpdate: true });
+    });
+    await act(async () => {
+      await flushPendingSaves();
+    });
+    expect(onSaveText.mock.calls.slice(before)).toEqual([["Old draft."]]);
+  });
+
+  it("resolves at once with nothing waiting or in flight", async () => {
+    const onSaveText = vi.fn(async () => ({ personalInfo: false }));
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} initialText="Pip woke up." onSaveText={onSaveText} saveDelayMs={60_000} />);
+    await editorOf();
+    await flushPendingSaves();
+    expect(onSaveText).not.toHaveBeenCalled();
   });
 });
 

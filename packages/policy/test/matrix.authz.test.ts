@@ -218,6 +218,17 @@ const cases: Case[] = [
   c("page.reassignCredit", parentA, childPage, true, "parent reassigns the page"),
   c("page.reassignCredit", childA, childPage, "child_not_allowed", "child"),
   c("page.reassignCredit", coAuthorB, coAuthorPage, "co_author_not_allowed", "co-author"),
+  // SS-90: suggestions, not overwrites.
+  c("suggestion.create", coAuthorB, childPage, true, "a co-author suggests on a child's page they can't change"),
+  c("suggestion.create", parentA, childPage, true, "the family's parent suggests"),
+  c("suggestion.create", childA, childPage, "child_not_allowed", "children don't leave suggestions"),
+  c("suggestion.create", parentC, childPage, "outside_family", "another family"),
+  c("suggestion.read", childA, childPage, true, "the child reads suggestions on their page"),
+  c("suggestion.read", parentC, childPage, "outside_family", "another family"),
+  c("suggestion.decide", childA, childPage, true, "the page's own child takes or dismisses"),
+  c("suggestion.decide", parentA, childPage, true, "the family's parent may too"),
+  c("suggestion.decide", siblingA, childPage, "not_your_page", "a sibling can't decide on another child's page"),
+  c("suggestion.decide", coAuthorB, childPage, "co_author_not_allowed", "co-authors only suggest"),
 
   // Assets (the R2 objects behind them are served only after this check).
   c("asset.read", childA, bookAssetByChild, true, "book asset, family child"),

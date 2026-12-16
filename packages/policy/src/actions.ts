@@ -107,6 +107,15 @@ export interface ActionResourceMap {
   "page.illustrate": PageResource;
   "page.delete": PageResource;
   "page.reassignCredit": PageResource;
+  /** Leave a suggestion on a page (SS-90): the family's parents and invited co-authors; never children. */
+  "suggestion.create": PageResource;
+  /** Read a page's open suggestions (SS-90): whoever may read the book. */
+  "suggestion.read": PageResource;
+  /**
+   * Take or dismiss a suggestion on a page (SS-90): a child credited on the
+   * page, or the family's parent. Taking new words is also a `page.write`.
+   */
+  "suggestion.decide": PageResource;
   /**
    * Use AI rate-limit quota for one AI helper call on this page (SS-34): the
    * page's family's window and, for a child, the child's own. Whoever may
@@ -386,6 +395,9 @@ const actionList = {
   "page.illustrate": true,
   "page.delete": true,
   "page.reassignCredit": true,
+  "suggestion.create": true,
+  "suggestion.read": true,
+  "suggestion.decide": true,
   "aiQuota.consume": true,
   "aiAccess.read": true,
   "aiUse.record": true,

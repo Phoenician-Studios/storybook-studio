@@ -1,0 +1,89 @@
+// Saves still to land before another action changes the same data (SS-90):
+// taking a suggestion replaces the page's words on the server, so any words
+// the editor hasn't sent yet must be saved first, or they would land after
+// and overwrite the suggestion. Editors register a flush; actions await
+// `flushPendingSaves()` before they run. Client-side only, per tab.
+
+type Flush = () => Promise<void>;
+
+const flushes = new Set<Flush>();
+
+/** Register a flush; returns the function that unregisters it. */
+export function registerPendingSave(flush: Flush): () => void {
+  flushes.add(flush);
+  return () => {
+    flushes.delete(flush);
+  };
+}
+
+/** Send everything waiting and resolve once every save in flight has finished. */
+export async function flushPendingSaves(): Promise<void> {
+  await Promise.all([...flushes].map((flush) => flush()));
+}
+
+type ReplaceWords = (text: string) => void;
+
+// Per page: a late answer for one page never reaches another page's editor.
+const replacers = new Map<string, Set<ReplaceWords>>();
+
+function add<T>(map: Map<string, Set<T>>, pageId: string, value: T): () => void {
+  const set = map.get(pageId) ?? new Set<T>();
+  set.add(value);
+  map.set(pageId, set);
+  return () => {
+    set.delete(value);
+    if (set.size === 0 && map.get(pageId) === set) map.delete(pageId);
+  };
+}
+
+/**
+ * Register how the open editor of `pageId` shows words the server just
+ * saved for it (taking a suggestion, SS-90), in place: no reload, so its
+ * other unsaved work (a drawing) stays. Returns the function that unregisters it.
+ */
+export function registerWordsReplacer(pageId: string, replace: ReplaceWords): () => void {
+  return add(replacers, pageId, replace);
+}
+
+/** Show `text` as `pageId`'s words in its open editor, as already saved. No editor of that page open: nothing. */
+export function replacePageWords(pageId: string, text: string): void {
+  for (const replace of replacers.get(pageId) ?? []) replace(text);
+}
+
+type Lock = (locked: boolean) => void;
+
+const locks = new Map<string, Set<Lock>>();
+// How many holders keep each page's words locked: the words unlock only when all have let go.
+const holders = new Map<string, number>();
+
+/** Register how the open editor of `pageId` stops (and allows again) changes to its words; told the current state at once. */
+export function registerWordsLock(pageId: string, lock: Lock): () => void {
+  lock((holders.get(pageId) ?? 0) > 0);
+  return add(locks, pageId, lock);
+}
+
+function tell(pageId: string): void {
+  const locked = (holders.get(pageId) ?? 0) > 0;
+  for (const lock of locks.get(pageId) ?? []) lock(locked);
+}
+
+/**
+ * Lock `pageId`'s words in its open editor until the returned release is
+ * called. Taking a suggestion (SS-90) holds the lock from before the flush
+ * until its new words are in, so nothing typed meanwhile can be saved over
+ * them. Overlapping holders (two suggestions taken at once) keep the words
+ * locked until the last one lets go. Releasing twice does nothing.
+ */
+export function lockPageWords(pageId: string): () => void {
+  holders.set(pageId, (holders.get(pageId) ?? 0) + 1);
+  tell(pageId);
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    const left = (holders.get(pageId) ?? 1) - 1;
+    if (left > 0) holders.set(pageId, left);
+    else holders.delete(pageId);
+    tell(pageId);
+  };
+}

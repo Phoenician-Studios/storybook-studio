@@ -6,6 +6,8 @@ export const denyReasons = [
   "not_a_contributor",
   /** A child on the book whose roles don't cover this part of a page (SS-87: writer for words, illustrator for pictures, editor for both). */
   "role_not_allowed",
+  /** A child acting on another child's page, for what only the page's own child may do (SS-90: taking a grown-up's suggestion). */
+  "not_your_page",
   /** Children can't do this (buy, share, publish, invite, message, manage the family...). */
   "child_not_allowed",
   /** Invited co-authors can't do this. */

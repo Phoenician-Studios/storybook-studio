@@ -287,8 +287,8 @@ export interface SuggestionText {
 /**
  * Screen a suggestion an adult leaves on a page (product plan §4) before it
  * is saved, and record any flags against the page (field `suggestion`).
- * Suggestions aren't stored yet; the suggestion feature calls this from its
- * save path and stores the text itself. Authorized as `storyText.flag` on the
+ * `createSuggestion` (SS-90) runs the same screen inline, since it must know
+ * whether anything was found (not only personal information) before storing. Authorized as `storyText.flag` on the
  * book; the page must belong to the book.
  */
 export async function screenSuggestionText(ctx: AccessContext, input: SuggestionText): Promise<StoryTextCheck> {
