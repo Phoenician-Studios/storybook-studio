@@ -131,4 +131,12 @@ export interface Env {
   readonly PLUNK_SECRET_KEY?: string;
   /** Secret (SS-170): the sender address, on a domain verified in Plunk. Set with PLUNK_SECRET_KEY, never alone. */
   readonly EMAIL_FROM?: string;
+  /**
+   * The Cloudflare Flagship binding (SS-169), read by flagsFor (src/flags.ts).
+   * One Flagship app per environment (docs/feature-flags.md). Where it's
+   * missing, every flag is off.
+   */
+  readonly FLAGS?: unknown;
+  /** Secret (SS-36): the key for the opaque family flag key. Unset: every flag is off. */
+  readonly FLAG_CONTEXT_SECRET?: string;
 }

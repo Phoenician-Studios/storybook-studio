@@ -9,11 +9,12 @@
 // AI flags below can only turn AI off on top of it, never raise a child above
 // the level their parent chose.
 //
-// Flag keys match the flag keys in LaunchDarkly, one project with an
-// environment per APP_ENV (docs/feature-flags.md).
+// Flag keys match the flag keys in Cloudflare Flagship: one Flagship app per
+// deployed APP_ENV (dev, staging, production), each with every flag below,
+// off by default (docs/feature-flags.md).
 
 export interface FlagDefinition {
-  /** What turning it off does, for the docs and the flag's description in LaunchDarkly. */
+  /** What turning it off does, for the docs and the flag's description in Flagship. */
   readonly description: string;
   /**
    * `killSwitch`: stays on in normal operation and is turned off in an

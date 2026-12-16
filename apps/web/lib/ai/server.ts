@@ -1,6 +1,6 @@
 import { createServerAiClient, type AiClient } from "@storybook-studio/ai";
 import { consumeAiQuota, getAiLevelForPage, recordAiModerationFlag, recordAiUse, type AccessContext } from "@storybook-studio/db/access";
-import { createFlagEvaluatorFromEnv, type FlagProvider } from "@storybook-studio/flags";
+import { createFlagEvaluatorFromEnv, flagshipProviderFromEnv } from "@storybook-studio/flags";
 import type { Actor } from "@storybook-studio/policy";
 import { getBindings } from "@/lib/bindings";
 
@@ -26,13 +26,12 @@ import { getBindings } from "@/lib/bindings";
 // AiCallContext from that same actor and the loaded page; the access check
 // refuses a context that names another family, book or child.
 //
-// No flag provider exists until SS-169 (every flag off) and no provider has
-// signed terms (SS-116), so today every call is refused. That is the
-// intended state. No moderation classifier is passed: none is signed, so the
+// Flags come from the Cloudflare Flagship `FLAGS` binding (SS-169). Every
+// flag is off today (each is disabled in Flagship, and without the binding or
+// FLAG_CONTEXT_SECRET they are off anyway), and no AI provider has signed
+// terms yet (SS-116). So today every call is refused. That is the intended
+// state. No moderation classifier is passed: none is signed, so the
 // local checks stand alone.
-
-/** The flag provider. None until the LaunchDarkly adapter lands (SS-169): every flag is off. */
-const flagProvider: FlagProvider | null = null;
 
 /** Bind the data-access functions to this request's database and verified actor. */
 export function aiDataAccessFor(access: AccessContext) {
@@ -46,10 +45,11 @@ export function aiDataAccessFor(access: AccessContext) {
 
 /** The AI client for `actor` (from the verified session) on this request. */
 export async function aiClientFor(actor: Actor): Promise<AiClient> {
-  const { db, aiSettings } = await getBindings();
+  const { db, aiSettings, flagSettings } = await getBindings();
   return createServerAiClient({
     env: aiSettings,
-    flags: await createFlagEvaluatorFromEnv(aiSettings, flagProvider),
+    // Null without a FLAGS binding: then every flag, and every AI helper, is off.
+    flags: await createFlagEvaluatorFromEnv(flagSettings, flagshipProviderFromEnv(flagSettings)),
     data: aiDataAccessFor({ db, actor }),
   });
 }

@@ -36,11 +36,10 @@ STAFF_AUTH_SECRET=replace-with-a-different-openssl-rand-base64-32
 # Deployed environments: `wrangler secret put FLAG_CONTEXT_SECRET --env <env>`,
 # a different value in each. Without it, every flag is off (and so is all AI).
 FLAG_CONTEXT_SECRET=replace-with-openssl-rand-base64-32
-# LaunchDarkly server-side SDK key for this environment. Not used yet: the
-# LaunchDarkly adapter is pending (docs/feature-flags.md, "Status"). Deployed
-# environments: `wrangler secret put LAUNCHDARKLY_SDK_KEY --env <env>`. Never
-# commit a real key or paste it in chat, Jira or a PR.
-LAUNCHDARKLY_SDK_KEY=replace-with-launchdarkly-sdk-key
+# Flags come from the Cloudflare Flagship `FLAGS` binding in wrangler.jsonc,
+# not a key: there is no flag-vendor secret. Locally the binding uses an
+# empty local flag store, so every flag is off; add local flags with
+# `npx wrangler flagship flags create <APP_ID> <key> --local` (docs/feature-flags.md).
 
 # Email to parents through Plunk (SS-170). See docs/email.md.
 # Not used locally: with APP_ENV=local the verification email goes to

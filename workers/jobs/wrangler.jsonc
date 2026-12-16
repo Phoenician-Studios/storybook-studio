@@ -94,6 +94,12 @@
   ],
   // Per-rule counts of the retention sweep (SS-115): Workers Analytics Engine,
   // no IDs (packages/observability jobMetrics.ts). Created on first write.
+  // Feature flags (SS-169): the Cloudflare Flagship app for this environment.
+  // Locally the binding uses an empty local flag store, never this app, so every
+  // flag is off (docs/feature-flags.md). App IDs aren't secrets.
+  "flagship": [
+    { "binding": "FLAGS", "app_id": "de835fc1-4a17-449c-a81e-14ab6ad12b62" }
+  ],
   "analytics_engine_datasets": [
     {
       "binding": "RETENTION_METRICS",
@@ -229,6 +235,10 @@
       ],
       // Per-rule counts of the retention sweep (SS-115): Workers Analytics Engine,
       // no IDs (packages/observability jobMetrics.ts). Created on first write.
+      // Flagship app storybook-studio-dev (SS-169).
+      "flagship": [
+        { "binding": "FLAGS", "app_id": "de835fc1-4a17-449c-a81e-14ab6ad12b62" }
+      ],
       "analytics_engine_datasets": [
         {
           "binding": "RETENTION_METRICS",
@@ -364,6 +374,10 @@
       ],
       // Per-rule counts of the retention sweep (SS-115): Workers Analytics Engine,
       // no IDs (packages/observability jobMetrics.ts). Created on first write.
+      // Flagship app storybook-studio-staging (SS-169).
+      "flagship": [
+        { "binding": "FLAGS", "app_id": "dccd6079-1186-4a13-9900-8233ae1abf87" }
+      ],
       "analytics_engine_datasets": [
         {
           "binding": "RETENTION_METRICS",
@@ -499,6 +513,10 @@
       ],
       // Per-rule counts of the retention sweep (SS-115): Workers Analytics Engine,
       // no IDs (packages/observability jobMetrics.ts). Created on first write.
+      // Flagship app storybook-studio-production (SS-169).
+      "flagship": [
+        { "binding": "FLAGS", "app_id": "6f5269fb-c3d9-40dd-b242-ddc8c5aed146" }
+      ],
       "analytics_engine_datasets": [
         {
           "binding": "RETENTION_METRICS",

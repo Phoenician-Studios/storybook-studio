@@ -8,9 +8,10 @@ import type { FlagProvider } from "./provider";
 // closed: without APP_ENV, the FLAG_CONTEXT_SECRET secret or a provider,
 // every flag is off.
 //
-// The provider is passed in, not built here. Until the LaunchDarkly adapter
-// lands (docs/feature-flags.md, "Status"), no deployed Worker has one, so
-// every flag is off and with it every AI helper.
+// The provider is passed in, not built here: Workers pass
+// `flagshipProviderFromEnv(env)` (./flagship.ts), which is null until the
+// Worker has a Flagship `FLAGS` binding (docs/feature-flags.md, "Status").
+// Without one, every flag is off and with it every AI helper.
 
 export interface FlagEnv {
   readonly APP_ENV?: unknown;

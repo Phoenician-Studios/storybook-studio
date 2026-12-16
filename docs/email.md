@@ -57,7 +57,7 @@ Sources: [Terms of Service](https://www.useplunk.com/terms), [Privacy Policy](ht
 
 **Conclusion (interim):** nothing rules Plunk out. It doesn't sell, advertise with or (under its terms) train on our data, and it hosts in the EU under a DPA that comes with the Terms. Conditions: no child content in any email (already true and tested), tracking Disabled, contact deletion (SS-180, done), and the attorney's review of the DPA (US coverage, an express no-training clause) and of the sampled AI screening.
 
-The disclosures table lists Plunk as an integral service provider (`parent_email`, `packages/policy/src/disclosures.ts`) because it receives parents' addresses, though no child information. That row changed the direct notice, now `direct-notice-2026-12-interim-11`.
+The disclosures table lists Plunk as an integral service provider (`parent_email`, `packages/policy/src/disclosures.ts`) because it receives parents' addresses, though no child information. That row changed the direct notice to `direct-notice-2026-12-interim-11`.
 
 ## Retention at Plunk (SS-180)
 
