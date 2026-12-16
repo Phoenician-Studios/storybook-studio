@@ -210,7 +210,7 @@ export {
   type PageAiVersions,
   type ShownPicture,
 } from "./aiVersions";
-export { aiCreditFeatures, aiUseFeatures, moderationCategories } from "../schema/enums";
+export { aiCreditFeatures, aiUseFeatures, moderationCategories, suggestionStickers } from "../schema/enums";
 export {
   checkDeletionWindow,
   keepDraft,
@@ -218,6 +218,7 @@ export {
   purgeExpiredSessions,
   purgeIdleAiVersions,
   purgeExpiredPrintFiles,
+  purgeDecidedSuggestions,
   purgeStaffAuthRecords,
   type StaffAuthPurgeResult,
   purgeInactiveAccounts,
@@ -354,4 +355,13 @@ export {
   type BookMode,
   type ContributorRole,
 } from "./contributors";
+export {
+  createSuggestion,
+  decideSuggestion,
+  listSuggestions,
+  type NewSuggestion,
+  type SuggestionKind,
+  type SuggestionSticker,
+  type SuggestionView,
+} from "./suggestions";
 export { listPageCredits, reassignPageCredit, type CreditPart, type PageCreditsView } from "./credits";

@@ -15,6 +15,7 @@ import {
   purgeNarrationOff,
   purgeRawUploads,
   purgeResolvedModerationFlags,
+  purgeDecidedSuggestions,
   purgeStaffAuthRecords,
   purgeUntouchedDrafts,
   purgeWithdrawnChildData,
@@ -400,6 +401,17 @@ export const moderationFlagsRule: RetentionRule = {
   },
 };
 
+/** Suggestions taken or dismissed while their family was on legal hold, once the hold ends (SS-90). */
+export const suggestionsRule: RetentionRule = {
+  name: "suggestions",
+  enforces: ["suggestions"],
+  async run(ctx) {
+    const r = await purgeDecidedSuggestions(accessFor(ctx));
+    logHeld(ctx, "suggestions", r.held, 0);
+    return { deleted: r.deleted, held: r.held };
+  },
+};
+
 /** Expired parent sessions, kid-mode sessions, tokens and PIN attempts (SS-115, SS-64, SS-65). */
 export const signInRecordsRule: RetentionRule = {
   name: "sign-in-records",
@@ -464,6 +476,7 @@ export const retentionRules: readonly RetentionRule[] = [
   aiVersionsRule,
   printFilesRule,
   moderationFlagsRule,
+  suggestionsRule,
   signInRecordsRule,
   staffAuthRecordsRule,
   aiQuotaWindowsRule,

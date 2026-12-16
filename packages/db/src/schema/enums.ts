@@ -281,3 +281,12 @@ export const staffAuthEventKinds = [
 
 /** How a staff sign-in passed its second factor (SS-171). */
 export const staffSecondFactorMethods = ["totp", "recovery_code"] as const;
+
+/**
+ * What a grown-up's suggestion on a page is (SS-90): new words for the page
+ * the child can take, or a note (with an optional sticker) the child reads.
+ */
+export const suggestionKinds = ["words", "note"] as const;
+
+/** The stickers a grown-up can put on a note (SS-90). Preset keys only. */
+export const suggestionStickers = ["star", "heart", "lightbulb", "question", "thumbs_up"] as const;

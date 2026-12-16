@@ -39,6 +39,7 @@ const coreTables = [
   "ai_quota_window",
   "ai_use_log",
   "ai_version",
+  "suggestion",
   "retention_warning",
   "legal_hold",
   "legal_hold_event",

@@ -179,6 +179,10 @@ export async function createOutlinePages(ctx: AccessContext, bookId: string, sto
 export interface PageAbilities {
   readonly write: boolean;
   readonly illustrate: boolean;
+  /** May leave a suggestion here (SS-90: grown-ups). */
+  readonly suggest: boolean;
+  /** May take or dismiss suggestions here (SS-90: the page's own child, or the family's parent). */
+  readonly decideSuggestions: boolean;
 }
 
 /**
@@ -191,5 +195,10 @@ export async function getPageAbilities(ctx: AccessContext, pageId: string): Prom
   const resource = await loadPageResource(ctx.db, pageId);
   await authorize(ctx, "page.read", resource, { type: "page", id: pageId });
   if (resource === null) throw new Error("authorize() lets a missing page through");
-  return { write: can(ctx.actor, "page.write", resource), illustrate: can(ctx.actor, "page.illustrate", resource) };
+  return {
+    write: can(ctx.actor, "page.write", resource),
+    illustrate: can(ctx.actor, "page.illustrate", resource),
+    suggest: can(ctx.actor, "suggestion.create", resource),
+    decideSuggestions: can(ctx.actor, "suggestion.decide", resource),
+  };
 }

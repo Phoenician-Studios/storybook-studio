@@ -191,9 +191,10 @@ describe("roles decide which part of a page a child may change (SS-87)", () => {
     await createOutlinePages(as(actors.childA), kidBook, 12);
     const [first] = await db.select({ id: page.id }).from(page).where(and(eq(page.bookId, kidBook), eq(page.position, 0)));
     await setBookContributor(as(actors.parentA), kidBook, sibling, ["illustrator"]);
-    expect(await getPageAbilities(as(actors.siblingA), first!.id)).toEqual({ write: false, illustrate: true });
-    expect(await getPageAbilities(as(actors.childA), first!.id)).toEqual({ write: true, illustrate: true });
-    expect(await getPageAbilities(as(actors.parentA), first!.id)).toEqual({ write: true, illustrate: true });
+    // The page is child A's (the outline credited them), so only child A or the parent decides suggestions; only grown-ups suggest.
+    expect(await getPageAbilities(as(actors.siblingA), first!.id)).toEqual({ write: false, illustrate: true, suggest: false, decideSuggestions: false });
+    expect(await getPageAbilities(as(actors.childA), first!.id)).toEqual({ write: true, illustrate: true, suggest: false, decideSuggestions: true });
+    expect(await getPageAbilities(as(actors.parentA), first!.id)).toEqual({ write: true, illustrate: true, suggest: true, decideSuggestions: true });
     await expectDenied(() => getPageAbilities(as(actors.parentC), first!.id), "outside_family");
     await expectDenied(() => getPageAbilities(as(admin), first!.id), "staff_not_allowed");
     await expectDenied(() => getPageAbilities(as(actors.parentA), "no-such-page"), "not_found");

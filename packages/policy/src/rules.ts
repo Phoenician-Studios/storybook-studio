@@ -2,7 +2,7 @@ import type { Action, ResourceFor } from "./actions";
 import type { Actor } from "./actors";
 import { allow, deny, type Decision, type DenyReason } from "./decision";
 import { isContributor, personOf, samePerson, type Relation } from "./relation";
-import type { BookResource, BookRoomResource, ConsentPurpose, ContributorRole, FamilyScope, PersonRef } from "./resources";
+import type { BookResource, BookRoomResource, ConsentPurpose, ContributorRole, FamilyScope, PageResource, PersonRef } from "./resources";
 
 // The rules, one per action. Deny is the default everywhere: a rule allows
 // only the relations it names. Checks every action gets before its rule
@@ -80,6 +80,28 @@ function readBook(book: BookResource, relation: Relation): Decision {
     case "outsider":
       return deny("outside_family");
   }
+}
+
+/**
+ * Leaving a suggestion (SS-90): grown-ups working on the book (its family's
+ * parents, invited co-authors). Children don't leave suggestions.
+ */
+function suggest(actor: Actor, page: PageResource, relation: Relation): Decision {
+  if (relation === "familyChild") return deny("child_not_allowed");
+  return contributeToBook(actor, page.book, relation);
+}
+
+/**
+ * Taking or dismissing a suggestion (SS-90): the child whose page it is (a
+ * child credited on it), or the family's parent, who may also edit the page
+ * directly (Clement, 2026-12-16). Co-authors only suggest.
+ */
+function decideSuggestion(actor: Actor, page: PageResource, relation: Relation): Decision {
+  if (relation === "familyParent") return allow;
+  if (relation !== "familyChild") return deny(notAllowed[relation]);
+  const me = personOf(actor);
+  const mine = me !== null && page.credits.some((c) => c.kind === "child" && me.kind === "child" && c.childProfileId === me.childProfileId);
+  return mine ? allow : deny("not_your_page");
 }
 
 /** Staff, on a book while it is under staff review (SS-110). Everyone else is denied. */
@@ -242,6 +264,9 @@ export const rules: Rules = {
   "page.delete": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
   // Credits are generated from pages; to change one, a parent reassigns the page (CLAUDE.md).
   "page.reassignCredit": parentOnly(pageFamily),
+  "suggestion.create": (actor, resource, relation) => suggest(actor, resource, relation),
+  "suggestion.read": (_actor, resource, relation) => readBook(resource.book, relation),
+  "suggestion.decide": (actor, resource, relation) => decideSuggestion(actor, resource, relation),
   // AI quota for a call on a page (SS-34): whoever may change the page. VPC
   // (childDataActions) and ai_features (disclosures.ts) are checked in decide.
   "aiQuota.consume": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),

@@ -5,6 +5,7 @@ import {
   getPageAbilities,
   getStoryPlan,
   listPages,
+  listSuggestions,
   type AccessContext,
   type PageView,
 } from "@storybook-studio/db/access";
@@ -12,6 +13,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { BookPageEditor } from "@/components/editor/BookPageEditor";
 import type { EditorMode } from "@/components/editor/PageEditor";
+import { PageSuggestions } from "@/components/editor/PageSuggestions";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { loadPagePictureView } from "@/lib/aiVersions/view";
@@ -31,8 +33,15 @@ const DEFAULT_TRIM: TrimId = "hardcover_8_5x8_5";
 // `loadPagePictureView` (AI versions and signed URLs, each authorized), and saving goes through the page server actions
 // (`page.update`). Someone else's book, a missing book and a page number out
 // of range all show "not found".
-export default async function BookPage({ params }: { params: Promise<{ bookId: string; number: string }> }) {
+export default async function BookPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ bookId: string; number: string }>;
+  searchParams?: Promise<{ suggestion?: string }>;
+}) {
   const { bookId, number } = await params;
+  const query = (await searchParams) ?? {};
   const actor = (await currentChild()) ?? (await currentParent());
   if (!actor) redirect("/kids");
   const position = Number(number) - 1;
@@ -53,7 +62,11 @@ export default async function BookPage({ params }: { params: Promise<{ bookId: s
   // The page's picture as the book shows it (SS-86): the child's original,
   // and the AI version chosen for the book, if any, which the editor shows
   // over the drawing with its label and the one-tap "Keep my drawing".
-  const [picture, abilities] = await Promise.all([loadPagePictureView(ctx, media, page.id), getPageAbilities(ctx, page.id)]);
+  const [picture, abilities, suggestions] = await Promise.all([
+    loadPagePictureView(ctx, media, page.id),
+    getPageAbilities(ctx, page.id),
+    listSuggestions(ctx, page.id),
+  ]);
   const savedPictureUrl = picture.originalImageUrl ?? undefined;
   const shownVersion = picture.versions.find((v) => v.id === picture.shownVersionId);
 
@@ -94,6 +107,16 @@ export default async function BookPage({ params }: { params: Promise<{ bookId: s
           aiPicture: shownVersion ? { imageUrl: shownVersion.imageUrl, label: shownVersion.label } : undefined,
           note,
         }}
+      />
+      <PageSuggestions
+        bookId={bookId}
+        pageId={page.id}
+        number={position + 1}
+        suggestions={suggestions}
+        canSuggest={abilities.suggest}
+        canDecide={abilities.decideSuggestions}
+        canTakeWords={abilities.decideSuggestions && abilities.write}
+        outcome={typeof query.suggestion === "string" ? query.suggestion : undefined}
       />
     </main>
   );

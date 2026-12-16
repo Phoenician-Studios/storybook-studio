@@ -15,6 +15,7 @@ import {
   type StickerKind,
   type Tool,
 } from "@/lib/drawing/types";
+import { registerPendingSave, registerWordsLock, registerWordsReplacer } from "@/lib/editor/pendingSaves";
 import { plainText } from "@/lib/editor/plainText";
 import type { Speller } from "@/lib/editor/speller";
 import { AiPictureOverlay } from "@/components/ai/AiPictureOverlay";
@@ -69,6 +70,7 @@ export function PageEditor({
   canWrite = true,
   canDraw = true,
   saveDelayMs = SAVE_DELAY_MS,
+  pageId = "",
   aiPicture,
 }: {
   trim: TrimId;
@@ -103,6 +105,8 @@ export function PageEditor({
   /** Whether this person may change the picture (SS-87: illustrator or editor; grown-ups always). */
   canDraw?: boolean;
   saveDelayMs?: number;
+  /** The page this editor edits, so words saved for it elsewhere (a suggestion taken, SS-90) reach only it. */
+  pageId?: string;
   /**
    * An AI version is in the book in place of the child's drawing (SS-86):
    * shown with its "AI helper" label and the one-tap undo. The drawing stays
@@ -112,6 +116,10 @@ export function PageEditor({
 }) {
   const [layout, setLayout] = useState<LayoutId>(initialLayout);
   const [content, setContent] = useState<JSONContent | undefined>(() => (initialText ? textToContent(initialText) : undefined));
+  // Bumped when words saved elsewhere replace the text box's (SS-90), so it reloads them.
+  const [textVersion, setTextVersion] = useState(0);
+  // Locked while a suggestion's words are being put in (SS-90).
+  const [wordsLocked, setWordsLocked] = useState(false);
   // The prompt shows when a save finds personal information, and stays away
   // once dismissed until a save finds none and a later one finds some again.
   const [personalInfo, setPersonalInfo] = useState<"none" | "showing" | "dismissed">("none");
@@ -125,6 +133,12 @@ export function PageEditor({
   // for the newest words moves the prompt.
   const inFlight = useRef(false);
   const queued = useRef<string | null>(null);
+  // Waiting for every save to finish (flushPendingSaves, SS-90).
+  const settled = useRef<(() => void)[]>([]);
+  // The words the server has (or is getting): the opening words, then each one sent.
+  const lastSent = useRef<string | null>(null);
+  // The last words a save confirmed (null: none yet, the opening words stand).
+  const confirmed = useRef<string | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -136,15 +150,21 @@ export function PageEditor({
     const start = (text: string) => {
       const save = saveRef.current;
       if (save === undefined) return;
+      lastSent.current = text;
       inFlight.current = true;
       save(text)
         .then(
           (result) => {
+            confirmed.current = text;
             if (!mounted.current || queued.current !== null) return;
             setPersonalInfo((was) => (!result.personalInfo ? "none" : was === "dismissed" ? "dismissed" : "showing"));
           },
-          // A failed save leaves the words on screen; the next change tries again.
-          () => undefined,
+          // A failed save leaves the words on screen; the next change tries
+          // again. The server still has the last confirmed words, so going
+          // back to these words must save them again.
+          () => {
+            lastSent.current = confirmed.current;
+          },
         )
         .finally(() => {
           inFlight.current = false;
@@ -152,6 +172,7 @@ export function PageEditor({
           queued.current = null;
           // Newer words still go after the editor closes (the child moved to another page).
           if (next !== null) start(next);
+          else for (const resolve of settled.current.splice(0)) resolve();
         });
     };
     if (inFlight.current) queued.current = first;
@@ -164,8 +185,18 @@ export function PageEditor({
   useEffect(() => {
     if (content === undefined || content === openedContent || saveRef.current === undefined) return;
     const text = plainText(content);
+    // The editor normalizing the opening words, or a change undone before
+    // its save, leaves the words the server already has: nothing to send.
+    if (lastSent.current === null && openedContent !== undefined) lastSent.current = plainText(openedContent);
+    // What the server ends up with: the newest words waiting behind a save in flight, else the last sent.
+    if (text === (queued.current ?? lastSent.current)) {
+      waitingText.current = null;
+      return;
+    }
     waitingText.current = text;
     const timer = setTimeout(() => {
+      // A flush (or the tab hiding) may have sent these words already.
+      if (waitingText.current !== text) return;
       waitingText.current = null;
       runSave(text);
     }, saveDelayMs);
@@ -182,12 +213,33 @@ export function PageEditor({
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", sendWaiting);
+    // Before another action replaces the words (taking a suggestion, SS-90):
+    // send what's waiting and wait until every save has landed.
+    const unregister = registerPendingSave(() => {
+      sendWaiting();
+      if (!inFlight.current) return Promise.resolve();
+      return new Promise<void>((resolve) => settled.current.push(resolve));
+    });
+    // Words the server just saved for this page (a suggestion taken): show
+    // them as saved, so they aren't sent back. Only the text box reloads.
+    const unregisterWords = registerWordsReplacer(pageId, (text) => {
+      waitingText.current = null;
+      // The server saved these words: they're both sent and confirmed.
+      lastSent.current = text;
+      confirmed.current = text;
+      setContent(textToContent(text));
+      setTextVersion((v) => v + 1);
+    });
+    const unregisterLock = registerWordsLock(pageId, setWordsLocked);
     return () => {
+      unregister();
+      unregisterWords();
+      unregisterLock();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", sendWaiting);
       sendWaiting();
     };
-  }, [runSave]);
+  }, [runSave, pageId]);
   const [history, setHistory] = useState<History>(() => startHistory(emptyDrawing));
   const [tool, setTool] = useState<Tool>("crayon");
   const [color, setColor] = useState<string>(crayonColors[0].value);
@@ -425,13 +477,13 @@ export function PageEditor({
             <div className="pointer-events-none absolute" style={{ left: -BLEED_IN * pxPerIn, top: -BLEED_IN * pxPerIn, right: 0, bottom: 0 }}>
               <div className="relative h-full w-full">
                 <PageTextBox
-                  key={layout}
+                  key={`${layout}-${textVersion}`}
                   box={geometry.text}
                   pxPerIn={pxPerIn}
                   content={content}
                   onChange={setContent}
                   speller={speller}
-                  readOnly={!canWrite}
+                  readOnly={!canWrite || wordsLocked}
                 />
               </div>
             </div>

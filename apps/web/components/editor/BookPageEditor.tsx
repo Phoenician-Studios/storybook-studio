@@ -87,6 +87,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
       ) : null}
       <PageEditor
         key={page.pageId}
+        pageId={page.pageId}
         trim={trim}
         mode={mode}
         initialLayout={page.layout}

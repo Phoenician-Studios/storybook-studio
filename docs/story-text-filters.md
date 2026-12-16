@@ -11,7 +11,7 @@ Interim, pending attorney review. **[ATTORNEY]**
 | Page text | `updatePageText` | `page_text` (with the page) |
 | Book title | `updateBookTitle` | `book_title` |
 | Cover title, back-cover blurb, dedication | `updateCoverText` | `cover_title`, `back_blurb`, `dedication` |
-| A suggestion an adult leaves on a page | `screenSuggestionText`, called by the suggestion feature before it saves | `suggestion` (with the page) |
+| A suggestion an adult leaves on a page | `createSuggestion` (SS-90) scans it before storing; anything found records the flags and the suggestion is never stored, so the child never sees it (`screenSuggestionText` does the same screen without storing) | `suggestion` (with the page) |
 
 Everything is scanned again in the release gate (`checkBookForRelease`) before a book is approved for print, shared or published. That also catches text written before the filter existed.
 
