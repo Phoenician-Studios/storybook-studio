@@ -69,6 +69,24 @@ describe("useDrawingAutosave", () => {
     expect(render).toHaveBeenLastCalledWith(expect.anything(), "hardcover_8_5x8_5", "picture_top", picture);
   });
 
+  it("keeps the picture it opened on when the page re-renders with a newer picture URL (SS-76)", async () => {
+    loadBase.mockClear();
+    const save = vi.fn(async () => true);
+    const hook = renderHook(
+      ({ drawing, baseUrl }) => useDrawingAutosave({ drawing, trim: "hardcover_8_5x8_5", layout: "picture_top", save, baseUrl, render, loadBase }),
+      { initialProps: { drawing: emptyDrawing, baseUrl: "/media/token-1" as string | undefined } },
+    );
+    const one = withSun(emptyDrawing, "a");
+    hook.rerender({ drawing: one, baseUrl: "/media/token-1" });
+    await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
+    // The page re-rendered in place (history opened): the URL now points at the drawing just saved.
+    hook.rerender({ drawing: withSun(one, "b"), baseUrl: "/media/token-2" });
+    await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
+    expect(loadBase).toHaveBeenCalledTimes(1);
+    expect(loadBase).toHaveBeenCalledWith("/media/token-1");
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
   it("saves nothing when the saved picture can't be loaded, so it's never lost", async () => {
     const save = vi.fn(async () => true);
     const hook = setup(save, emptyDrawing, "/media/expired", vi.fn(async () => Promise.reject(new Error("gone"))));

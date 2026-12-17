@@ -125,7 +125,15 @@ export function useDrawingAutosave({
     latest.current = { save, trim, render };
   }, [save, trim, render]);
 
+  // The picture underneath is the one the editor opened on, for the whole
+  // session: a later URL for the page's picture (the page re-rendered in
+  // place, for example opening its history, SS-76, or taking a suggestion)
+  // already holds this session's objects, so drawing it under them again
+  // would bake them in twice.
+  const baseStarted = useRef(false);
   useEffect(() => {
+    if (baseStarted.current) return;
+    baseStarted.current = true;
     if (baseUrl === undefined) {
       base.current = Promise.resolve(undefined);
       return;
