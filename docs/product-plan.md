@@ -101,7 +101,7 @@ Guardrails: the model only works from the child's own drawing or text. Child con
 ### 3.5 Preview and approval
 - A **3D flipbook preview** that matches the print exactly, with trim and bleed guides only on the preflight screen.
 - **Preflight checks:** low-resolution images, text too close to the edge, empty pages, page count matching the print format.
-- **Parent approval gate** before anything is printed or shared. It's unlocked with a separate 4-digit **grown-up PIN**, set at sign-up and changed in Settings, rather than the account password. The PIN is quick on a shared iPad and kids are less likely to know it.
+- **Parent approval gate** before anything is printed or shared. It's unlocked with a separate 4-digit **grown-up PIN**, set at sign-up and changed in Settings, rather than the account password. The PIN is quick on a shared iPad and kids are less likely to know it. Since SS-96 (2026-12-17) a book goes draft → review (the child or parent sends it) → approved (the parent, with the PIN, once the words and print checks pass); approval is audited, and any change to what the book prints sends it back to review ([approval.md](approval.md)).
 
 ---
 

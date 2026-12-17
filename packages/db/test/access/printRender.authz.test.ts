@@ -123,6 +123,9 @@ afterAll(async () => {
   await dispose();
 });
 
+/** The parent approves the book as it is now: any change to its pages sends it back to review (SS-96). */
+const approveAsIs = () => db.update(book).set({ status: "approved" }).where(eq(book.id, ids.bookA));
+
 beforeEach(async () => {
   await db.delete(printJob);
   await db.delete(moderationFlag);
@@ -143,6 +146,7 @@ describe("startPrintRender", () => {
   it("allowed: the print job claims an approved book's job and loads its pages in order, the drawings as bytes", async () => {
     await drawing("d-child");
     await db.update(page).set({ drawingAssetId: "d-child" }).where(eq(page.id, ids.childPage));
+    await approveAsIs();
     const start = await startPrintRender(as(printer), bucket, jobA);
     expect(start.kind).toBe("render");
     if (start.kind !== "render") return;
@@ -181,6 +185,7 @@ describe("startPrintRender", () => {
       chosenAt: t,
       idleSince: t,
     });
+    await approveAsIs();
     const start = await startPrintRender(as(printer), bucket, jobA);
     if (start.kind !== "render") throw new Error("expected a render");
     expect(start.input.pages[0]?.aiPicture).toBe(true);
@@ -200,6 +205,7 @@ describe("startPrintRender", () => {
     await db.insert(aiVersion).values({ familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, slot: "drawing", assetId: "d-ai", sourceAssetId: "d-child", feature: "magic_polish", provider: "synthetic", model: "synthetic-model", generatedAt: t, chosenAt: null, idleSince: t });
     await log("magic_polish");
     await log("read_aloud");
+    await approveAsIs();
     const kept = await startPrintRender(as(printer), bucket, jobA);
     if (kept.kind !== "render") throw new Error("expected a render");
     expect(kept.input.usedAiHelpers).toBe(false);

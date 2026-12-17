@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   AccessDeniedError,
   approveBook,
+  submitBookForReview,
   BookNeedsReviewError,
   checkBookForRelease,
   InvalidInputError,
@@ -14,6 +15,7 @@ import {
   updatePageText,
   type AccessContext,
   type Database,
+  type MediaBucket,
 } from "../../src/access";
 import { flagStatements, scanStoryText, type StoryTextTarget } from "../../src/access/storyText";
 import { asset, auditLog, book, cover, moderationFlag, page } from "../../src/schema";
@@ -31,8 +33,16 @@ import { expectNoText } from "./noContent";
 // names ("Testperson", "Testville").
 
 let db: Database;
+let bucket: MediaBucket;
 let dispose: () => Promise<void>;
 const as = (actor: Actor): AccessContext => ({ db, actor });
+// SS-96: a book reaches the gate through `review`, as the real flow does: the
+// parent sends it, then approves it with the grown-up PIN, checked as the hardcover.
+const approve = async (ctx: AccessContext, bookId: string) => {
+  await submitBookForReview(ctx, bookId);
+  return approveBook(ctx, bucket, bookId, "hardcover_8_5x8_5");
+};
+
 const admin: Actor = { kind: "admin", staffId: "staff-1" };
 const retentionJob: SystemActor = { kind: "system", job: "retention" };
 const parentAPin = parent(ids.parentA, ids.famA, true);
@@ -62,7 +72,7 @@ async function expectDenied(run: () => Promise<unknown>, reason: string) {
 }
 
 beforeAll(async () => {
-  ({ db, dispose } = await localD1());
+  ({ db, bucket, dispose } = await localD1());
   await seed(db);
   await grant(db, ids.famA, ["share_links"], ids.parentA);
 });
@@ -156,7 +166,8 @@ describe("updatePageText: the filter on save", () => {
 
   it("sends an approved book back to review when a save finds something", async () => {
     await db.update(book).set({ status: "approved" }).where(eq(book.id, ids.bookA));
-    await updatePageText(as(actors.childA), ids.childPage, clean);
+    // Saving the same words changes nothing (SS-96: any real change sends it back).
+    await updatePageText(as(actors.childA), ids.childPage, "Synthetic child text");
     expect(await bookStatus(ids.bookA)).toBe("approved");
     await updatePageText(as(actors.childA), ids.childPage, phone);
     expect(await bookStatus(ids.bookA)).toBe("review");
@@ -254,7 +265,7 @@ describe("screenSuggestionText: suggestions", () => {
 describe("checkBookForRelease and approveBook: the print and publish gate", () => {
   it("clears and approves a book with nothing flagged, behind the grown-up PIN", async () => {
     expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({ kind: "private_print", cleared: true, personalInfo: [], changesRequested: [], otherReview: false });
-    expect((await approveBook(as(parentAPin), ids.bookA)).status).toBe("approved");
+    expect((await approve(as(parentAPin), ids.bookA)).status).toBe("approved");
   });
 
   it("re-scans text saved before the filter existed, and holds the book", async () => {
@@ -263,8 +274,9 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
     const check = await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve");
     expect(check).toEqual({ kind: "private_print", cleared: false, personalInfo: [{ field: "page_text", pagePosition: 1, pageId: ids.coAuthorPage, revision: 0, keptForPrivatePrint: false, keepable: true }], changesRequested: [], otherReview: false });
     expect(await openTextFlags()).toHaveLength(1);
-    await expect(approveBook(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
-    expect(await bookStatus(ids.bookA)).toBe("draft");
+    await expect(approve(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
+    // Sent for review, and still waiting there.
+    expect(await bookStatus(ids.bookA)).toBe("review");
   });
 
   it("re-scans the cover and dedication too", async () => {
@@ -276,7 +288,7 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
   it("tells the parent only that other flags need a check, never which category", async () => {
     await updatePageText(as(actors.childA), ids.childPage, secret);
     await db.update(page).set({ text: clean }).where(eq(page.id, ids.childPage));
-    const error = await approveBook(as(parentAPin), ids.bookA).then(
+    const error = await approve(as(parentAPin), ids.bookA).then(
       () => null,
       (e: unknown) => e,
     );
@@ -287,10 +299,10 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
 
   it("lets the book through once the review queue resolves the flag (the SS-110 hook)", async () => {
     await updatePageText(as(actors.childA), ids.childPage, secret);
-    await expect(approveBook(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
+    await expect(approve(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
     await db.update(page).set({ text: clean }).where(eq(page.id, ids.childPage));
     await db.update(moderationFlag).set({ status: "resolved", resolvedBy: "staff-1", resolvedAt: new Date() });
-    expect((await approveBook(as(parentAPin), ids.bookA)).status).toBe("approved");
+    expect((await approve(as(parentAPin), ids.bookA)).status).toBe("approved");
   });
 
   it("is held by an open image flag on one of the book's assets, but not by a dropped AI output", async () => {
@@ -309,16 +321,16 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
 
   it("refuses to approve a book that is already printed", async () => {
     await db.update(book).set({ status: "printed" }).where(eq(book.id, ids.bookA));
-    await expect(approveBook(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(approve(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(InvalidInputError);
   });
 
   it("denies without the grown-up PIN, to children, co-authors, other families and staff, and without the action's own consent", async () => {
     await db.update(page).set({ text: school }).where(eq(page.id, ids.childPage));
-    await expectDenied(() => approveBook(as(actors.parentA), ids.bookA), "grown_up_pin_required");
+    await expectDenied(() => approveBook(as(actors.parentA), bucket, ids.bookA, "hardcover_8_5x8_5"), "grown_up_pin_required");
     await expectDenied(() => checkBookForRelease(as(actors.childA), ids.bookA, "book.approve"), "child_not_allowed");
     await expectDenied(() => checkBookForRelease(as(actors.coAuthorB), ids.bookA, "book.approve"), "co_author_not_allowed");
     await expectDenied(() => checkBookForRelease(as(parentCPin), ids.bookA, "book.approve"), "outside_family");
-    await expectDenied(() => approveBook(as(parentCPin), ids.bookA), "outside_family");
+    await expectDenied(() => approveBook(as(parentCPin), bucket, ids.bookA, "hardcover_8_5x8_5"), "outside_family");
     await expectDenied(() => checkBookForRelease(as(admin), ids.bookA, "book.approve"), "staff_not_allowed");
     await expectDenied(() => checkBookForRelease(as(parentAPin), ids.bookA, "book.publishToGallery"), "consent_required");
     // A denied gate scans nothing and records nothing.
@@ -332,7 +344,7 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
     await updatePageText(as(actors.childA), ids.childPage, phone); // then a save adds a phone number
     await gateWriteFrom(childPageText, readByGate);
     expect(await openTextFlags()).toMatchObject([{ pageId: ids.childPage, category: "personal_info" }]);
-    await expect(approveBook(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
+    await expect(approve(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
   });
 
   it("doesn't let a stale gate read flag words a concurrent save already took out", async () => {
@@ -346,7 +358,7 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
     await updatePageText(as(actors.childA), ids.childPage, school);
     await db.update(moderationFlag).set(review("dismissed"));
     expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({ kind: "private_print", cleared: true, personalInfo: [], changesRequested: [], otherReview: false });
-    expect((await approveBook(as(parentAPin), ids.bookA)).status).toBe("approved");
+    expect((await approve(as(parentAPin), ids.bookA)).status).toBe("approved");
     expect(await openTextFlags()).toHaveLength(0);
 
     await updatePageText(as(actors.childA), ids.childPage, `${school} It is big.`);
@@ -375,7 +387,7 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
   it("keeps an approval when the gate re-finds words a reviewer already decided", async () => {
     await updatePageText(as(actors.childA), ids.childPage, school);
     await db.update(moderationFlag).set(review("dismissed"));
-    expect((await approveBook(as(parentAPin), ids.bookA)).status).toBe("approved");
+    expect((await approve(as(parentAPin), ids.bookA)).status).toBe("approved");
     expect((await checkBookForRelease(as(parentAPin), ids.bookA, "book.createShareLink")).cleared).toBe(true);
     expect(await bookStatus(ids.bookA)).toBe("approved");
     // Re-saving the same words keeps the decision and the approval too.
