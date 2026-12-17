@@ -236,7 +236,7 @@ describe("/books/[bookId]/preview", () => {
       currentParent.mockResolvedValue(parentAPin);
       getBook.mockResolvedValue(approvedBook);
       const none = renderToStaticMarkup(await Page(props()));
-      expect(getBookPdf).toHaveBeenCalledWith({ db, actor: parentAPin }, media, "book-a");
+      expect(getBookPdf).toHaveBeenCalledWith({ db, actor: parentAPin }, media, "book-a", {});
       expect(none).toContain("Download a PDF");
       expect(none).toContain('action="/books/book-a/pdf"');
       expect(none).toContain("Make a PDF");
