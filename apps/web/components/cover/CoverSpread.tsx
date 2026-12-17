@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { backCoverText, COVER_TYPE, coverTitleBox, printFonts, printFontWeights, spineTextFits, type Box, type CoverGeometry, type Theme } from "@storybook-studio/book-layout";
+import { backCoverText, COVER_TYPE, coverBylineBox, coverTitleBox, printFonts, printFontWeights, spineTextFits, type Box, type CoverGeometry, type Theme } from "@storybook-studio/book-layout";
 
 /** A box as percentages of the whole cover sheet, so the drawing scales with its container. */
 function place(b: Box, g: CoverGeometry): CSSProperties {
@@ -30,12 +30,15 @@ export function CoverSpread({
   geometry: g,
   theme,
   title,
+  byline,
   backBlurb,
   dedication,
 }: {
   geometry: CoverGeometry;
   theme: Theme;
   title: string;
+  /** The book credit under the title (SS-92), as print sets it; null while no page is credited. */
+  byline: string | null;
   backBlurb: string;
   dedication: string;
 }) {
@@ -90,6 +93,22 @@ export function CoverSpread({
       >
         {title}
       </div>
+      {byline ? (
+        <div
+          data-testid="front-byline"
+          className="break-words text-center"
+          style={{
+            ...place(coverBylineBox(g), g),
+            overflow: "hidden",
+            fontFamily: textFont,
+            fontWeight: printFontWeights[theme.textFont].text,
+            fontSize: size(COVER_TYPE.byline.fontSizeIn, g),
+            lineHeight: COVER_TYPE.byline.lineHeight,
+          }}
+        >
+          {byline}
+        </div>
+      ) : null}
     </div>
   );
 }

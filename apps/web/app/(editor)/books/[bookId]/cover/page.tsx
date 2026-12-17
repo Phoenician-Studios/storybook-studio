@@ -1,9 +1,11 @@
 import {
   AccessDeniedError,
+  getBookCredits,
   getCover,
   maxBackBlurbLength,
   maxCoverTitleLength,
   maxDedicationLength,
+  type BookCreditsView,
   type CoverView,
 } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
@@ -22,15 +24,17 @@ export const dynamic = "force-dynamic";
 // One book's cover designer (SS-91). The actor is the verified session (the
 // kid-mode child first, else the parent); the cover is read through the
 // policy layer as the book (`book.read`), and saved as `book.update` by the
-// server action. Someone else's book and a missing one both show "not found".
+// server action. The authors line comes from page credits (SS-92) and can't be
+// edited here. Someone else's book and a missing one both show "not found".
 export default async function BookCoverPage({ params }: { params: Promise<{ bookId: string }> }) {
   const { bookId } = await params;
   const actor = (await currentChild()) ?? (await currentParent());
   if (!actor) redirect("/kids");
   const { db } = await getBindings();
   let cover: CoverView;
+  let credits: BookCreditsView;
   try {
-    cover = await getCover({ db, actor }, bookId);
+    [cover, credits] = await Promise.all([getCover({ db, actor }, bookId), getBookCredits({ db, actor }, bookId)]);
   } catch (error) {
     if (error instanceof AccessDeniedError) notFound();
     throw error;
@@ -52,6 +56,9 @@ export default async function BookCoverPage({ params }: { params: Promise<{ book
           limits={{ title: maxCoverTitleLength, backBlurb: maxBackBlurbLength, dedication: maxDedicationLength }}
           pageLayouts={cover.pageLayouts}
           save={saveCoverTextAction}
+          credits={credits.line}
+          // Only the family's parent reassigns pages (SS-88).
+          peopleHref={actor.kind === "parent" ? `/books/${encodeURIComponent(bookId)}/people` : undefined}
         />
       </main>
     </div>

@@ -68,6 +68,8 @@ export function CoverDesigner({
   limits,
   pageLayouts,
   save,
+  credits,
+  peopleHref,
 }: {
   bookId: string;
   /** The book's own title: print uses it when the cover title is empty, so the preview does too. */
@@ -77,6 +79,10 @@ export function CoverDesigner({
   /** Each story page's layout, in order: the printed page count (and so the spine) comes from them. */
   pageLayouts: readonly LayoutId[];
   save: (input: { bookId: string } & CoverText) => Promise<SaveCoverResult>;
+  /** The book credit, generated from page credits (SS-92, `getBookCredits`); null until a page is credited. */
+  credits: string | null;
+  /** Where the family's parent reassigns pages; absent for a child, who can't. */
+  peopleHref?: string;
 }) {
   const [text, setText] = useState<CoverText>(initial);
   const [themeId, setThemeId] = useState<ThemeId>("night_sky");
@@ -171,6 +177,29 @@ export function CoverDesigner({
             With no cover title, the book’s name goes on the cover.
           </p>
         ) : null}
+        <div role="group" aria-labelledby="cover-authors" className="flex flex-col gap-1">
+          <span id="cover-authors" className="text-[16px] font-bold">
+            Authors
+          </span>
+          <p data-testid="cover-credits" className="flex items-center gap-2 rounded-[10px] bg-[#F4EEE3] px-3 py-2 text-[16px]">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" role="img" aria-label="Locked" className="flex-none text-ink-muted">
+              <rect x="5" y="11" width="14" height="10" rx="2" />
+              <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+            </svg>
+            <span className="flex-1">{credits ?? "Made from who makes each page"}</span>
+          </p>
+          <p className="text-[14px] text-ink-muted">
+            Made from who made each page, so it can’t be typed in. To change it,{" "}
+            {peopleHref ? (
+              <a href={peopleHref} className="font-bold text-teal-dark underline">
+                give a page to someone else
+              </a>
+            ) : (
+              "a grown-up gives a page to someone else"
+            )}
+            .
+          </p>
+        </div>
         <label className="flex flex-col gap-1 text-[16px] font-bold">
           Back-cover blurb
           <textarea rows={4} value={text.backBlurb} maxLength={limits.backBlurb} onChange={(e) => change("backBlurb", e.target.value)} className={`${fieldClass} resize-none`} {...childText} />
@@ -221,7 +250,14 @@ export function CoverDesigner({
         <h2 id="cover-preview" className="font-story text-[20px] font-semibold">
           Back, spine and front
         </h2>
-        <CoverSpread geometry={geometry} theme={theme} title={text.title || bookTitle} backBlurb={text.backBlurb} dedication={text.dedication} />
+        <CoverSpread
+          geometry={geometry}
+          theme={theme}
+          title={text.title || bookTitle}
+          byline={credits}
+          backBlurb={text.backBlurb}
+          dedication={text.dedication}
+        />
         <p className="text-[14px] text-ink-muted">
           Dashed lines show where the cover is cut and folded. The spine width is a best guess until the printer is chosen.
         </p>

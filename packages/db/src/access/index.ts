@@ -367,4 +367,5 @@ export {
   type SuggestionSticker,
   type SuggestionView,
 } from "./suggestions";
+export { getBookCredits, type BookCreditsView } from "./bookCredits";
 export { listPageCredits, reassignPageCredit, type CreditPart, type PageCreditsView } from "./credits";

@@ -166,6 +166,21 @@ describe("startPrintRender", () => {
     expect(await statusOf(jobA)).toBe("rendering");
   });
 
+  it("credits only who made pages (SS-92): someone on the book with no page isn't an author; writers and illustrators apart", async () => {
+    const kid = "child-no-pages";
+    await db.insert(childProfile).values({ id: kid, familyId: ids.famA, nickname: "Kid Idle", ageBand: "9-12", avatar: "avatar-fox", pinHash: "hash:synthetic" });
+    await db.insert(contributor).values({ id: "contrib-no-pages", bookId: ids.bookA, childProfileId: kid, role: "writer" });
+    const start = await startPrintRender(as(printer), bucket, jobA);
+    if (start.kind !== "render") throw new Error("expected a render");
+    expect(JSON.stringify(start.input)).not.toContain("Kid Idle");
+    const credited = await db.select({ w: page.writerContributorId, i: page.illustratorContributorId }).from(page).where(eq(page.bookId, ids.bookA));
+    expect(credited.length).toBeGreaterThan(0);
+    expect(start.input.writers.length + start.input.illustrators.length).toBeGreaterThan(0);
+    for (const a of [...start.input.writers, ...start.input.illustrators]) expect(start.input.authors).toContainEqual(a);
+    await db.delete(contributor).where(eq(contributor.id, "contrib-no-pages"));
+    await db.delete(childProfile).where(eq(childProfile.id, kid));
+  });
+
   it("prints the AI version chosen for a page, labelled, and only one made from the page's current drawing", async () => {
     await drawing("d-child");
     await drawing("d-ai");
@@ -441,6 +456,8 @@ describe("print files go with the child (deleteChildProfile)", () => {
     const contrib = "contrib-mid-render";
     await db.insert(childProfile).values({ id: kid, familyId: ids.famA, nickname: "Kid M", ageBand: "5-8", avatar: "avatar-fox", pinHash: "hash:synthetic" });
     await db.insert(contributor).values({ id: contrib, bookId: ids.bookA, childProfileId: kid, role: "illustrator" });
+    // Authors come from page credits (SS-92): the child drew a page.
+    await db.update(page).set({ illustratorContributorId: contrib }).where(eq(page.id, ids.coAuthorPage));
     await approveAsIs();
     const start = await startPrintRender(as(printer), bucket, jobA);
     if (start.kind !== "render") throw new Error("expected a render");

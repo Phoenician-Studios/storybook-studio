@@ -10,8 +10,22 @@ import { COVER_SAVE_DELAY_MS, CoverDesigner } from "./CoverDesigner";
 const initial = { title: "Pip and the Synthetic Night", backBlurb: "A made-up blurb.", dedication: "For Testgran" };
 const limits = { title: 120, backBlurb: 600, dedication: 300 };
 
-function setup(save = vi.fn(async (): Promise<SaveCoverResult> => ({ ok: true, personalInfo: false }))) {
-  render(<CoverDesigner bookId="book-a" bookTitle="Synthetic Book Name" initial={initial} limits={limits} pageLayouts={["picture_top", "spread", "picture_top"]} save={save} />);
+function setup(
+  save = vi.fn(async (): Promise<SaveCoverResult> => ({ ok: true, personalInfo: false })),
+  extra: { credits?: string | null; peopleHref?: string } = {},
+) {
+  render(
+    <CoverDesigner
+      bookId="book-a"
+      bookTitle="Synthetic Book Name"
+      initial={initial}
+      limits={limits}
+      pageLayouts={["picture_top", "spread", "picture_top"]}
+      save={save}
+      credits={extra.credits === undefined ? "Story and art by Kid Synth" : extra.credits}
+      peopleHref={extra.peopleHref}
+    />,
+  );
   return save;
 }
 
@@ -130,5 +144,31 @@ describe("CoverDesigner", () => {
     expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("");
     expect(screen.getByTestId("front-title").textContent).toBe("Synthetic Book Name");
     expect(screen.getByTestId("title-fallback")).not.toBeNull();
+  });
+
+  describe("authors (SS-92)", () => {
+    it("shows the credit from page credits, locked, on the front under the title and beside it", () => {
+      setup(undefined, { credits: "Story by Kid Synth · Pictures by Kid Synth and A grown-up · polished with AI helpers" });
+      const line = "Story by Kid Synth · Pictures by Kid Synth and A grown-up · polished with AI helpers";
+      expect(screen.getByTestId("cover-credits").textContent).toContain(line);
+      expect(screen.getByTestId("front-byline").textContent).toBe(line);
+      expect(screen.getByRole("img", { name: "Locked" })).toBeTruthy();
+      // No field to type a credit into.
+      expect(screen.queryByLabelText(/author/i, { selector: "input, textarea" })).toBeNull();
+    });
+
+    it("links the parent to where pages are given to someone else; a child is told a grown-up does it", () => {
+      setup(undefined, { peopleHref: "/books/book-a/people" });
+      expect(screen.getByRole("link", { name: "give a page to someone else" }).getAttribute("href")).toBe("/books/book-a/people");
+      cleanup();
+      setup();
+      expect(screen.queryByRole("link", { name: "give a page to someone else" })).toBeNull();
+      expect(screen.getByText(/a grown-up gives a page to someone else/)).toBeTruthy();
+    });
+
+    it("prints no byline while no page is credited", () => {
+      setup(undefined, { credits: null });
+      expect(screen.queryByTestId("front-byline")).toBeNull();
+    });
   });
 });
