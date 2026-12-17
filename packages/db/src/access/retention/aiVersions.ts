@@ -27,7 +27,8 @@ function dueVersion(idleBy: number) {
 
 /**
  * Delete the AI versions that are due (SS-86): their files (rows and R2
- * objects), which takes the version rows with them. Runs per family as the
+ * objects), which takes the version rows with them. A version whose image has
+ * an open moderation flag (SS-107) waits until a reviewer decides. Runs per family as the
  * retention job (`retention.purgeFamilyData`), skips and counts families on
  * legal hold, and throws on a D1 error so the sweep fails and alerts.
  */
@@ -48,7 +49,8 @@ export async function purgeIdleAiVersions(ctx: AccessContext, bucket: MediaBucke
     const scope = await loadFamilyScope(ctx.db, familyId);
     await authorize(ctx, "retention.purgeFamilyData", { type: "family", family: scope }, { type: "ai_version", id: null });
     const condition = sql`asset.family_id = ${familyId} AND asset.id IN (SELECT ai_version.asset_id FROM ai_version WHERE ai_version.family_id = ${familyId} AND ${due})
-      AND ${notOnLegalHold(familyId)}`;
+      AND ${notOnLegalHold(familyId)}
+      AND NOT EXISTS (SELECT 1 FROM moderation_flag f WHERE f.asset_id = asset.id AND f.status = 'open')`;
     const requestId = crypto.randomUUID();
     const [, removed] = await ctx.db.batch([queueAssetMedia(ctx.db, requestId, condition), ctx.db.delete(asset).where(condition).returning({ id: asset.id })]);
     deleted += removed.length;

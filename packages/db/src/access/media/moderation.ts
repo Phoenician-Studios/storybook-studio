@@ -90,6 +90,8 @@ export interface ReleasePictureOptions {
  * doesn't depend on packages/ai; `serverImageModerator` fits it.
  */
 export interface AssetImageModerator {
+  /** True while moderation is switched on for the family (a signed vendor and the flag). Off: nothing is read or sent. */
+  enabledFor(scope: { readonly familyId: string }): Promise<boolean>;
   check(
     image: { readonly bytes: Uint8Array; readonly contentType: string },
     scope: { readonly familyId: string },
@@ -127,8 +129,10 @@ function isCategory(value: string): value is ModerationCategory {
  *   `image_moderation`, the category, the asset and its page) in the same
  *   batch, for the staff review queue. The open flag holds the book's
  *   release (approval, print, PDF, share) until a reviewer decides.
- * - `unavailable` (switched off, no signed vendor, a failed call, a picture
- *   too big to check): nothing changes.
+ * - `unavailable` (switched off, no signed vendor, a failed call): nothing
+ *   changes. While moderation is on, an image it can't check (too big,
+ *   bytes that aren't the claimed type) gets an open flag (category `other`)
+ *   for a person, and keeps its state until they decide.
  */
 export async function moderateAsset(
   ctx: AccessContext,
@@ -156,15 +160,35 @@ export async function moderateAsset(
   if (row.bookId === null || row.status !== "ready" || !imageTypes.has(row.contentType)) throw new InvalidInputError("asset");
   if (row.moderation !== "unchecked" && row.moderation !== "held") return { status: row.moderation };
 
-  // Too big to check: leave it as it is rather than read it into memory.
-  if (row.byteSize !== null && row.byteSize > maxModerationReadBytes) return { status: row.moderation };
+  const familyId = resource.family.familyId;
+  // Switched off: nothing is read or sent, and nothing changes.
+  if (!(await moderator.enabledFor({ familyId }))) return { status: row.moderation };
+  const bookId = row.bookId;
+  // An image moderation can't check (too big for the vendor, or bytes that
+  // aren't the image type it claims) goes to a person instead (code-review,
+  // PR #87): an open flag in the staff queue, so the book isn't held with
+  // nobody able to clear it. The image keeps its state until they decide.
+  const toAPerson = async (): Promise<AssetModerationOutcome> => {
+    const pageId = await pageOfAsset(ctx, assetId, bookId);
+    await ctx.db.insert(moderationFlag).select(sql`
+      SELECT ${crypto.randomUUID()}, ${familyId}, ${bookId}, ${pageId}, ${assetId},
+        'image_moderation', 'other', NULL, NULL, 'open', NULL, ${Date.now()}, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+      WHERE NOT EXISTS (
+        SELECT 1 FROM moderation_flag WHERE moderation_flag.asset_id = ${assetId} AND moderation_flag.source = 'image_moderation' AND moderation_flag.status = 'open'
+      )`);
+    return { status: await currentStatus(ctx, assetId) };
+  };
+
+  // Too big to check: don't read it into memory; a person looks instead.
+  if (row.byteSize !== null && row.byteSize > maxModerationReadBytes) return toAPerson();
   const object = await media.bucket.get(row.key);
   if (object === null) return { status: row.moderation };
   const bytes = new Uint8Array(await new Response(object.body).arrayBuffer());
 
-  const result = await moderator.check({ bytes, contentType: row.contentType }, { familyId: resource.family.familyId });
+  const result = await moderator.check({ bytes, contentType: row.contentType }, { familyId });
   const now = new Date();
   const undecided = inArray(asset.moderationStatus, ["unchecked", "held"]);
+  if (result.outcome === "unavailable" && (result.reason === "image_too_large" || result.reason === "unsupported_image")) return toAPerson();
 
   if (result.outcome === "passed") {
     const updated = await ctx.db
@@ -188,7 +212,7 @@ export async function moderateAsset(
     // (moderated_at is this check's time), so a concurrent check can't add a second.
     // insert().select() lists every column in schema order (schema/safety.ts).
     ctx.db.insert(moderationFlag).select(sql`
-      SELECT ${crypto.randomUUID()}, ${resource.family.familyId}, ${row.bookId}, ${pageId}, ${assetId},
+      SELECT ${crypto.randomUUID()}, ${familyId}, ${row.bookId}, ${pageId}, ${assetId},
         'image_moderation', ${category}, NULL, NULL, 'open', NULL, ${at}, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
       WHERE EXISTS (SELECT 1 FROM asset WHERE asset.id = ${assetId} AND asset.moderation_status = 'blocked' AND asset.moderated_at = ${at})
         AND NOT EXISTS (
@@ -247,7 +271,15 @@ export async function moderateBookPictures(
   const pictures = new Map([...pages, ...covers, ...shownChosen].map((p) => [p.id, p.status]));
   let notPassed = 0;
   for (const [id, status] of pictures) {
-    const after = status === "unchecked" || status === "held" ? (await moderateAsset(ctx, media, moderator, id)).status : status;
+    // One picture that can't be checked (a refused or failed check) counts as not passed; the rest are still checked.
+    let after: AssetModerationStatus = status;
+    if (status === "unchecked" || status === "held") {
+      try {
+        after = (await moderateAsset(ctx, media, moderator, id)).status;
+      } catch {
+        after = status;
+      }
+    }
     if (after !== "passed") notPassed += 1;
   }
   return { notPassed };

@@ -38,8 +38,8 @@ The editor's canvas is the child's own strokes (Yjs), not the stored PNG, so a b
 
 | Function | Who | What |
 |---|---|---|
-| `moderateAsset(ctx, media, moderator, assetId)` | `asset.moderate` (new): whoever stored the image, or the family's parent; VPC (`childDataActions`). Never staff, co-authors on someone else's picture, or jobs | Checks one ready book image that is `unchecked` or `held` (at most 4 MB, read from R2). `passed` marks it passed. `flagged` marks it `blocked` and files one open `moderation_flag` (source `image_moderation`, the category, the asset, its page or book, the time) in the same batch. `unavailable` changes nothing. Family-level pictures (the character library) aren't checked here: a placed character is part of the page drawing, which is |
-| `moderateBookPictures(ctx, media, moderator, bookId)` | `book.read`, then `asset.moderate` on each picture | Checks every page drawing, chosen AI version and the front cover picture not checked yet. The boundary runs it before a release while moderation is on |
+| `moderateAsset(ctx, media, moderator, assetId)` | `asset.moderate` (new): whoever stored the image, or the family's parent; VPC (`childDataActions`). Never staff, co-authors on someone else's picture, or jobs | Checks one ready book image that is `unchecked` or `held` (at most 4 MB, read from R2). `passed` marks it passed. `flagged` marks it `blocked` and files one open `moderation_flag` (source `image_moderation`, the category, the asset, its page or book, the time) in the same batch. `unavailable` changes nothing. While moderation is on, an image it can't check (over 4 MB, or bytes that aren't the claimed type) gets an open flag (category `other`) for a person instead, so the book isn't held with nobody able to clear it; a reviewer's approval passes it, a block hides it. Family-level pictures (the character library) aren't checked here: a placed character is part of the page drawing, which is |
+| `moderateBookPictures(ctx, media, moderator, bookId)` | `book.read`, then `asset.moderate` on each picture | Checks every page drawing, chosen AI version and the front cover picture not checked yet. A picture whose check fails counts as not passed; the others are still checked. The boundary runs it before a release while moderation is on |
 
 In the app (`apps/web/lib/moderation/server.ts`):
 
@@ -90,9 +90,14 @@ An image flag shows in the queue like any flag. "Show the flagged image" opens i
 |---|---|---|
 | Moderation state | `asset.moderation_status`, `asset.moderated_at` | With the asset |
 | A flag | `moderation_flag` (category, asset, page, book, time; never the image or what matched) | The `moderation_flags` row: 12 months after it is resolved; goes with its asset, page, book or family |
-| A blocked image | R2, as before, hidden | With its book, page or family, like any book file |
+| A blocked image | R2, as before, hidden | With its book, page or family, like any book file. While its flag is open it is never deleted by a redraw (`setPageDrawing`) or the nightly AI-version purge, so the reviewer can still see it |
 
 Nothing new is stored: no copy of the image, no vendor response, no score. Logs carry outcomes, categories, severities and reason codes only.
+
+## Known limits
+
+- **Print jobs** (SS-184). The print render gate runs in the jobs Worker and can't read the family's flag, so it blocks held and blocked pictures but not `unchecked` ones. Nothing creates print jobs yet: checkout, when built, must call the release check with `releasePictureOptions`.
+- **A flag service outage.** The flags package treats a flag it can't evaluate as off (its fail-safe rule). For image moderation, off means canvas drawings go through unchecked, as in option A while moderation is off. Held and blocked images never do.
 
 ## Not in scope
 

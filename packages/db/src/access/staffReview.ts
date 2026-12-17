@@ -552,8 +552,10 @@ export async function viewReviewPage(ctx: AccessContext, input: ReviewItemRef, o
       text: page.text,
       drawingAssetId: page.drawingAssetId,
       // The chosen AI version, counted only while made from the current original (as aiVersions.ts shows it).
-      chosenAssetId: sql<string | null>`(SELECT v.asset_id FROM ai_version v
+      // SS-107 (code-review, PR #87): a chosen version image moderation hides isn't the page's picture.
+      chosenAssetId: sql<string | null>`(SELECT v.asset_id FROM ai_version v JOIN asset va ON va.id = v.asset_id
         WHERE v.page_id = ${page.id} AND v.slot = 'drawing' AND v.chosen_at IS NOT NULL AND v.source_asset_id = ${page.drawingAssetId}
+          AND va.moderation_status IN ('unchecked', 'passed')
         LIMIT 1)`,
       writerAgeBand: childProfile.ageBand,
     })
@@ -755,7 +757,7 @@ async function decideOnce(ctx: AccessContext, input: ReviewDecisionInput, now: D
           .where(
             and(
               sql`${asset.id} = (SELECT asset_id FROM moderation_flag WHERE id = ${flag.id} AND source = 'image_moderation')`,
-              eq(asset.moderationStatus, "blocked"),
+              ne(asset.moderationStatus, "passed"),
               sql`${flagLanded(flag.id, "approved", at, resolver)}`,
             ),
           ),
@@ -790,6 +792,18 @@ async function decideOnce(ctx: AccessContext, input: ReviewDecisionInput, now: D
           // child-safety block does (Codex, PR #45).
           .set(blockHold(me.staffId, now, flagProvenance(flag).twoReviewers))
           .where(and(eq(book.id, bookId), sql`${flagLanded(flag.id, "blocked", at, resolver)}`)),
+        // SS-107: blocking an image flag hides the image (a flag for a person,
+        // on an image moderation couldn't check, leaves it `unchecked`).
+        ctx.db
+          .update(asset)
+          .set({ moderationStatus: "blocked", moderatedAt: now })
+          .where(
+            and(
+              sql`${asset.id} = (SELECT asset_id FROM moderation_flag WHERE id = ${flag.id} AND source = 'image_moderation')`,
+              ne(asset.moderationStatus, "blocked"),
+              sql`${flagLanded(flag.id, "blocked", at, resolver)}`,
+            ),
+          ),
         unapprove(ctx, bookId, flagLanded(flag.id, "blocked", at, resolver)),
       ]);
       if (updated.length === 0) {

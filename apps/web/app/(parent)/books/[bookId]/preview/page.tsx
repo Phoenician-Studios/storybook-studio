@@ -9,6 +9,7 @@ import {
   type BookPdfState,
   type BookPreflightView,
   type ReleaseCheck,
+  type ReleasePictureOptions,
 } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -91,9 +92,12 @@ export default async function BookPreviewPage({
 
   let check: ReleaseCheck | null = null;
   let preflight: BookPreflightView | null = null;
+  // SS-107: one picture rule for the release check and the PDF panel (code-review, PR #87).
+  let pictureOptions: ReleasePictureOptions = {};
   if (pin.unlocked && parent.grownUpPinVerified) {
     try {
-      check = await checkBookForRelease(ctx, bookId, "book.approve", await releasePictureOptions(ctx, parent.familyId, bookId));
+      pictureOptions = await releasePictureOptions(ctx, parent.familyId, bookId);
+      check = await checkBookForRelease(ctx, bookId, "book.approve", pictureOptions);
       preflight = await getBookPreflight(ctx, media.bucket, bookId, trim);
     } catch (error) {
       // The gate closed in between: ask for the PIN again.
@@ -105,7 +109,7 @@ export default async function BookPreviewPage({
   let pdf: BookPdfState | null = null;
   if (check !== null && (status === "approved" || status === "printed")) {
     try {
-      pdf = await getBookPdf(ctx, media, bookId);
+      pdf = await getBookPdf(ctx, media, bookId, pictureOptions);
     } catch (error) {
       // No VPC, or the gate closed in between: no PDF panel.
       if (!(error instanceof AccessDeniedError)) throw error;
