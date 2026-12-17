@@ -73,7 +73,7 @@ export {
   spineTextFits,
 } from "./printSpec";
 export { type PlannedPage, type InteriorPlan, planInterior } from "./printPlan";
-export { backCoverText, COVER_TYPE, coverTitleBox } from "./coverText";
+export { backCoverText, COVER_TYPE, coverBylineBox, coverTitleBox } from "./coverText";
 export { type PixelSize, IMAGE_HEADER_BYTES, imagePixelSize } from "./imageSize";
 export {
   preflightChecks,

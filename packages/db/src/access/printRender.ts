@@ -1,7 +1,8 @@
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
-import { aiUseLog, asset, book, childProfile, contributor, cover, family, mediaDeletion, moderationFlag, orderItem, page, printJob, theme } from "../schema";
+import { aiUseLog, asset, book, cover, family, mediaDeletion, moderationFlag, orderItem, page, printJob, theme } from "../schema";
 import type { ageBands, pageLayouts, printProducts } from "../schema";
 import { authorize } from "./authorize";
+import { creditedAuthors } from "./bookCredits";
 import type { AccessContext } from "./context";
 import { loadBookResource } from "./loaders";
 import type { MediaBucket } from "./media/context";
@@ -143,8 +144,15 @@ export interface PrintRenderInput {
     readonly frontImage: PrintImage | null;
   };
   readonly themeKey: string | null;
-  /** Nickname and age band for children (never more); grown-ups as "A grown-up". */
+  /**
+   * Who is credited on the book's pages (SS-92: never everyone on the book),
+   * in order of their first page. Nickname and age band for children (never
+   * more); grown-ups as "A grown-up".
+   */
   readonly authors: readonly PrintAuthor[];
+  /** Who wrote and who drew the pages, for the cover's book credit (`bookCreditLine`, SS-92). */
+  readonly writers: readonly PrintAuthor[];
+  readonly illustrators: readonly PrintAuthor[];
   readonly finishedOn: Date;
   readonly usedAiHelpers: boolean;
 }
@@ -189,7 +197,7 @@ export async function startPrintRender(ctx: AccessContext, bucket: MediaBucket, 
   }
 
   const bookId = job.bookId;
-  const [[bookRow], pages, [coverRow], [themeRow], people] = await ctx.db.batch([
+  const [[bookRow], pages, [coverRow], [themeRow]] = await ctx.db.batch([
     ctx.db.select({ title: book.title, updatedAt: book.updatedAt }).from(book).where(eq(book.id, bookId)),
     ctx.db
       .select({
@@ -210,12 +218,6 @@ export async function startPrintRender(ctx: AccessContext, bucket: MediaBucket, 
       .leftJoin(asset, eq(asset.id, cover.frontImageAssetId))
       .where(eq(cover.bookId, bookId)),
     ctx.db.select({ key: theme.paletteKey }).from(theme).where(eq(theme.bookId, bookId)),
-    ctx.db
-      .select({ childProfileId: contributor.childProfileId, parentUserId: contributor.parentUserId, nickname: childProfile.nickname, ageBand: childProfile.ageBand })
-      .from(contributor)
-      .leftJoin(childProfile, eq(childProfile.id, contributor.childProfileId))
-      .where(eq(contributor.bookId, bookId))
-      .orderBy(asc(contributor.createdAt)),
   ]);
   if (!bookRow) throw new PrintRenderBlockedError("book_missing");
 
@@ -244,19 +246,8 @@ export async function startPrintRender(ctx: AccessContext, bucket: MediaBucket, 
     });
   }
 
-  const authors: PrintAuthor[] = [];
-  const seen = new Set<string>();
-  for (const person of people) {
-    const key = person.childProfileId ?? person.parentUserId ?? "";
-    if (seen.has(key)) continue;
-    seen.add(key);
-    if (person.childProfileId !== null && person.nickname !== null && person.ageBand !== null) {
-      authors.push({ kind: "child", nickname: person.nickname, ageBand: person.ageBand });
-    } else if (person.parentUserId !== null) {
-      // No display name for grown-ups is stored yet, and the account name may be a real surname: never print it.
-      authors.push({ kind: "grown_up", displayName: "A grown-up" });
-    }
-  }
+  // The credits come from the pages (SS-92): someone on the book who made no page isn't an author.
+  const credited = await creditedAuthors(ctx.db, bookId);
 
   return {
     kind: "render",
@@ -272,7 +263,9 @@ export async function startPrintRender(ctx: AccessContext, bucket: MediaBucket, 
         frontImage: coverRow ? await readImage(bucket, coverRow.imageKey, coverRow.imageType) : null,
       },
       themeKey: themeRow?.key ?? null,
-      authors,
+      authors: credited.authors,
+      writers: credited.writers,
+      illustrators: credited.illustrators,
       finishedOn: bookRow.updatedAt,
       usedAiHelpers: Number(helped?.n ?? 0) > 0 || printPages.some((p) => p.aiPicture),
     },

@@ -27,6 +27,8 @@ function input(over: Partial<PrintRenderInput> = {}): PrintRenderInput {
     cover: { title: "Synthetic Cover", backBlurb: "Synthetic blurb", dedication: "", frontImage: png },
     themeKey: "meadow",
     authors: [{ kind: "child", nickname: "Kid Synth", ageBand: "5-8" }],
+    writers: [{ kind: "child", nickname: "Kid Synth", ageBand: "5-8" }],
+    illustrators: [{ kind: "child", nickname: "Kid Synth", ageBand: "5-8" }],
     finishedOn: new Date("2026-12-01T00:00:00.000Z"),
     usedAiHelpers: true,
     ...over,
@@ -103,8 +105,9 @@ describe("print documents from the layout module", () => {
     expect(docs.interior.html).toMatch(/\.text\{[^}]*font-family:"Atkinson Hyperlegible"[^}]*font-weight:400/);
     expect(docs.interior.requiredFonts).toEqual(["Fredoka", "Atkinson Hyperlegible"]);
     expect(docs.cover.requiredFonts).toEqual(["Fredoka", "Atkinson Hyperlegible"]);
+    // With no back text, the byline still needs the text font (SS-92).
     const noBack = buildPrintDocuments(input({ themeKey: "sunrise", cover: { ...input().cover, backBlurb: "" } }));
-    expect(noBack.cover.requiredFonts).toEqual(["Fredoka"]);
+    expect(noBack.cover.requiredFonts).toEqual(["Fredoka", "Atkinson Hyperlegible"]);
   });
 
   it("shows the spread's halves side by side: the right half starts one trim width in", () => {
@@ -119,6 +122,7 @@ describe("print documents from the layout module", () => {
     expect(docs.interior.html).toMatch(/class="box" data-fit[^>]*overflow:hidden/); // keepsakes
     expect(docs.cover.html).toMatch(/class="box cover-title" data-fit/);
     expect(docs.cover.html).toMatch(/class="box cover-text" data-fit/);
+    expect(docs.cover.html).toMatch(/class="box cover-byline" data-fit/);
     const textBoxes = docs.interior.html.split('class="text"').length - 1;
     expect(docs.interior.html.split('class="text" data-fit').length - 1).toBe(textBoxes);
   });
@@ -129,6 +133,16 @@ describe("print documents from the layout module", () => {
       expect(html).not.toMatch(/https?:\/\//i);
       expect(html).toContain("data:image/png;base64,");
     }
+  });
+
+  it("puts the book credit from page credits under the cover title, with the AI helpers when used (SS-92)", () => {
+    const mia = { kind: "child", nickname: "Kid Synth", ageBand: "5-8" } as const;
+    const grownUp = { kind: "grown_up", displayName: "A grown-up" } as const;
+    const same = buildPrintDocuments(input()).cover.html;
+    expect(same).toContain("Story and art by Kid Synth · polished with AI helpers");
+    const split = buildPrintDocuments(input({ writers: [mia], illustrators: [mia, grownUp], authors: [mia, grownUp], usedAiHelpers: false })).cover.html;
+    expect(split).toContain("Story by Kid Synth · Pictures by Kid Synth and A grown-up");
+    expect(split).not.toContain("AI helpers");
   });
 
   it("names children by nickname and age band only", () => {
