@@ -8,4 +8,4 @@ export {
   type CoachQuestionCheck,
   type CoachQuestionRejection,
 } from "./questionCheck";
-export { readStoryCoachOutput, storyCoachBody, storyCoachInstructions, storyCoachModel, storyCoachPath, storyCoachProvider, storyCoachRequest } from "./request";
+export { readStoryCoachOutput, storyCoachBody, storyCoachNoAnswer, storyCoachInstructions, storyCoachModel, storyCoachPath, storyCoachProvider, storyCoachRequest } from "./request";

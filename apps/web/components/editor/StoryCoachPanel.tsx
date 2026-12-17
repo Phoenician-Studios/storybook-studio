@@ -44,7 +44,11 @@ export function StoryCoachPanel({
     setState({ kind: "asking" });
     try {
       // The coach reads the page's saved words: send any the editor hasn't yet.
-      await flushPendingSaves();
+      // If they don't land, the server would ask about older words: don't ask.
+      if (!(await flushPendingSaves())) {
+        setState({ kind: "unavailable" });
+        return;
+      }
       const result = await ask({ pageId });
       if (result.ok) setState({ kind: "question", text: result.question.text, label: result.question.label });
       else setState({ kind: result.reason === "needs_words" ? "needs_words" : "unavailable" });

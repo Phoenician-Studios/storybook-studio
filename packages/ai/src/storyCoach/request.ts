@@ -45,22 +45,34 @@ export function storyCoachBody(childText: string): Record<string, unknown> {
 }
 
 /**
+ * What a response with no usable answer reads as: a refusal, a cut-off
+ * answer, no text, or a body we can't read. Our own fixed text, not a
+ * question, so the coach throws it away and asks again (or shows its fixed
+ * question). It is not empty on purpose: the text moderator withholds empty
+ * output (`empty_output`), which would stop the coach instead of retrying
+ * and leave the model call out of the book's AI-use log.
+ */
+export const storyCoachNoAnswer = "No question this time.";
+
+/**
  * Read the Messages API response: the text blocks only (thinking blocks are
- * skipped). A refusal or a cut-off answer reads as empty text, which the
- * question check rejects, so it is asked for again or replaced.
+ * skipped). Anything without a finished, non-blank answer reads as
+ * `storyCoachNoAnswer`.
  */
 export async function readStoryCoachOutput(response: Response): Promise<AiOutputContent> {
+  const noAnswer = { kind: "text", text: storyCoachNoAnswer } as const;
   const json: unknown = await response.json();
-  if (typeof json !== "object" || json === null) return { kind: "text", text: "" };
+  if (typeof json !== "object" || json === null) return noAnswer;
   const { content, stop_reason: stopReason } = json as { content?: unknown; stop_reason?: unknown };
-  if (stopReason !== "end_turn" || !Array.isArray(content)) return { kind: "text", text: "" };
+  if (stopReason !== "end_turn" || !Array.isArray(content)) return noAnswer;
   const parts: string[] = [];
   for (const block of content) {
     if (typeof block !== "object" || block === null) continue;
     const { type, text } = block as { type?: unknown; text?: unknown };
     if (type === "text" && typeof text === "string") parts.push(text);
   }
-  return { kind: "text", text: parts.join("") };
+  const text = parts.join("");
+  return text.trim().length === 0 ? noAnswer : { kind: "text", text };
 }
 
 /** The full client request for one Story Coach call on `context`'s page, from the child's words. */

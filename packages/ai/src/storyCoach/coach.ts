@@ -5,7 +5,7 @@ import type { AiCallContext } from "../hooks";
 import { aiOutputLabel, type AiOutputLabel, type AiProvenance } from "../labels";
 import { safeTextFallback } from "../moderation/fallbacks";
 import { checkCoachQuestion } from "./questionCheck";
-import { storyCoachRequest } from "./request";
+import { storyCoachNoAnswer, storyCoachRequest } from "./request";
 
 // Story Coach, the question coach (SS-77). The child taps "Help me"; the
 // coach asks one open question about their own words. It never writes for
@@ -89,6 +89,11 @@ export async function askStoryCoach(client: AiClient, input: StoryCoachInput, de
     // Moderation replaced the output with our fixed question (SS-159): show that, don't ask again.
     if (out.outcome === "replaced") return { kind: "question", text: out.content.text, label: out.label, provenance: null };
     if (out.content.kind !== "text") break;
+    if (out.content.text === storyCoachNoAnswer) {
+      // A refusal or a cut-off answer (request.ts): logged and moderated like any call, then asked again.
+      log.log("warn", "ai.story_coach.rejected", { feature: "story_coach", reason: "no_answer", attempt });
+      continue;
+    }
     const check = checkCoachQuestion(out.content.text);
     if (check.ok) return { kind: "question", text: check.question, label: out.label, provenance: out.provenance };
     log.log("warn", "ai.story_coach.rejected", { feature: "story_coach", reason: check.reason, attempt });

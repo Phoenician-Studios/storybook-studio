@@ -12,6 +12,7 @@ import {
   readStoryCoachOutput,
   storyCoachInstructions,
   storyCoachModel,
+  storyCoachNoAnswer,
   storyCoachRequest,
 } from "../src/storyCoach";
 import { baseDeps, memoryFlagRecorder, memoryRecorder, recordingFetch, recordingLogger, syntheticChildWords } from "./helpers";
@@ -126,12 +127,16 @@ describe("the Story Coach request", () => {
     expect(body).not.toHaveProperty("temperature");
   });
 
-  it("reads only the text blocks, and reads a refusal or a cut-off answer as empty", async () => {
+  it("reads only the text blocks, and reads a refusal, a cut-off or a blank answer as our own no-answer text", async () => {
+    const noAnswer = { kind: "text", text: storyCoachNoAnswer };
     expect(await readStoryCoachOutput(messagesResponse("What does the cave smell like?"))).toEqual({ kind: "text", text: "What does the cave smell like?" });
-    expect(await readStoryCoachOutput(messagesResponse("What does", "max_tokens"))).toEqual({ kind: "text", text: "" });
-    expect(await readStoryCoachOutput(messagesResponse("", "refusal"))).toEqual({ kind: "text", text: "" });
-    expect(await readStoryCoachOutput(Response.json(null))).toEqual({ kind: "text", text: "" });
-    expect(await readStoryCoachOutput(Response.json({ stop_reason: "end_turn", content: "not a list" }))).toEqual({ kind: "text", text: "" });
+    expect(await readStoryCoachOutput(messagesResponse("What does", "max_tokens"))).toEqual(noAnswer);
+    expect(await readStoryCoachOutput(messagesResponse("", "refusal"))).toEqual(noAnswer);
+    expect(await readStoryCoachOutput(messagesResponse("   "))).toEqual(noAnswer);
+    expect(await readStoryCoachOutput(Response.json(null))).toEqual(noAnswer);
+    expect(await readStoryCoachOutput(Response.json({ stop_reason: "end_turn", content: "not a list" }))).toEqual(noAnswer);
+    // Never a question, so it can't be shown as one.
+    expect(checkCoachQuestion(storyCoachNoAnswer).ok).toBe(false);
   });
 });
 
@@ -174,12 +179,29 @@ describe("askStoryCoach: asks, never writes", () => {
     expect(net.calls).toHaveLength(maxStoryCoachAttempts);
   });
 
-  it("treats a refusal from the model as a failed try", async () => {
+  it("treats a refusal or a cut-off answer as a failed try, with the production moderator: asked again, each call logged", async () => {
+    let call = 0;
+    const net = recordingFetch(() => (++call === 1 ? messagesResponse("", "refusal") : call === 2 ? messagesResponse("What does", "max_tokens") : messagesResponse("Who is in the cave?")));
+    const useRecorder = memoryRecorder();
+    const flags = memoryFlagRecorder();
+    const log = recordingLogger();
+    const client = createAiClient(baseDeps({ fetch: net.fetch, moderator: createTextModerator(), flagRecorder: flags, useRecorder }));
+    const out = await askStoryCoach(client, { context, childText: syntheticChildWords }, { logger: log.logger });
+    expect(out).toMatchObject({ kind: "question", text: "Who is in the cave?" });
+    expect(net.calls).toHaveLength(3);
+    expect(useRecorder.entries).toHaveLength(3);
+    expect(flags.entries).toHaveLength(0);
+    expect(log.lines).toContainEqual({ level: "warn", event: "ai.story_coach.rejected", fields: { feature: "story_coach", reason: "no_answer", attempt: 1 } });
+  });
+
+  it("shows our fixed question when every try is refused, with the production moderator", async () => {
     const net = recordingFetch(() => messagesResponse("", "refusal"));
-    const client = createAiClient(baseDeps({ fetch: net.fetch }));
+    const useRecorder = memoryRecorder();
+    const client = createAiClient(baseDeps({ fetch: net.fetch, moderator: createTextModerator(), useRecorder }));
     const out = await askStoryCoach(client, { context, childText: syntheticChildWords }, { logger: recordingLogger().logger });
     expect(out).toMatchObject({ kind: "question", text: safeTextFallback("story_coach"), provenance: null });
     expect(net.calls).toHaveLength(maxStoryCoachAttempts);
+    expect(useRecorder.entries).toHaveLength(maxStoryCoachAttempts);
   });
 
   it("shows moderation's fixed question when the output is flagged, and doesn't ask again", async () => {

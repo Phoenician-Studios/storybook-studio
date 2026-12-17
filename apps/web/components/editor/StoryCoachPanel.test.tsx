@@ -62,6 +62,15 @@ describe("StoryCoachPanel (SS-77)", () => {
     expect(screen.queryByTestId("story-coach-question")).toBeNull();
   });
 
+  it("doesn't ask when the page's words couldn't be saved: the server would see older words", async () => {
+    flushPendingSaves.mockResolvedValue(false);
+    const ask = vi.fn();
+    render(<StoryCoachPanel pageId="page-1" label={label} ask={ask} />);
+    fireEvent.click(screen.getByRole("button", { name: "Help me" }));
+    await waitFor(() => expect(screen.getByText(/The coach isn’t available right now/)).toBeTruthy());
+    expect(ask).not.toHaveBeenCalled();
+  });
+
   it("asks the child to write a few words first when the page is empty", async () => {
     const ask = vi.fn().mockResolvedValue({ ok: false, reason: "needs_words" });
     render(<StoryCoachPanel pageId="page-1" label={label} ask={ask} />);
