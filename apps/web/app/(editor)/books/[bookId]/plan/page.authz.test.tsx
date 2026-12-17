@@ -139,6 +139,25 @@ describe("/books/[bookId]/plan", () => {
     expect(html).not.toContain("Sam");
   });
 
+  it("a saved parent board on a book that has left parent mode opens as an Explorer board for everyone", async () => {
+    getStoryPlan.mockResolvedValue({
+      bookId: "book-a",
+      structure: "parent_board",
+      answers: { character: { name: "Sam", traits: "", wants: "" }, setting: { place: "", when: "" }, storyType: null, template: "bedtime", board: { beginning: [], middle: [], end: [] } },
+      pageCount: null,
+      updatedAt: new Date(0),
+    });
+    for (const actor of [parentA, childA]) {
+      currentChild.mockResolvedValue(actor.kind === "child" ? actor : null);
+      currentParent.mockResolvedValue(parentA);
+      const html = renderToStaticMarkup(await Page({ params: params("book-a") }));
+      expect(html).toContain("Plot board");
+      expect(html).toContain('value="Sam"');
+      expect(html).not.toContain("Start from a template");
+      expect(html).not.toContain("A grown-up is planning this story.");
+    }
+  });
+
   it("denied: signed out goes to the kid sign-in without reading anything", async () => {
     await expect(Page({ params: params("book-a") })).rejects.toBeInstanceOf(Redirected);
     expect(getStoryPlan).not.toHaveBeenCalled();

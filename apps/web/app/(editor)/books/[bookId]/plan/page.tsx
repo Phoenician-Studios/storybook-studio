@@ -22,6 +22,7 @@ export const dynamic = "force-dynamic";
 // Parent mode (SS-69): the parent board with its templates is for the
 // family's parent on a book in parent mode; a child who opens it only sees
 // that a grown-up is planning this story (saving it is refused in the data layer too).
+// Once the book leaves parent mode, the saved board opens as an Explorer board.
 export default async function BookPlanPage({ params }: { params: Promise<{ bookId: string }> }) {
   const { bookId } = await params;
   const actor = (await currentChild()) ?? (await currentParent());
@@ -38,7 +39,7 @@ export default async function BookPlanPage({ params }: { params: Promise<{ bookI
     throw error;
   }
 
-  if (saved?.structure === "parent_board" && actor.kind !== "parent") {
+  if (saved?.structure === "parent_board" && parentMode && actor.kind !== "parent") {
     return (
       <div className="min-h-screen bg-paper-kid">
         <main className="mx-auto max-w-5xl p-6 font-body text-ink">
@@ -49,7 +50,7 @@ export default async function BookPlanPage({ params }: { params: Promise<{ bookI
   }
 
   let plan: PlannerPlan;
-  if (saved) plan = plannerPlanFrom(saved);
+  if (saved) plan = plannerPlanFrom(saved, parentMode);
   else if (actor.kind === "parent" && parentMode) plan = emptyParentPlan;
   else plan = (await startsAsExplorer(ctx)) ? emptyExplorerPlan : emptyJuniorPlan;
 

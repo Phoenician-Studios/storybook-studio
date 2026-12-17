@@ -119,9 +119,9 @@ export async function getStoryPlan(ctx: AccessContext, bookId: string): Promise<
  * Save the whole plan (creating it on the first save). Answers are stored
  * exactly as entered: typed text isn't trimmed or changed.
  *
- * The parent board (SS-69) is parent mode only: saving one, or replacing a
- * saved one, also needs `book.useParentPlanner` (the family's parent), and a
- * parent board is saved only on a book in parent mode.
+ * The parent board (SS-69) is parent mode only: it is saved only on a book in
+ * parent mode, and saving one, or replacing a saved one while the book is in
+ * parent mode, also needs `book.useParentPlanner` (the family's parent).
  */
 export async function saveStoryPlan(ctx: AccessContext, bookId: string, input: StoryPlanInput): Promise<StoryPlanView> {
   const resource = await loadBookResource(ctx.db, bookId);
@@ -131,13 +131,16 @@ export async function saveStoryPlan(ctx: AccessContext, bookId: string, input: S
 
   const { structure, answers } = parsed.data;
   const [stored] = await ctx.db.select({ structure: storyPlan.structure }).from(storyPlan).where(eq(storyPlan.bookId, bookId));
-  if (structure === "parent_board" || stored?.structure === "parent_board") {
+  const [bookRow] = await ctx.db.select({ mode: book.mode }).from(book).where(eq(book.id, bookId));
+  const parentMode = bookRow?.mode === "parent";
+  // While the book is in parent mode, its parent board is the parent's. Once
+  // the parent moves the book out of parent mode (`setBookMode`), the planner
+  // opens the saved board as an Explorer board, and whoever may change the
+  // book saves it as one.
+  if (structure === "parent_board" || (parentMode && stored?.structure === "parent_board")) {
     await authorize(ctx, "book.useParentPlanner", resource, { type: "book", id: bookId });
   }
-  if (structure === "parent_board") {
-    const [row] = await ctx.db.select({ mode: book.mode }).from(book).where(eq(book.id, bookId));
-    if (row?.mode !== "parent") throw new InvalidInputError("structure");
-  }
+  if (structure === "parent_board" && !parentMode) throw new InvalidInputError("structure");
 
   const now = new Date();
   const [rows] = await ctx.db.batch([

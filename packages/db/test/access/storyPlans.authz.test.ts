@@ -195,6 +195,24 @@ describe("saveStoryPlan: the parent board with templates (SS-69)", () => {
     }
   });
 
+  it("doesn't strand a saved parent board when the book leaves parent mode: it is saved on as an Explorer board", async () => {
+    await db.update(book).set({ mode: "parent" }).where(eq(book.id, ids.bookA));
+    try {
+      await saveStoryPlan(as(actors.parentA), ids.bookA, parentBoard);
+    } finally {
+      await db.update(book).set({ mode: "co" }).where(eq(book.id, ids.bookA));
+    }
+    // A parent board can't be saved on a family book…
+    await expect(saveStoryPlan(as(actors.parentA), ids.bookA, parentBoard)).rejects.toBeInstanceOf(InvalidInputError);
+    // …but the board, as an Explorer board, can: by the parent or the child writing the book.
+    const { character, setting, storyType, board } = parentBoard.answers as Extract<StoryPlanInput, { structure: "parent_board" }>["answers"];
+    const answers = { character, setting, storyType, board };
+    const explorer: StoryPlanInput = { structure: "explorer_board", answers };
+    expect(await saveStoryPlan(as(actors.parentA), ids.bookA, explorer)).toMatchObject({ structure: "explorer_board" });
+    await db.update(storyPlan).set({ structure: "parent_board", answers: parentBoard.answers }).where(eq(storyPlan.bookId, ids.bookA));
+    expect(await saveStoryPlan(as(actors.childA), ids.bookA, explorer)).toMatchObject({ structure: "explorer_board", answers });
+  });
+
   it("denies other families and the parent without consent", async () => {
     await expectDenied(() => saveStoryPlan(as(actors.parentC), ids.bookA2, parentBoard), "outside_family");
     await revoke(db, ids.famA, "vpc", ids.parentA);
