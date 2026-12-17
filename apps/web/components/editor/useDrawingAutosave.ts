@@ -131,6 +131,8 @@ export function useDrawingAutosave({
   // already holds this session's objects, so drawing it under them again
   // would bake them in twice.
   const baseStarted = useRef(false);
+  // Loads the picture the editor opened on; a failed load is tried again by the next save.
+  const openedBase = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (baseStarted.current) return;
     baseStarted.current = true;
@@ -138,10 +140,14 @@ export function useDrawingAutosave({
       base.current = Promise.resolve(undefined);
       return;
     }
-    const loading = loadBase(baseUrl);
-    // Keep the rejection for the save to see, without an unhandled-rejection warning.
-    loading.catch(() => undefined);
-    base.current = loading;
+    const load = () => {
+      const loading = loadBase(baseUrl);
+      // Keep the rejection for the save to see, without an unhandled-rejection warning.
+      loading.catch(() => undefined);
+      base.current = loading;
+    };
+    openedBase.current = load;
+    load();
   }, [baseUrl, loadBase]);
 
   // Stable: reads only refs, so the unmount and page-event handlers can use it.
@@ -158,7 +164,14 @@ export function useDrawingAutosave({
         if (saveNow === undefined) continue;
         let ok = false;
         try {
-          const under = await (base.current ?? Promise.resolve(undefined));
+          let under: CanvasImageSource | undefined;
+          try {
+            under = await (base.current ?? Promise.resolve(undefined));
+          } catch (error) {
+            // The saved picture didn't load: nothing is saved over it, and the next save loads it again.
+            openedBase.current?.();
+            throw error;
+          }
           ok = await saveNow(await renderNow(item.drawing, trimNow, item.layout, under));
         } catch {
           // Not saved: the saved picture stays as it was, and the next change tries again.
@@ -178,13 +191,23 @@ export function useDrawingAutosave({
     scheduled.current = null;
     if (save === undefined) return;
     if (drawing !== opened.current) edited.current = true;
-    if (!edited.current || itemCount(drawing) === 0) return;
+    // Nothing to save (an undo back to an empty canvas, say) and nothing in
+    // flight: nothing unsaved is left, so an earlier failure no longer counts (SS-76).
+    const nothingLeft = () => {
+      const q = queue.current;
+      if (!q.running && !q.pending && !scheduled.current) q.failed = false;
+    };
+    if (!edited.current || itemCount(drawing) === 0) {
+      nothingLeft();
+      return;
+    }
     // A layout with no picture (words only) prints none: saving it would put a
     // blank file over the page's picture. The drawing waits instead, rendered
     // with the last picture layout, and still goes if the editor closes.
     if (!pageGeometry(trim, layout).picture) {
       const pictureLayout = lastPictureLayout.current;
       if (pictureLayout) scheduled.current = { drawing, layout: pictureLayout };
+      else nothingLeft();
       return;
     }
     const pending = { drawing, layout };

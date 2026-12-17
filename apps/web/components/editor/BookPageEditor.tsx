@@ -2,7 +2,7 @@
 
 import type { LayoutId, TrimId } from "@storybook-studio/book-layout";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AiLabelView } from "@/components/ai/types";
 import { keepOriginalDrawingAction } from "@/lib/aiVersions/actions";
 import { setPageDrawingAction, startDrawingUploadAction } from "@/lib/editor/drawingActions";
@@ -56,15 +56,38 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
   };
   const saveDrawing = (png: Blob) =>
     saveDrawingPng(png, { bookId: page.bookId, pageId: page.pageId }, { startUpload: startDrawingUploadAction, setDrawing: setPageDrawingAction, put: putPng });
-  // The layout save in flight, so a restore (SS-76) waits for it and stops if it failed.
-  const layoutSave = useRef<Promise<boolean>>(Promise.resolve(true));
-  const saveLayout = (layout: LayoutId) => {
-    layoutSave.current = savePageLayoutAction({ pageId: page.pageId, layout }).then(
-      (result) => result.ok,
-      () => false,
-    );
-  };
-  useEffect(() => registerPendingSave(() => layoutSave.current), []);
+  // The layout save in flight, and a layout the server doesn't have yet, so a
+  // restore (SS-76) waits for the save and resends one that failed, stopping
+  // only if it still doesn't land.
+  const layoutSave = useRef<{ inFlight: Promise<boolean>; unsaved: LayoutId | null }>({ inFlight: Promise.resolve(true), unsaved: null });
+  const pageId = page.pageId;
+  const saveLayout = useCallback(
+    (layout: LayoutId) => {
+      const state = layoutSave.current;
+      state.unsaved = layout;
+      state.inFlight = savePageLayoutAction({ pageId, layout }).then(
+        (result) => {
+          if (result.ok && state.unsaved === layout) state.unsaved = null;
+          return result.ok;
+        },
+        () => false,
+      );
+    },
+    [pageId],
+  );
+  useEffect(
+    () =>
+      registerPendingSave(async () => {
+        const state = layoutSave.current;
+        await state.inFlight;
+        if (state.unsaved !== null) {
+          saveLayout(state.unsaved);
+          await state.inFlight;
+        }
+        return state.unsaved === null;
+      }),
+    [saveLayout],
+  );
 
   const base = `/books/${encodeURIComponent(page.bookId)}`;
   const link = `inline-flex min-h-14 items-center gap-2 rounded-2xl border-2 border-sand bg-white px-5 text-lg font-bold text-ink ${focus}`;

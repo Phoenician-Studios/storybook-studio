@@ -1,11 +1,13 @@
 import type { PersonRef } from "@storybook-studio/policy";
-import { and, eq, inArray, notExists, or } from "drizzle-orm";
-import { book, bookModes, childProfile, contributor, contributorRoles, page, parentUser } from "../schema";
+import { and, eq, inArray, notExists, or, sql } from "drizzle-orm";
+import { asset, book, bookModes, childProfile, contributor, contributorRoles, page, pageVersion, parentUser } from "../schema";
 import { authorize } from "./authorize";
 import { notOnLegalHold } from "./childDeletion";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
 import { loadBookResource } from "./loaders";
+import { queueAssetMedia } from "./media/purge";
+import { drawingsLeftByVersions } from "./pageVersionDrawings";
 
 // Who works on a book, and in which roles (SS-87, product plan §4). A
 // family's parent adds family members (the parent, or one of the family's
@@ -137,7 +139,24 @@ export async function setBookContributor(
   // The credit check is repeated in the DELETE itself, so a page created
   // (and credited) after the read above still keeps its credit: the row
   // stays and the change is refused.
-  const [deleted] = await ctx.db.batch([
+  // Saved page versions (SS-76) credited to the removed roles hold that
+  // person's words or picture: they go with the role, in the same batch and
+  // under the same conditions as the role rows, so a later deletion of the
+  // person (a child's profile) can't miss them once their credit is gone.
+  // Their earlier drawings nothing else holds go too; the R2 objects are
+  // queued for the nightly deleted-media rule.
+  const ids = sql.join(
+    removeIds.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  const removable = sql`${notOnLegalHold(familyId)} AND NOT EXISTS (SELECT 1 FROM page p WHERE p.book_id = ${bookId}
+    AND (p.writer_contributor_id IN (${ids}) OR p.illustrator_contributor_id IN (${ids})))`;
+  const theirs = (v: ReturnType<typeof sql.raw>) => sql`(${v}.book_id = ${bookId} AND (${v}.writer_contributor_id IN (${ids}) OR ${v}.illustrator_contributor_id IN (${ids})))`;
+  const drawings = sql`asset.family_id = ${familyId} AND ${drawingsLeftByVersions(theirs)} AND ${removable}`;
+  const [, , , deleted] = await ctx.db.batch([
+    queueAssetMedia(ctx.db, crypto.randomUUID(), drawings),
+    ctx.db.delete(asset).where(drawings),
+    ctx.db.delete(pageVersion).where(sql`${theirs(sql.raw("page_version"))} AND ${removable}`),
     ctx.db
       .delete(contributor)
       .where(

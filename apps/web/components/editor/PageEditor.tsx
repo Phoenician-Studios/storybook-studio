@@ -199,6 +199,8 @@ export function PageEditor({
     // What the server ends up with: the newest words waiting behind a save in flight, else the last sent.
     if (text === (queued.current ?? lastSent.current)) {
       waitingText.current = null;
+      // Back to the words the server has, with no save in flight: nothing is unsaved (SS-76).
+      if (!inFlight.current && queued.current === null) lastFailed.current = false;
       return;
     }
     waitingText.current = text;
@@ -260,11 +262,16 @@ export function PageEditor({
   // The saved picture's signed URL stops working once a save replaces it, so
   // the preview shows a copy kept in this tab (a blob: URL) as soon as it's loaded.
   const [pictureCopy, setPictureCopy] = useState<string | undefined>(undefined);
+  // The picture the editor opened on, for the whole session, as the autosave
+  // keeps it under the drawing (useDrawingAutosave): a later URL (the page
+  // re-rendered in place, for example opening its history, SS-76) already
+  // holds this session's strokes, and showing it would leave erased ones behind.
+  const [openedPictureUrl] = useState(savedPictureUrl);
   useEffect(() => {
-    if (!savedPictureUrl) return;
+    if (!openedPictureUrl) return;
     let objectUrl: string | undefined;
     let cancelled = false;
-    fetch(savedPictureUrl, { credentials: "same-origin" })
+    fetch(openedPictureUrl, { credentials: "same-origin" })
       .then((response) => (response.ok ? response.blob() : null))
       .then((blob) => {
         if (cancelled || !blob) return;
@@ -276,8 +283,8 @@ export function PageEditor({
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [savedPictureUrl]);
-  const shownPicture = pictureCopy ?? savedPictureUrl;
+  }, [openedPictureUrl]);
+  const shownPicture = pictureCopy ?? openedPictureUrl;
   // While an AI version is in the book (SS-86), the child's drawing is kept
   // untouched under it: no tool, panel, undo or key may change it unseen.
   const drawingLocked = aiPicture !== undefined || !canDraw;
@@ -419,9 +426,9 @@ export function PageEditor({
                       height: picture.height * pxPerIn,
                     }}
                   >
-                    {itemCount(drawing) === 0 && !savedPictureUrl ? "Draw your picture here" : null}
+                    {itemCount(drawing) === 0 && !openedPictureUrl ? "Draw your picture here" : null}
                   </div>
-                  {savedPictureUrl ? (
+                  {openedPictureUrl ? (
                     <div
                       className="absolute overflow-hidden"
                       style={{ left: picture.x * pxPerIn, top: picture.y * pxPerIn, width: picture.width * pxPerIn, height: picture.height * pxPerIn }}

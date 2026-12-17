@@ -129,6 +129,42 @@ describe("useDrawingAutosave", () => {
     expect(result).toBe(true);
   });
 
+  it("an undo back to an empty canvas after a failed save leaves nothing unsaved (SS-76)", async () => {
+    const save = vi.fn(async () => false);
+    const hook = setup(save);
+    hook.rerender({ layout: "picture_top", drawing: withSun(emptyDrawing, "a") });
+    let result: boolean | undefined;
+    await act(async () => {
+      result = await flushPendingSaves();
+    });
+    expect(result).toBe(false);
+    hook.rerender({ layout: "picture_top", drawing: emptyDrawing });
+    await act(async () => {
+      result = await flushPendingSaves();
+    });
+    expect(result).toBe(true);
+  });
+
+  it("loads the saved picture again after a failed load, on the next save (SS-76)", async () => {
+    const load = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(picture);
+    const save = vi.fn(async () => true);
+    const hook = setup(save, emptyDrawing, "/media/token-1", load);
+    hook.rerender({ layout: "picture_top", drawing: withSun(emptyDrawing, "a") });
+    let result: boolean | undefined;
+    await act(async () => {
+      result = await flushPendingSaves();
+    });
+    expect(result).toBe(false);
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => {
+      result = await flushPendingSaves();
+    });
+    expect(result).toBe(true);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(load).toHaveBeenLastCalledWith("/media/token-1");
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
   it("while a restore holds drawing saves, nothing new is sent, not even when the page is left (SS-76)", async () => {
     const save = vi.fn(async () => true);
     const hook = setup(save);

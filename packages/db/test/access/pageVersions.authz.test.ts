@@ -10,6 +10,7 @@ import {
   listPageVersions,
   purgePageVersions,
   restorePageVersion,
+  setBookContributor,
   setPageDrawing,
   updatePageLayout,
   updatePageText,
@@ -18,6 +19,7 @@ import {
   type MediaBucket,
 } from "../../src/access";
 import { aiVersion, asset, auditLog, book, childProfile, contributor, family, mediaDeletion, moderationFlag, page, pageVersion } from "../../src/schema";
+import { inArray } from "drizzle-orm";
 import { localD1 } from "./d1";
 import { actors, grant, ids, parent, seed } from "./seed";
 
@@ -406,5 +408,64 @@ describe("deleting a child (SS-66)", () => {
     expect(await db.select().from(asset).where(eq(asset.id, "d-kid-v"))).toHaveLength(0);
     expect(await bucket.get(keyV)).toBeNull();
     expect(await db.select().from(asset).where(eq(asset.id, "d-parent"))).toHaveLength(1);
+  });
+});
+
+describe("versions that go with a person (code review, SS-76)", () => {
+  const version = (id: string, pageId: string, opts: { writer?: string | null; illustrator?: string | null; drawing?: string | null }) =>
+    db.insert(pageVersion).values({
+      id,
+      familyId: ids.famA,
+      bookId: ids.bookA,
+      pageId,
+      reason: "edit",
+      text: `Synthetic words of ${id}`,
+      layout: "picture_top",
+      drawingAssetId: opts.drawing ?? null,
+      writerContributorId: opts.writer ?? null,
+      illustratorContributorId: opts.illustrator ?? null,
+      savedAt: new Date(),
+    });
+  const versionIds = async () => (await db.select({ id: pageVersion.id }).from(pageVersion)).map((v) => v.id).sort();
+  const assetIds = async (wanted: string[]) => (await db.select({ id: asset.id }).from(asset).where(inArray(asset.id, wanted))).map((a) => a.id).sort();
+
+  it("removing someone's roles deletes the versions credited to them, so deleting the child later can't miss them", async () => {
+    await db.insert(childProfile).values({ id: "kid-r", familyId: ids.famA, nickname: "Kid R", ageBand: "5-8", avatar: "avatar-owl", pinHash: "hash:synthetic" });
+    await db.insert(contributor).values({ id: "contrib-kid-r", bookId: ids.bookA, childProfileId: "kid-r", role: "writer" });
+    // The page's credit was moved to someone else; only old versions still hold Kid R's words and the drawing with them.
+    const keyR = await drawing("d-only-in-r");
+    await drawing("d-shared");
+    await version("v-r", ids.coAuthorPage, { writer: "contrib-kid-r", drawing: "d-only-in-r" });
+    await version("v-r-shared", ids.coAuthorPage, { writer: "contrib-kid-r", drawing: "d-shared" });
+    await version("v-other", ids.coAuthorPage, { writer: ids.contribParentB, drawing: "d-shared" });
+
+    await setBookContributor(as(parent(ids.parentA, ids.famA)), ids.bookA, { kind: "child", childProfileId: "kid-r" }, []);
+    expect(await versionIds()).toEqual(["v-other"]);
+    // The drawing only Kid R's version held goes (queued for R2); the one another version holds stays.
+    expect(await assetIds(["d-only-in-r", "d-shared"])).toEqual(["d-shared"]);
+    expect((await db.select().from(mediaDeletion)).map((m) => m.r2Key)).toContain(keyR);
+    await db.delete(childProfile).where(eq(childProfile.id, "kid-r"));
+  });
+
+  it("removing roles still credited on a page is refused, and deletes no version", async () => {
+    await version("v-a", ids.childPage, { writer: ids.contribChildA });
+    await expect(setBookContributor(as(parent(ids.parentA, ids.famA)), ids.bookA, { kind: "child", childProfileId: ids.childA }, [])).rejects.toBeInstanceOf(InvalidInputError);
+    expect(await versionIds()).toEqual(["v-a"]);
+  });
+
+  it("deleting a child keeps a drawing another version still holds, and the versions not theirs", async () => {
+    await db.insert(childProfile).values({ id: "kid-d", familyId: ids.famA, nickname: "Kid D", ageBand: "9-12", avatar: "avatar-cat", pinHash: "hash:synthetic" });
+    await db.insert(contributor).values({ id: "contrib-kid-d", bookId: ids.bookA, childProfileId: "kid-d", role: "writer" });
+    // A sibling's drawing on the parent's page; Kid D only wrote words in one version that holds it.
+    await drawing("d-sibling");
+    const keyOnly = await drawing("d-only-kid-version");
+    await version("v-kid", ids.coAuthorPage, { writer: "contrib-kid-d", illustrator: "contrib-child-a-illustrator", drawing: "d-sibling" });
+    await version("v-sibling", ids.coAuthorPage, { illustrator: "contrib-child-a-illustrator", drawing: "d-sibling" });
+    await version("v-kid-only", ids.coAuthorPage, { writer: "contrib-kid-d", drawing: "d-only-kid-version" });
+
+    await deleteChildProfile(as(parent(ids.parentA, ids.famA, true)), { bucket }, "kid-d");
+    expect(await versionIds()).toEqual(["v-sibling"]);
+    expect(await assetIds(["d-sibling", "d-only-kid-version"])).toEqual(["d-sibling"]);
+    expect(await bucket.get(keyOnly)).toBeNull();
   });
 });
