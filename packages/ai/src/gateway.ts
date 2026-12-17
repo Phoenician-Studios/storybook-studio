@@ -33,15 +33,31 @@ function isReservedHeader(name: string): boolean {
   return lower.startsWith("cf-aig-") || lower === "content-type" || lower === "authorization" || lower.includes("key") || lower.includes("token");
 }
 
+/**
+ * What a gateway call is for, sent as the only custom metadata: an AI
+ * feature, or `image_moderation` (SS-107), the safety check on images, which
+ * is not an AI helper and has no AI level.
+ */
+export type GatewayPurpose = AiFeature | "image_moderation";
+
+/** Query parameters a provider API needs (an API version). Plain names and values only. */
+const queryPartPattern = /^[A-Za-z0-9._-]{1,64}$/;
+
 export function buildGatewayRequest(
   config: AiGatewayConfig,
   provider: AiProviderId,
   path: string,
-  feature: AiFeature,
+  feature: GatewayPurpose,
+  query: Readonly<Record<string, string>> = {},
 ): GatewayRequest {
   if (!isSafeProviderPath(path)) throw new TypeError("unsafe provider path");
+  const entries = Object.entries(query);
+  if (entries.some(([name, value]) => !queryPartPattern.test(name) || !queryPartPattern.test(value))) {
+    throw new TypeError("unsafe query");
+  }
+  const search = entries.length === 0 ? "" : `?${new URLSearchParams(entries).toString()}`;
   const { gatewaySegment: segment, requestHeaders } = vendorTerms[provider];
-  const url = `${gatewayOrigin}/v1/${config.accountId}/${config.gatewayId}/${segment}/${path}`;
+  const url = `${gatewayOrigin}/v1/${config.accountId}/${config.gatewayId}/${segment}/${path}${search}`;
   const providerHeaders = Object.fromEntries(
     Object.entries(requestHeaders).filter(([name]) => !isReservedHeader(name)),
   );

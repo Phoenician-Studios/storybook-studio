@@ -49,6 +49,15 @@ export const flagDefinitions = {
     description: "Parent-mode writing help (structure, rhyme, editing ideas on a parent-authored page). Off stops it only.",
     purpose: "rollout",
   },
+  // SS-107. Not an AI helper: a safety check, run whatever the child's AI
+  // level. Off is still the safe value: nothing is sent to the moderation
+  // vendor, so no image passes moderation, and an image that must pass it
+  // before anyone sees it (an upload, an AI image) stays hidden.
+  "image-moderation": {
+    description:
+      "Image moderation (Azure AI Content Safety) of uploads, drawings and AI images. Off sends no image to the vendor; images that must pass moderation stay hidden.",
+    purpose: "rollout",
+  },
 } as const satisfies Readonly<Record<string, FlagDefinition>>;
 
 export type FlagKey = keyof typeof flagDefinitions;

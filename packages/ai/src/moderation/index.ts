@@ -6,3 +6,4 @@ export { maxScannedTextLength, scanText, type TextScan } from "./scan";
 export { createTextModerator, type TextModeratorOptions } from "./textModerator";
 export type { Finding } from "./unsafeContent";
 export { wordList, type WordListEntry } from "./wordList";
+export * from "./image";

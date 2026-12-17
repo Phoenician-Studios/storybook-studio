@@ -8,6 +8,9 @@ import type { AiFlagRecorder, AiModerator, AiRateLimiter, AiUseRecorder } from "
 import type { TextModerationCategory } from "./moderation/categories";
 import type { TextClassifier } from "./moderation/classifier";
 import { createTextModerator } from "./moderation/textModerator";
+import { createGatewayImageClassifier } from "./moderation/image/classifier";
+import { createImageModerator, type ImageModerator } from "./moderation/image/moderator";
+import { createOutputModerator } from "./moderation/image/output";
 import type { AiProviderId, VendorTerms } from "./providers";
 
 // The one way a boundary builds the AI client (SS-82). Every AI endpoint
@@ -21,8 +24,10 @@ import type { AiProviderId, VendorTerms } from "./providers";
 //   - the rate limiter: D1's per-family and per-child quota (`consumeAiQuota`);
 //   - moderation (SS-159): `createTextModerator` on every output, local
 //     checks plus the classifier when one is passed (none until a vendor is
-//     signed, SS-116); image and audio output stays withheld until its own
-//     moderation lands (SS-107);
+//     signed, SS-116); image output through the image moderator (SS-107),
+//     which says `unavailable` until Azure AI Content Safety is signed,
+//     allowlisted and its flag is on, so every AI image is withheld until
+//     then; audio output stays withheld;
 //   - the moderation-flag record for the admin review queue
 //     (`recordAiModerationFlag`, SS-110 reads it);
 //   - the AI-use log: one row per output the model returned (`recordAiUse`).
@@ -67,8 +72,13 @@ export interface ServerAiClientDeps {
    * checks then stand alone.
    */
   readonly classifier?: TextClassifier | null;
-  /** For tests only; production always uses `createTextModerator`. */
+  /** For tests only; production always uses `createTextModerator` and the image moderator. */
   readonly moderator?: AiModerator;
+  /**
+   * For tests only; production builds it from the env and the flags
+   * (`createGatewayImageClassifier`, `createImageModerator`).
+   */
+  readonly imageModerator?: ImageModerator;
   readonly fetch?: typeof fetch;
   readonly now?: () => Date;
   readonly logger?: Logger;
@@ -99,6 +109,27 @@ export function d1FlagRecorder(data: Pick<AiDataAccess, "recordAiModerationFlag"
   };
 }
 
+/**
+ * The image moderator for this Worker (SS-107): the gateway classifier for
+ * the signed, allowlisted vendor (none today: null) and the
+ * `image-moderation` flag. Upload and drawing checks build it the same way.
+ */
+export function serverImageModerator(deps: {
+  readonly env: Readonly<Record<string, unknown>>;
+  readonly flags: FlagEvaluator | null;
+  readonly fetch?: typeof fetch;
+  readonly logger?: Logger;
+  readonly registry?: Readonly<Record<AiProviderId, VendorTerms>>;
+}): ImageModerator {
+  const classifier = createGatewayImageClassifier({
+    config: readAiGatewayConfig(deps.env),
+    ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
+    ...(deps.logger === undefined ? {} : { logger: deps.logger }),
+    ...(deps.registry === undefined ? {} : { registry: deps.registry }),
+  });
+  return createImageModerator({ classifier, flags: deps.flags, ...(deps.logger === undefined ? {} : { logger: deps.logger }) });
+}
+
 export function createServerAiClient(deps: ServerAiClientDeps): AiClient {
   const accessCheck = createAiAccessCheck({
     readAiLevel: (call) => deps.data.getAiLevelForPage({ pageId: call.pageId }),
@@ -109,7 +140,12 @@ export function createServerAiClient(deps: ServerAiClientDeps): AiClient {
     config: readAiGatewayConfig(deps.env),
     accessCheck,
     rateLimiter: d1RateLimiter(deps.data),
-    moderator: deps.moderator ?? createTextModerator({ classifier: deps.classifier ?? null }),
+    moderator:
+      deps.moderator ??
+      createOutputModerator({
+        text: createTextModerator({ classifier: deps.classifier ?? null }),
+        image: deps.imageModerator ?? serverImageModerator(deps),
+      }),
     flagRecorder: d1FlagRecorder(deps.data),
     useRecorder: d1UseRecorder(deps.data),
     ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
