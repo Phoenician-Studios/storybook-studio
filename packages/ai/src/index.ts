@@ -29,3 +29,4 @@ export { aiProviderIds, isAiProviderId, isProviderEnabled, termsCleared, vendorT
 export { bindingRateLimiter, rateLimitKeys, withinRateLimits, type RateLimitBinding } from "./rateLimits";
 export * from "./moderation";
 export { createServerAiClient, d1FlagRecorder, d1RateLimiter, d1UseRecorder, type AiDataAccess, type ServerAiClientDeps } from "./wiring";
+export * from "./storyCoach";

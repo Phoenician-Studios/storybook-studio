@@ -11,6 +11,7 @@ vi.mock("@/lib/editor/pageActions", () => ({
   savePageTextAction: vi.fn(async () => ({ ok: true, personalInfo: false })),
   savePageLayoutAction: (input: unknown) => savePageLayoutAction(input),
 }));
+vi.mock("@/lib/storyCoach/actions", () => ({ askStoryCoachAction: vi.fn() }));
 vi.mock("@/lib/editor/drawingActions", () => ({ startDrawingUploadAction: vi.fn(), setPageDrawingAction: vi.fn() }));
 
 const { BookPageEditor } = await import("./BookPageEditor");
