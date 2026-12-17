@@ -475,6 +475,31 @@ describe("purgeBookPdfs", () => {
     expect(await db.select().from(mediaDeletion)).toHaveLength(0);
   });
 
+  it("deletes more than one chunk of rendered PDFs in one run (D1's 100-parameter limit)", async () => {
+    await db.update(book).set({ status: "approved" }).where(eq(book.id, ids.bookA2));
+    const keys: string[] = [];
+    for (let i = 0; i < 120; i++) {
+      const key = `export/${crypto.randomUUID()}`;
+      keys.push(key);
+      await bucket.put(key, pdf.buffer as ArrayBuffer, { httpMetadata: { contentType: "application/pdf" }, onlyIf: { etagDoesNotMatch: "*" } });
+      await db.insert(bookPdf).values({
+        id: crypto.randomUUID(),
+        familyId: ids.famA,
+        bookId: ids.bookA2,
+        contentRevision: 0,
+        status: "ready",
+        r2Key: key,
+        byteSize: pdf.byteLength,
+        createdAt: new Date(now - 2),
+        expiresAt: new Date(now - 1),
+      });
+    }
+    expect(await purgeBookPdfs(as(retentionJob), bucket, new Date(now))).toEqual({ deleted: 120, held: 0 });
+    expect(await rows()).toHaveLength(0);
+    expect(await db.select().from(mediaDeletion)).toHaveLength(0);
+    for (const key of keys.slice(0, 3)) expect(await bucket.get(key)).toBeNull();
+  });
+
   it("keeps a family's PDFs while it is on legal hold", async () => {
     await readyPdf();
     await db.update(family).set({ legalHold: true }).where(eq(family.id, ids.famA));

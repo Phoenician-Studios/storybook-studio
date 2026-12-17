@@ -409,8 +409,12 @@ export async function recordBookPdfFailure(ctx: AccessContext, bookPdfId: string
     .where(and(eq(bookPdf.id, bookPdfId), eq(bookPdf.status, "queued")));
 }
 
-/** Rows per R2 delete call and per DELETE (D1 binds at most 100 parameters). */
-const purgeChunk = 100;
+/**
+ * Rows per R2 delete call and per DELETE. D1 binds at most 100 parameters
+ * per statement, and the queue clean-up binds two per row (its request ID
+ * and its key), so 50.
+ */
+const purgeChunk = 50;
 /** Most chunks one run works through. The rest wait for the next hour. */
 const maxPurgeChunks = 50;
 
