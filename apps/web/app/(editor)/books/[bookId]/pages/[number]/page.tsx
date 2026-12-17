@@ -4,7 +4,9 @@ import {
   getChildProfile,
   getPageAbilities,
   getStoryPlan,
+  getTurn,
   listPages,
+  listTurnCandidates,
   listSuggestions,
   type AccessContext,
   type PageView,
@@ -14,6 +16,7 @@ import { notFound, redirect } from "next/navigation";
 import { BookPageEditor } from "@/components/editor/BookPageEditor";
 import type { EditorMode } from "@/components/editor/PageEditor";
 import { PageSuggestions } from "@/components/editor/PageSuggestions";
+import { TurnPanel } from "@/components/editor/TurnPanel";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { loadPagePictureView } from "@/lib/aiVersions/view";
@@ -38,7 +41,7 @@ export default async function BookPage({
   searchParams,
 }: {
   params: Promise<{ bookId: string; number: string }>;
-  searchParams?: Promise<{ suggestion?: string }>;
+  searchParams?: Promise<{ suggestion?: string; turn?: string }>;
 }) {
   const { bookId, number } = await params;
   const query = (await searchParams) ?? {};
@@ -62,10 +65,12 @@ export default async function BookPage({
   // The page's picture as the book shows it (SS-86): the child's original,
   // and the AI version chosen for the book, if any, which the editor shows
   // over the drawing with its label and the one-tap "Keep my drawing".
-  const [picture, abilities, suggestions] = await Promise.all([
+  const [picture, abilities, suggestions, turn, candidates] = await Promise.all([
     loadPagePictureView(ctx, media, page.id),
     getPageAbilities(ctx, page.id),
     listSuggestions(ctx, page.id),
+    getTurn(ctx, bookId),
+    listTurnCandidates(ctx, bookId),
   ]);
   const savedPictureUrl = picture.originalImageUrl ?? undefined;
   const shownVersion = picture.versions.find((v) => v.id === picture.shownVersionId);
@@ -91,6 +96,15 @@ export default async function BookPage({
       <h1 className="sr-only">
         Page {position + 1} of {pages.length}
       </h1>
+      <TurnPanel
+        bookId={bookId}
+        number={position + 1}
+        pageCount={pages.length}
+        turn={turn}
+        candidates={candidates}
+        canPass={abilities.passTurn}
+        outcome={typeof query.turn === "string" ? query.turn : undefined}
+      />
       <BookPageEditor
         trim={DEFAULT_TRIM}
         mode={mode}

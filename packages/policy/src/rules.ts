@@ -243,6 +243,7 @@ export const rules: Rules = {
   "book.update": (actor, resource, relation) =>
     relation === "coAuthor" ? deny("co_author_not_allowed") : contributeToBook(actor, resource, relation),
   "book.delete": parentOnly(ownFamily),
+  "book.passTurn": (actor, resource, relation) => contributeToBook(actor, resource, relation),
   "book.submitForReview": (actor, resource, relation) =>
     relation === "coAuthor" ? deny("co_author_not_allowed") : contributeToBook(actor, resource, relation),
   // Publishing, sharing and printing need the parent approval gate (CLAUDE.md).

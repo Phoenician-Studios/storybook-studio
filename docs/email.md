@@ -5,6 +5,7 @@ All email goes to the **parent's own address**. Children have no email address a
 | Sender | Emails | Code |
 |---|---|---|
 | Web app (parent auth, SS-60) | Email verification | `apps/web/lib/email.ts` |
+| Web app (turns, SS-89) | "It’s your turn on a book" to the next grown-up, or "A child in your family has a turn" to the family's parents; never to the person passing it | `passTurn` in packages/db `turns.ts`, through `apps/web/lib/email.ts` |
 | Jobs Worker (retention, SS-66, SS-115) | Withdrawal reminders (day 1, day 23, "deleted"), warnings before an untouched-draft or inactive-account deletion (the `retention_warning` outbox) | `workers/jobs/src/email.ts` |
 
 Both build a transport from `packages/email` (`emailTransportFor`), which implements the `EmailSender` interface of `@storybook-studio/db/access`.
@@ -15,7 +16,7 @@ Both build a transport from `packages/email` (`emailTransportFor`), which implem
 
 - One call per email: `POST /v1/send` with `Authorization: Bearer <secret key>` ([API reference](https://docs.useplunk.com/api-reference/public-api/sendEmail)). Plunk sends our HTML and derives the plain-text part itself.
 - What we send: the parent's address, the sender (`Storybook Studio <EMAIL_FROM>`), the subject and the HTML body, with `subscribed: false`. Nothing else: no `data` fields (Plunk would store them on the contact), no headers, no attachments. `packages/email/test/plunk.test.ts` fails if the request grows.
-- **No child content in any email.** The copy is fixed (packages/db `retention/warnings.ts`, `auth/email.ts`): no nicknames, book titles, drawings or story text. The parent signs in to see which draft. `workers/jobs/src/handlers/retention.authz.test.ts` checks the request bodies.
+- **No child content in any email.** The copy is fixed (packages/db `retention/warnings.ts`, `auth/email.ts`, `turns.ts`): no nicknames, book titles, drawings or story text. The parent signs in to see which draft. `workers/jobs/src/handlers/retention.authz.test.ts` checks the request bodies.
 - One attempt per send, 10-second timeout. A failure throws `EmailSendError` (status and code only, never an address). The retention rules then fail, so the sweep retries and alerts; an unsent warning stays in the outbox and goes the next night. No `Idempotency-Key`: Plunk's docs don't say whether a failed request claims the key, so a retry could be refused and the warning silently lost. The cost is a possible duplicate email after an ambiguous failure.
 - No real Plunk call in tests or CI: every test injects a fake `fetch`.
 

@@ -183,6 +183,8 @@ export interface PageAbilities {
   readonly suggest: boolean;
   /** May take or dismiss suggestions here (SS-90: the page's own child, or the family's parent). */
   readonly decideSuggestions: boolean;
+  /** May pass the turn on the book (SS-89). */
+  readonly passTurn: boolean;
 }
 
 /**
@@ -200,5 +202,6 @@ export async function getPageAbilities(ctx: AccessContext, pageId: string): Prom
     illustrate: can(ctx.actor, "page.illustrate", resource),
     suggest: can(ctx.actor, "suggestion.create", resource),
     decideSuggestions: can(ctx.actor, "suggestion.decide", resource),
+    passTurn: can(ctx.actor, "book.passTurn", resource.book),
   };
 }

@@ -8,12 +8,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const currentChild = vi.fn();
 const getChildProfile = vi.fn();
+const listFamilyTurns = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   getChildProfile: (...args: unknown[]) => getChildProfile(...args),
+  listFamilyTurns: (...args: unknown[]) => listFamilyTurns(...args),
 }));
 
 class Redirected extends Error {
@@ -35,6 +37,8 @@ const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", pa
 beforeEach(() => {
   currentChild.mockReset();
   getChildProfile.mockReset();
+  listFamilyTurns.mockReset();
+  listFamilyTurns.mockResolvedValue([]);
 });
 
 describe("/kids/home", () => {
@@ -47,6 +51,20 @@ describe("/kids/home", () => {
     expect(html).toContain("All done");
     // No way into the parent area from here.
     expect(html).not.toMatch(/href="\/(family|settings|consent)/);
+  });
+
+  it("allowed: shows 'Your turn!' for the child's own turns only, read as that child (SS-89)", async () => {
+    currentChild.mockResolvedValue(childA);
+    getChildProfile.mockResolvedValue({ id: "child-a", familyId: "fam-a", nickname: "Kid Aye", ageBand: "5-8", avatar: "avatar-fox", aiLevel: "off" });
+    const mine = { bookId: "book-a", title: "Synthetic Book", next: { kind: "child", childProfileId: "child-a" }, pageNumber: 6, task: "draw", passedAt: new Date(0), isMine: true };
+    const theirs = { ...mine, bookId: "book-b", title: "Someone Else's Turn", next: { kind: "child", childProfileId: "child-s" }, isMine: false };
+    listFamilyTurns.mockResolvedValue([mine, theirs]);
+    const html = renderToStaticMarkup(await Page());
+    expect(listFamilyTurns).toHaveBeenCalledWith({ db, actor: childA }, "fam-a");
+    expect(html).toContain("Your turn!");
+    expect(html).toContain("Draw the picture on page 6");
+    expect(html).toContain('href="/books/book-a/pages/6"');
+    expect(html).not.toContain("Someone Else");
   });
 
   it("denied: no signed-in child goes back to kid sign-in", async () => {

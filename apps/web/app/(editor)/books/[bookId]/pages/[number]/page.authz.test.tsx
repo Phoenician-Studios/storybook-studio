@@ -16,6 +16,8 @@ const getChildProfile = vi.fn();
 const loadPagePictureView = vi.fn();
 const getPageAbilities = vi.fn();
 const listSuggestions = vi.fn();
+const getTurn = vi.fn();
+const listTurnCandidates = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: { synthetic: true }, signingSecret: "synthetic" };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
@@ -27,11 +29,16 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   getChildProfile: (...args: unknown[]) => getChildProfile(...args),
   getPageAbilities: (...args: unknown[]) => getPageAbilities(...args),
   listSuggestions: (...args: unknown[]) => listSuggestions(...args),
+  getTurn: (...args: unknown[]) => getTurn(...args),
+  listTurnCandidates: (...args: unknown[]) => listTurnCandidates(...args),
 }));
 // The picture state (SS-86): AI versions and signed URLs, each authorized by
 // its data-access function (tested in packages/db and lib/aiVersions).
 vi.mock("@/lib/aiVersions/view", () => ({ loadPagePictureView: (...args: unknown[]) => loadPagePictureView(...args) }));
 // The editor itself is tested in components/editor; here only what the route hands it.
+vi.mock("@/components/editor/TurnPanel", () => ({
+  TurnPanel: (props: unknown) => <output data-turn={JSON.stringify(props)} />,
+}));
 vi.mock("@/components/editor/PageSuggestions", () => ({
   PageSuggestions: (props: unknown) => <output data-suggestions={JSON.stringify(props)} />,
 }));
@@ -77,8 +84,10 @@ function propsOf(html: string) {
 }
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions]) fn.mockReset();
-  getPageAbilities.mockResolvedValue({ write: true, illustrate: true, suggest: false, decideSuggestions: true });
+  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates]) fn.mockReset();
+  getPageAbilities.mockResolvedValue({ write: true, illustrate: true, suggest: false, decideSuggestions: true, passTurn: true });
+  getTurn.mockResolvedValue(null);
+  listTurnCandidates.mockResolvedValue([]);
   listSuggestions.mockResolvedValue([]);
   currentChild.mockResolvedValue(null);
   currentParent.mockResolvedValue(null);
@@ -115,6 +124,20 @@ describe("/books/[bookId]/pages/[number]", () => {
     const props = JSON.parse(raw.replaceAll("&quot;", '"').replaceAll("&amp;", "&"));
     expect(props).toMatchObject({ bookId: "book-a", pageId: "page-0", number: 1, canSuggest: false, canDecide: true, canTakeWords: true, outcome: "dismissed" });
     expect(props.suggestions).toHaveLength(1);
+  });
+
+  it("allowed: the book's turn and who it can go to, read as the child (SS-89)", async () => {
+    currentChild.mockResolvedValue(childA);
+    getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "5-8" });
+    getTurn.mockResolvedValue({ bookId: "book-a", next: { kind: "child", childProfileId: "child-a" }, pageNumber: 1, task: "draw", passedAt: new Date(0), isMine: true });
+    listTurnCandidates.mockResolvedValue([{ person: { kind: "parent", parentUserId: "parent-a" }, name: "Testdad", isMe: false }]);
+    const html = renderToStaticMarkup(await Page({ params: params("book-a", "1"), searchParams: Promise.resolve({ turn: "passed" }) }));
+    expect(getTurn).toHaveBeenCalledWith({ db, actor: childA }, "book-a");
+    expect(listTurnCandidates).toHaveBeenCalledWith({ db, actor: childA }, "book-a");
+    const raw = /data-turn="([^"]*)"/.exec(html)?.[1] ?? "{}";
+    const props = JSON.parse(raw.replaceAll("&quot;", '"').replaceAll("&amp;", "&"));
+    expect(props).toMatchObject({ bookId: "book-a", number: 1, canPass: true, outcome: "passed", turn: { isMine: true, task: "draw" } });
+    expect(props.candidates).toHaveLength(1);
   });
 
   it("denied: suggestions that can't be read keep the route closed", async () => {

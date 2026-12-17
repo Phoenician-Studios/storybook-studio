@@ -146,6 +146,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "book.update": bookA,
   "book.delete": bookA,
   "book.submitForReview": bookA,
+  "book.passTurn": bookA,
   "book.approve": bookA,
   "book.createShareLink": bookA,
   "book.publishToGallery": bookA,

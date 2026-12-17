@@ -290,3 +290,6 @@ export const suggestionKinds = ["words", "note"] as const;
 
 /** The stickers a grown-up can put on a note (SS-90). Preset keys only. */
 export const suggestionStickers = ["star", "heart", "lightbulb", "question", "thumbs_up"] as const;
+
+/** What the next person does on their turn (SS-89): write the words, draw the picture, or either. */
+export const turnTasks = ["write", "draw", "any"] as const;

@@ -26,6 +26,7 @@ export const childDataActions: readonly Action[] = [
   "book.create",
   "book.update",
   "book.submitForReview",
+  "book.passTurn",
   "book.approve",
   "book.createShareLink",
   "book.publishToGallery",

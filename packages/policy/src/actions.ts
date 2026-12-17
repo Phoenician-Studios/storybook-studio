@@ -83,6 +83,12 @@ export interface ActionResourceMap {
   "book.update": BookResource;
   "book.delete": BookResource;
   "book.submitForReview": BookResource;
+  /**
+   * Pass the turn on a book to the next person (SS-89): anyone working on it
+   * (the family's parents, a contributing child, an invited co-author). Who
+   * may be next is checked in the data layer: people on the book.
+   */
+  "book.passTurn": BookResource;
   "book.approve": BookResource;
   "book.createShareLink": BookResource;
   "book.publishToGallery": BookResource;
@@ -381,6 +387,7 @@ const actionList = {
   "book.update": true,
   "book.delete": true,
   "book.submitForReview": true,
+  "book.passTurn": true,
   "book.approve": true,
   "book.createShareLink": true,
   "book.publishToGallery": true,

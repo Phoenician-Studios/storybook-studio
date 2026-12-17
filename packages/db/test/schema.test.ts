@@ -40,6 +40,7 @@ const coreTables = [
   "ai_use_log",
   "ai_version",
   "suggestion",
+  "book_turn",
   "retention_warning",
   "legal_hold",
   "legal_hold_event",
