@@ -137,6 +137,8 @@ export function PageEditor({
   const settled = useRef<(() => void)[]>([]);
   // The last save failed: its words are only on screen (SS-76: a restore must not replace them).
   const lastFailed = useRef(false);
+  // Words not sent yet: a change waiting for its pause, or words whose save failed.
+  const waitingText = useRef<string | null>(null);
   // The words the server has (or is getting): the opening words, then each one sent.
   const lastSent = useRef<string | null>(null);
   // The last words a save confirmed (null: none yet, the opening words stand).
@@ -164,10 +166,13 @@ export function PageEditor({
           },
           // A failed save leaves the words on screen; the next change tries
           // again. The server still has the last confirmed words, so going
-          // back to these words must save them again.
+          // back to these words must save them again. With no newer words
+          // waiting, these wait again, so a flush (SS-76: before a restore)
+          // or leaving the page retries them without another change.
           () => {
             lastSent.current = confirmed.current;
             lastFailed.current = true;
+            if (queued.current === null && waitingText.current === null) waitingText.current = text;
           },
         )
         .finally(() => {
@@ -185,7 +190,6 @@ export function PageEditor({
   // The words it opened with aren't saved again; a change waits for a pause,
   // and is sent at once if the editor closes or the tab is hidden first.
   const [openedContent] = useState(content);
-  const waitingText = useRef<string | null>(null);
   useEffect(() => {
     if (content === undefined || content === openedContent || saveRef.current === undefined) return;
     const text = plainText(content);

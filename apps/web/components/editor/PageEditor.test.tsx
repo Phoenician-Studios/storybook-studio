@@ -560,6 +560,32 @@ describe("finishing saves before a suggestion replaces the words (SS-90)", () =>
     expect(ok).toBe(false);
   });
 
+  it("a flush retries words whose save failed, without another change (SS-76)", async () => {
+    let fail = true;
+    const onSaveText = vi.fn(async (): Promise<{ personalInfo: boolean }> => {
+      if (fail) throw new Error("offline");
+      return { personalInfo: false };
+    });
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" onSaveText={onSaveText} saveDelayMs={10_000} />);
+    const editor = await editorOf();
+    await act(async () => {
+      editor.commands.insertContent("Pip flew home.");
+    });
+    let ok: boolean | undefined;
+    await act(async () => {
+      ok = await flushPendingSaves();
+    });
+    expect(ok).toBe(false);
+    // Back online: the next flush sends the same words again and reports them saved.
+    fail = false;
+    await act(async () => {
+      ok = await flushPendingSaves();
+    });
+    expect(ok).toBe(true);
+    expect(onSaveText).toHaveBeenCalledTimes(2);
+    expect(onSaveText.mock.calls[1]).toEqual(onSaveText.mock.calls[0]);
+  });
+
   it("after a failed save, going back to those same words saves them again", async () => {
     let fail = true;
     const onSaveText = vi.fn(async (_text: string) => {
