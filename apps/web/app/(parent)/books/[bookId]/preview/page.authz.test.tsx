@@ -16,7 +16,7 @@ const getBookPreflight = vi.fn();
 const getBookPdf = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: { synthetic: "bucket" } };
-const releasePictureOptions = vi.fn(async (..._args: unknown[]) => ({}));
+const releasePictureOptions = vi.fn<(...args: unknown[]) => Promise<object>>(async () => ({}));
 vi.mock("@/lib/moderation/server", () => ({ releasePictureOptions: (...args: unknown[]) => releasePictureOptions(...args) }));
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, media, appEnv: "local" }) }));

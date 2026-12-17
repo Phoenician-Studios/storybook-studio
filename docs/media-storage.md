@@ -34,6 +34,8 @@ A signed URL is a same-origin path, `/media/<token>`, served by `apps/web/app/me
 | Response headers | `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: same-origin`, `Referrer-Policy: no-referrer`. No cookies |
 | Missing or weak secret | Fails closed: nothing is issued or served (`503`) |
 
+**Image moderation (SS-107).** Every asset has a `moderation_status`. A `held` image (an upload, an AI image) or a `blocked` one is never issued a download URL and never served, even with a token issued earlier: only `passed` and (for now) `unchecked` images are. A reviewer opens a hidden image through `issueReviewPictureUrl`, whose token carries a review grant. See [image-moderation.md](image-moderation.md).
+
 Tokens are bearer credentials while they last. Don't log them, store them or put them in emails or share links.
 
 ## Object keys
@@ -66,6 +68,7 @@ Run from `apps/web`. Locally, put a value in `apps/web/.dev.vars` (see `.dev.var
 | `packages/db/src/access/media/tokens.ts` | Signing and verifying tokens |
 | `packages/db/src/access/media/issue.ts` | Issuing URLs, after `authorize()` |
 | `packages/db/src/access/media/serve.ts` | Redeeming URLs |
+| `packages/db/src/access/media/moderation.ts` | Image moderation (SS-107): what may be shown, `moderateAsset`, `moderateBookPictures` |
 | `apps/web/lib/bindings.ts` | The only app module that reads the bindings |
 | `apps/web/app/media/[token]/route.ts` | The GET and PUT route |
 | `packages/db/test/access/media.authz.test.ts` | Allowed, denied and cross-family tests on a local D1 and R2 |

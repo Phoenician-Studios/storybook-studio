@@ -58,10 +58,8 @@ const passing = () => moderatorSaying({ outcome: "passed" });
 const off = () => moderatorSaying({ outcome: "unavailable", reason: "switched_off" });
 const flagging = (category = "violence") => moderatorSaying({ outcome: "flagged", category, severity: "medium" });
 
-let n = 0;
 /** A ready image in book M made by child A, stored in the local R2. */
 async function storedImage(opts: { kind?: "drawing" | "upload"; moderation?: "unchecked" | "held"; bookId?: string | null; byteSize?: number; onPage?: boolean } = {}) {
-  n += 1;
   const id = crypto.randomUUID();
   const r2Key = `media/${crypto.randomUUID()}`;
   await bucket.put(r2Key, pngBytes.buffer.slice(0), { httpMetadata: { contentType: "image/png" }, onlyIf: { etagDoesNotMatch: "*" } });

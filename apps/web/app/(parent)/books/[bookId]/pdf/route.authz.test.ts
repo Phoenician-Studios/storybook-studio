@@ -16,7 +16,7 @@ const log = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: { synthetic: "bucket" }, signingSecret: "synthetic" };
 let queue: { send: typeof send } | undefined = { send };
-const releasePictureOptions = vi.fn(async (..._args: unknown[]) => ({}));
+const releasePictureOptions = vi.fn<(...args: unknown[]) => Promise<object>>(async () => ({}));
 vi.mock("@/lib/moderation/server", () => ({ releasePictureOptions: (...args: unknown[]) => releasePictureOptions(...args) }));
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({
