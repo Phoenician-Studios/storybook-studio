@@ -26,6 +26,20 @@ export const printRenderJob = z.strictObject({
   printJobId: z.uuid(),
 });
 
+/**
+ * Render the parent's screen PDF of an approved book (SS-104), on the
+ * print-render queue: it needs the same browser, and shares its limits.
+ */
+export const bookPdfJob = z.strictObject({
+  ...envelope,
+  kind: z.literal("print-render.book-pdf"),
+  /** book_pdf row to render. */
+  bookPdfId: z.uuid(),
+});
+
+/** Everything the print-render queue carries. */
+export const printRenderQueueJob = z.discriminatedUnion("kind", [printRenderJob, bookPdfJob]);
+
 export const vendorSubmitJob = z.strictObject({
   ...envelope,
   kind: z.literal("vendor-submit.submit"),
@@ -51,13 +65,14 @@ export const retentionJob = z.strictObject({
 });
 
 export const jobSchemas = {
-  "print-render": printRenderJob,
+  "print-render": printRenderQueueJob,
   "vendor-submit": vendorSubmitJob,
   "ai-jobs": aiJob,
   retention: retentionJob,
 } as const satisfies Record<QueueName, z.ZodType>;
 
 export type PrintRenderJob = z.infer<typeof printRenderJob>;
+export type BookPdfJob = z.infer<typeof bookPdfJob>;
 export type VendorSubmitJob = z.infer<typeof vendorSubmitJob>;
 export type AiJob = z.infer<typeof aiJob>;
 export type RetentionJob = z.infer<typeof retentionJob>;

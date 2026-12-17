@@ -13,6 +13,7 @@ const getBook = vi.fn();
 const getGrownUpPinStatus = vi.fn();
 const checkBookForRelease = vi.fn();
 const getBookPreflight = vi.fn();
+const getBookPdf = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: { synthetic: "bucket" } };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
@@ -26,6 +27,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   getGrownUpPinStatus: (...args: unknown[]) => getGrownUpPinStatus(...args),
   checkBookForRelease: (...args: unknown[]) => checkBookForRelease(...args),
   getBookPreflight: (...args: unknown[]) => getBookPreflight(...args),
+  getBookPdf: (...args: unknown[]) => getBookPdf(...args),
 }));
 
 class Redirected extends Error {
@@ -35,6 +37,7 @@ class Redirected extends Error {
 }
 class NotFound extends Error {}
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => undefined }),
   redirect: (to: string) => {
     throw new Redirected(to);
   },
@@ -85,6 +88,8 @@ beforeEach(() => {
   checkBookForRelease.mockResolvedValue(check);
   getBookPreflight.mockReset();
   getBookPreflight.mockResolvedValue(preflight);
+  getBookPdf.mockReset();
+  getBookPdf.mockResolvedValue({ kind: "none" });
 });
 
 describe("/books/[bookId]/preview", () => {
@@ -220,5 +225,55 @@ describe("/books/[bookId]/preview", () => {
     currentParent.mockResolvedValue(parentAPin);
     const html = renderToStaticMarkup(await Page(props("book-a", { keepError: "staff" })));
     expect(html).toContain("Our team is checking this one");
+  });
+
+  describe("download a PDF (SS-104)", () => {
+    const approvedBook = { id: "book-a", familyId: "fam-a", title: "Synthetic Book A", mode: "kid", status: "approved", lastEditedAt: new Date(0) };
+
+    it("allowed: the parent with the PIN on an approved book can make a PDF, then download it once ready", async () => {
+      currentParent.mockResolvedValue(parentAPin);
+      getBook.mockResolvedValue(approvedBook);
+      const none = renderToStaticMarkup(await Page(props()));
+      expect(getBookPdf).toHaveBeenCalledWith({ db, actor: parentAPin }, media, "book-a");
+      expect(none).toContain("Download a PDF");
+      expect(none).toContain('action="/books/book-a/pdf"');
+      expect(none).toContain("Make a PDF");
+      getBookPdf.mockResolvedValue({ kind: "preparing" });
+      expect(renderToStaticMarkup(await Page(props()))).toContain("Getting your PDF ready");
+      getBookPdf.mockResolvedValue({ kind: "ready", url: "/books/book-a/pdf/v1.synthetic.token", byteSize: 2_400_000, expiresAt: new Date(Date.UTC(2026, 11, 18, 5)) });
+      const ready = renderToStaticMarkup(await Page(props()));
+      // The link signs a fresh URL on click; the token itself is never put in the page.
+      expect(ready).toContain('href="/books/book-a/pdf"');
+      expect(ready).not.toContain("v1.synthetic.token");
+      expect(ready).toContain("Download PDF (2.4 MB)");
+      getBookPdf.mockResolvedValue({ kind: "failed" });
+      expect(renderToStaticMarkup(await Page(props()))).toContain("Try again");
+    });
+
+    it("no PDF panel for a book that isn't approved, or without the PIN", async () => {
+      currentParent.mockResolvedValue(parentAPin);
+      expect(renderToStaticMarkup(await Page(props()))).not.toContain("Download a PDF");
+      currentParent.mockResolvedValue(parentA);
+      getBook.mockResolvedValue(approvedBook);
+      getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: false });
+      expect(renderToStaticMarkup(await Page(props()))).not.toContain("Download a PDF");
+      expect(getBookPdf).not.toHaveBeenCalled();
+    });
+
+    it("denied: when the policy refuses the PDF (no VPC), the panel is left out", async () => {
+      currentParent.mockResolvedValue(parentAPin);
+      getBook.mockResolvedValue(approvedBook);
+      getBookPdf.mockRejectedValue(new AccessDeniedError("consent_required"));
+      const html = renderToStaticMarkup(await Page(props()));
+      expect(html).toContain("Grown-up approval");
+      expect(html).not.toContain("Download a PDF");
+    });
+
+    it("shows a PDF refusal in plain words", async () => {
+      currentParent.mockResolvedValue(parentAPin);
+      getBook.mockResolvedValue(approvedBook);
+      expect(renderToStaticMarkup(await Page(props("book-a", { pdfError: "rate_limited" })))).toContain("You’ve made a lot of PDFs today.");
+      expect(renderToStaticMarkup(await Page(props("book-a", { pdfError: "<script>" })))).toContain("Something went wrong. Try again.");
+    });
   });
 });

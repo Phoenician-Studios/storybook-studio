@@ -183,6 +183,13 @@
       "when": 1797474235028,
       "tag": "0025_add_book_turn",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1797485411382,
+      "tag": "0026_add_book_pdf",
+      "breakpoints": true
     }
   ]
 }

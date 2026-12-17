@@ -118,4 +118,50 @@ describe("hourly download-ZIP clean-up (SS-166)", () => {
     });
     expect(await zipIds()).toContainEqual({ id: "zip-5" });
   });
+
+  // SS-104: the parents' screen PDFs of books go in the same hourly run.
+  it("allowed: deletes expired, failed and out-of-date book PDFs (object and row), keeps a current one and a held family's", async () => {
+    const now = Date.now();
+    await exec("INSERT INTO book (id, family_id, title, mode, status, content_revision, last_edited_at, created_at, updated_at) VALUES ('book-h1', 'fam-h1', 'Synthetic', 'parent', 'approved', 3, 0, 0, 0), ('book-h3', 'fam-h3', 'Synthetic', 'parent', 'approved', 0, 0, 0, 0)");
+    const pdf = async (n: number, bookId: string, familyId: string, revision: number, expiresAt: number, status = "ready") => {
+      await media.put(exportKey(n), new Uint8Array([1]).buffer, { httpMetadata: { contentType: "application/pdf" }, onlyIf: { etagDoesNotMatch: "*" } });
+      await exec(
+        "INSERT INTO book_pdf (id, family_id, book_id, content_revision, status, r2_key, byte_size, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)",
+        `pdf-${n}`,
+        familyId,
+        bookId,
+        revision,
+        status,
+        exportKey(n),
+        expiresAt - 23 * hour,
+        expiresAt,
+      );
+    };
+    await pdf(11, "book-h1", "fam-h1", 3, now - 1); // expired
+    await pdf(12, "book-h1", "fam-h1", 2, now + hour); // an older version of the book
+    await pdf(13, "book-h1", "fam-h1", 3, now + hour, "failed");
+    await pdf(14, "book-h1", "fam-h1", 3, now + hour); // current
+    await pdf(15, "book-h3", "fam-h3", 0, now - 1); // expired, family on legal hold
+    const log = memoryLogger();
+    await handleDataExportCron(event, env(), log);
+    const ids = (await db.prepare("SELECT id FROM book_pdf ORDER BY id").bind().all()).results;
+    expect(ids).toEqual([{ id: "pdf-14" }, { id: "pdf-15" }]);
+    for (const n of [11, 12, 13]) expect(await media.get(exportKey(n))).toBeNull();
+    expect(await media.get(exportKey(14))).not.toBeNull();
+    expect(log.entries.find((e) => e.event === "retention.book_pdfs.completed")).toMatchObject({ fields: { deleted: 3, held: 1 } });
+    // The delete trigger's queue rows for the objects already deleted are cleared too.
+    const queued = (await db.prepare("SELECT r2_key FROM media_deletion WHERE request_id LIKE 'book-pdf:%'").bind().all()).results;
+    expect(queued).toEqual([]);
+  });
+
+  it("denied: the book-PDF purge as the print job, or as a parent of any family, deletes nothing", async () => {
+    const { createDatabase, purgeBookPdfs } = await import("@storybook-studio/db/access");
+    const database = createDatabase(db as never);
+    await expect(purgeBookPdfs({ db: database, actor: { kind: "system", job: "print" } }, media)).rejects.toMatchObject({ reason: "system_not_allowed" });
+    await expect(purgeBookPdfs({ db: database, actor: { kind: "parent", parentUserId: "parent-h2", familyId: "fam-h2", grownUpPinVerified: true } }, media)).rejects.toMatchObject({
+      reason: "system_only",
+    });
+    const ids = (await db.prepare("SELECT id FROM book_pdf ORDER BY id").bind().all()).results;
+    expect(ids).toEqual([{ id: "pdf-14" }, { id: "pdf-15" }]);
+  });
 });

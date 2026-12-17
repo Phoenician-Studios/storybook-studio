@@ -7,6 +7,11 @@ import type { AnalyticsDataset } from "@storybook-studio/observability";
 // context to the data-access functions in @storybook-studio/db/access, which
 // check the policy layer; app code never uses the bindings itself.
 
+/** A Cloudflare Queues producer, as the app uses it: send one validated message. */
+export interface QueueProducer {
+  send(body: unknown): Promise<void>;
+}
+
 export interface Bindings {
   readonly db: Database;
   readonly media: MediaContext;
@@ -17,6 +22,11 @@ export interface Bindings {
    * time-to-resolve safety metric, no IDs. Undefined where it isn't bound.
    */
   readonly safetyMetrics: AnalyticsDataset | undefined;
+  /**
+   * PRINT_RENDER_QUEUE (SS-33): the print-render queue's producer, for the
+   * parent's screen PDF (SS-104). Undefined where it isn't bound.
+   */
+  readonly printRenderQueue: QueueProducer | undefined;
   /** APP_ENV: local, dev, staging or production. */
   readonly appEnv: string;
   /**
@@ -63,6 +73,10 @@ function isDataset(value: unknown): value is AnalyticsDataset {
   return isObject(value) && typeof value.writeDataPoint === "function";
 }
 
+function isProducer(value: unknown): value is QueueProducer {
+  return isObject(value) && typeof value.send === "function";
+}
+
 function isBucket(value: unknown): value is MediaBucket {
   return isObject(value) && typeof value.get === "function" && typeof value.put === "function";
 }
@@ -86,6 +100,7 @@ export async function getBindings(): Promise<Bindings> {
     media: { bucket: raw.MEDIA, signingSecret },
     analytics: isDataset(raw.ANALYTICS) ? raw.ANALYTICS : undefined,
     safetyMetrics: isDataset(raw.SAFETY_METRICS) ? raw.SAFETY_METRICS : undefined,
+    printRenderQueue: isProducer(raw.PRINT_RENDER_QUEUE) ? raw.PRINT_RENDER_QUEUE : undefined,
     appEnv: typeof raw.APP_ENV === "string" ? raw.APP_ENV : "local",
     authSettings: {
       APP_ENV: raw.APP_ENV,

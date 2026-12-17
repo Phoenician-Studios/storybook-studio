@@ -26,7 +26,7 @@ import {
   type PrintSpec,
   type Theme,
 } from "@storybook-studio/book-layout";
-import type { PrintImage, PrintRenderInput } from "@storybook-studio/db/access";
+import type { PrintBookContent, PrintImage, PrintRenderInput } from "@storybook-studio/db/access";
 import { printFontFaces } from "./fonts.generated";
 
 // The print files' HTML (SS-97), built only from packages/book-layout: the
@@ -86,8 +86,8 @@ function dataUri(image: PrintImage): string {
   return `data:${image.contentType};base64,${btoa(binary)}`;
 }
 
-const inches = (n: number) => `${Number(n.toFixed(4))}in`;
-const at = (b: Box) => `left:${inches(b.x)};top:${inches(b.y)};width:${inches(b.width)};height:${inches(b.height)}`;
+export const inches = (n: number) => `${Number(n.toFixed(4))}in`;
+export const at = (b: Box) => `left:${inches(b.x)};top:${inches(b.y)};width:${inches(b.width)};height:${inches(b.height)}`;
 
 function fontStack(font: keyof typeof printFonts): string {
   return `"${printFonts[font].family}", ui-rounded, system-ui, sans-serif`;
@@ -110,7 +110,7 @@ function fontFaces(): string {
     .join("\n");
 }
 
-function styles(widthIn: number, heightIn: number, theme: Theme): string {
+export function styles(widthIn: number, heightIn: number, theme: Theme): string {
   return `${fontFaces()}
 @page{size:${inches(widthIn)} ${inches(heightIn)};margin:0}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -132,12 +132,13 @@ html,body{background:#fff}
 .spine{writing-mode:vertical-rl;font-family:${fontStack(theme.titleFont)};font-weight:${fontWeights[theme.titleFont].title};color:${theme.coverTextColor};font-size:${inches(COVER_TYPE.spine.fontSizeIn)};display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap}`;
 }
 
-function document(title: string, css: string, body: string): string {
+export function htmlDocument(title: string, css: string, body: string): string {
   // No scripts, no external resources, no metadata that names anyone.
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>${css}</style></head><body>${body}</body></html>`;
 }
 
-function storyPage(p: Extract<PlannedPage, { kind: "story" }>, input: PrintRenderInput): string {
+/** A story page's canvas (bleed box coordinates), for a print page or a screen page (SS-104). */
+export function storyCanvas(p: Extract<PlannedPage, { kind: "story" }>, input: PrintBookContent): string {
   const page = input.pages[p.storyIndex];
   if (!page) throw new PrintLayoutError("story_page");
   const g = p.geometry;
@@ -162,10 +163,15 @@ function storyPage(p: Extract<PlannedPage, { kind: "story" }>, input: PrintRende
     }
   }
   if (g.text && page.text) parts.push(`<div class="text" data-fit style="${at(g.text)}">${escapeHtml(page.text)}</div>`);
-  return `<section class="page" data-kind="story"><div class="canvas" style="left:${inches(-p.offsetXIn)};width:${inches(g.bleedBox.width)};height:${inches(g.bleedBox.height)}">${parts.join("")}</div></section>`;
+  return `<div class="canvas" style="left:${inches(-p.offsetXIn)};width:${inches(g.bleedBox.width)};height:${inches(g.bleedBox.height)}">${parts.join("")}</div>`;
 }
 
-function keepsakePage(k: KeepsakePage, spec: PrintSpec, theme: Theme): string {
+function storyPage(p: Extract<PlannedPage, { kind: "story" }>, input: PrintBookContent): string {
+  return `<section class="page" data-kind="story">${storyCanvas(p, input)}</section>`;
+}
+
+/** A keepsake page's text box (bleed box coordinates), for a print page or a screen page (SS-104). */
+export function keepsakeBox(k: KeepsakePage, spec: PrintSpec, theme: Theme): string {
   const safe: Box = {
     x: spec.bleedIn + spec.safeInsetIn,
     y: spec.bleedIn + spec.safeInsetIn,
@@ -173,11 +179,47 @@ function keepsakePage(k: KeepsakePage, spec: PrintSpec, theme: Theme): string {
     height: spec.trimHeightIn - 2 * spec.safeInsetIn,
   };
   const lines = k.lines.map((l) => `<p>${escapeHtml(l)}</p>`).join("");
-  return `<section class="page keepsake" data-kind="keepsake"><div class="box" data-fit style="${at(safe)};overflow:hidden;color:${theme.pageTextColor}"><h1>${escapeHtml(k.heading)}</h1>${lines}</div></section>`;
+  return `<div class="box" data-fit style="${at(safe)};overflow:hidden;color:${theme.pageTextColor}"><h1>${escapeHtml(k.heading)}</h1>${lines}</div>`;
 }
 
-function themeOf(key: string | null): Theme {
+function keepsakePage(k: KeepsakePage, spec: PrintSpec, theme: Theme): string {
+  return `<section class="page keepsake" data-kind="keepsake">${keepsakeBox(k, spec, theme)}</section>`;
+}
+
+export function themeOf(key: string | null): Theme {
   return themes[isThemeId(key) ? key : themeIds[0]];
+}
+
+/** The one-piece cover's parts (sheet coordinates); empty strings for parts the book doesn't have. */
+export interface CoverPieces {
+  readonly background: string;
+  readonly frontImage: string;
+  readonly title: string;
+  readonly byline: string;
+  readonly backText: string;
+  readonly spine: string;
+}
+
+/** The cover's parts, shared by the print cover (one sheet) and the screen PDF's front and back pages (SS-104). */
+export function coverPieces(input: PrintBookContent, c: ReturnType<typeof coverGeometry>, theme: Theme): CoverPieces {
+  const background = `<div class="box" style="${at(c.sheetBox)};background:${theme.coverColor}"></div>`;
+  let frontImage = "";
+  if (input.cover.frontImage) {
+    // The front picture runs to the sheet's outer edges (bleed), never over the spine.
+    const front: Box = { x: c.frontTrimBox.x, y: 0, width: c.sheetBox.width - c.frontTrimBox.x, height: c.sheetBox.height };
+    frontImage = `<div class="box" style="${at(front)}"><img class="pic" alt="" src="${dataUri(input.cover.frontImage)}"></div>`;
+  }
+  const title = `<div class="box cover-title" data-fit style="${at(coverTitleBox(c))};overflow:hidden">${escapeHtml(input.cover.title)}</div>`;
+  // The book credit under the title (SS-92): generated from page credits and the AI-use log, never typed in.
+  const toAuthor = (a: PrintBookContent["authors"][number]): Author =>
+    a.kind === "child" ? { kind: "child", nickname: a.nickname, ageBand: a.ageBand } : { kind: "grown_up", displayName: a.displayName };
+  const credit = bookCreditLine({ writers: input.writers.map(toAuthor), illustrators: input.illustrators.map(toAuthor), polishedWithAiHelpers: input.usedAiHelpers });
+  const byline = `<div class="box cover-byline" data-fit style="${at(coverBylineBox(c))};overflow:hidden">${escapeHtml(credit)}</div>`;
+  const back = backCoverText(input.cover.backBlurb, input.cover.dedication);
+  const backText = back ? `<div class="box cover-text" data-fit style="${at(c.backSafeBox)};overflow:hidden">${escapeHtml(back)}</div>` : "";
+  // Text on the spine only when it is wide enough to read and to print safely.
+  const spine = spineTextFits(c.spineWidthIn) ? `<div class="box spine" data-fit style="${at(c.spineBox)}">${escapeHtml(input.cover.title)}</div>` : "";
+  return { background, frontImage, title, byline, backText, spine };
 }
 
 /** Build both print documents for a job. Throws `PrintLayoutError` if the book can't be laid out. */
@@ -206,27 +248,12 @@ export function buildPrintDocuments(input: PrintRenderInput, spec: PrintSpec = p
         return `<section class="page" data-kind="blank"></section>`;
     }
   });
-  const interiorHtml = document(input.title, styles(size.widthIn, size.heightIn, theme), pages.join(""));
+  const interiorHtml = htmlDocument(input.title, styles(size.widthIn, size.heightIn, theme), pages.join(""));
 
   const c = coverGeometry(spec, plan.pages.length);
-  const coverParts = [`<div class="box" style="${at(c.sheetBox)};background:${theme.coverColor}"></div>`];
-  if (input.cover.frontImage) {
-    // The front picture runs to the sheet's outer edges (bleed), never over the spine.
-    const front: Box = { x: c.frontTrimBox.x, y: 0, width: c.sheetBox.width - c.frontTrimBox.x, height: c.sheetBox.height };
-    coverParts.push(`<div class="box" style="${at(front)}"><img class="pic" alt="" src="${dataUri(input.cover.frontImage)}"></div>`);
-  }
-  const titleBox = coverTitleBox(c);
-  coverParts.push(`<div class="box cover-title" data-fit style="${at(titleBox)};overflow:hidden">${escapeHtml(input.cover.title)}</div>`);
-  // The book credit under the title (SS-92): generated from page credits and the AI-use log, never typed in.
-  const toAuthor = (a: PrintRenderInput["authors"][number]): Author =>
-    a.kind === "child" ? { kind: "child", nickname: a.nickname, ageBand: a.ageBand } : { kind: "grown_up", displayName: a.displayName };
-  const byline = bookCreditLine({ writers: input.writers.map(toAuthor), illustrators: input.illustrators.map(toAuthor), polishedWithAiHelpers: input.usedAiHelpers });
-  coverParts.push(`<div class="box cover-byline" data-fit style="${at(coverBylineBox(c))};overflow:hidden">${escapeHtml(byline)}</div>`);
-  const back = backCoverText(input.cover.backBlurb, input.cover.dedication);
-  if (back) coverParts.push(`<div class="box cover-text" data-fit style="${at(c.backSafeBox)};overflow:hidden">${escapeHtml(back)}</div>`);
-  // Text on the spine only when it is wide enough to read and to print safely.
-  if (spineTextFits(c.spineWidthIn)) coverParts.push(`<div class="box spine" data-fit style="${at(c.spineBox)}">${escapeHtml(input.cover.title)}</div>`);
-  const coverHtml = document(input.title, styles(c.sheetBox.width, c.sheetBox.height, theme), `<section class="page" data-kind="cover">${coverParts.join("")}</section>`);
+  const piece = coverPieces(input, c, theme);
+  const coverParts = [piece.background, piece.frontImage, piece.title, piece.byline, piece.backText, piece.spine];
+  const coverHtml = htmlDocument(input.title, styles(c.sheetBox.width, c.sheetBox.height, theme), `<section class="page" data-kind="cover">${coverParts.join("")}</section>`);
 
   // Every interior has keepsake pages (a title in the title font, lines in the text font).
   const interiorFonts = [...new Set([printFonts[theme.titleFont].family, printFonts[theme.textFont].family])];

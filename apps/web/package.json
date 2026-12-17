@@ -37,6 +37,7 @@
     "@storybook-studio/db": "0.0.0",
     "@storybook-studio/email": "0.0.0",
     "@storybook-studio/flags": "0.0.0",
+    "@storybook-studio/jobs": "0.0.0",
     "@storybook-studio/observability": "0.0.0",
     "@tiptap/core": "^3.35.2",
     "@tiptap/extension-document": "^3.35.2",

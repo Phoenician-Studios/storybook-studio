@@ -157,6 +157,9 @@ export interface PrintRenderInput {
   readonly usedAiHelpers: boolean;
 }
 
+/** What print draws for a book: everything in `PrintRenderInput` but the job and its product. */
+export type PrintBookContent = Omit<PrintRenderInput, "printJobId" | "product">;
+
 export type PrintRenderStart = { readonly kind: "render"; readonly input: PrintRenderInput } | { readonly kind: "already_rendered" };
 
 async function readImage(bucket: MediaBucket, key: string | null, contentType: string | null): Promise<PrintImage | null> {
@@ -196,7 +199,18 @@ export async function startPrintRender(ctx: AccessContext, bucket: MediaBucket, 
     throw new PrintRenderBlockedError(await blockReason(ctx, job.bookId));
   }
 
-  const bookId = job.bookId;
+  const content = await loadPrintBookContent(ctx, bucket, job.bookId);
+  if (content === null) throw new PrintRenderBlockedError("book_missing");
+  return { kind: "render", input: { printJobId, product: job.product, ...content } };
+}
+
+/**
+ * What print draws for a book, whatever the file: the print job's PDFs
+ * (SS-97) and the parent's screen PDF (SS-104). Internal: call it only after
+ * authorize() allowed `printJob.render` on the book, and after the gate.
+ * Null when the book is gone.
+ */
+export async function loadPrintBookContent(ctx: AccessContext, bucket: MediaBucket, bookId: string): Promise<PrintBookContent | null> {
   const [[bookRow], pages, [coverRow], [themeRow]] = await ctx.db.batch([
     ctx.db.select({ title: book.title, updatedAt: book.updatedAt }).from(book).where(eq(book.id, bookId)),
     ctx.db
@@ -219,7 +233,7 @@ export async function startPrintRender(ctx: AccessContext, bucket: MediaBucket, 
       .where(eq(cover.bookId, bookId)),
     ctx.db.select({ key: theme.paletteKey }).from(theme).where(eq(theme.bookId, bookId)),
   ]);
-  if (!bookRow) throw new PrintRenderBlockedError("book_missing");
+  if (!bookRow) return null;
 
   // The picture each page shows: a chosen AI version made from the page's current original, else the original (SS-86).
   const pageIds = pages.map((p) => p.id);
@@ -250,25 +264,20 @@ export async function startPrintRender(ctx: AccessContext, bucket: MediaBucket, 
   const credited = await creditedAuthors(ctx.db, bookId);
 
   return {
-    kind: "render",
-    input: {
-      printJobId,
-      product: job.product,
-      title: bookRow.title,
-      pages: printPages,
-      cover: {
-        title: coverRow?.title || bookRow.title,
-        backBlurb: coverRow?.backBlurb ?? "",
-        dedication: coverRow?.dedication ?? "",
-        frontImage: coverRow ? await readImage(bucket, coverRow.imageKey, coverRow.imageType) : null,
-      },
-      themeKey: themeRow?.key ?? null,
-      authors: credited.authors,
-      writers: credited.writers,
-      illustrators: credited.illustrators,
-      finishedOn: bookRow.updatedAt,
-      usedAiHelpers: Number(helped?.n ?? 0) > 0 || printPages.some((p) => p.aiPicture),
+    title: bookRow.title,
+    pages: printPages,
+    cover: {
+      title: coverRow?.title || bookRow.title,
+      backBlurb: coverRow?.backBlurb ?? "",
+      dedication: coverRow?.dedication ?? "",
+      frontImage: coverRow ? await readImage(bucket, coverRow.imageKey, coverRow.imageType) : null,
     },
+    themeKey: themeRow?.key ?? null,
+    authors: credited.authors,
+    writers: credited.writers,
+    illustrators: credited.illustrators,
+    finishedOn: bookRow.updatedAt,
+    usedAiHelpers: Number(helped?.n ?? 0) > 0 || printPages.some((p) => p.aiPicture),
   };
 }
 

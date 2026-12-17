@@ -232,6 +232,14 @@ const expected: { readonly [A in Action]: Row } = {
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
   },
+  // SS-104: the parent's PDF of an approved book, as book.approve: the family's parent with the grown-up PIN and VPC.
+  "book.downloadPdf": {
+    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+  },
   "book.createShareLink": {
     parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
     child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
@@ -677,6 +685,13 @@ const expected: { readonly [A in Action]: Row } = {
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
   },
+  "retention.purgeBookPdfs": {
+    parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
+    child: "system_only", sibling: "system_only", childNoVpc: "system_only",
+    coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
+    otherParent: "system_only", otherChild: "system_only",
+    staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
+  },
   "retention.deleteEmailContacts": {
     parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
     child: "system_only", sibling: "system_only", childNoVpc: "system_only",
@@ -749,6 +764,7 @@ describe("exhaustive authorization matrix: every action × subject", () => {
       "book.inviteCoAuthor",
       "message.send",
       "book.approve",
+      "book.downloadPdf",
       "storyText.keepForPrivatePrint",
       "family.delete",
     ];
@@ -773,6 +789,7 @@ describe("exhaustive authorization matrix: every action × subject", () => {
       "family.delete",
       "childProfile.delete",
       "childData.export",
+      "book.downloadPdf",
     ];
     for (const action of gated) {
       expect(expected[action].parent).toBe("grown_up_pin_required");

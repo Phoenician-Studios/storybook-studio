@@ -36,6 +36,10 @@ The handlers for `vendor-submit` and `ai-jobs` are skeletons until their tickets
 
 Nothing enqueues print jobs yet: checkout (a later ticket) creates the `print_job` row and sends the message.
 
+## The parent's PDF (SS-104)
+
+The print-render queue also carries `print-render.book-pdf` messages (a `bookPdfId` only), sent by the web app when a parent asks for a PDF of an approved book. `src/handlers/book-pdf.ts` handles them as the same `print` actor: `startBookPdfRender` (the gate, at the revision the parent asked for), `buildScreenDocument` (`src/print/screen.ts`: trimmed pages, covers as single pages, from the same pieces as print), one browser session, a light preflight (no bleed), then `saveBookPdf` to `export/`. Logs: `book_pdf.completed` (info), `book_pdf.blocked` (warn, reason code), `book_pdf.failed` and `book_pdf.denied` (error, alert). It shares the queue's concurrency and Browser Rendering's free-plan minutes with print. The hourly cron deletes expired and out-of-date PDFs with the ZIPs (`retention.book_pdfs.completed`). See [book-pdf.md](book-pdf.md).
+
 ## Retention cron
 
 `workers/jobs` has one Cron Trigger per environment, `17 * * * *` (hourly at minute 17, SS-177): the Workers Free plan allows 5 Cron Triggers per account, so the jobs share it and `src/scheduled.ts` runs the ones due that hour (`cronTasksAt` in `src/queues.ts`). The ZIP clean-up runs first each hour, so a slow backup can't delay it. A job that fails doesn't stop the ones after it; the run still fails, so Workers reports it. In the 08:00 UTC hour (08:17 UTC, the small hours in the US) it runs the nightly retention sweep, which enqueues one `retention.sweep` message; the retention consumer runs every rule in `retentionRules` (`workers/jobs/src/handlers/retention.ts`) as the retention system actor (`{ kind: "system", job: "retention" }`), which the policy confines to its retention actions. Rules so far:

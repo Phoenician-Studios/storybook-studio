@@ -50,6 +50,8 @@ A save that changes nothing (the same words again), an AI version nobody chose, 
 
 The server actions are in `apps/web/lib/preview/approvalActions.ts` (`sendForApprovalAction`, `approveBookAction`). The actor comes from the session, never the form. `approveBookAction` refuses an unticked box before calling `approveBook`, and turns each refusal into a plain message. The E2E test is `apps/web/e2e/approval.spec.ts`.
 
+Once approved (or printed), the same page offers the parent a PDF of the book to download (SS-104, [book-pdf.md](book-pdf.md)). Any change to the book stops the old PDF downloading.
+
 ## Not covered yet
 
 - **"Send back with a sticker"** (the Preview board's link under Approve) belongs with suggestions and stickers (SS-90). A parent who wants changes says so to the child for now; the book stays in review.

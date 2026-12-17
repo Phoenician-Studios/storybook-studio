@@ -148,6 +148,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "book.submitForReview": bookA,
   "book.passTurn": bookA,
   "book.approve": bookA,
+  "book.downloadPdf": bookA,
   "book.createShareLink": bookA,
   "book.publishToGallery": bookA,
   "book.inviteCoAuthor": bookA,
@@ -207,6 +208,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "legalHold.expire": familyA,
   "legalHold.purgeRecords": database,
   "retention.purgeDataExports": database,
+  "retention.purgeBookPdfs": database,
   "retention.deleteEmailContacts": database,
 };
 

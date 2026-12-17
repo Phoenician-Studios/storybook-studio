@@ -128,6 +128,15 @@ export const retentionPeriods = {
    */
   dataExportSweepHours: 1,
   /**
+   * A parent's screen PDF of an approved book (SS-104), made only when the
+   * parent asks for it, lasts at most this many hours, and goes sooner once
+   * the book changes. The same hourly clean-up as the ZIPs deletes it, so
+   * it expires `bookPdfHours - dataExportSweepHours` after it was made.
+   * INTERIM, pending attorney review: a copy made only for the parent to
+   * take away, like the ZIP (COPPA §312.10).
+   */
+  bookPdfHours: 24,
+  /**
    * The live editing room of a book (SS-121) keeps at most this many version
    * snapshots of the book's document; a new one replaces the oldest. One is
    * taken at most every `bookRoomSnapshotMinutes` while someone edits, and
@@ -328,6 +337,14 @@ export const retentionSchedule: readonly RetentionRow[] = [
     data: "The download of your children’s data with their drawings and recordings (a ZIP file, made only when you ask for it)",
     keptFor: "Until you download it, and never more than 24 hours",
     deletion: "Deleted as soon as your download finishes, or automatically after 24 hours",
+  },
+  {
+    // SS-104: the PDF of an approved book, made only when a parent asks for
+    // it, behind the grown-up PIN.
+    id: "book_pdfs",
+    data: "The PDF of an approved book (made only when you ask for one)",
+    keptFor: "Never more than 24 hours, and no longer once the book changes",
+    deletion: "Deleted automatically after 24 hours, as soon as the book changes, or with the book",
   },
   {
     id: "ai_use_log",

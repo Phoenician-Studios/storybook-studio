@@ -248,6 +248,9 @@ export const rules: Rules = {
     relation === "coAuthor" ? deny("co_author_not_allowed") : contributeToBook(actor, resource, relation),
   // Publishing, sharing and printing need the parent approval gate (CLAUDE.md).
   "book.approve": parentOnly(ownFamily, { pin: true }),
+  // The parent's PDF of an approved book (SS-104): behind the grown-up PIN,
+  // like the other ways a book leaves the app. Never a child or a co-author.
+  "book.downloadPdf": parentOnly(ownFamily, { pin: true, consents: ["vpc"] }),
   "book.createShareLink": parentOnly(ownFamily, { pin: true, consents: ["vpc", "share_links"] }),
   "book.publishToGallery": parentOnly(ownFamily, { pin: true, consents: ["vpc", "gallery"] }),
   // Parent-only invites, with consent to disclose to that person (Legal Workplan §3).
@@ -347,7 +350,7 @@ export const rules: Rules = {
   // children and jobs never reach it.
   "staffArea.enter": staffOnly,
 
-  // Print rendering (SS-97): only the print job, on a book of any family.
+  // Print rendering (SS-97), and the parent's screen PDF (SS-104): only the print job, on a book of any family.
   // VPC is checked in decide (childDataActions); the approval, flags and
   // holds are re-checked in SQL by the data-access layer when the job runs.
   "printJob.render": (actor, _resource, relation) =>
@@ -402,6 +405,8 @@ export const rules: Rules = {
   "legalHold.purgeRecords": retentionJobOnly,
   // The parents' download ZIPs (SS-166): only the nightly retention job deletes leftovers.
   "retention.purgeDataExports": retentionJobOnly,
+  // The parents' screen PDFs of books (SS-104): only the retention job deletes leftovers.
+  "retention.purgeBookPdfs": retentionJobOnly,
   // Parents' contacts at the email provider (SS-180): only the nightly retention job deletes them.
   "retention.deleteEmailContacts": retentionJobOnly,
 
