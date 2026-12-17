@@ -38,7 +38,7 @@ describe("the flag registry", () => {
 
   it("has the global AI kill switch and one flag per AI helper", () => {
     expect(flagDefinitions["ai-helpers"].purpose).toBe("killSwitch");
-    expect(flagKeys).toEqual(expect.arrayContaining(["ai-story-coach", "ai-word-helper", "ai-read-aloud", "ai-magic-polish"]));
+    expect(flagKeys).toEqual(expect.arrayContaining(["ai-story-coach", "ai-word-helper", "ai-read-aloud", "ai-magic-polish", "ai-parent-writing-help"]));
   });
 });
 

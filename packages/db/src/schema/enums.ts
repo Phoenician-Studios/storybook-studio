@@ -212,7 +212,7 @@ export const aiQuotaScopes = ["family", "child"] as const;
  * list as `aiFeatures` in packages/ai (a test in apps/web keeps the two in
  * step). A new AI feature needs a migration that widens the CHECK.
  */
-export const aiUseFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish"] as const;
+export const aiUseFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish", "parent_writing_help"] as const;
 
 /**
  * The AI helpers that can turn on the honest "polished with AI helpers"
@@ -223,8 +223,11 @@ export const aiUseFeatures = ["story_coach", "word_helper", "read_aloud", "magic
  * (an `aiVersionFeatures` feature) counts only while one of its versions is
  * the page's picture, so "Keep my drawing" gives the credit back to the child
  * (SS-172, user decision 2026-12-14; `getBookAiState`).
+ * Parent-mode writing help (SS-80) counts from the AI-use log like Story
+ * Coach: its suggestions shape the parent's words, so the honest credit
+ * says AI helped (Legal Workplan §2.4, "made by" claims).
  */
-export const aiCreditFeatures = ["story_coach", "word_helper", "magic_polish"] as const satisfies readonly (typeof aiUseFeatures)[number][];
+export const aiCreditFeatures = ["story_coach", "word_helper", "magic_polish", "parent_writing_help"] as const satisfies readonly (typeof aiUseFeatures)[number][];
 
 /**
  * What an AI version replaces on its page (SS-86). Only the picture today:

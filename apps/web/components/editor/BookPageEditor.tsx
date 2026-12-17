@@ -9,10 +9,12 @@ import { listCharactersAction, removeCharacterAction, startCharacterSaveAction }
 import type { CharacterTile } from "@/lib/editor/characterTypes";
 import { setPageDrawingAction, startDrawingUploadAction } from "@/lib/editor/drawingActions";
 import { savePageLayoutAction, savePageTextAction } from "@/lib/editor/pageActions";
+import { askParentWritingHelpAction } from "@/lib/parentWritingHelp/actions";
 import { askStoryCoachAction } from "@/lib/storyCoach/actions";
 import { registerPendingSave } from "@/lib/editor/pendingSaves";
 import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
 import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
+import { ParentWritingHelpPanel } from "./ParentWritingHelpPanel";
 import { StoryCoachPanel } from "./StoryCoachPanel";
 import { loadAsObjectUrl, useCharacterLibrary, type LibraryActions } from "./useCharacterLibrary";
 
@@ -44,6 +46,12 @@ export interface BookPageView {
    * level is Light or Full. Display only: the server action checks again.
    */
   readonly storyCoach?: { readonly label: AiLabelView };
+  /**
+   * Parent-mode writing help (SS-80), when the family's parent writes a page
+   * of their parent-mode book in a parent session. Never on a child's
+   * screen. Display only: the server action checks again.
+   */
+  readonly writingHelp?: { readonly label: AiLabelView };
 }
 
 const libraryActions: LibraryActions = {
@@ -164,6 +172,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
         characters={page.characters ? library : undefined}
       />
       {page.storyCoach ? <StoryCoachPanel pageId={page.pageId} label={page.storyCoach.label} ask={askStoryCoachAction} /> : null}
+      {page.writingHelp ? <ParentWritingHelpPanel pageId={page.pageId} label={page.writingHelp.label} ask={askParentWritingHelpAction} /> : null}
     </div>
   );
 }

@@ -45,6 +45,10 @@ export const flagDefinitions = {
     description: "Magic Polish. Off stops Magic Polish only; the child's own drawing is untouched.",
     purpose: "rollout",
   },
+  "ai-parent-writing-help": {
+    description: "Parent-mode writing help (structure, rhyme, editing ideas on a parent-authored page). Off stops it only.",
+    purpose: "rollout",
+  },
 } as const satisfies Readonly<Record<string, FlagDefinition>>;
 
 export type FlagKey = keyof typeof flagDefinitions;

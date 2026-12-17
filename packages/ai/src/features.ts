@@ -9,7 +9,7 @@
 export const aiLevels = ["off", "light", "full"] as const;
 export type AiLevel = (typeof aiLevels)[number];
 
-export const aiFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish"] as const;
+export const aiFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish", "parent_writing_help"] as const;
 export type AiFeature = (typeof aiFeatures)[number];
 
 export type AiOutputKind = "text" | "image" | "audio";
@@ -31,6 +31,12 @@ export const aiFeatureSpecs: Readonly<Record<AiFeature, AiFeatureSpec>> = {
   read_aloud: { minimumLevel: "light", outputKind: "audio", rateLimitCost: 2 },
   // Polished versions of the child's drawing; the original is always kept (SS-83).
   magic_polish: { minimumLevel: "full", outputKind: "image", rateLimitCost: 5 },
+  // Parent mode only (SS-80): structure, rhyme and editing ideas on one page
+  // or a passage of the parent's own words. Never a whole book, never
+  // applied by itself. Text help, like the coach: Light. On a book with no
+  // child in it the level is Full (getAiLevelForPage); a child on the book
+  // holds it to that child's level.
+  parent_writing_help: { minimumLevel: "light", outputKind: "text", rateLimitCost: 2 },
 };
 
 const levelRank: Readonly<Record<AiLevel, number>> = { off: 0, light: 1, full: 2 };

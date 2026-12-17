@@ -28,6 +28,7 @@ The closed list is in `packages/flags/src/flags.ts`. Every flag is a boolean, an
 | `ai-word-helper` | Rollout | No word helper |
 | `ai-read-aloud` | Rollout | No read-aloud |
 | `ai-magic-polish` | Rollout | No Magic Polish (the child's drawing is untouched) |
+| `ai-parent-writing-help` | Rollout | No parent-mode writing help (SS-80) |
 
 To add a flag, put it in `flagDefinitions` with tests, then create it in each environment's Flagship app as a boolean flag whose default variation is **off** (`false`), with no rule that serves `true` until you mean to roll it out (see "Managing the flags" below).
 

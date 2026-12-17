@@ -21,6 +21,7 @@ const listTurnCandidates = vi.fn();
 const loadPageHistory = vi.fn();
 const listCharacters = vi.fn();
 const getAiLevelForPage = vi.fn();
+const getParentWritingHelpSource = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: { synthetic: true }, signingSecret: "synthetic" };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
@@ -36,6 +37,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   listTurnCandidates: (...args: unknown[]) => listTurnCandidates(...args),
   listCharacters: (...args: unknown[]) => listCharacters(...args),
   getAiLevelForPage: (...args: unknown[]) => getAiLevelForPage(...args),
+  getParentWritingHelpSource: (...args: unknown[]) => getParentWritingHelpSource(...args),
 }));
 // The picture state (SS-86): AI versions and signed URLs, each authorized by
 // its data-access function (tested in packages/db and lib/aiVersions).
@@ -71,7 +73,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { AccessDeniedError } = await import("@storybook-studio/db/access");
+const { AccessDeniedError, InvalidInputError } = await import("@storybook-studio/db/access");
 const { default: Page } = await import("./page");
 
 const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } as const;
@@ -94,7 +96,9 @@ function propsOf(html: string) {
 }
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, loadPageHistory, listCharacters, getAiLevelForPage]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, loadPageHistory, listCharacters, getAiLevelForPage, getParentWritingHelpSource]) fn.mockReset();
+  // Not a parent-mode book unless a test says so.
+  getParentWritingHelpSource.mockRejectedValue(new InvalidInputError("bookMode"));
   listCharacters.mockResolvedValue([]);
   getAiLevelForPage.mockResolvedValue({ aiLevel: "off", scope: { familyId: "fam-a", bookId: "book-a", childProfileId: null } });
   getPageAbilities.mockResolvedValue({ write: true, illustrate: true, suggest: false, decideSuggestions: true, passTurn: true });
@@ -142,6 +146,51 @@ describe("/books/[bookId]/pages/[number]", () => {
     props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
     expect(props.page.storyCoach).toBeUndefined();
     expect(getAiLevelForPage).not.toHaveBeenCalled();
+  });
+
+  it("allowed: parent writing help (SS-80) for the family's parent on their parent-mode book, read as that parent", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getParentWritingHelpSource.mockResolvedValue({ scope: { familyId: "fam-a", bookId: "book-a", childProfileId: null }, pageId: "page-0", text: "Synthetic words" });
+    for (const aiLevel of ["light", "full"] as const) {
+      getAiLevelForPage.mockResolvedValue({ aiLevel, scope: { familyId: "fam-a", bookId: "book-a", childProfileId: null } });
+      const props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+      expect(props.page.writingHelp).toEqual({ label: { text: "AI helper", kidText: "A computer helped with this." } });
+    }
+    expect(getParentWritingHelpSource).toHaveBeenCalledWith({ db, actor: parentA }, { pageId: "page-0" });
+  });
+
+  it("denied: no parent writing help for a kid-mode child, a book not in parent mode, another family, AI level Off, or someone who can't write here", async () => {
+    // A kid-mode child: never asked, never shown.
+    currentChild.mockResolvedValue(childA);
+    currentParent.mockResolvedValue(parentA);
+    getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "5-8" });
+    getAiLevelForPage.mockResolvedValue({ aiLevel: "full", scope: { familyId: "fam-a", bookId: "book-a", childProfileId: "child-a" } });
+    getParentWritingHelpSource.mockResolvedValue({ scope: { familyId: "fam-a", bookId: "book-a", childProfileId: null }, pageId: "page-0", text: "Synthetic words" });
+    let props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(props.page.writingHelp).toBeUndefined();
+    expect(getParentWritingHelpSource).not.toHaveBeenCalled();
+
+    currentChild.mockResolvedValue(null);
+    getAiLevelForPage.mockResolvedValue({ aiLevel: "full", scope: { familyId: "fam-a", bookId: "book-a", childProfileId: null } });
+    // Not parent mode, or the policy denies (another family, a co-author, no consent).
+    getParentWritingHelpSource.mockRejectedValueOnce(new InvalidInputError("bookMode"));
+    props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(props.page.writingHelp).toBeUndefined();
+    for (const reason of ["outside_family", "co_author_not_allowed", "consent_required"] as const) {
+      getParentWritingHelpSource.mockRejectedValueOnce(new AccessDeniedError(reason));
+      props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+      expect(props.page.writingHelp).toBeUndefined();
+    }
+    // AI level Off.
+    getAiLevelForPage.mockResolvedValue({ aiLevel: "off", scope: { familyId: "fam-a", bookId: "book-a", childProfileId: null } });
+    props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(props.page.writingHelp).toBeUndefined();
+    // Can't write the page.
+    getParentWritingHelpSource.mockClear();
+    getPageAbilities.mockResolvedValue({ write: false, illustrate: true });
+    props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(props.page.writingHelp).toBeUndefined();
+    expect(getParentWritingHelpSource).not.toHaveBeenCalled();
   });
 
   it("allowed: the family's characters (SS-75), read as the session's child, URLs and who may remove only", async () => {

@@ -192,6 +192,7 @@ export {
   type AiQuotaResult,
 } from "./aiQuota";
 export { getAiLevelForPage, type AiLevelForPage } from "./aiAccess";
+export { getParentWritingHelpSource, type ParentWritingHelpSource } from "./parentWritingHelp";
 export { recordAiUse, type AiUseFeature, type NewAiUse } from "./aiUse";
 export { recordAiModerationFlag, type NewAiModerationFlag } from "./aiModeration";
 export {

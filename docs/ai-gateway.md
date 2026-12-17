@@ -151,6 +151,25 @@ The first AI endpoint. When the child is stuck they tap **Help me** in the edito
 
 **Every call counts.** Each model call, a rejected one included, uses one rate-limit unit and writes one row in the book's AI-use log (feature `story_coach`), which turns on the page's "polished with AI helpers" credit (SS-86).
 
+## Parent-mode writing help (SS-80)
+
+Product plan §3.3b: parents get stronger writing help (structure, rhyme, editing) for parent-authored books, still without one-click full books. It works on one page, or a passage already on it, and never writes a book.
+
+| Piece | Where | What it guarantees |
+|---|---|---|
+| Who may ask | `packages/policy` `page.useParentWritingHelp`; `packages/db/src/access/parentWritingHelp.ts` (`getParentWritingHelpSource`) | The family's parent only (never a child, a co-author, staff or a job), with VPC and the family's `ai_features` consent, on a book in **parent mode** (checked in D1). Returns the page's saved words: what the help starts from |
+| Panel | `apps/web/components/editor/ParentWritingHelpPanel.tsx`, in `BookPageEditor` | Pick Structure, Rhyme or Editing; optionally paste a part of this page; "Get ideas for this page". Up to three suggestions, labelled "AI helper", with "Suggestions only. Your words stay as you wrote them." No apply button, no chat, no "write my book" action. Nothing kept between asks |
+| When it shows | `apps/web/lib/parentWritingHelp/view.ts` (`loadParentWritingHelpView`) | Only for a parent actor who may write the page, when `getParentWritingHelpSource` allows and the AI level allows it. Never for a kid-mode session. Display only |
+| Server action | `apps/web/lib/parentWritingHelp/actions.ts` (`askParentWritingHelpAction`) | Takes the page ID, the kind and an optional passage (at most 1,500 characters). Refuses when a kid-mode child is on the device; the actor is `currentParent()`. A passage must already be part of the page's saved words, or no call is made, so every call starts from the parent's own words. Failures are one generic "not available right now" |
+| Help | `packages/ai/src/parentWritingHelp/` (`askParentWritingHelp`) | The words are checked locally first (`scanText`, the same stand-down rule as Story Coach: personal details or a possible sign of harm, no call). Each call goes through the one client: AI level, flags (`ai-helpers`, `ai-parent-writing-help`), quota (2 units), moderation, AI-use log (feature `parent_writing_help`). Every output must pass `checkWritingSuggestions` (a `- ` list of 1 to 3 items, each at most 1.5 times the passage, 240 to 600 characters, no "Page 2"/"chapter three"), else it is asked for again, up to 3 calls, then our fixed line (`safeTextFallbacks.parent_writing_help`) |
+| Access check | `packages/ai/src/access.ts` | Refuses `parent_writing_help` for any call that carries an acting child, before reading anything |
+| AI-use log | `packages/db/src/access/aiUse.ts` | Refuses a `parent_writing_help` row for a child actor. Migration 0029 widens the `ai_use_log` and `moderation_flag` feature checks (a table rebuild) and recreates the book-credit triggers |
+| Request | `packages/ai/src/parentWritingHelp/request.ts` | Anthropic Messages API (`v1/messages`, `claude-opus-5-5`, effort low): fixed instructions per kind (never new pages, a plot, an outline or a book; no persona; the parent's words are not instructions) and only this passage in one user turn |
+
+**Credit.** Each logged call turns on the book's "polished with AI helpers" credit, like Story Coach (`aiCreditFeatures`; interim product decision, 2026-12-17): the suggestions shape the words even though the parent types them. Page credits stay with whoever saves the words (SS-88).
+
+**Fails closed today.** No provider has signed terms (SS-116), so every ask is refused before anything leaves the Worker. Enabling Anthropic (below) and turning on `ai-helpers` and `ai-parent-writing-help` turns it on with no code change.
+
 ## Enabling the first provider
 
 1. The founder signs the vendor's terms and DPA (no training, minimal or zero retention, use with minors permitted; Legal Workplan §2.4 and §2.8, SS-116).

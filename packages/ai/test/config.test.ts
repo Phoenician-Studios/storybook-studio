@@ -61,8 +61,12 @@ describe("AI levels and features", () => {
     for (const f of aiFeatures) expect(aiLevelAllows("off", f)).toBe(false);
   });
 
-  it("Light allows coaching, word help and read-aloud, not Magic Polish", () => {
-    expect(aiFeatures.filter((f) => aiLevelAllows("light", f))).toEqual(["story_coach", "word_helper", "read_aloud"]);
+  it("Light allows coaching, word help, read-aloud and parent writing help, not Magic Polish", () => {
+    expect(aiFeatures.filter((f) => aiLevelAllows("light", f))).toEqual(["story_coach", "word_helper", "read_aloud", "parent_writing_help"]);
+  });
+
+  it("parent writing help (SS-80) is text help at Light, costing 2 units", () => {
+    expect(aiFeatureSpecs.parent_writing_help).toEqual({ minimumLevel: "light", outputKind: "text", rateLimitCost: 2 });
   });
 
   it("Full allows everything", () => {

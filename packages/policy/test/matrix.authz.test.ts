@@ -197,6 +197,13 @@ const cases: Case[] = [
   c("book.useParentPlanner", coAuthorB, bookA, "co_author_not_allowed", "an invited co-author doesn't get the parent planner"),
   c("book.useParentPlanner", parentC, bookA, "outside_family", "cross-family"),
   c("book.useParentPlanner", parentA, bookIn(scope("fam-a", [])), "consent_required", "no VPC"),
+  c("page.useParentWritingHelp", parentA, childPage, true, "the family's parent asks for writing help on a page"),
+  c("page.useParentWritingHelp", childA, childPage, "child_not_allowed", "writing help is for parent sessions only"),
+  c("page.useParentWritingHelp", coAuthorB, coAuthorPage, "co_author_not_allowed", "an invited co-author doesn't get parent writing help"),
+  c("page.useParentWritingHelp", parentC, childPage, "outside_family", "cross-family"),
+  c("page.useParentWritingHelp", admin, childPage, "staff_not_allowed", "staff"),
+  c("page.useParentWritingHelp", parentA, { ...childPage, book: { ...bookA, family: scope("fam-a", ["vpc"]) } }, "consent_required", "no ai_features consent"),
+  c("page.useParentWritingHelp", parentA, { ...childPage, book: { ...bookA, family: famANoConsent } }, "consent_required", "no VPC"),
 
   // Pages.
   c("page.read", parentA, childPage, true, "parent"),
