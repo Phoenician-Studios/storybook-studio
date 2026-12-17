@@ -112,6 +112,8 @@ async function familyWithOrder(tag: string, n: number) {
     now,
     now,
   );
+  // Approved once the pages are in: any change to them sends a book back to review (SS-96).
+  await exec("UPDATE book SET status = 'approved' WHERE id = ?", book);
   await exec("INSERT INTO orders (id, family_id, placed_by_parent_user_id, status, created_at, updated_at) VALUES (?, ?, ?, 'paid', ?, ?)", `order-pr${tag}`, fam, `parent-pr${tag}`, now, now);
   await exec(
     "INSERT INTO order_item (id, order_id, book_id, product, quantity, unit_price_cents, created_at) VALUES (?, ?, ?, 'softcover_8x8', 1, 2000, ?)",
@@ -324,6 +326,8 @@ describe("print-render handler (SS-97)", () => {
       now,
     );
     await exec("INSERT INTO cover (id, book_id, title, front_image_asset_id, created_at, updated_at) VALUES (?, ?, 'Synthetic cover', ?, ?, ?)", `cover-${n}`, fam.book, `cover-img-${n}`, now, now);
+    // A new cover sends the book back to review (SS-96): approved again as it is now.
+    await exec("UPDATE book SET status = 'approved' WHERE id = ?", fam.book);
     const log = memoryLogger();
     await createPrintRenderHandler(() => createFakeRenderer())(message(fam.printJobId), { env: env(), log, attempt: 1 });
     expect(await statusOf(fam.printJobId)).toBe("preflight_failed");

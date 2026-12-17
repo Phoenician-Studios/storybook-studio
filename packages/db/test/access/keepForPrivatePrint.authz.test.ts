@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   AccessDeniedError,
   approveBook,
+  submitBookForReview,
   BookNeedsReviewError,
   checkBookForRelease,
   decideReviewItem,
@@ -15,6 +16,7 @@ import {
   updatePageText,
   type AccessContext,
   type Database,
+  type MediaBucket,
   type KeepForPrivatePrintInput,
   type ReviewDecisionInput,
 } from "../../src/access";
@@ -34,8 +36,16 @@ import { actors, child, grant, ids, parent, seed } from "./seed";
 // hold letters outside a-f, so they can never appear in a UUID (SS-175).
 
 let db: Database;
+let bucket: MediaBucket;
 let dispose: () => Promise<void>;
 const as = (actor: Actor): AccessContext => ({ db, actor });
+// SS-96: a book reaches the gate through `review`, as the real flow does: the
+// parent sends it, then approves it with the grown-up PIN, checked as the hardcover.
+const approve = async (ctx: AccessContext, bookId: string) => {
+  await submitBookForReview(ctx, bookId);
+  return approveBook(ctx, bucket, bookId, "hardcover_8_5x8_5");
+};
+
 const parentAPin = parent(ids.parentA, ids.famA, true);
 const parentCPin = parent(ids.parentC, ids.famC, true);
 const coAuthorBPin = parent(ids.parentB, ids.famB, true);
@@ -88,7 +98,7 @@ async function expectDenied(run: () => Promise<unknown>, reason: string) {
 }
 
 beforeAll(async () => {
-  ({ db, dispose } = await localD1());
+  ({ db, bucket, dispose } = await localD1());
   await seed(db);
   await grant(db, ids.famA, ["share_links", "gallery"], ids.parentA);
 });
@@ -122,7 +132,7 @@ describe("keepForPrivatePrint: allowed", () => {
     const print = await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve");
     expect(print).toMatchObject({ kind: "private_print", cleared: true, otherReview: false });
     expect(print.personalInfo).toEqual([expect.objectContaining({ field: "page_text", pageId: ids.childPage, keptForPrivatePrint: true })]);
-    expect((await approveBook(as(parentAPin), ids.bookA)).status).toBe("approved");
+    expect((await approve(as(parentAPin), ids.bookA)).status).toBe("approved");
 
     // Never for share links or the gallery.
     for (const action of ["book.createShareLink", "book.publishToGallery"] as const) {
@@ -264,7 +274,7 @@ describe("keepForPrivatePrint: only personal information, never under staff revi
     const flag = await piFlag();
     await decideReviewItem(as(staff1), { kind: "flag", flagId: flag!.id, decision: "escalate", reasonCode: "second_opinion" });
     expect((await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).cleared).toBe(false);
-    await expect(approveBook(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
+    await expect(approve(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
   });
 });
 
@@ -279,7 +289,7 @@ describe("keepForPrivatePrint: holds only while the field's words are unchanged"
 
   it("re-raises the flag when the field's words change, and sends an approved book back to review", async () => {
     await keepChildPage();
-    await approveBook(as(parentAPin), ids.bookA);
+    await approve(as(parentAPin), ids.bookA);
     // Saving the same words again keeps it.
     await updatePageText(as(actors.childA), ids.childPage, school);
     expect((await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).cleared).toBe(true);
@@ -297,7 +307,7 @@ describe("keepForPrivatePrint: holds only while the field's words are unchanged"
 
   it("revokes the print approval when the kept words are replaced with clean ones (Codex, PR #53)", async () => {
     await keepChildPage();
-    await approveBook(as(parentAPin), ids.bookA);
+    await approve(as(parentAPin), ids.bookA);
     await new Promise((r) => setTimeout(r, 5));
     await updatePageText(as(actors.childA), ids.childPage, clean);
     // Personal information never clears itself: the flag is open again, unkept, and the approval is gone.
@@ -312,7 +322,7 @@ describe("keepForPrivatePrint: holds only while the field's words are unchanged"
       await db.update(book).set({ status: "draft" }).where(eq(book.id, ids.bookA));
       await updatePageText(as(actors.childA), ids.childPage, decision === "escalate" ? school : otherSchool);
       await keepChildPage();
-      await approveBook(as(parentAPin), ids.bookA);
+      await approve(as(parentAPin), ids.bookA);
       const flag = await piFlag();
       const input: ReviewDecisionInput =
         decision === "escalate"

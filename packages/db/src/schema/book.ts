@@ -61,6 +61,14 @@ export const book = sqliteTable(
      * so a block can't become a one-person release.
      */
     reviewHoldTwoReviewers: integer("review_hold_two_reviewers", { mode: "boolean" }).notNull().default(false),
+    /**
+     * Counts changes to what the book prints (SS-96): its title, pages, cover,
+     * theme and chosen pictures. Only the triggers in
+     * `0024_add_book_content_revision.sql` change it, whichever code path
+     * edits the book, and the same triggers send an approved book back to
+     * `review`. `approveBook` approves only the revision it checked.
+     */
+    contentRevision: integer("content_revision").notNull().default(0),
     lastEditedAt: timestamp("last_edited_at")
       .notNull()
       .$defaultFn(() => new Date()),

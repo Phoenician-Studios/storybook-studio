@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   AccessDeniedError,
   approveBook,
+  submitBookForReview,
   BookNeedsReviewError,
   checkBookForRelease,
   decideReviewItem,
@@ -55,6 +56,13 @@ let db: Database;
 let bucket: MediaBucket;
 let dispose: () => Promise<void>;
 const as = (actor: Actor): AccessContext => ({ db, actor });
+// SS-96: a book reaches the gate through `review`, as the real flow does: the
+// parent sends it, then approves it with the grown-up PIN, checked as the hardcover.
+const parentApprove = async (ctx: AccessContext, bookId: string) => {
+  await submitBookForReview(ctx, bookId);
+  return approveBook(ctx, bucket, bookId, "hardcover_8_5x8_5");
+};
+
 const staff1: Actor = { kind: "admin", staffId: "staff-1" };
 const staff2: Actor = { kind: "admin", staffId: "staff-2" };
 const retentionJob: SystemActor = { kind: "system", job: "retention" };
@@ -364,7 +372,7 @@ describe("decideReviewItem", () => {
       changesRequested: [],
       otherReview: true,
     });
-    await expect(approveBook(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
+    await expect(parentApprove(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
     // The parent can't clear it, even with the PIN.
     await expectDenied(async () => decideReviewItem(as(parentAPin), { kind: "book", bookId: ids.bookA, decision: "approve", reasonCode: "no_issue_found", revisions: await revs(ids.bookA) }), "staff_not_allowed");
 
@@ -372,7 +380,7 @@ describe("decideReviewItem", () => {
       resolved: { item: "book_hold", source: "blocked", decision: "approve" },
     });
     expect(await bookRow(ids.bookA)).toMatchObject({ reviewHold: null });
-    expect((await approveBook(as(parentAPin), ids.bookA)).status).toBe("approved");
+    expect((await parentApprove(as(parentAPin), ids.bookA)).status).toBe("approved");
     expect((await auditRows()).map((r) => r.action).filter((a) => a.startsWith("staffReview."))).toEqual(["staffReview.block", "staffReview.approve"]);
     // No staff review row is filed under the family, whose parents may read their own rows.
     const filed = await db.select().from(auditLog).where(eq(auditLog.familyId, ids.famA));
@@ -605,7 +613,7 @@ describe("the retention backstop keeps a book held for review (SS-110 fix to SS-
       changesRequested: [],
       otherReview: true,
     });
-    await expect(approveBook(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
+    await expect(parentApprove(as(parentAPin), ids.bookA)).rejects.toBeInstanceOf(BookNeedsReviewError);
     await expectDenied(async () => decideReviewItem(as(parentAPin), { kind: "book", bookId: ids.bookA, decision: "approve", reasonCode: "no_issue_found", revisions: await revs(ids.bookA) }), "staff_not_allowed");
 
     // A reviewer finds it in the queue, reads the book and clears the hold.
@@ -613,7 +621,7 @@ describe("the retention backstop keeps a book held for review (SS-110 fix to SS-
     expect(await viewReviewText(as(staff1), { kind: "book", bookId: ids.bookA })).toContainEqual({ field: "page_text", pageId: ids.childPage, pagePosition: 0, text: clean, revision: expect.any(Number) });
     const outcome = await decideReviewItem(as(staff1), { kind: "book", bookId: ids.bookA, decision: "approve", reasonCode: "personal_info_removed", revisions: await revs(ids.bookA) });
     expect(outcome.resolved).toMatchObject({ item: "book_hold", source: "needs_review", category: null });
-    expect((await approveBook(as(parentAPin), ids.bookA)).status).toBe("approved");
+    expect((await parentApprove(as(parentAPin), ids.bookA)).status).toBe("approved");
   });
 
   it("a dropped AI output's flag leaves no hold, a later night doesn't hold again, and a legal hold keeps the flag and sets nothing", async () => {
@@ -930,7 +938,7 @@ describe("the parent keep rule, table-driven: every path agrees with reviewRules
     // Private print: only this flag (and the hold) can hold the book.
     const print = await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve");
     expect(print.cleared).toBe((counts || selfClears) && h === null);
-    const approved = await approveBook(as(parentAPin), ids.bookA).then(
+    const approved = await parentApprove(as(parentAPin), ids.bookA).then(
       () => true,
       (e: unknown) => {
         if (e instanceof BookNeedsReviewError) return false;

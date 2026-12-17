@@ -1,10 +1,14 @@
 import { and, asc, eq, inArray, isNull, not, sql, type SQL } from "drizzle-orm";
-import { book, cover, moderationFlag, page } from "../schema";
+import type { BookResource } from "@storybook-studio/policy";
+import type { PreflightResult } from "@storybook-studio/book-layout";
+import { auditLog, book, cover, moderationFlag, page, type printProducts } from "../schema";
 import { authorize } from "./authorize";
+import { getBookPreflight } from "./bookPreflight";
 import { getBook, type BookView } from "./books";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
 import { loadBookResource } from "./loaders";
+import type { MediaBucket } from "./media/context";
 import { parentKeepRefusal } from "./reviewRules";
 import {
   authorizeFlagging,
@@ -33,6 +37,8 @@ import {
 // checkout must call `checkBookForRelease` with their own action before they
 // act, and refuse unless it is cleared. A print order also needs the book to
 // be `approved`, which a later flag undoes (see the save paths).
+
+type PrintProduct = (typeof printProducts)[number];
 
 export type ReleaseAction = "book.approve" | "book.createShareLink" | "book.publishToGallery";
 
@@ -122,9 +128,18 @@ export class BookNeedsReviewError extends Error {
  * (the parent approval gate, with the grown-up PIN).
  */
 export async function checkBookForRelease(ctx: AccessContext, bookId: string, action: ReleaseAction): Promise<ReleaseCheck> {
+  const resource = await authorizeRelease(ctx, bookId, action);
+  return scanForRelease(ctx, resource, bookId, action);
+}
+
+async function authorizeRelease(ctx: AccessContext, bookId: string, action: ReleaseAction): Promise<BookResource> {
   const resource = await loadBookResource(ctx.db, bookId);
   await authorize(ctx, action, resource, { type: "book", id: bookId });
   if (resource === null) throw new Error("authorize() lets a missing book through");
+  return resource;
+}
+
+async function scanForRelease(ctx: AccessContext, resource: BookResource, bookId: string, action: ReleaseAction): Promise<ReleaseCheck> {
   await authorizeFlagging(ctx, resource, bookId);
 
   const familyId = resource.family.familyId;
@@ -200,36 +215,103 @@ async function openFlagsCheck(ctx: AccessContext, bookId: string, kind: ReleaseK
   return { kind, cleared: holding.length === 0 && !onHold, personalInfo, changesRequested, otherReview };
 }
 
-const approvableStatuses = ["draft", "review", "approved"] as const;
+/** Thrown when a book's print checks (SS-95) still have a blocking issue. `result` is safe to show the parent. */
+export class BookNotPrintReadyError extends Error {
+  override readonly name = "BookNotPrintReadyError";
+  constructor(readonly result: PreflightResult) {
+    super("Book doesn't pass its print checks");
+  }
+}
+
+/** Thrown when the book changed while the gate was checking it (SS-96). Check it again. */
+export class BookChangedError extends Error {
+  override readonly name = "BookChangedError";
+  constructor() {
+    super("Book changed during approval");
+  }
+}
 
 /**
- * The parent approval gate (book.approve, grown-up PIN): re-scan the book,
- * refuse with `BookNeedsReviewError` while anything holds it, else mark it
- * approved for print. The write itself re-checks in SQL that no open flag
- * appeared in between, so a flag recorded by a concurrent save still holds it.
+ * Send a book for a grown-up's approval (SS-96, `book.submitForReview`):
+ * `draft` to `review`. The child (as a contributor) or the family's parent
+ * sends it; only `approveBook` takes it on to `approved`. Sending a book
+ * that is already in review or approved changes nothing.
  */
-export async function approveBook(ctx: AccessContext, bookId: string): Promise<BookView> {
-  const check = await checkBookForRelease(ctx, bookId, "book.approve");
-  if (!check.cleared) throw new BookNeedsReviewError(check);
-
-  const updated = await ctx.db
+export async function submitBookForReview(ctx: AccessContext, bookId: string): Promise<BookView> {
+  const resource = await loadBookResource(ctx.db, bookId);
+  await authorize(ctx, "book.submitForReview", resource, { type: "book", id: bookId });
+  await ctx.db
     .update(book)
-    .set({ status: "approved", updatedAt: new Date() })
-    .where(
-      and(
-        eq(book.id, bookId),
-        inArray(book.status, approvableStatuses),
-        // A review hold (SS-110) set in between still holds it.
-        isNull(book.reviewHold),
-        // Approving is the private-print release: a flag the parent kept for
-        // these words doesn't hold it (SS-173), re-checked here in SQL.
-        sql`NOT EXISTS (SELECT 1 FROM ${moderationFlag} WHERE ${holdingFlagsWhere(bookId, "private_print")})`,
-      ),
-    )
-    .returning({ id: book.id });
+    .set({ status: "review", updatedAt: new Date() })
+    .where(and(eq(book.id, bookId), eq(book.status, "draft")));
+  const current = await getBook(ctx, bookId);
+  if (current.status === "printed") throw new InvalidInputError("status");
+  return current;
+}
+
+/**
+ * The parent approval gate (SS-96, `book.approve`, grown-up PIN): a book in
+ * `review` becomes `approved` only here, and only when
+ *
+ * - its words pass the release check (re-scanned; nothing holds it),
+ * - its print checks (SS-95) for `product` have no blocking issue, and
+ * - nothing in it changed while the gate checked it: the write re-checks the
+ *   content revision it started from (bumped by triggers on every change to
+ *   what the book prints), and in SQL that no flag that holds it appeared.
+ *
+ * Approval is recorded in `audit_log` in the same batch (IDs, the format
+ * checked and the content revision; never content). Any later change to the
+ * book sends it back to `review` (the triggers in
+ * `0024_add_book_content_revision.sql`). Approving an approved book again
+ * changes nothing. The format is the one the parent looked at; checkout runs
+ * the print checks again for the format ordered.
+ */
+export async function approveBook(ctx: AccessContext, bucket: MediaBucket, bookId: string, product: PrintProduct): Promise<BookView> {
+  const resource = await authorizeRelease(ctx, bookId, "book.approve");
+  // The revision is read before anything is checked, so an edit that lands
+  // during the checks below makes the approving write miss.
+  const [before] = await ctx.db.select({ status: book.status, revision: book.contentRevision }).from(book).where(eq(book.id, bookId));
+  if (!before) throw new Error("Book disappeared after authorization");
+  if (before.status === "approved") return getBook(ctx, bookId);
+  if (before.status !== "review") throw new InvalidInputError("status");
+  const check = await scanForRelease(ctx, resource, bookId, "book.approve");
+  if (!check.cleared) throw new BookNeedsReviewError(check);
+  const preflight = await getBookPreflight(ctx, bucket, bookId, product);
+  if (!preflight.result.approvable) throw new BookNotPrintReadyError(preflight.result);
+
+  const actor = ctx.actor;
+  if (actor.kind !== "parent") throw new Error("authorize() let a non-parent approve");
+  const now = new Date();
+  const metadata = { product, contentRevision: before.revision };
+  const [updated] = await ctx.db.batch([
+    ctx.db
+      .update(book)
+      .set({ status: "approved", updatedAt: now })
+      .where(
+        and(
+          eq(book.id, bookId),
+          eq(book.status, "review"),
+          // Nothing the book prints changed since the checks above.
+          eq(book.contentRevision, before.revision),
+          // A review hold (SS-110) set in between still holds it.
+          isNull(book.reviewHold),
+          // Approving is the private-print release: a flag the parent kept for
+          // these words doesn't hold it (SS-173), re-checked here in SQL.
+          sql`NOT EXISTS (SELECT 1 FROM ${moderationFlag} WHERE ${holdingFlagsWhere(bookId, "private_print")})`,
+        ),
+      )
+      .returning({ id: book.id }),
+    // insert().select() lists every column in schema order (schema/safety.ts).
+    ctx.db.insert(auditLog).select(sql`
+      SELECT ${crypto.randomUUID()}, ${now.getTime()}, ${actor.familyId}, 'parent', ${actor.parentUserId}, 'book.approve',
+        'book', ${bookId}, ${JSON.stringify(metadata)}
+      WHERE changes() > 0`),
+  ]);
   if (updated.length === 0) {
-    const current = await getBook(ctx, bookId);
-    if (!approvableStatuses.some((s) => s === current.status)) throw new InvalidInputError("status");
+    const [after] = await ctx.db.select({ status: book.status, revision: book.contentRevision }).from(book).where(eq(book.id, bookId));
+    if (after?.status === "approved") return getBook(ctx, bookId);
+    if (after?.status !== "review") throw new InvalidInputError("status");
+    if (after.revision !== before.revision) throw new BookChangedError();
     throw new BookNeedsReviewError(await openFlagsCheck(ctx, bookId, "private_print"));
   }
   return getBook(ctx, bookId);

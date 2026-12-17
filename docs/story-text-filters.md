@@ -40,7 +40,7 @@ What the parent is told (`ReleaseCheck`):
 - `personalInfo`: where personal information was found (field, page and page position, and the field's text revision), whether the parent kept it for a private print, and whether they may;
 - `otherReview`: true if anything else holds the book. The category is never shown to the family.
 
-`approveBook` uses the gate and marks the book `approved` (for print). The write re-checks in SQL that no open flag appeared in between. Share links, the gallery and checkout must call `checkBookForRelease` with their own action, and refuse unless it clears. Checkout prints only an `approved` book.
+`approveBook` uses the gate and marks the book `approved` (for print). The write re-checks in SQL that no open flag appeared in between. Since SS-96 it also needs the book in `review` and passing print checks, and any later change sends it back to review ([approval.md](approval.md)). Share links, the gallery and checkout must call `checkBookForRelease` with their own action, and refuse unless it clears. Checkout prints only an `approved` book.
 
 ### Keeping personal information in a private print (SS-173)
 

@@ -258,7 +258,10 @@ export {
 export { getBookPreflight, type BookPreflightView } from "./bookPreflight";
 export {
   approveBook,
+  BookChangedError,
   BookNeedsReviewError,
+  BookNotPrintReadyError,
+  submitBookForReview,
   checkBookForRelease,
   releaseKindOf,
   type ChangeRequestSpot,
