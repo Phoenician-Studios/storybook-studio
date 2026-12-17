@@ -41,6 +41,17 @@ The approval is written to `audit_log` in the same batch: action `book.approve`,
 
 A save that changes nothing (the same words again), an AI version nobody chose, narration, story plans and suggestions waiting for a decision don't count. A `printed` book keeps its status. The story-text filters still send an approved book back to review when a save finds something (SS-106), as before.
 
+## Screens
+
+| Where | Who | What |
+|---|---|---|
+| Flipbook (`/books/<id>/flipbook`), under the book | The kid-mode child or the parent | **Send for approval** on a draft with pages. Otherwise it says where the book is: waiting for a grown-up, approved, or printed |
+| Print checks (`/books/<id>/preview`), the **Grown-up approval** panel | The parent, with the grown-up PIN open | A draft: **Send for approval**. In review, once the words and the print checks pass: the **I've looked through all N pages** box and **Approve for print**, for the format being checked. Approved: says so, and that any change asks again |
+
+The server actions are in `apps/web/lib/preview/approvalActions.ts` (`sendForApprovalAction`, `approveBookAction`). The actor comes from the session, never the form. `approveBookAction` refuses an unticked box before calling `approveBook`, and turns each refusal into a plain message. The E2E test is `apps/web/e2e/approval.spec.ts`.
+
 ## Not covered yet
 
-- **Screens.** The approval panel on the preview page (the "I've looked through all the pages" box, the PIN and "Approve") and "Send for approval" in the editor come in the follow-up PR for SS-96.
+- **"Send back with a sticker"** (the Preview board's link under Approve) belongs with suggestions and stickers (SS-90). A parent who wants changes says so to the child for now; the book stays in review.
+- **Choosing a format at approval.** The board's button reads "Approve and choose a format"; checkout (a later ticket) picks the format and runs the print checks again for it. Until then the parent approves the format the print checks show (`?trim=`, hardcover by default).
+- **Who sent it, and when.** The board's header ("Mia sent this book for approval · Dec 12") needs the sender and time stored; they aren't yet.

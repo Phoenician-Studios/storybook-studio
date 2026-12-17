@@ -3,6 +3,7 @@ import { AccessDeniedError, checkBookForRelease, getBook, getBookPreflight, getG
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { ApprovalPanel, approveErrors, sendErrors, type BookStatus } from "@/components/preview/ApprovalPanel";
 import { GrownUpPinGate } from "@/components/grownUp/GrownUpPinGate";
 import { keepErrors, PersonalInfoNotices } from "@/components/preview/PersonalInfoNotices";
 import { PreflightChecks } from "@/components/preview/PreflightChecks";
@@ -23,6 +24,10 @@ export const dynamic = "force-dynamic";
 // only. The actor is the verified parent session; someone else's book and a
 // missing one both show "not found".
 //
+// Below them, the grown-up approval (SS-96, docs/approval.md): send the book
+// for approval, or approve it for the format being checked, through
+// `approveBookAction`. Shown only with the PIN open, like the checks.
+//
 // Above them, the print checks on the layout (SS-95, `getBookPreflight`):
 // page count, picture resolution, words and the edges, empty pages, for the
 // format in `?trim=` (the hardcover until a format is chosen at checkout, as
@@ -34,7 +39,16 @@ export default async function BookPreviewPage({
   searchParams,
 }: {
   readonly params: Promise<{ bookId: string }>;
-  readonly searchParams: Promise<{ kept?: string; keepError?: string; pinError?: string; trim?: string | string[] }>;
+  readonly searchParams: Promise<{
+    kept?: string;
+    keepError?: string;
+    pinError?: string;
+    approved?: string;
+    approveError?: string;
+    sent?: string;
+    sendError?: string;
+    trim?: string | string[];
+  }>;
 }) {
   const { bookId } = await params;
   const parent = await currentParent();
@@ -47,8 +61,9 @@ export default async function BookPreviewPage({
   const ctx = { db, actor: parent };
 
   let title: string;
+  let status: BookStatus;
   try {
-    title = (await getBook(ctx, bookId)).title;
+    ({ title, status } = await getBook(ctx, bookId));
   } catch (error) {
     if (error instanceof AccessDeniedError) notFound();
     throw error;
@@ -71,6 +86,11 @@ export default async function BookPreviewPage({
     }
   }
   const message = keepError ? (keepErrors[keepError] ?? keepErrors.failed ?? null) : null;
+  const approvalMessage = query.approveError
+    ? (approveErrors[query.approveError] ?? approveErrors.failed ?? null)
+    : query.sendError
+      ? (sendErrors[query.sendError] ?? sendErrors.failed ?? null)
+      : null;
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
@@ -82,6 +102,16 @@ export default async function BookPreviewPage({
         <p className="leading-relaxed text-ink-muted">{title}</p>
       </div>
 
+      {query.approved ? (
+        <p role="status" className="rounded-2xl border border-line bg-white p-4 leading-relaxed">
+          Approved for print.
+        </p>
+      ) : null}
+      {query.sent ? (
+        <p role="status" className="rounded-2xl border border-line bg-white p-4 leading-relaxed">
+          Sent for approval.
+        </p>
+      ) : null}
       {kept ? (
         <p role="status" className="rounded-2xl border border-line bg-white p-4 leading-relaxed">
           Kept for your printed copy.
@@ -115,6 +145,18 @@ export default async function BookPreviewPage({
           {check.otherReview ? <p className="leading-relaxed">Part of this book is being checked by our team. We’ll let you know when it’s ready.</p> : null}
         </section>
       )}
+
+      {check !== null && preflight !== null ? (
+        <ApprovalPanel
+          bookId={bookId}
+          status={status}
+          trim={trim}
+          explicitTrim={explicitTrim}
+          ready={check.cleared && preflight.result.approvable}
+          printedPages={preflight.result.printedPages}
+          error={approvalMessage}
+        />
+      ) : null}
     </main>
   );
 }
