@@ -88,6 +88,8 @@ beforeEach(async () => {
   await db.update(page).set({ text: "Synthetic child text" }).where(eq(page.id, ids.childPage));
   await db.delete(asset).where(eq(asset.bookId, ids.bookA));
   await db.update(childProfile).set({ nickname: "Kid A", ageBand: "5-8" }).where(eq(childProfile.id, ids.childA));
+  await db.update(childProfile).set({ nickname: "Kid S" }).where(eq(childProfile.id, ids.siblingA));
+  await db.update(page).set({ illustratorContributorId: null }).where(eq(page.bookId, ids.bookA));
   await db.delete(contributor).where(and(eq(contributor.bookId, ids.bookA), eq(contributor.childProfileId, ids.siblingA)));
   await db.update(book).set({ status: "draft", title: "Synthetic Book A", reviewHold: null }).where(eq(book.id, ids.bookA));
 });
@@ -265,7 +267,11 @@ describe("any change after approval sends the book back to review", () => {
       await db.insert(aiVersion).values({ familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, slot: "drawing", assetId: "ai-picture", feature: "magic_polish", provider: "synthetic", model: "synthetic", generatedAt: new Date(), idleSince: new Date() });
       await db.update(aiVersion).set({ chosenAt: new Date() }).where(eq(aiVersion.assetId, "ai-picture"));
     }],
-    ["the people on the book", () => setBookContributor(as(actors.parentA), ids.bookA, { kind: "child", childProfileId: ids.siblingA }, ["writer"])],
+    ["a page's credit", async () => {
+      await setBookContributor(as(actors.parentA), ids.bookA, { kind: "child", childProfileId: ids.siblingA }, ["illustrator"]);
+      const [sibling] = await db.select({ id: contributor.id }).from(contributor).where(and(eq(contributor.bookId, ids.bookA), eq(contributor.childProfileId, ids.siblingA)));
+      await db.update(page).set({ illustratorContributorId: sibling?.id ?? null }).where(eq(page.id, ids.childPage));
+    }],
     ["a contributing child's nickname", () => db.update(childProfile).set({ nickname: "Kid Z" }).where(eq(childProfile.id, ids.childA))],
     ["a contributing child's age band", () => db.update(childProfile).set({ ageBand: "9-12" }).where(eq(childProfile.id, ids.childA))],
   ];
@@ -312,6 +318,9 @@ describe("any change after approval sends the book back to review", () => {
     const revision = await approved();
     await updatePageText(as(actors.childA), ids.childPage, "Synthetic child text");
     await updateBookTitle(as(actors.parentA), ids.bookA, "Synthetic Book A");
+    // Someone on the book with no page isn't printed (SS-92), nor is their nickname.
+    await setBookContributor(as(actors.parentA), ids.bookA, { kind: "child", childProfileId: ids.siblingA }, ["writer"]);
+    await db.update(childProfile).set({ nickname: "Kid T" }).where(eq(childProfile.id, ids.siblingA));
     // An AI version nobody chose isn't in the book.
     await picture("unchosen", 2625, 2625);
     await db.insert(aiVersion).values({ familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, slot: "drawing", assetId: "unchosen", feature: "magic_polish", provider: "synthetic", model: "synthetic", generatedAt: new Date(), idleSince: new Date() });
