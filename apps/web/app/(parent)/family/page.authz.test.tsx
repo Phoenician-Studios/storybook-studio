@@ -11,6 +11,8 @@ const getGrownUpPinStatus = vi.fn();
 const getConsentStatus = vi.fn();
 const listRetentionNotices = vi.fn();
 const listFamilyBooks = vi.fn();
+const listFamilyTurns = vi.fn();
+const listChildProfiles = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
@@ -22,6 +24,8 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   getConsentStatus: (...args: unknown[]) => getConsentStatus(...args),
   listRetentionNotices: (...args: unknown[]) => listRetentionNotices(...args),
   listFamilyBooks: (...args: unknown[]) => listFamilyBooks(...args),
+  listFamilyTurns: (...args: unknown[]) => listFamilyTurns(...args),
+  listChildProfiles: (...args: unknown[]) => listChildProfiles(...args),
 }));
 vi.mock("@/lib/retention/actions", () => ({ keepDraftAction: async () => undefined }));
 
@@ -52,6 +56,10 @@ beforeEach(() => {
   listRetentionNotices.mockResolvedValue([]);
   listFamilyBooks.mockReset();
   listFamilyBooks.mockResolvedValue([]);
+  listFamilyTurns.mockReset();
+  listFamilyTurns.mockResolvedValue([]);
+  listChildProfiles.mockReset();
+  listChildProfiles.mockResolvedValue([]);
 });
 
 describe("/family", () => {
@@ -63,6 +71,29 @@ describe("/family", () => {
     expect(listFamilyBooks).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
     expect(html).toContain("Untitled story");
     expect(html).toContain('href="/books/book-a/people"');
+  });
+
+  it("shows whose turn it is on each book, read as the parent (SS-89)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "n", recordedAt: new Date(0) }, granted: ["vpc"] });
+    const book = { familyId: "fam-a", title: "Synthetic", mode: "kid", status: "draft", lastEditedAt: new Date(0) };
+    listFamilyBooks.mockResolvedValue([
+      { ...book, id: "book-a" },
+      { ...book, id: "book-b" },
+      { ...book, id: "book-c" },
+    ]);
+    const turn = { title: "Synthetic", passedAt: new Date(0), pageNumber: 2, task: "draw" };
+    listFamilyTurns.mockResolvedValue([
+      { ...turn, bookId: "book-a", next: { kind: "child", childProfileId: "child-a" }, isMine: false },
+      { ...turn, bookId: "book-b", next: { kind: "parent", parentUserId: "parent-a" }, isMine: true, task: "write", pageNumber: null },
+    ]);
+    listChildProfiles.mockResolvedValue([{ id: "child-a", familyId: "fam-a", nickname: "Kid Aye", ageBand: "5-8", avatar: "avatar-fox", aiLevel: "off" }]);
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(listFamilyTurns).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
+    expect(listChildProfiles).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
+    expect(html).toContain("Kid Aye’s turn: draw the picture on page 2");
+    expect(html).toContain("Your turn: write the words anywhere in the book");
+    expect(html.split('data-testid="book-turn"').length - 1).toBe(2);
   });
 
   it("a parent without a grown-up PIN is asked to set one first, before consent and kid mode (SS-65)", async () => {

@@ -218,6 +218,11 @@ const cases: Case[] = [
   c("page.reassignCredit", parentA, childPage, true, "parent reassigns the page"),
   c("page.reassignCredit", childA, childPage, "child_not_allowed", "child"),
   c("page.reassignCredit", coAuthorB, coAuthorPage, "co_author_not_allowed", "co-author"),
+  // SS-89: passing the turn.
+  c("book.passTurn", childA, bookA, true, "a contributing child passes the turn"),
+  c("book.passTurn", parentA, bookA, true, "the family's parent passes the turn"),
+  c("book.passTurn", siblingA, bookA, "not_a_contributor", "a child not on the book can't"),
+  c("book.passTurn", parentC, bookA, "outside_family", "another family can't"),
   // SS-90: suggestions, not overwrites.
   c("suggestion.create", coAuthorB, childPage, true, "a co-author suggests on a child's page they can't change"),
   c("suggestion.create", parentA, childPage, true, "the family's parent suggests"),

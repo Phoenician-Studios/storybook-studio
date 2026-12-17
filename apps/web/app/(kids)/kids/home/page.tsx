@@ -1,4 +1,6 @@
-import { AccessDeniedError, getChildProfile, type ChildProfileView } from "@storybook-studio/db/access";
+import { AccessDeniedError, getChildProfile, listFamilyTurns, type ChildProfileView, type TurnOnBook } from "@storybook-studio/db/access";
+import Link from "next/link";
+import { turnSentence } from "@/components/editor/TurnPanel";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ChildAvatar } from "@/components/children/ChildAvatar";
@@ -23,8 +25,11 @@ export default async function KidHomePage() {
   if (!child) redirect("/kids");
   const { db } = await getBindings();
   let profile: ChildProfileView | null = null;
+  let myTurns: TurnOnBook[] = [];
   try {
     profile = await getChildProfile({ db, actor: child }, child.childProfileId);
+    // "Your turn" (SS-89): only here, inside the app; never an alert to a child.
+    myTurns = (await listFamilyTurns({ db, actor: child }, child.familyId)).filter((t) => t.isMine);
   } catch (error) {
     if (!(error instanceof AccessDeniedError)) throw error;
   }
@@ -45,6 +50,26 @@ export default async function KidHomePage() {
         <ChildAvatar avatar={profile.avatar} size={96} />
         <h1 className="font-story text-4xl font-semibold">Hi {profile.nickname}!</h1>
       </div>
+      {myTurns.length > 0 ? (
+        <section aria-labelledby="my-turns" className="flex w-full flex-col gap-3 rounded-[26px] border-[3px] border-marigold bg-[#FDEFD3] p-5">
+          <h2 id="my-turns" className="font-story text-3xl font-semibold">
+            Your turn!
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {myTurns.map((t) => (
+              <li key={t.bookId}>
+                <Link
+                  href={t.pageNumber === null ? `/books/${encodeURIComponent(t.bookId)}/plan` : `/books/${encodeURIComponent(t.bookId)}/pages/${t.pageNumber}`}
+                  className={`flex min-h-[60px] flex-col justify-center rounded-[18px] bg-white px-5 py-2 text-lg ${focus}`}
+                >
+                  <span className="font-bold">{t.title || "Your book"}</span>
+                  <span>{sentenceCase(turnSentence(t, "mine"))}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <form action={startStoryAction}>
         <button
           type="submit"
@@ -59,6 +84,10 @@ export default async function KidHomePage() {
       <DoneButton />
     </main>
   );
+}
+
+function sentenceCase(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function DoneButton() {

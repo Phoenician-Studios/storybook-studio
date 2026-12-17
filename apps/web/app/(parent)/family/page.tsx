@@ -1,4 +1,5 @@
-import { getConsentStatus, getGrownUpPinStatus, listFamilyBooks, listRetentionNotices } from "@storybook-studio/db/access";
+import { getConsentStatus, getGrownUpPinStatus, listChildProfiles, listFamilyBooks, listFamilyTurns, listRetentionNotices } from "@storybook-studio/db/access";
+import { turnSentence } from "@/components/editor/TurnPanel";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -26,14 +27,26 @@ export default async function FamilyPage({
   if (!parent) redirect("/sign-in");
   const { db } = await getBindings();
   const ctx = { db, actor: parent };
-  const [status, pin, notices, books] = await Promise.all([
+  const [status, pin, notices, books, turns, children] = await Promise.all([
     getConsentStatus(ctx, parent.familyId),
     getGrownUpPinStatus(ctx, parent.familyId),
     // Retention warnings (SS-115): the channel that works today, until an email provider is set up.
     listRetentionNotices(ctx, parent.familyId),
     // The family's books (SS-87: who works on each); the full bookshelf is a later ticket.
     listFamilyBooks(ctx, parent.familyId),
+    // Whose turn it is on each book (SS-89): the in-app side of the turn alerts.
+    listFamilyTurns(ctx, parent.familyId),
+    listChildProfiles(ctx, parent.familyId),
   ]);
+  const turnOf = new Map(turns.map((t) => [t.bookId, t]));
+  const whose = (t: (typeof turns)[number]) => {
+    if (t.isMine) return "Your turn";
+    if (t.next.kind === "child") {
+      const id = t.next.childProfileId;
+      return `${children.find((c) => c.id === id)?.nickname ?? "A child"}’s turn`;
+    }
+    return "Another grown-up’s turn";
+  };
   const { consent, locked, draft } = await searchParams;
   const dateLabel = (at: Date) => at.toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
 
@@ -118,6 +131,11 @@ export default async function FamilyPage({
                 {books.map((b) => (
                   <li key={b.id} className="flex flex-wrap items-center gap-3">
                     <span className="font-bold">{b.title || "Untitled story"}</span>
+                    {turnOf.has(b.id) ? (
+                      <span data-testid="book-turn" className="rounded-full bg-[#FDEFD3] px-3 py-1 text-sm">
+                        {whose(turnOf.get(b.id)!)}: {turnSentence(turnOf.get(b.id)!, "theirs")}
+                      </span>
+                    ) : null}
                     <Link href={`/books/${encodeURIComponent(b.id)}/people`} className="font-bold text-teal">
                       Who’s making it
                     </Link>

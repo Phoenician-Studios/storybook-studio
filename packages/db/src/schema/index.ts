@@ -15,6 +15,7 @@ export { aiQuotaWindow } from "./aiQuota";
 export { aiUseLog } from "./aiUse";
 export { aiVersion } from "./aiVersion";
 export { suggestion } from "./suggestion";
+export { bookTurn } from "./bookTurn";
 export { dataExport } from "./dataExport";
 export { bookRoomDeletion } from "./bookRoom";
 export { legalHold, legalHoldEvent } from "./legalHold";
