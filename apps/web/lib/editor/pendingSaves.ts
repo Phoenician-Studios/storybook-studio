@@ -87,3 +87,27 @@ export function lockPageWords(pageId: string): () => void {
     tell(pageId);
   };
 }
+
+// Drawing saves held back (SS-76): a restore replaces the page's picture on
+// the server, so from just before it starts until it's done, the drawing
+// autosave sends nothing new (what was already waiting is flushed through
+// `flushPendingSaves`, which a hold doesn't stop). A change made meanwhile
+// stays waiting and goes with the next change, or is dropped by the reload
+// that shows the restored page.
+let drawingHolds = 0;
+
+/** True while a restore holds drawing saves back. */
+export function drawingSavesHeld(): boolean {
+  return drawingHolds > 0;
+}
+
+/** Hold the drawing autosave's new sends until the returned release is called. Releasing twice does nothing. */
+export function holdDrawingSaves(): () => void {
+  drawingHolds += 1;
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    drawingHolds -= 1;
+  };
+}

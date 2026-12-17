@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addItem } from "@/lib/drawing/edit";
 import { emptyDrawing, type Drawing } from "@/lib/drawing/types";
 import type { LayoutId } from "@storybook-studio/book-layout";
+import { flushPendingSaves, holdDrawingSaves } from "@/lib/editor/pendingSaves";
 import { DRAWING_SAVE_DELAY_MS, useDrawingAutosave } from "./useDrawingAutosave";
 
 beforeEach(() => vi.useFakeTimers());
@@ -74,6 +75,39 @@ describe("useDrawingAutosave", () => {
     hook.rerender({ layout: "picture_top", drawing: withSun(emptyDrawing, "a") });
     await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("a restore's flush sends the waiting drawing and waits for the save in flight (SS-76)", async () => {
+    let finish: (ok: boolean) => void = () => undefined;
+    const save = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    const hook = setup(save);
+    hook.rerender({ layout: "picture_top", drawing: withSun(emptyDrawing, "a") });
+    let flushed = false;
+    const flushing = flushPendingSaves().then(() => (flushed = true));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(flushed).toBe(false);
+    await act(async () => {
+      finish(true);
+      await flushing;
+    });
+    expect(flushed).toBe(true);
+  });
+
+  it("while a restore holds drawing saves, nothing new is sent, not even when the page is left (SS-76)", async () => {
+    const save = vi.fn(async () => true);
+    const hook = setup(save);
+    const release = holdDrawingSaves();
+    hook.rerender({ layout: "picture_top", drawing: withSun(emptyDrawing, "a") });
+    await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS * 2));
+    window.dispatchEvent(new Event("pagehide"));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(save).not.toHaveBeenCalled();
+    release();
+    // Released (the restore failed): the waiting drawing goes when the page is left.
+    window.dispatchEvent(new Event("pagehide"));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(save).toHaveBeenCalledTimes(1);
   });
 
   it("sends a waiting change at once when the editor closes or the tab is hidden", async () => {

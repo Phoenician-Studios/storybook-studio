@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { itemCount } from "@/lib/drawing/edit";
 import { renderForPrint } from "@/lib/drawing/export";
 import type { Drawing } from "@/lib/drawing/types";
+import { drawingSavesHeld, registerPendingSave } from "@/lib/editor/pendingSaves";
 
 /** How long drawing pauses before the picture is exported and saved. */
 export const DRAWING_SAVE_DELAY_MS = 2000;
@@ -73,6 +74,10 @@ interface Pending {
  * The page's saved picture is loaded once when the editor opens and kept for
  * every later save. If it can't be loaded, nothing is saved, so the saved
  * picture is never lost under a new one.
+ *
+ * Another action that replaces the picture (a restore, SS-76) awaits
+ * `flushPendingSaves()`, which sends what waits and resolves once the queue
+ * is idle, and holds new sends back while it runs (`holdDrawingSaves`).
  */
 export function useDrawingAutosave({
   drawing,
@@ -99,7 +104,7 @@ export function useDrawingAutosave({
   // Once the drawing has moved away from the one it opened with, every
   // change saves, including undo all the way back to it.
   const edited = useRef(false);
-  const queue = useRef<{ pending: Pending | null; running: boolean }>({ pending: null, running: false });
+  const queue = useRef<{ pending: Pending | null; running: boolean; idle: (() => void)[] }>({ pending: null, running: false, idle: [] });
   // The change waiting for its timer, sent at once if the editor closes first.
   const scheduled = useRef<Pending | null>(null);
   const base = useRef<Promise<CanvasImageSource | undefined> | null>(null);
@@ -145,6 +150,7 @@ export function useDrawingAutosave({
         }
       }
       q.running = false;
+      for (const resolve of q.idle.splice(0)) resolve();
     })();
   });
 
@@ -166,6 +172,8 @@ export function useDrawingAutosave({
     const pending = { drawing, layout };
     scheduled.current = pending;
     const timer = setTimeout(() => {
+      // A restore is replacing the picture (SS-76): keep this waiting instead.
+      if (drawingSavesHeld()) return;
       scheduled.current = null;
       send(pending);
     }, delayMs);
@@ -173,17 +181,30 @@ export function useDrawingAutosave({
   }, [drawing, layout, trim, save, delayMs, send]);
 
   useEffect(() => {
-    const sendWaiting = () => {
+    const sendNow = () => {
       const waiting = scheduled.current;
       scheduled.current = null;
       if (waiting) send(waiting);
+    };
+    // Leaving or hiding the page sends what waits, unless a restore holds it back (SS-76).
+    const sendWaiting = () => {
+      if (!drawingSavesHeld()) sendNow();
     };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") sendWaiting();
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", sendWaiting);
+    // Before another action replaces the picture (a restore, SS-76): send what
+    // waits and resolve once every drawing save has landed.
+    const unregister = registerPendingSave(() => {
+      sendNow();
+      const q = queue.current;
+      if (!q.running) return Promise.resolve();
+      return new Promise<void>((resolve) => q.idle.push(resolve));
+    });
     return () => {
+      unregister();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", sendWaiting);
       sendWaiting();

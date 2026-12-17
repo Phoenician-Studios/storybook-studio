@@ -52,7 +52,7 @@ Schedule row `page_versions` (`packages/policy/src/retention.ts`, direct notice 
 
 ## Screen
 
-`/books/[bookId]/pages/[number]`: a big **Earlier versions of this page** link under the editor opens `?history=1` (`components/editor/PageHistory.tsx`). Each version shows when and why, its words (with **Hear it**) and its drawing (a signed, short-lived URL per drawing, `lib/editor/versionView.ts`), framed in marigold as the child's own work. **Go back to this one** (`RestoreVersionButton`) waits for the editor's unsaved words and drawing to land, restores through `restorePageVersionAction` (`lib/editor/versionActions.ts`), then reloads the page. Kid density: 56 px targets, icon plus words, read-aloud.
+`/books/[bookId]/pages/[number]`: a big **Earlier versions of this page** link under the editor opens `?history=1` (`components/editor/PageHistory.tsx`). Each version shows when and why, its words (with **Hear it**) and its drawing (a signed, short-lived URL per drawing, `lib/editor/versionView.ts`), framed in marigold as the child's own work. **Go back to this one** (`RestoreVersionButton`) locks the page's words and holds new drawing saves back (`holdDrawingSaves`), waits for the editor's unsaved words and drawing to land (`flushPendingSaves`: the text editor and the drawing autosave both register), restores through `restorePageVersionAction` (`lib/editor/versionActions.ts`), then reloads the page. If the restore fails, it releases the holds and says so in place, ready to try again. Kid density: 56 px targets, icon plus words, read-aloud.
 
 The UI mockups (epic SS-9, `project/Editor.dc.html`) have no version history board; the panel follows the Foundations board (kid density, marigold for the child's work, teal for actions).
 

@@ -6,7 +6,8 @@ const restorePageVersionAction = vi.fn();
 const flushPendingSaves = vi.fn();
 const release = vi.fn();
 vi.mock("@/lib/editor/versionActions", () => ({ restorePageVersionAction: (...args: unknown[]) => restorePageVersionAction(...args) }));
-vi.mock("@/lib/editor/pendingSaves", () => ({ flushPendingSaves: () => flushPendingSaves(), lockPageWords: () => release }));
+const releaseDrawing = vi.fn();
+vi.mock("@/lib/editor/pendingSaves", () => ({ flushPendingSaves: () => flushPendingSaves(), lockPageWords: () => release, holdDrawingSaves: () => releaseDrawing }));
 
 const { PageHistory } = await import("./PageHistory");
 
@@ -54,7 +55,25 @@ describe("PageHistory (SS-76)", () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/books/book-a/pages/2?history=1&restored=ok#history"));
     expect(flushPendingSaves).toHaveBeenCalled();
     expect(restorePageVersionAction).toHaveBeenCalledWith({ pageId: "page-1", versionId: "pv-1" });
-    expect(release).toHaveBeenCalled();
+    // The holds last until the page goes, so nothing lands after the restore.
+    expect(release).not.toHaveBeenCalled();
+    expect(releaseDrawing).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("a restore that fails or throws releases the holds, says so, and can be tried again", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    restorePageVersionAction.mockRejectedValueOnce(new Error("network"));
+    render(<PageHistory {...base} versions={[edit]} />);
+    fireEvent.click(screen.getByRole("button", { name: /Go back to this one/ }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/didn’t work/));
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(releaseDrawing).toHaveBeenCalledTimes(1);
+    expect(assign).not.toHaveBeenCalled();
+    restorePageVersionAction.mockResolvedValueOnce({ ok: false, reason: "changed" });
+    fireEvent.click(screen.getByRole("button", { name: /Go back to this one/ }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/books/book-a/pages/2?history=1&restored=changed#history"));
     vi.unstubAllGlobals();
   });
 });
