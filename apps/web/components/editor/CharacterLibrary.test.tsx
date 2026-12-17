@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadTestSpeller } from "@/lib/editor/test-speller";
 import type { CharacterTile } from "@/lib/editor/characterTypes";
 import { characterName } from "./CharacterPanel";
-import { PageEditor } from "./PageEditor";
+import { clampCharacterSize, initialCharacterSize, PageEditor } from "./PageEditor";
 import { useCharacterLibrary, type CharacterLibrary, type LibraryActions } from "./useCharacterLibrary";
 
 // The character library in the editor (SS-75): "My characters" shows the
@@ -163,6 +163,31 @@ describe("My characters panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove Character 1" }));
     await waitFor(() => expect(lib.remove).toHaveBeenCalledWith("character-1"));
     expect(await screen.findByText("Removed from My characters. Pages keep it.")).toBeTruthy();
+  });
+});
+
+describe("character sizes (Codex, PR #84)", () => {
+  const picture = { x: 0.125, y: 0.125, width: 8.5, height: 5.65 };
+
+  it("starts a tall, narrow cut-out inside the picture, bounded by its height", () => {
+    const aspect = 1200 / 40;
+    const width = initialCharacterSize(aspect, picture);
+    expect(width * aspect).toBeLessThanOrEqual(picture.height);
+    // A wide one is bounded by its width, a square one by the starting size.
+    expect(initialCharacterSize(0.1, picture)).toBeLessThanOrEqual(picture.width / 2);
+    expect(initialCharacterSize(1, picture)).toBeCloseTo(2.5);
+  });
+
+  it("lets Smaller shrink a tall character until its longest side is small, and Bigger stop at the limit", () => {
+    const aspect = 30;
+    let size = initialCharacterSize(aspect, picture);
+    for (let i = 0; i < 20; i++) size = clampCharacterSize(size * 0.8, aspect);
+    expect(size * aspect).toBeCloseTo(0.4);
+    for (let i = 0; i < 40; i++) size = clampCharacterSize(size * 1.25, aspect);
+    expect(size * aspect).toBeCloseTo(6);
+    // Wide ones keep the width limits.
+    expect(clampCharacterSize(100, 0.5)).toBe(6);
+    expect(clampCharacterSize(0.01, 0.5)).toBe(0.4);
   });
 });
 

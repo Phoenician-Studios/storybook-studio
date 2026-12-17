@@ -45,6 +45,22 @@ const MAX_SIZE_IN = 6;
 /** A character put on the page starts this wide (SS-75), or half the picture if that's smaller. */
 const CHARACTER_SIZE_IN = 2.5;
 
+/**
+ * A character's width (its `size`) with its longest side kept between the
+ * shapes' and stickers' limits (SS-75): a tall, narrow cut-out is bounded by
+ * its height, so it can always be made small enough to fit the picture.
+ */
+export function clampCharacterSize(size: number, aspect: number): number {
+  const tall = Math.max(1, aspect);
+  return Math.min(MAX_SIZE_IN, Math.max(MIN_SIZE_IN, size * tall)) / tall;
+}
+
+/** The width a character starts at: at most `CHARACTER_SIZE_IN` on its longest side, half the picture's width and 60% of its height. */
+export function initialCharacterSize(aspect: number, picture: Box): number {
+  const target = Math.min(CHARACTER_SIZE_IN / Math.max(1, aspect), picture.width / 2, (picture.height * 0.6) / aspect);
+  return clampCharacterSize(target, aspect);
+}
+
 /** A character's picture loaded for drawing on the canvas, with its height over width. */
 export async function loadCharacterImage(src: string): Promise<{ image: CanvasImageSource; aspect: number }> {
   const image = new Image();
@@ -370,7 +386,7 @@ export function PageEditor({
     }
     const id = crypto.randomUUID();
     const at = centerOf(picture);
-    const size = Math.max(MIN_SIZE_IN, Math.min(CHARACTER_SIZE_IN, picture.width / 2));
+    const size = initialCharacterSize(loaded.aspect, picture);
     change((d) => addItem(d, layerId, { kind: "character", id, characterId, image: loaded.image, aspect: loaded.aspect, flipped: false, x: at.x, y: at.y, size }));
     setSelectedId(id);
     setTool("characters");
@@ -412,7 +428,10 @@ export function PageEditor({
 
   const resize = (factor: number) => {
     if (!selected) return;
-    const size = Math.min(MAX_SIZE_IN, Math.max(MIN_SIZE_IN, selected.size * factor));
+    const size =
+      selected.kind === "character"
+        ? clampCharacterSize(selected.size * factor, selected.aspect)
+        : Math.min(MAX_SIZE_IN, Math.max(MIN_SIZE_IN, selected.size * factor));
     change((d) => updatePlaced(d, selected.id, { size }));
   };
 
