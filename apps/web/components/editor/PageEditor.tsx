@@ -3,7 +3,8 @@
 import { BLEED_IN, pageGeometry, type Box, type LayoutId, type TrimId } from "@storybook-studio/book-layout";
 import type { JSONContent } from "@tiptap/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { addItem, addLayer, canAddLayer, findItem, removeItem, setLayerVisible, updatePlaced, itemCount } from "@/lib/drawing/edit";
+import { cutOutCharacter } from "@/lib/drawing/character";
+import { addItem, addLayer, canAddLayer, findItem, flipCharacter, removeItem, setLayerVisible, updatePlaced, itemCount } from "@/lib/drawing/edit";
 import { fillAt } from "@/lib/drawing/fill-raster";
 import { canRedo, canUndo, commit, redo, startHistory, undo, type History } from "@/lib/drawing/history";
 import {
@@ -21,8 +22,10 @@ import type { Speller } from "@/lib/editor/speller";
 import { AiPictureOverlay } from "@/components/ai/AiPictureOverlay";
 import type { AiLabelView } from "@/components/ai/types";
 import { browserSpeller } from "@/lib/editor/worker-speller";
+import { CharacterPanel } from "./CharacterPanel";
 import { DrawingCanvas } from "./DrawingCanvas";
-import { useDrawingAutosave, type SaveDrawing } from "./useDrawingAutosave";
+import type { CharacterLibrary } from "./useCharacterLibrary";
+import { loadSavedPicture, useDrawingAutosave, type SaveDrawing } from "./useDrawingAutosave";
 import { textToContent } from "@/lib/editor/plainText";
 import { LayersPanel } from "./LayersPanel";
 import { LayoutPicker } from "./LayoutPicker";
@@ -39,6 +42,32 @@ const PLACED_SIZE_IN = 1.5;
 const NUDGE_IN = 0.25;
 const MIN_SIZE_IN = 0.4;
 const MAX_SIZE_IN = 6;
+/** A character put on the page starts this wide (SS-75), or half the picture if that's smaller. */
+const CHARACTER_SIZE_IN = 2.5;
+
+/**
+ * A character's width (its `size`) with its longest side kept between the
+ * shapes' and stickers' limits (SS-75): a tall, narrow cut-out is bounded by
+ * its height, so it can always be made small enough to fit the picture.
+ */
+export function clampCharacterSize(size: number, aspect: number): number {
+  const tall = Math.max(1, aspect);
+  return Math.min(MAX_SIZE_IN, Math.max(MIN_SIZE_IN, size * tall)) / tall;
+}
+
+/** The width a character starts at: at most `CHARACTER_SIZE_IN` on its longest side, half the picture's width and 60% of its height. */
+export function initialCharacterSize(aspect: number, picture: Box): number {
+  const target = Math.min(CHARACTER_SIZE_IN / Math.max(1, aspect), picture.width / 2, (picture.height * 0.6) / aspect);
+  return clampCharacterSize(target, aspect);
+}
+
+/** A character's picture loaded for drawing on the canvas, with its height over width. */
+export async function loadCharacterImage(src: string): Promise<{ image: CanvasImageSource; aspect: number }> {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  return { image, aspect: image.naturalWidth > 0 ? image.naturalHeight / image.naturalWidth : 1 };
+}
 
 /** How long the words rest before they're saved. */
 const SAVE_DELAY_MS = 1200;
@@ -72,6 +101,10 @@ export function PageEditor({
   saveDelayMs = SAVE_DELAY_MS,
   pageId = "",
   aiPicture,
+  characters,
+  cutOut = cutOutCharacter,
+  loadImage = loadCharacterImage,
+  loadBase = loadSavedPicture,
 }: {
   trim: TrimId;
   initialLayout?: LayoutId;
@@ -113,6 +146,16 @@ export function PageEditor({
    * here, kept, under it.
    */
   aiPicture?: { readonly imageUrl: string; readonly label: AiLabelView; readonly busy?: boolean; readonly onKeepOriginal: () => void };
+  /**
+   * The family's character library (SS-75): "My characters" to put on the
+   * page, and saving the picture (or a part of it) as a new one. Without it
+   * (a co-author, the preview) the panel doesn't show.
+   */
+  characters?: CharacterLibrary;
+  /** Tests pass fakes: jsdom has no canvas or image decoding. */
+  cutOut?: typeof cutOutCharacter;
+  loadImage?: (src: string) => Promise<{ image: CanvasImageSource; aspect: number }>;
+  loadBase?: (url: string) => Promise<CanvasImageSource>;
 }) {
   const [layout, setLayout] = useState<LayoutId>(initialLayout);
   const [content, setContent] = useState<JSONContent | undefined>(() => (initialText ? textToContent(initialText) : undefined));
@@ -315,17 +358,80 @@ export function PageEditor({
     change((d) => addItem(d, layerId, item));
     setSelectedId(id);
   };
-  const placeCurrent = (at: { x: number; y: number }) =>
-    place(at, tool === "shapes" ? { shape } : { sticker });
+  const placeCurrent = (at: { x: number; y: number }) => {
+    // Only the shapes and stickers tools add something on a tap. With a
+    // character being moved (SS-75), tapping an empty spot just lets go of it.
+    if (tool === "shapes") place(at, { shape });
+    else if (tool === "stickers") place(at, { sticker });
+    else setSelectedId(null);
+  };
 
   const nudge = (dx: number, dy: number) => {
     if (!selected || !picture) return;
     const to = clampToBox({ x: selected.x + dx * NUDGE_IN, y: selected.y + dy * NUDGE_IN }, picture);
     change((d) => updatePlaced(d, selected.id, to));
   };
+  // The character library (SS-75): what just happened, and whether a save or removal is running.
+  const [characterNotice, setCharacterNotice] = useState<string | null>(null);
+  const [libraryBusy, setLibraryBusy] = useState(false);
+  const placeCharacter = async (characterId: string) => {
+    const tile = characters?.tiles.find((t) => t.id === characterId);
+    if (!tile?.src || !picture || layerHidden) return;
+    let loaded: { image: CanvasImageSource; aspect: number };
+    try {
+      loaded = await loadImage(tile.src);
+    } catch {
+      setCharacterNotice("That character didn’t load. Try again.");
+      return;
+    }
+    const id = crypto.randomUUID();
+    const at = centerOf(picture);
+    const size = initialCharacterSize(loaded.aspect, picture);
+    change((d) => addItem(d, layerId, { kind: "character", id, characterId, image: loaded.image, aspect: loaded.aspect, flipped: false, x: at.x, y: at.y, size }));
+    setSelectedId(id);
+    setTool("characters");
+    setCharacterNotice(null);
+  };
+  const saveCharacter = async (area: Box) => {
+    if (!characters || !picture || libraryBusy) return;
+    setLibraryBusy(true);
+    setCharacterNotice(null);
+    try {
+      // The saved picture underneath is part of what the child sees, so it's part of the character.
+      const base = shownPicture ? await loadBase(shownPicture) : undefined;
+      const cut = await cutOut(drawing, area, picture, geometry.bleedBox.height, base);
+      if (!cut) {
+        setCharacterNotice("There’s nothing drawn there yet.");
+        return;
+      }
+      const outcome = await characters.save(cut.png);
+      setCharacterNotice(
+        outcome === "saved" ? "Saved to My characters!" : outcome === "full" ? "Your characters are full. Remove one to save another." : "That didn’t save. Try again.",
+      );
+    } catch {
+      setCharacterNotice("That didn’t save. Try again.");
+    } finally {
+      setLibraryBusy(false);
+      setTool("characters");
+    }
+  };
+  const removeFromLibrary = async (characterId: string) => {
+    if (!characters || libraryBusy) return;
+    setLibraryBusy(true);
+    try {
+      const ok = await characters.remove(characterId);
+      setCharacterNotice(ok ? "Removed from My characters. Pages keep it." : "That didn’t work. Try again.");
+    } finally {
+      setLibraryBusy(false);
+    }
+  };
+
   const resize = (factor: number) => {
     if (!selected) return;
-    const size = Math.min(MAX_SIZE_IN, Math.max(MIN_SIZE_IN, selected.size * factor));
+    const size =
+      selected.kind === "character"
+        ? clampCharacterSize(selected.size * factor, selected.aspect)
+        : Math.min(MAX_SIZE_IN, Math.max(MIN_SIZE_IN, selected.size * factor));
     change((d) => updatePlaced(d, selected.id, { size }));
   };
 
@@ -462,6 +568,7 @@ export function PageEditor({
                     }}
                     onSelect={setSelectedId}
                     onMove={(id, to) => change((d) => updatePlaced(d, id, clampToBox(to, picture)))}
+                    onCutout={(area) => void saveCharacter(area)}
                   />
                   {aiPicture ? (
                     <div
@@ -542,6 +649,36 @@ export function PageEditor({
             onNudge={nudge}
             onResize={resize}
             onRemove={() => {
+              if (!selected) return;
+              change((d) => removeItem(d, selected.id));
+              setSelectedId(null);
+            }}
+            onDone={() => setSelectedId(null)}
+          />
+        ) : null}
+        {picture && !drawingLocked && characters ? (
+          <CharacterPanel
+            tiles={characters.tiles}
+            full={characters.full}
+            busy={libraryBusy}
+            cutting={tool === "cutout"}
+            notice={characterNotice}
+            selectedIsCharacter={selected?.kind === "character"}
+            onPlace={(id) => void placeCharacter(id)}
+            onSaveWhole={() => void saveCharacter(picture)}
+            onStartCutout={() => {
+              setSelectedId(null);
+              setTool("cutout");
+              setCharacterNotice(null);
+            }}
+            onCancelCutout={() => setTool("characters")}
+            onRemove={(id) => void removeFromLibrary(id)}
+            onNudge={nudge}
+            onResize={resize}
+            onFlip={() => {
+              if (selected) change((d) => flipCharacter(d, selected.id));
+            }}
+            onRemoveSelected={() => {
               if (!selected) return;
               change((d) => removeItem(d, selected.id));
               setSelectedId(null);

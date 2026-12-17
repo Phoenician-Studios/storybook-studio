@@ -5,11 +5,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AiLabelView } from "@/components/ai/types";
 import { keepOriginalDrawingAction } from "@/lib/aiVersions/actions";
+import { listCharactersAction, removeCharacterAction, startCharacterSaveAction } from "@/lib/editor/characterActions";
+import type { CharacterTile } from "@/lib/editor/characterTypes";
 import { setPageDrawingAction, startDrawingUploadAction } from "@/lib/editor/drawingActions";
 import { savePageLayoutAction, savePageTextAction } from "@/lib/editor/pageActions";
 import { registerPendingSave } from "@/lib/editor/pendingSaves";
 import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
 import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
+import { loadAsObjectUrl, useCharacterLibrary, type LibraryActions } from "./useCharacterLibrary";
 
 const focus = "focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold";
 
@@ -29,7 +32,20 @@ export interface BookPageView {
   /** What this person may change here (SS-87); both when not given. */
   readonly canWrite?: boolean;
   readonly canDraw?: boolean;
+  /**
+   * The family's character library (SS-75), when this person may use it on
+   * this page: the family's parents and children, never a co-author.
+   */
+  readonly characters?: { readonly initial: readonly CharacterTile[]; readonly limit: number };
 }
+
+const libraryActions: LibraryActions = {
+  startSave: startCharacterSaveAction,
+  list: listCharactersAction,
+  remove: removeCharacterAction,
+  put: putPng,
+  load: loadAsObjectUrl,
+};
 
 /**
  * One page of a saved book (SS-70): the page editor wired to the server
@@ -38,6 +54,13 @@ export interface BookPageView {
  */
 export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim: TrimId; mode: EditorMode }) {
   const [aiPicture, setAiPicture] = useState(page.aiPicture);
+  const library = useCharacterLibrary({
+    bookId: page.bookId,
+    pageId: page.pageId,
+    initial: page.characters?.initial ?? [],
+    limit: page.characters?.limit ?? 0,
+    actions: libraryActions,
+  });
   const [keeping, setKeeping] = useState(false);
   const keepMine = async () => {
     setKeeping(true);
@@ -131,6 +154,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
         onLayoutChange={saveLayout}
         canWrite={page.canWrite ?? true}
         canDraw={page.canDraw ?? true}
+        characters={page.characters ? library : undefined}
       />
     </div>
   );

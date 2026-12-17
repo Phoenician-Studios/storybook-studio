@@ -19,6 +19,7 @@ const listSuggestions = vi.fn();
 const getTurn = vi.fn();
 const listTurnCandidates = vi.fn();
 const loadPageHistory = vi.fn();
+const listCharacters = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: { synthetic: true }, signingSecret: "synthetic" };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
@@ -32,6 +33,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   listSuggestions: (...args: unknown[]) => listSuggestions(...args),
   getTurn: (...args: unknown[]) => getTurn(...args),
   listTurnCandidates: (...args: unknown[]) => listTurnCandidates(...args),
+  listCharacters: (...args: unknown[]) => listCharacters(...args),
 }));
 // The picture state (SS-86): AI versions and signed URLs, each authorized by
 // its data-access function (tested in packages/db and lib/aiVersions).
@@ -90,7 +92,8 @@ function propsOf(html: string) {
 }
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, loadPageHistory]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, loadPageHistory, listCharacters]) fn.mockReset();
+  listCharacters.mockResolvedValue([]);
   getPageAbilities.mockResolvedValue({ write: true, illustrate: true, suggest: false, decideSuggestions: true, passTurn: true });
   getTurn.mockResolvedValue(null);
   listTurnCandidates.mockResolvedValue([]);
@@ -108,6 +111,35 @@ beforeEach(() => {
 });
 
 describe("/books/[bookId]/pages/[number]", () => {
+  it("allowed: the family's characters (SS-75), read as the session's child, URLs and who may remove only", async () => {
+    currentChild.mockResolvedValue(childA);
+    currentParent.mockResolvedValue(parentA);
+    getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "5-8" });
+    getPageAbilities.mockResolvedValue({ write: true, illustrate: true, characters: true });
+    listCharacters.mockResolvedValue([{ id: "character-1", imageUrl: "/media/c", expiresAt: new Date(0), savedAt: new Date(0), canRemove: true }]);
+    const props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(listCharacters).toHaveBeenCalledWith({ db, actor: childA }, media, "book-a");
+    expect(props.page.characters).toEqual({ initial: [{ id: "character-1", imageUrl: "/media/c", canRemove: true }], limit: 60 });
+  });
+
+  it("denied: no library for a co-author or someone who can't draw here, and it isn't read", async () => {
+    currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-b", familyId: "fam-b" });
+    getPageAbilities.mockResolvedValue({ write: true, illustrate: true, characters: false });
+    let props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(props.page.characters).toBeUndefined();
+    getPageAbilities.mockResolvedValue({ write: true, illustrate: false, characters: true });
+    props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(props.page.characters).toBeUndefined();
+    expect(listCharacters).not.toHaveBeenCalled();
+  });
+
+  it("denied: a library that can't be read keeps the route closed", async () => {
+    currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c" });
+    getPageAbilities.mockResolvedValue({ write: true, illustrate: true, characters: true });
+    listCharacters.mockRejectedValue(new AccessDeniedError("outside_family"));
+    await expect(Page({ params: params("book-a", "1") })).rejects.toBeTruthy();
+  });
+
   it("allowed: a child who only draws this book gets the words locked (SS-87), asked as that child", async () => {
     currentChild.mockResolvedValue(childA);
     currentParent.mockResolvedValue(parentA);

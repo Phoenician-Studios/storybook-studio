@@ -191,6 +191,12 @@ export interface PageAbilities {
   readonly decideSuggestions: boolean;
   /** May pass the turn on the book (SS-89). */
   readonly passTurn: boolean;
+  /**
+   * May use the family's character library here (SS-75): see it and save to
+   * it (`character.list` and `character.create` on the book's family). Never
+   * an invited co-author.
+   */
+  readonly characters: boolean;
 }
 
 /**
@@ -209,5 +215,8 @@ export async function getPageAbilities(ctx: AccessContext, pageId: string): Prom
     suggest: can(ctx.actor, "suggestion.create", resource),
     decideSuggestions: can(ctx.actor, "suggestion.decide", resource),
     passTurn: can(ctx.actor, "book.passTurn", resource.book),
+    characters:
+      can(ctx.actor, "character.list", { type: "family", family: resource.book.family }) &&
+      can(ctx.actor, "character.create", { type: "family", family: resource.book.family }),
   };
 }

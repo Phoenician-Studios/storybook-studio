@@ -50,6 +50,8 @@ export const childDataActions: readonly Action[] = [
   "aiVersion.choose",
   "aiVersion.keepOriginal",
   "asset.upload",
+  "character.list",
+  "character.create",
   "order.create",
   "printJob.render",
   "bookRoom.join",

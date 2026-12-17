@@ -54,6 +54,10 @@ import { disclosures, retentionSchedule, type RetentionRow } from "@storybook-st
 // interim-14 (SS-76): the retention schedule adds earlier versions of each
 // page (version history): 90 days, the 20 most recent per page.
 //
+// interim-15 (SS-75): the retention schedule adds the character library
+// (characters saved to reuse across the family's books, kept until removed,
+// deleted with the child whose drawing it is or with the account).
+//
 // INTERIM, pending attorney review. The content follows the interim legal
 // positions (Confluence, "Interim legal positions (pre-attorney)", SS-112 and
 // SS-53) and the elements §312.4(c)(1) lists. It is still draft copy: counsel
@@ -93,7 +97,7 @@ const optionalRecipients = disclosures.filter((row) => row.class === "separate")
 const neverAllowed = disclosures.filter((row) => row.class === "prohibited").map((row) => row.notice);
 
 export const directNotice: DirectNotice = {
-  version: "direct-notice-2026-12-interim-14",
+  version: "direct-notice-2026-12-interim-15",
   draft: true,
   title: "Notice to parents: what we collect about your child, and why",
   intro:

@@ -10,6 +10,11 @@ export function updatePlaced(drawing: Drawing, itemId: string, patch: Partial<Pi
   return mapItems(drawing, (item) => (item.id === itemId && isPlaced(item) ? { ...item, ...patch } : item));
 }
 
+/** Mirror a placed character left to right (SS-75). Anything else is left as it is. */
+export function flipCharacter(drawing: Drawing, itemId: string): Drawing {
+  return mapItems(drawing, (item) => (item.id === itemId && item.kind === "character" ? { ...item, flipped: !item.flipped } : item));
+}
+
 export function removeItem(drawing: Drawing, itemId: string): Drawing {
   return {
     layers: drawing.layers.map((layer) =>

@@ -19,6 +19,8 @@ Looking needs no grown-up PIN (`childData.review`, parent of the family only), a
 
 ## Deleting a child
 
+Saved characters (SS-75) go with the child too: those the child saved and those a grown-up saved from the child's drawing ([character-library.md](character-library.md)). They are listed among the child's files and their pictures are in the ZIP.
+
 "Delete Pip’s profile" (with a confirmation box) calls `deleteChildProfileAction` → `deleteChildProfile`. It needs the grown-up PIN (`childProfile.delete`, SS-65 gate) and works without VPC, so a parent can always delete.
 
 | Goes | Stays |

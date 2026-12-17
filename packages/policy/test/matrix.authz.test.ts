@@ -262,6 +262,18 @@ const cases: Case[] = [
   c("asset.delete", childA, bookAssetByChild, true, "child deletes what they made"),
   c("asset.delete", coAuthorB, bookAssetByChild, "co_author_not_allowed", "co-author can't delete a child's drawing"),
   c("asset.delete", parentC, bookAssetByChild, "outside_family", "cross-family"),
+  c("asset.delete", childA, familyAssetByChild, true, "child removes their own saved character"),
+  c("asset.delete", siblingA, familyAssetByChild, "child_not_allowed", "sibling can't remove another child's character"),
+  c("character.list", parentA, familyA, true, "parent sees the family's characters"),
+  c("character.list", childA, familyA, true, "child sees the family's characters"),
+  c("character.list", parentA, familyANoConsent, "consent_required", "no library before VPC"),
+  c("character.list", coAuthorB, familyA, "outside_family", "co-authors don't see the family's library"),
+  c("character.list", parentC, familyA, "outside_family", "cross-family"),
+  c("character.create", childA, familyA, true, "child saves a character"),
+  c("character.create", parentA, familyA, true, "parent saves a character"),
+  c("character.create", parentA, familyANoConsent, "consent_required", "no saved drawing before VPC"),
+  c("character.create", coAuthorB, familyA, "outside_family", "co-authors can't add to the family's library"),
+  c("character.create", childB, familyA, "outside_family", "cross-family child"),
 
   // Orders: only the parent is ever charged.
   c("order.list", parentA, familyA, true, "parent"),

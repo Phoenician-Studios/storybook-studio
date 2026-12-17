@@ -124,7 +124,7 @@ function readMe(day: string): string {
   ].join("\r\n");
 }
 
-/** The child's drawings and recordings: those they made, and those on pages credited to them. Ready files only. */
+/** The child's drawings and recordings: those they made, characters saved from their drawings (SS-75), and those on pages credited to them. Ready files only. */
 async function childFiles(ctx: AccessContext, familyId: string, childProfileId: string) {
   const pages = childPages(familyId, childProfileId);
   return ctx.db
@@ -148,6 +148,7 @@ async function childFiles(ctx: AccessContext, familyId: string, childProfileId: 
         sql`${asset.kind} IN ('drawing', 'narration')`,
         sql`${asset.id} NOT IN (SELECT asset_id FROM ai_version)`,
         sql`(${asset.createdByChildProfileId} = ${childProfileId}
+          OR ${asset.id} IN (SELECT asset_id FROM character WHERE family_id = ${familyId} AND child_profile_id = ${childProfileId})
           OR ${asset.id} IN (SELECT drawing_asset_id FROM page WHERE id IN ${pages} AND drawing_asset_id IS NOT NULL)
           OR ${asset.id} IN (SELECT narration_asset_id FROM page WHERE id IN ${pages} AND narration_asset_id IS NOT NULL))`,
       ),

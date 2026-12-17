@@ -76,23 +76,50 @@ export function PlacePanel({
         </div>
       ) : null}
 
-      {selected ? (
-        <div role="group" aria-label="Change the selected one" className="flex flex-col gap-2 border-t border-line pt-3">
-          <div className="grid grid-cols-4 gap-2">
-            <button type="button" aria-label="Move left" onClick={() => onNudge(-1, 0)} className={button}>←</button>
-            <button type="button" aria-label="Move up" onClick={() => onNudge(0, -1)} className={button}>↑</button>
-            <button type="button" aria-label="Move down" onClick={() => onNudge(0, 1)} className={button}>↓</button>
-            <button type="button" aria-label="Move right" onClick={() => onNudge(1, 0)} className={button}>→</button>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => onResize(1.25)} className={button}>Bigger</button>
-            <button type="button" onClick={() => onResize(0.8)} className={button}>Smaller</button>
-            <button type="button" onClick={onRemove} className={button}>Remove</button>
-            <button type="button" onClick={onDone} className={button}>Done</button>
-          </div>
-        </div>
-      ) : null}
+      {selected ? <PlacedControls onNudge={onNudge} onResize={onResize} onRemove={onRemove} onDone={onDone} /> : null}
     </section>
+  );
+}
+
+/**
+ * Move, resize, remove (and, for a character, flip) the selected shape,
+ * sticker or character: the buttons that make the canvas usable without
+ * dragging. Kid-sized, 48 px targets.
+ */
+export function PlacedControls({
+  onNudge,
+  onResize,
+  onRemove,
+  onDone,
+  onFlip,
+}: {
+  onNudge: (dx: number, dy: number) => void;
+  onResize: (factor: number) => void;
+  onRemove: () => void;
+  onDone: () => void;
+  /** Characters only (SS-75): mirror it left to right. */
+  onFlip?: () => void;
+}) {
+  return (
+    <div role="group" aria-label="Change the selected one" className="flex flex-col gap-2 border-t border-line pt-3">
+      <div className="grid grid-cols-4 gap-2">
+        <button type="button" aria-label="Move left" onClick={() => onNudge(-1, 0)} className={button}>←</button>
+        <button type="button" aria-label="Move up" onClick={() => onNudge(0, -1)} className={button}>↑</button>
+        <button type="button" aria-label="Move down" onClick={() => onNudge(0, 1)} className={button}>↓</button>
+        <button type="button" aria-label="Move right" onClick={() => onNudge(1, 0)} className={button}>→</button>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => onResize(1.25)} className={button}>Bigger</button>
+        <button type="button" onClick={() => onResize(0.8)} className={button}>Smaller</button>
+        {onFlip ? (
+          <button type="button" onClick={onFlip} className={`${button} col-span-2`}>
+            Flip
+          </button>
+        ) : null}
+        <button type="button" onClick={onRemove} className={button}>Remove</button>
+        <button type="button" onClick={onDone} className={button}>Done</button>
+      </div>
+    </div>
   );
 }
 
@@ -100,7 +127,7 @@ export function PlacePanel({
 export function placedNames(placed: readonly PlacedItem[]): { item: PlacedItem; name: string }[] {
   const counts = new Map<string, number>();
   return placed.map((item) => {
-    const base = item.kind === "shape" ? shapeLabels[item.shape] : stickerLabels[item.sticker];
+    const base = item.kind === "shape" ? shapeLabels[item.shape] : item.kind === "sticker" ? stickerLabels[item.sticker] : "Character";
     const n = (counts.get(base) ?? 0) + 1;
     counts.set(base, n);
     return { item, name: n === 1 ? base : `${base} ${n}` };

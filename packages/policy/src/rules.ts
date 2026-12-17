@@ -325,6 +325,13 @@ export const rules: Rules = {
     return deny(notAllowed[relation]);
   },
 
+  // The character library (SS-75) belongs to the family: its parents and
+  // children share it. Invited co-authors and staff never see it.
+  "character.list": (_actor, _resource, relation) =>
+    relation === "familyParent" || relation === "familyChild" ? allow : deny(notAllowed[relation]),
+  "character.create": (_actor, _resource, relation) =>
+    relation === "familyParent" || relation === "familyChild" ? allow : deny(notAllowed[relation]),
+
   "order.list": parentOnly(ownFamily),
   // Only the parent is ever charged; printing goes through the approval gate.
   "order.create": parentOnly(ownFamily, { pin: true }),
