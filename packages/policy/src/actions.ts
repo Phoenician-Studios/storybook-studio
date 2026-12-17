@@ -90,6 +90,14 @@ export interface ActionResourceMap {
    */
   "book.passTurn": BookResource;
   "book.approve": BookResource;
+  /**
+   * Download the screen PDF of an approved book (SS-104): ask for it to be
+   * made, see whether it is ready, and fetch it through its short-lived
+   * signed URL. The family's parent with the grown-up PIN only, never a
+   * child or an invited co-author. The data-access layer also requires an
+   * approved (or printed) book with no open flag or review hold.
+   */
+  "book.downloadPdf": BookResource;
   "book.createShareLink": BookResource;
   "book.publishToGallery": BookResource;
   "book.inviteCoAuthor": BookResource;
@@ -246,7 +254,8 @@ export interface ActionResourceMap {
 
   /**
    * Render a book's print files (SS-97): load its pages, drawings and cover
-   * for one print job, and store the interior and cover PDFs. The print job
+   * for one print job, and store the interior and cover PDFs. Also renders
+   * the parent's screen PDF of the book (SS-104), from the same pages. The print job
    * only, and only while the family has VPC. The data-access layer also
    * requires an approved book with no open flag, review hold or legal hold.
    */
@@ -346,6 +355,12 @@ export interface ActionResourceMap {
    */
   "retention.purgeDataExports": DatabaseResource;
   /**
+   * Delete the parents' screen PDFs of books (SS-104) that are 24 hours old,
+   * out of date (the book changed or is no longer approved) or failed, with
+   * their R2 objects. The retention job only.
+   */
+  "retention.purgeBookPdfs": DatabaseResource;
+  /**
    * Delete parents' contacts at the email provider (SS-180, Plunk), with
    * the email and event records the provider keeps on them: a deleted
    * account's addresses, and any address with no email for 24 months. The
@@ -389,6 +404,7 @@ const actionList = {
   "book.submitForReview": true,
   "book.passTurn": true,
   "book.approve": true,
+  "book.downloadPdf": true,
   "book.createShareLink": true,
   "book.publishToGallery": true,
   "book.inviteCoAuthor": true,
@@ -448,6 +464,7 @@ const actionList = {
   "legalHold.expire": true,
   "legalHold.purgeRecords": true,
   "retention.purgeDataExports": true,
+  "retention.purgeBookPdfs": true,
   "retention.deleteEmailContacts": true,
 } satisfies Record<Action, true>;
 

@@ -8,14 +8,18 @@ import {
   startPrintRender,
   type D1Client,
 } from "@storybook-studio/db/access";
-import type { JobHandler } from "../consumer";
+import type { JobContext, JobHandler } from "../consumer";
+import type { PrintRenderJob } from "../messages";
 import { buildPrintDocuments, PrintLayoutError } from "../print/html";
 import { blockingLayoutIssues } from "../print/layoutChecks";
 import { preflight, type PreflightFailure } from "../print/preflight";
 import { createBrowserRenderer, type PdfRenderer } from "../print/renderer";
+import { renderBookPdf } from "./book-pdf";
 import type { Env } from "../runtime";
 
 // Print rendering (SS-97): one `print-render.render` message per print job.
+// The same queue carries `print-render.book-pdf`, the parent's screen PDF
+// of an approved book (SS-104), handled in ./book-pdf.ts.
 // The job acts as the `print` system actor (packages/policy: `printJob.render`
 // only, and only while the family has VPC), built here, never from the
 // message. Flow:
@@ -51,7 +55,11 @@ export function rendererFor(env: Env): PdfRenderer | null {
 }
 
 export function createPrintRenderHandler(renderer: (env: Env) => PdfRenderer | null = rendererFor): JobHandler<"print-render"> {
-  return async (job, ctx) => {
+  return async (job, ctx) => (job.kind === "print-render.book-pdf" ? renderBookPdf(job, ctx, renderer) : renderPrintJob(job, ctx, renderer));
+}
+
+async function renderPrintJob(job: PrintRenderJob, ctx: JobContext, renderer: (env: Env) => PdfRenderer | null): Promise<void> {
+  {
     const access = { db: createDatabase(ctx.env.DB as D1Client), actor: printActor };
     const fields = { jobId: job.jobId, printJobId: job.printJobId };
     const blocked = (error: unknown): boolean => {
@@ -138,7 +146,7 @@ export function createPrintRenderHandler(renderer: (env: Env) => PdfRenderer | n
       interiorBytes: interior.pdf.byteLength,
       coverBytes: cover.pdf.byteLength,
     });
-  };
+  }
 }
 
 export const handlePrintRender: JobHandler<"print-render"> = createPrintRenderHandler();

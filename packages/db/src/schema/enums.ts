@@ -40,6 +40,12 @@ export const assetKinds = [
 
 export const assetStatuses = ["pending", "ready"] as const;
 
+/**
+ * A parent's screen PDF of a book (SS-104): `queued` until the print job
+ * renders it, then `ready` (or `failed`, when the book can't be laid out).
+ */
+export const bookPdfStatuses = ["queued", "ready", "failed"] as const;
+
 export const orderStatuses = [
   "pending_payment",
   "paid",

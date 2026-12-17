@@ -1,9 +1,20 @@
 import { isTrimId, type TrimId } from "@storybook-studio/book-layout";
-import { AccessDeniedError, checkBookForRelease, getBook, getBookPreflight, getGrownUpPinStatus, type BookPreflightView, type ReleaseCheck } from "@storybook-studio/db/access";
+import {
+  AccessDeniedError,
+  checkBookForRelease,
+  getBook,
+  getBookPdf,
+  getBookPreflight,
+  getGrownUpPinStatus,
+  type BookPdfState,
+  type BookPreflightView,
+  type ReleaseCheck,
+} from "@storybook-studio/db/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ApprovalPanel, approveErrors, sendErrors, type BookStatus } from "@/components/preview/ApprovalPanel";
+import { BookPdfPanel, pdfErrors } from "@/components/preview/BookPdfPanel";
 import { GrownUpPinGate } from "@/components/grownUp/GrownUpPinGate";
 import { keepErrors, PersonalInfoNotices } from "@/components/preview/PersonalInfoNotices";
 import { PreflightChecks } from "@/components/preview/PreflightChecks";
@@ -32,6 +43,9 @@ export const dynamic = "force-dynamic";
 // page count, picture resolution, words and the edges, empty pages, for the
 // format in `?trim=` (the hardcover until a format is chosen at checkout, as
 // the flipbook preview does).
+//
+// Under the approval, once the book is approved: "Download a PDF" (SS-104,
+// `getBookPdf`, `book.downloadPdf`), the parent's screen copy of the book.
 const defaultTrim: TrimId = "hardcover_8_5x8_5";
 
 export default async function BookPreviewPage({
@@ -47,6 +61,7 @@ export default async function BookPreviewPage({
     approveError?: string;
     sent?: string;
     sendError?: string;
+    pdfError?: string;
     trim?: string | string[];
   }>;
 }) {
@@ -85,6 +100,17 @@ export default async function BookPreviewPage({
       if (error.reason !== "grown_up_pin_required") notFound();
     }
   }
+  // The parent's PDF (SS-104): only for an approved or printed book, with the PIN open.
+  let pdf: BookPdfState | null = null;
+  if (check !== null && (status === "approved" || status === "printed")) {
+    try {
+      pdf = await getBookPdf(ctx, media, bookId);
+    } catch (error) {
+      // No VPC, or the gate closed in between: no PDF panel.
+      if (!(error instanceof AccessDeniedError)) throw error;
+    }
+  }
+  const pdfMessage = query.pdfError ? (pdfErrors[query.pdfError] ?? pdfErrors.failed ?? null) : null;
   const message = keepError ? (keepErrors[keepError] ?? keepErrors.failed ?? null) : null;
   const approvalMessage = query.approveError
     ? (approveErrors[query.approveError] ?? approveErrors.failed ?? null)
@@ -157,6 +183,8 @@ export default async function BookPreviewPage({
           error={approvalMessage}
         />
       ) : null}
+
+      {pdf !== null ? <BookPdfPanel bookId={bookId} state={pdf} error={pdfMessage} /> : null}
     </main>
   );
 }

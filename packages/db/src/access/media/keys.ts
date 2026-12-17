@@ -27,14 +27,14 @@ export function isMediaKey(value: string): boolean {
   return keyPattern.test(value);
 }
 
-// Parents' download ZIPs (SS-166) go under `export/`, apart from book media,
+// Parents' download ZIPs (SS-166) and screen PDFs of books (SS-104) go under `export/`, apart from book media,
 // so an asset token can never name one, and so an R2 lifecycle rule can
 // delete anything left there after a day as a backstop (docs/media-storage.md).
 export const exportPrefix = "export/";
 
 const exportKeyPattern = /^export\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-/** A fresh object key for a download ZIP. */
+/** A fresh object key for a download ZIP or a book's screen PDF. */
 export function newExportKey(): string {
   return `${exportPrefix}${crypto.randomUUID()}`;
 }

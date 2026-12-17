@@ -47,6 +47,13 @@ const payloadSchema = z.discriminatedUnion("op", [
     key: z.string().refine(isExportKey),
     exp: z.number().int().positive(),
   }),
+  // A parent's screen PDF of a book (SS-104): one book_pdf row and its object.
+  z.object({
+    op: z.literal("book_pdf"),
+    pid: z.uuid(),
+    key: z.string().refine(isExportKey),
+    exp: z.number().int().positive(),
+  }),
 ]);
 
 /** What a token grants. IDs and limits only: no names or other personal information. */

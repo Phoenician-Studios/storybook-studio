@@ -44,6 +44,7 @@ describe("children can't buy, share publicly or message", () => {
     ["book.createShareLink", bookA],
     ["book.publishToGallery", bookA],
     ["book.approve", bookA],
+    ["book.downloadPdf", bookA],
     ["book.inviteCoAuthor", bookA],
   ] as const)("%s", (action, resource) => {
     expect(decide(childA, action, resource as never)).toEqual({ allowed: false, reason: "child_not_allowed" });

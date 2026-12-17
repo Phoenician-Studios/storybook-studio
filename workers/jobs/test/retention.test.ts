@@ -51,6 +51,7 @@ describe("retention sweep", () => {
       "closed-accounts",
       "book-rooms",
       "data-exports",
+      "book-pdfs",
       "email-contacts",
       "deleted-media",
       "deletion-window",

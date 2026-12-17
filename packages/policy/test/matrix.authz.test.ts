@@ -165,6 +165,13 @@ const cases: Case[] = [
   c("book.approve", parentA, bookA, "grown_up_pin_required", "approval gate"),
   c("book.approve", childA, bookA, "child_not_allowed", "child"),
   c("book.approve", coAuthorB, bookA, "co_author_not_allowed", "co-author"),
+  // The parent's PDF of an approved book (SS-104).
+  c("book.downloadPdf", parentAWithPin, bookA, true, "parent with grown-up PIN"),
+  c("book.downloadPdf", parentA, bookA, "grown_up_pin_required", "behind the grown-up PIN"),
+  c("book.downloadPdf", childA, bookA, "child_not_allowed", "a child can't download or export"),
+  c("book.downloadPdf", coAuthorB, bookA, "co_author_not_allowed", "an invited co-author can't"),
+  c("book.downloadPdf", parentC, bookA, "outside_family", "another family's parent"),
+  c("book.downloadPdf", printJob, bookA, "system_not_allowed", "the print job renders it, never downloads it"),
   c("book.createShareLink", parentAWithPin, bookA, true, "parent with PIN and share-link consent"),
   c("book.createShareLink", parentA, bookA, "grown_up_pin_required", "approval gate"),
   c("book.createShareLink", parentAWithPin, bookIn(scope("fam-a", ["vpc"])), "consent_required", "no share-link consent"),
@@ -502,6 +509,10 @@ const cases: Case[] = [
   c("retention.purgeDataExports", parentAWithPin, database, "system_only", "a parent, even with the PIN"),
   c("retention.purgeDataExports", admin, database, "system_only", "staff"),
   c("retention.purgeDataExports", backupJob, database, "system_not_allowed", "the backup job"),
+  c("retention.purgeBookPdfs", retentionJob, database, true, "the retention job"),
+  c("retention.purgeBookPdfs", parentAWithPin, database, "system_only", "a parent, even with the PIN"),
+  c("retention.purgeBookPdfs", admin, database, "system_only", "staff"),
+  c("retention.purgeBookPdfs", printJob, database, "system_not_allowed", "the print job"),
   c("retention.deleteEmailContacts", retentionJob, database, true, "the retention job"),
   c("retention.deleteEmailContacts", parentAWithPin, database, "system_only", "a parent, even with the PIN"),
   c("retention.deleteEmailContacts", admin, database, "system_only", "staff"),
@@ -577,7 +588,7 @@ describe("authorization matrix", () => {
   ];
   // Legal holds (SS-167): family-scoped but staff-only, so other families get staff_only too.
   const staffOnly: readonly Action[] = ["legalHold.read", "legalHold.set", "legalHold.clear"];
-  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions", "retention.purgeStaffAuth", "staffArea.enter", "legalHold.list", "legalHold.purgeRecords", "retention.purgeDataExports", "retention.deleteEmailContacts", "bookRoom.purge"];
+  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions", "retention.purgeStaffAuth", "staffArea.enter", "legalHold.list", "legalHold.purgeRecords", "retention.purgeDataExports", "retention.purgeBookPdfs", "retention.deleteEmailContacts", "bookRoom.purge"];
   const familyScoped = actions.filter((a) => !notFamilyScoped.includes(a) && !jobOnly.includes(a) && !staffOnly.includes(a));
 
   it.each(staffOnly)("%s: denies every parent and child, another family's included (staff_only)", (action) => {

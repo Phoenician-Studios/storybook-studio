@@ -21,6 +21,7 @@ import {
   purgeWithdrawnChildData,
   purgeClosedAccounts,
   purgeDataExports,
+  purgeBookPdfs,
   recordRetentionWarnings,
   resumeAccountDeletions,
   sendRetentionWarningEmails,
@@ -208,6 +209,22 @@ export const dataExportsRule: RetentionRule = {
   enforces: ["data_exports"],
   async run(ctx) {
     const r = await purgeDataExports(accessFor(ctx), ctx.env.MEDIA);
+    return { deleted: r.deleted, held: r.held };
+  },
+};
+
+/**
+ * Delete the parents' screen PDFs of books (SS-104) that are 24 hours old,
+ * out of date (the book changed or isn't approved any more) or failed,
+ * object and row. Runs every hour with the ZIP clean-up, and in the nightly
+ * sweep. Skips families on legal hold (counted as held). Fails on any R2 or
+ * D1 error, so the run retries and alerts.
+ */
+export const bookPdfsRule: RetentionRule = {
+  name: "book-pdfs",
+  enforces: ["book_pdfs"],
+  async run(ctx) {
+    const r = await purgeBookPdfs(accessFor(ctx), ctx.env.MEDIA);
     return { deleted: r.deleted, held: r.held };
   },
 };
@@ -483,6 +500,7 @@ export const retentionRules: readonly RetentionRule[] = [
   closedAccountsRule,
   bookRoomsRule,
   dataExportsRule,
+  bookPdfsRule,
   createEmailContactsRule(),
   deletedMediaRule,
   deletionWindowRule,
