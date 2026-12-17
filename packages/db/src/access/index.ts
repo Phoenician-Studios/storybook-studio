@@ -217,6 +217,7 @@ export {
   listRetentionNotices,
   purgeExpiredSessions,
   purgeIdleAiVersions,
+  purgePageVersions,
   purgeExpiredPrintFiles,
   purgeDecidedSuggestions,
   purgeStaffAuthRecords,
@@ -338,6 +339,14 @@ export {
   type StoryPlanView,
 } from "./storyPlans";
 export { setPageDrawing, type PageDrawingView } from "./pageDrawing";
+export {
+  listPageVersions,
+  restorePageVersion,
+  type PageVersionReason,
+  type PageVersions,
+  type PageVersionView,
+  type RestoredPage,
+} from "./pageVersions";
 export {
   PrintImageMissingError,
   PrintRenderBlockedError,

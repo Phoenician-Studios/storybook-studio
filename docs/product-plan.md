@@ -116,7 +116,7 @@ Guardrails: the model only works from the child's own drawing or text. Child con
 | **Async turns** | "Your turn" mode: the parent writes page 1, the child draws it, and a notification is sent to the parent's account only |
 | **Suggestions, not overwrites** | Adults can leave sticker-style comments or suggestions on a child's page. The child accepts or ignores them, so the child's work stays the child's |
 | **Remote family** | A grandparent in another city co-authors by invitation. All communication goes through the parent-controlled book; there is no direct chat with the child |
-| **Version history** | Restore any page, so mistakes are never lost |
+| **Version history** | Restore any page, so mistakes are never lost. *Since SS-76 (2026-12-17):* each page keeps its earlier words, layout and drawing, saved on meaningful edits and right before an AI change or a restore; the child or parent goes back with one tap, which can itself be undone, and the child's own drawing comes back, never an AI picture. Kept 90 days, the 20 most recent per page (interim, pending attorney review). [Details](version-history.md) |
 
 Technically this uses a CRDT document model (Yjs) per book, so live and offline editing merge cleanly.
 

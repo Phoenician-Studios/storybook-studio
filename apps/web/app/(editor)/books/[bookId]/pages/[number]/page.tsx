@@ -15,11 +15,13 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { BookPageEditor } from "@/components/editor/BookPageEditor";
 import type { EditorMode } from "@/components/editor/PageEditor";
+import { PageHistory } from "@/components/editor/PageHistory";
 import { PageSuggestions } from "@/components/editor/PageSuggestions";
 import { TurnPanel } from "@/components/editor/TurnPanel";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { loadPagePictureView } from "@/lib/aiVersions/view";
+import { loadPageHistory } from "@/lib/editor/versionView";
 import { planToOutline } from "@/lib/planner/outline";
 import { plannerPlanFrom } from "@/lib/planner/plans";
 
@@ -34,7 +36,9 @@ const DEFAULT_TRIM: TrimId = "hardcover_8_5x8_5";
 // One page of a book (SS-70), by its number in the book (1-based). The actor
 // is the verified session (the kid-mode child first, else the parent). The
 // pages are read as the book (`book.read`), the picture state through
-// `loadPagePictureView` (AI versions and signed URLs, each authorized), and saving goes through the page server actions
+// `loadPagePictureView` (AI versions and signed URLs, each authorized), the
+// page's earlier versions when `?history=1` opens them (SS-76,
+// `loadPageHistory`), and saving goes through the page server actions
 // (`page.update`). Someone else's book, a missing book and a page number out
 // of range all show "not found".
 export default async function BookPage({
@@ -42,7 +46,7 @@ export default async function BookPage({
   searchParams,
 }: {
   params: Promise<{ bookId: string; number: string }>;
-  searchParams?: Promise<{ suggestion?: string; turn?: string }>;
+  searchParams?: Promise<{ suggestion?: string; turn?: string; history?: string; restored?: string }>;
 }) {
   const { bookId, number } = await params;
   const query = (await searchParams) ?? {};
@@ -66,12 +70,15 @@ export default async function BookPage({
   // The page's picture as the book shows it (SS-86): the child's original,
   // and the AI version chosen for the book, if any, which the editor shows
   // over the drawing with its label and the one-tap "Keep my drawing".
-  const [picture, abilities, suggestions, turn, candidates] = await Promise.all([
+  // Version history (SS-76) loads only when opened: its earlier drawings each need a signed URL.
+  const historyOpen = query.history === "1";
+  const [picture, abilities, suggestions, turn, candidates, history] = await Promise.all([
     loadPagePictureView(ctx, media, page.id),
     getPageAbilities(ctx, page.id),
     listSuggestions(ctx, page.id),
     getTurn(ctx, bookId),
     listTurnCandidates(ctx, bookId),
+    historyOpen ? loadPageHistory(ctx, media, page.id) : Promise.resolve(null),
   ]);
   const savedPictureUrl = picture.originalImageUrl ?? undefined;
   const shownVersion = picture.versions.find((v) => v.id === picture.shownVersionId);
@@ -130,6 +137,13 @@ export default async function BookPage({
         canDecide={abilities.decideSuggestions}
         canTakeWords={abilities.decideSuggestions && abilities.write}
         outcome={typeof query.suggestion === "string" ? query.suggestion : undefined}
+      />
+      <PageHistory
+        bookId={bookId}
+        pageId={page.id}
+        number={position + 1}
+        versions={history}
+        outcome={typeof query.restored === "string" ? query.restored : undefined}
       />
     </main>
   );

@@ -16,6 +16,7 @@ import {
   bookStatuses,
   contributorRoles,
   pageLayouts,
+  pageVersionReasons,
   reviewHolds,
   storyPageCounts,
 } from "./enums";
@@ -254,27 +255,47 @@ export const theme = sqliteTable("theme", {
 });
 
 /**
- * A saved snapshot of a book or one page, for version history. The snapshot
- * itself (for example Yjs state) lives in R2 as an asset.
+ * A saved version of one page (SS-76, product plan §4 "Version history"): the
+ * page's words, layout and drawing as they were, so any page can be put back.
+ * Saved on meaningful edits and right before an AI change or a restore
+ * (`pageVersionReasons`; `packages/db/src/access/pageVersions.ts`).
+ *
+ * - The drawing is the page's own drawing asset at the time (a book asset in
+ *   R2), kept instead of deleted when the page gets a new one. Deleting the
+ *   asset deletes the version (it couldn't be restored whole).
+ * - Credits are who was credited then; restoring puts them back with the
+ *   words or picture they belong to. A removed contributor leaves null.
+ * - Deleted with the page, the book and the family, by the retention rule
+ *   `page-versions` (age and count), and with the child whose work it holds
+ *   (childDeletion.ts). Never an AI picture: those are `ai_version` rows.
  */
-export const version = sqliteTable(
-  "version",
+export const pageVersion = sqliteTable(
+  "page_version",
   {
     id: id(),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => family.id, { onDelete: "cascade" }),
     bookId: text("book_id")
       .notNull()
       .references(() => book.id, { onDelete: "cascade" }),
-    pageId: text("page_id").references((): AnySQLiteColumn => page.id, { onDelete: "cascade" }),
-    snapshotAssetId: text("snapshot_asset_id")
+    pageId: text("page_id")
       .notNull()
-      .references(() => asset.id, { onDelete: "cascade" }),
-    createdByContributorId: text("created_by_contributor_id").references(() => contributor.id, {
-      onDelete: "set null",
-    }),
-    label: text("label"),
-    createdAt: timestamp("created_at")
-      .notNull()
-      .$defaultFn(() => new Date()),
+      .references((): AnySQLiteColumn => page.id, { onDelete: "cascade" }),
+    reason: text("reason", { enum: pageVersionReasons }).notNull(),
+    text: text("text").notNull(),
+    layout: text("layout", { enum: pageLayouts }).notNull(),
+    drawingAssetId: text("drawing_asset_id").references(() => asset.id, { onDelete: "cascade" }),
+    writerContributorId: text("writer_contributor_id").references(() => contributor.id, { onDelete: "set null" }),
+    illustratorContributorId: text("illustrator_contributor_id").references(() => contributor.id, { onDelete: "set null" }),
+    /** When the page last looked like this: the save that replaced it, or a later save that found it the same. */
+    savedAt: timestamp("saved_at").notNull(),
   },
-  (t) => [index("version_book_idx").on(t.bookId, t.createdAt), index("version_page_idx").on(t.pageId)],
+  (t) => [
+    index("page_version_page_idx").on(t.pageId, t.savedAt),
+    index("page_version_family_idx").on(t.familyId, t.savedAt),
+    index("page_version_drawing_idx").on(t.drawingAssetId),
+    check("page_version_reason_check", oneOf(t.reason, pageVersionReasons)),
+    check("page_version_layout_check", oneOf(t.layout, pageLayouts)),
+  ],
 );

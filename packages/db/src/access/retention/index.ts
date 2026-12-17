@@ -24,3 +24,4 @@ export { purgeIdleAiVersions } from "./aiVersions";
 export { purgeStaffAuthRecords, type StaffAuthPurgeResult } from "./staffAuth";
 export { purgeExpiredPrintFiles } from "./printFiles";
 export { purgeDecidedSuggestions } from "./suggestions";
+export { purgePageVersions } from "./pageVersions";

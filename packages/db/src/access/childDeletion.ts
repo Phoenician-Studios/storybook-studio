@@ -1,5 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
-import { asset, auditLog, book, childProfile, family, page, printJob } from "../schema";
+import { asset, auditLog, book, childProfile, family, page, pageVersion, printJob } from "../schema";
 import { and, eq } from "drizzle-orm";
 import type { Database } from "./db";
 import { dataExportDeletionStatements } from "./dataExport/store";
@@ -58,7 +58,9 @@ export function childPages(familyId: string, childProfileId: string): SQL {
  * Assets that go with the child: what they made, the files on their pages
  * (the AI versions of their drawings included, SS-86), everything in books
  * only they worked on, and the print files (SS-97) of every book they worked
- * on, since those PDFs hold their pages and their nickname.
+ * on, since those PDFs hold their pages and their nickname. Also the earlier
+ * drawings page history keeps (SS-76) on their pages, or credited to them,
+ * unless another page shows it now.
  */
 export function childAssets(familyId: string, childProfileId: string): SQL {
   const pages = childPages(familyId, childProfileId);
@@ -68,6 +70,9 @@ export function childAssets(familyId: string, childProfileId: string): SQL {
     OR asset.id IN (SELECT drawing_asset_id FROM page WHERE id IN ${pages} AND drawing_asset_id IS NOT NULL)
     OR asset.id IN (SELECT narration_asset_id FROM page WHERE id IN ${pages} AND narration_asset_id IS NOT NULL)
     OR asset.id IN (SELECT asset_id FROM ai_version WHERE page_id IN ${pages})
+    OR asset.id IN (SELECT drawing_asset_id FROM page_version WHERE drawing_asset_id IS NOT NULL
+      AND (page_id IN ${pages} OR writer_contributor_id IN ${contributorIdsOf(childProfileId)} OR illustrator_contributor_id IN ${contributorIdsOf(childProfileId)})
+      AND NOT EXISTS (SELECT 1 FROM page p WHERE p.drawing_asset_id = page_version.drawing_asset_id AND p.id NOT IN ${pages}))
     OR (asset.kind = 'print_pdf' AND asset.book_id IN (SELECT book_id FROM contributor WHERE child_profile_id = ${childProfileId})))`;
 }
 
@@ -126,6 +131,12 @@ export function childDeletionStatements(db: Database, d: ChildDeletion) {
     queueAssetMedia(db, d.requestId, sql`(${assets}) AND ${guard}`),
     ...dataExportDeletionStatements(db, familyId, d.requestId, guard),
     db.delete(asset).where(sql`(${assets}) AND ${guard}`),
+    // Saved versions holding the child's words or picture (SS-76), on any page: the credit of a version is who made it then.
+    db
+      .delete(pageVersion)
+      .where(
+        sql`(${pageVersion.writerContributorId} IN ${contributorIdsOf(childProfileId)} OR ${pageVersion.illustratorContributorId} IN ${contributorIdsOf(childProfileId)}) AND ${guard}`,
+      ),
     db.delete(page).where(sql`${page.id} IN ${pages} AND ${guard}`),
     db.delete(book).where(sql`${book.id} IN ${books} AND ${guard}`),
     db.delete(childProfile).where(and(eq(childProfile.id, childProfileId), eq(childProfile.familyId, familyId), guard)),

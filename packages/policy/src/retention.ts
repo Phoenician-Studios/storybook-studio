@@ -147,6 +147,19 @@ export const retentionPeriods = {
   bookRoomSnapshots: 50,
   bookRoomSnapshotMinutes: 10,
   /**
+   * Page version history (SS-76): each page keeps at most this many saved
+   * versions (its words, layout and drawing as they were), and each is
+   * deleted this many days after it was saved. A save starts a new version
+   * only when the page's last one is older than `pageVersionEditMinutes`
+   * (or it removes most of the page's words); a restore and an AI change
+   * always save one first. INTERIM, pending attorney review: enough to undo
+   * a mistake found weeks later (product plan §4, "mistakes are never
+   * lost") without keeping every keystroke or old drawing (COPPA §312.10).
+   */
+  pageVersionsPerPage: 20,
+  pageVersionDays: 90,
+  pageVersionEditMinutes: 10,
+  /**
    * A parent's contact at the email provider (SS-180, Plunk), with the
    * email and event records the provider keeps on it, is deleted once no
    * email has been sent to that address for this many days (24 months).
@@ -381,6 +394,17 @@ export const retentionSchedule: readonly RetentionRow[] = [
     data: "The live copy of a book’s words while you write it together, and its saved versions (so a mistake can be undone)",
     keptFor: "As long as the book, and only the 50 most recent versions",
     deletion: "Deleted with the book (or with the page, or the child it belongs to), within a day. Older versions are replaced automatically",
+  },
+  {
+    // SS-76: page version history, in D1 (`page_version`) and, for earlier
+    // drawings, R2. The nightly `page-versions` rule deletes versions past
+    // their age or count; the rows cascade with the page, book and family,
+    // and a child's deletion takes the versions holding their work.
+    // INTERIM, pending attorney review.
+    id: "page_versions",
+    data: "Earlier versions of each page (its words, layout and drawing), so your child can go back to one",
+    keptFor: "90 days after each was saved, and only the 20 most recent of each page",
+    deletion: "Deleted automatically, and always with the page, the book or the child whose work it holds",
   },
   {
     // SS-34: payload logging is off, so the gateway logs request details

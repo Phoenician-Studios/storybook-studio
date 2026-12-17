@@ -299,3 +299,11 @@ export const suggestionStickers = ["star", "heart", "lightbulb", "question", "th
 
 /** What the next person does on their turn (SS-89): write the words, draw the picture, or either. */
 export const turnTasks = ["write", "draw", "any"] as const;
+
+/**
+ * Why a page version was saved (SS-76): a meaningful edit (the page as it was
+ * before an editing session, or before a big deletion), right before an AI
+ * change to the page (an AI version put in the book), or right before a
+ * restore, so going back can be undone too.
+ */
+export const pageVersionReasons = ["edit", "before_ai", "before_restore"] as const;
