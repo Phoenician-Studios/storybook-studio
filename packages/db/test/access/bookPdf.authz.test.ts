@@ -2,6 +2,7 @@ import type { Actor, SystemActor } from "@storybook-studio/policy";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
+  abandonBookPdf,
   AccessDeniedError,
   BookPdfBlockedError,
   BookPdfRateLimitedError,
@@ -337,6 +338,33 @@ describe("readBookPdf", () => {
     const { readSignedMedia } = await import("../../src/access");
     const served = await readSignedMedia(db, media(), token);
     expect(served).toMatchObject({ ok: false, status: 404 });
+  });
+});
+
+describe("abandonBookPdf", () => {
+  it("allowed: the parent marks a queued PDF whose message never went out as failed, and can ask again", async () => {
+    const request = await requestBookPdf(as(parentA), bucket, ids.bookA, now);
+    if (request.kind !== "queued") throw new Error("expected queued");
+    await abandonBookPdf(as(parentA), ids.bookA, request.bookPdfId);
+    expect(await getBookPdf(as(parentA), media(), ids.bookA)).toEqual({ kind: "failed" });
+    expect((await requestBookPdf(as(parentA), bucket, ids.bookA, now)).kind).toBe("queued");
+  });
+
+  it("leaves a ready PDF, and another book's, as they are", async () => {
+    const id = await readyPdf();
+    await abandonBookPdf(as(parentA), ids.bookA2, id);
+    await abandonBookPdf(as(parentA), ids.bookA, id);
+    expect((await rows())[0]?.status).toBe("ready");
+  });
+
+  it("denied: a child, without the PIN, a co-author, another family", async () => {
+    const request = await requestBookPdf(as(parentA), bucket, ids.bookA, now);
+    if (request.kind !== "queued") throw new Error("expected queued");
+    await expectDenied(() => abandonBookPdf(as(actors.childA), ids.bookA, request.bookPdfId), "child_not_allowed");
+    await expectDenied(() => abandonBookPdf(as(actors.parentA), ids.bookA, request.bookPdfId), "grown_up_pin_required");
+    await expectDenied(() => abandonBookPdf(as(withPin(actors.coAuthorB)), ids.bookA, request.bookPdfId), "co_author_not_allowed");
+    await expectDenied(() => abandonBookPdf(as(withPin(actors.parentC)), ids.bookA, request.bookPdfId), "outside_family");
+    expect((await rows())[0]?.status).toBe("queued");
   });
 });
 

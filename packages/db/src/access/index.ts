@@ -352,6 +352,7 @@ export {
   type RenderedPdfs,
 } from "./printRender";
 export {
+  abandonBookPdf,
   BookPdfBlockedError,
   BookPdfRateLimitedError,
   BookPdfUnavailableError,

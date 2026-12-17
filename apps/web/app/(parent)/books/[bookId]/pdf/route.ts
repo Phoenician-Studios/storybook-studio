@@ -1,7 +1,7 @@
-import { AccessDeniedError, BookPdfRateLimitedError, BookPdfUnavailableError, getBookPdf, requestBookPdf } from "@storybook-studio/db/access";
+import { abandonBookPdf, AccessDeniedError, BookPdfRateLimitedError, BookPdfUnavailableError, getBookPdf, requestBookPdf } from "@storybook-studio/db/access";
 import { bookPdfJob } from "@storybook-studio/jobs/messages";
 import { currentParent } from "@/lib/auth";
-import { getBindings } from "@/lib/bindings";
+import { getBindings, type QueueProducer } from "@/lib/bindings";
 import { bookPreviewPathFor, withQueryParam } from "@/lib/grownUp/paths";
 import { errorName, serverLog } from "@/lib/log";
 
@@ -37,6 +37,11 @@ function back(bookId: string, request: Request, name?: string, value?: string): 
   return to(name && value ? `${withQueryParam(path, name, value)}#book-pdf` : `${path}#book-pdf`, request);
 }
 
+/** Send the render message for one queued PDF: IDs only, checked against the queue's schema. */
+async function send(queue: QueueProducer, bookPdfId: string): Promise<void> {
+  await queue.send(bookPdfJob.parse({ v: 1, jobId: crypto.randomUUID(), enqueuedAt: new Date().toISOString(), kind: "print-render.book-pdf", bookPdfId }));
+}
+
 export async function POST(request: Request, { params }: Params): Promise<Response> {
   // A cross-site form can't start a render (the session cookie is SameSite too).
   if (request.headers.get("origin") !== new URL(request.url).origin) return new Response("Forbidden", { status: 403 });
@@ -46,21 +51,19 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
   if (bookPreviewPathFor(bookId) === null) return to("/family", request);
   const { db, media, printRenderQueue } = await getBindings();
   try {
-    const result = await requestBookPdf({ db, actor: parent }, media.bucket, bookId);
+    const ctx = { db, actor: parent };
+    const result = await requestBookPdf(ctx, media.bucket, bookId);
     if (result.kind === "queued") {
       if (printRenderQueue === undefined) {
         serverLog.log("error", "book_pdf.queue_missing", { alert: true });
+        await abandonBookPdf(ctx, bookId, result.bookPdfId);
         return back(bookId, request, "pdfError", "failed");
       }
-      await printRenderQueue.send(
-        bookPdfJob.parse({
-          v: 1,
-          jobId: crypto.randomUUID(),
-          enqueuedAt: new Date().toISOString(),
-          kind: "print-render.book-pdf",
-          bookPdfId: result.bookPdfId,
-        }),
-      );
+      // A PDF whose message never went out is marked failed at once, so asking again works.
+      await send(printRenderQueue, result.bookPdfId).catch(async (error: unknown) => {
+        await abandonBookPdf(ctx, bookId, result.bookPdfId);
+        throw error;
+      });
       serverLog.log("info", "book_pdf.requested", {});
     }
     return back(bookId, request);

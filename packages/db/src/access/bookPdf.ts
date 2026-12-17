@@ -385,6 +385,21 @@ export async function saveBookPdf(ctx: AccessContext, bucket: MediaBucket, bookP
   }
 }
 
+/**
+ * The app couldn't send the render message for a PDF it just queued (the
+ * queue binding is missing, or the send failed): mark it failed straight
+ * away, so the parent's screen says so and asking again queues a new one,
+ * rather than showing "getting ready" for a PDF nobody will render.
+ * `book.downloadPdf`, like the request; only a queued PDF of that book.
+ */
+export async function abandonBookPdf(ctx: AccessContext, bookId: string, bookPdfId: string): Promise<void> {
+  await authorizeDownload(ctx, bookId);
+  await ctx.db
+    .update(bookPdf)
+    .set({ status: "failed" })
+    .where(and(eq(bookPdf.id, bookPdfId), eq(bookPdf.bookId, bookId), eq(bookPdf.status, "queued")));
+}
+
 /** The book can't be laid out, or the render failed for good: mark it failed, so the parent can ask again. */
 export async function recordBookPdfFailure(ctx: AccessContext, bookPdfId: string): Promise<void> {
   await authorizeRender(ctx, bookPdfId);

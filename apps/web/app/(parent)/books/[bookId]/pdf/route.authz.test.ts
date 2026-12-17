@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const currentParent = vi.fn();
 const requestBookPdf = vi.fn();
 const getBookPdf = vi.fn();
+const abandonBookPdf = vi.fn();
 const send = vi.fn();
 const log = vi.fn();
 const db = { synthetic: true };
@@ -32,6 +33,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   requestBookPdf: (...args: unknown[]) => requestBookPdf(...args),
   getBookPdf: (...args: unknown[]) => getBookPdf(...args),
+  abandonBookPdf: (...args: unknown[]) => abandonBookPdf(...args),
 }));
 
 const { AccessDeniedError, BookPdfRateLimitedError, BookPdfUnavailableError } = await import("@storybook-studio/db/access");
@@ -57,7 +59,7 @@ const get = (bookId = "book-a") => GET(new Request(`http://localhost:3000/books/
 const location = (r: Response) => new URL(r.headers.get("location") ?? "").pathname + new URL(r.headers.get("location") ?? "").search;
 
 beforeEach(() => {
-  for (const fn of [currentParent, requestBookPdf, getBookPdf, send, log]) fn.mockReset();
+  for (const fn of [currentParent, requestBookPdf, getBookPdf, abandonBookPdf, send, log]) fn.mockReset();
   queue = { send };
   send.mockResolvedValue(undefined);
 });
@@ -127,6 +129,16 @@ describe("POST /books/[bookId]/pdf", () => {
     expect(log).toHaveBeenCalledWith("error", "book_pdf.queue_missing", {
       alert: true,
     });
+    expect(abandonBookPdf).toHaveBeenCalledWith({ db, actor: parentA }, "book-a", pdfId);
+  });
+
+  it("a failed send marks the queued PDF failed, so asking again queues a new one", async () => {
+    currentParent.mockResolvedValue(parentA);
+    requestBookPdf.mockResolvedValue({ kind: "queued", bookPdfId: pdfId });
+    send.mockRejectedValue(new Error("synthetic queue outage"));
+    expect(location(await post())).toBe("/books/book-a/preview?pdfError=failed");
+    expect(abandonBookPdf).toHaveBeenCalledWith({ db, actor: parentA }, "book-a", pdfId);
+    expect(log).toHaveBeenCalledWith("error", "book_pdf.request_failed", expect.objectContaining({ alert: true }));
   });
 });
 
