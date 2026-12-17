@@ -2,11 +2,12 @@
 
 import type { LayoutId, TrimId } from "@storybook-studio/book-layout";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AiLabelView } from "@/components/ai/types";
 import { keepOriginalDrawingAction } from "@/lib/aiVersions/actions";
 import { setPageDrawingAction, startDrawingUploadAction } from "@/lib/editor/drawingActions";
 import { savePageLayoutAction, savePageTextAction } from "@/lib/editor/pageActions";
+import { registerPendingSave } from "@/lib/editor/pendingSaves";
 import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
 import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
 
@@ -55,7 +56,15 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
   };
   const saveDrawing = (png: Blob) =>
     saveDrawingPng(png, { bookId: page.bookId, pageId: page.pageId }, { startUpload: startDrawingUploadAction, setDrawing: setPageDrawingAction, put: putPng });
-  const saveLayout = (layout: LayoutId) => void savePageLayoutAction({ pageId: page.pageId, layout });
+  // The layout save in flight, so a restore (SS-76) waits for it and stops if it failed.
+  const layoutSave = useRef<Promise<boolean>>(Promise.resolve(true));
+  const saveLayout = (layout: LayoutId) => {
+    layoutSave.current = savePageLayoutAction({ pageId: page.pageId, layout }).then(
+      (result) => result.ok,
+      () => false,
+    );
+  };
+  useEffect(() => registerPendingSave(() => layoutSave.current), []);
 
   const base = `/books/${encodeURIComponent(page.bookId)}`;
   const link = `inline-flex min-h-14 items-center gap-2 rounded-2xl border-2 border-sand bg-white px-5 text-lg font-bold text-ink ${focus}`;

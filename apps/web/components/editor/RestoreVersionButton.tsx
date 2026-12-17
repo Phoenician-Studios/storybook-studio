@@ -14,8 +14,9 @@ const focus = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visi
  * restores and reloads the page, so the editor opens on the restored words,
  * layout and drawing; the holds last until the page goes. If the restore
  * fails, the holds are released and the button says so, ready to try again.
- * The page as it was is saved first on the server, so a restore can be undone
- * from the same list.
+ * If a change (words, drawing or layout) didn't save, it stops before
+ * restoring, so that change isn't lost. The page as it was is saved first on
+ * the server, so a restore can be undone from the same list.
  */
 export function RestoreVersionButton({ bookId, number, pageId, versionId }: { bookId: string; number: number; pageId: string; versionId: string }) {
   const [busy, setBusy] = useState(false);
@@ -25,18 +26,24 @@ export function RestoreVersionButton({ bookId, number, pageId, versionId }: { bo
     setProblem(null);
     const releaseWords = lockPageWords(pageId);
     const releaseDrawing = holdDrawingSaves();
-    let result: RestoreVersionResult;
+    let result: RestoreVersionResult | "unsaved";
     try {
-      await flushPendingSaves();
-      result = await restorePageVersionAction({ pageId, versionId });
+      // A change that didn't save is only on screen: going back now would lose it.
+      result = (await flushPendingSaves()) ? await restorePageVersionAction({ pageId, versionId }) : "unsaved";
     } catch {
       result = { ok: false, reason: "failed" };
     }
-    if (!result.ok && result.reason !== "changed") {
+    if (result === "unsaved" || (!result.ok && result.reason !== "changed")) {
       releaseWords();
       releaseDrawing();
       setBusy(false);
-      setProblem(result.reason === "signed_out" ? "You’re signed out. Ask a grown-up to sign in again." : "That didn’t work. Please try again.");
+      setProblem(
+        result === "unsaved"
+          ? "Your latest change isn’t saved yet, so we didn’t go back. Please try again in a moment."
+          : result.reason === "signed_out"
+            ? "You’re signed out. Ask a grown-up to sign in again."
+            : "That didn’t work. Please try again.",
+      );
       return;
     }
     const outcome = result.ok ? (result.personalInfo ? "check" : "ok") : "changed";

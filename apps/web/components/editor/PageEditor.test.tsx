@@ -534,10 +534,30 @@ describe("finishing saves before a suggestion replaces the words (SS-90)", () =>
       release = lockPageWords("page-1");
     });
     await waitFor(async () => expect((await textbox()).getAttribute("contenteditable")).toBe("false"));
+    // The layout is locked with the words: a restore (SS-76) replaces it too.
+    expect((layoutButton("Words only") as HTMLButtonElement).disabled).toBe(true);
     await act(async () => {
       release();
     });
     await waitFor(async () => expect((await textbox()).getAttribute("contenteditable")).toBe("true"));
+    expect((layoutButton("Words only") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("a flush reports words that failed to save (SS-76: a restore stops instead of losing them)", async () => {
+    const onSaveText = vi.fn(async (_text: string): Promise<{ personalInfo: boolean }> => {
+      throw new Error("offline");
+    });
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" onSaveText={onSaveText} saveDelayMs={10_000} />);
+    const editor = await editorOf();
+    await act(async () => {
+      editor.commands.insertContent("Pip flew home.");
+    });
+    let ok: boolean | undefined;
+    await act(async () => {
+      ok = await flushPendingSaves();
+    });
+    expect(onSaveText).toHaveBeenCalled();
+    expect(ok).toBe(false);
   });
 
   it("after a failed save, going back to those same words saves them again", async () => {

@@ -135,6 +135,8 @@ export function PageEditor({
   const queued = useRef<string | null>(null);
   // Waiting for every save to finish (flushPendingSaves, SS-90).
   const settled = useRef<(() => void)[]>([]);
+  // The last save failed: its words are only on screen (SS-76: a restore must not replace them).
+  const lastFailed = useRef(false);
   // The words the server has (or is getting): the opening words, then each one sent.
   const lastSent = useRef<string | null>(null);
   // The last words a save confirmed (null: none yet, the opening words stand).
@@ -156,6 +158,7 @@ export function PageEditor({
         .then(
           (result) => {
             confirmed.current = text;
+            lastFailed.current = false;
             if (!mounted.current || queued.current !== null) return;
             setPersonalInfo((was) => (!result.personalInfo ? "none" : was === "dismissed" ? "dismissed" : "showing"));
           },
@@ -164,6 +167,7 @@ export function PageEditor({
           // back to these words must save them again.
           () => {
             lastSent.current = confirmed.current;
+            lastFailed.current = true;
           },
         )
         .finally(() => {
@@ -217,8 +221,8 @@ export function PageEditor({
     // send what's waiting and wait until every save has landed.
     const unregister = registerPendingSave(() => {
       sendWaiting();
-      if (!inFlight.current) return Promise.resolve();
-      return new Promise<void>((resolve) => settled.current.push(resolve));
+      if (!inFlight.current) return Promise.resolve(!lastFailed.current);
+      return new Promise<boolean>((resolve) => settled.current.push(() => resolve(!lastFailed.current)));
     });
     // Words the server just saved for this page (a suggestion taken): show
     // them as saved, so they aren't sent back. Only the text box reloads.
@@ -499,7 +503,10 @@ export function PageEditor({
         <aside className="w-[320px] rounded-[20px] bg-white p-[18px]">
           <LayoutPicker
             value={layout}
+            // Locked with the words: a restore (SS-76) replaces the layout too.
+            disabled={wordsLocked}
             onChange={(next) => {
+              if (wordsLocked) return;
               setLayout(next);
               onLayoutChange?.(next);
             }}

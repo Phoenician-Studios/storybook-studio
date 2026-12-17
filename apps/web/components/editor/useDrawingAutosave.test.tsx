@@ -94,6 +94,23 @@ describe("useDrawingAutosave", () => {
     expect(flushed).toBe(true);
   });
 
+  it("a flush reports a drawing that didn't save, and keeps it waiting to try again (SS-76)", async () => {
+    const save = vi.fn(async () => false);
+    const hook = setup(save);
+    hook.rerender({ layout: "picture_top", drawing: withSun(emptyDrawing, "a") });
+    let result: boolean | undefined;
+    await act(async () => {
+      result = await flushPendingSaves();
+    });
+    expect(result).toBe(false);
+    save.mockResolvedValue(true);
+    await act(async () => {
+      result = await flushPendingSaves();
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(result).toBe(true);
+  });
+
   it("while a restore holds drawing saves, nothing new is sent, not even when the page is left (SS-76)", async () => {
     const save = vi.fn(async () => true);
     const hook = setup(save);

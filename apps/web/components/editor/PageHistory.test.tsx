@@ -49,6 +49,7 @@ describe("PageHistory (SS-76)", () => {
   it("restoring waits for unsaved work, then restores and reloads on the outcome", async () => {
     const assign = vi.fn();
     vi.stubGlobal("location", { ...window.location, assign });
+    flushPendingSaves.mockResolvedValue(true);
     restorePageVersionAction.mockResolvedValue({ ok: true, personalInfo: false });
     render(<PageHistory {...base} versions={[edit]} />);
     fireEvent.click(screen.getByRole("button", { name: /Go back to this one/ }));
@@ -61,9 +62,24 @@ describe("PageHistory (SS-76)", () => {
     vi.unstubAllGlobals();
   });
 
+  it("doesn't go back while a change hasn't saved, so it isn't lost", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    flushPendingSaves.mockResolvedValueOnce(false);
+    render(<PageHistory {...base} versions={[edit]} />);
+    fireEvent.click(screen.getByRole("button", { name: /Go back to this one/ }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/isn’t saved yet/));
+    expect(restorePageVersionAction).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(releaseDrawing).toHaveBeenCalledTimes(1);
+    expect(assign).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it("a restore that fails or throws releases the holds, says so, and can be tried again", async () => {
     const assign = vi.fn();
     vi.stubGlobal("location", { ...window.location, assign });
+    flushPendingSaves.mockResolvedValue(true);
     restorePageVersionAction.mockRejectedValueOnce(new Error("network"));
     render(<PageHistory {...base} versions={[edit]} />);
     fireEvent.click(screen.getByRole("button", { name: /Go back to this one/ }));

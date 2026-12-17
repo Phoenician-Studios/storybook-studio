@@ -104,7 +104,13 @@ export function useDrawingAutosave({
   // Once the drawing has moved away from the one it opened with, every
   // change saves, including undo all the way back to it.
   const edited = useRef(false);
-  const queue = useRef<{ pending: Pending | null; running: boolean; idle: (() => void)[] }>({ pending: null, running: false, idle: [] });
+  // `failed`: the last save didn't land, so its drawing is only on screen (SS-76).
+  const queue = useRef<{ pending: Pending | null; running: boolean; failed: boolean; idle: ((ok: boolean) => void)[] }>({
+    pending: null,
+    running: false,
+    failed: false,
+    idle: [],
+  });
   // The change waiting for its timer, sent at once if the editor closes first.
   const scheduled = useRef<Pending | null>(null);
   const base = useRef<Promise<CanvasImageSource | undefined> | null>(null);
@@ -142,15 +148,19 @@ export function useDrawingAutosave({
         q.pending = null;
         const { save: saveNow, trim: trimNow, render: renderNow } = latest.current;
         if (saveNow === undefined) continue;
+        let ok = false;
         try {
           const under = await (base.current ?? Promise.resolve(undefined));
-          await saveNow(await renderNow(item.drawing, trimNow, item.layout, under));
+          ok = await saveNow(await renderNow(item.drawing, trimNow, item.layout, under));
         } catch {
           // Not saved: the saved picture stays as it was, and the next change tries again.
         }
+        q.failed = !ok;
+        // Not saved and nothing newer: it waits again, so leaving the page or a flush retries it.
+        if (!ok && !q.pending && !scheduled.current) scheduled.current = item;
       }
       q.running = false;
-      for (const resolve of q.idle.splice(0)) resolve();
+      for (const resolve of q.idle.splice(0)) resolve(!q.failed);
     })();
   });
 
@@ -200,8 +210,8 @@ export function useDrawingAutosave({
     const unregister = registerPendingSave(() => {
       sendNow();
       const q = queue.current;
-      if (!q.running) return Promise.resolve();
-      return new Promise<void>((resolve) => q.idle.push(resolve));
+      if (!q.running) return Promise.resolve(!q.failed);
+      return new Promise<boolean>((resolve) => q.idle.push(resolve));
     });
     return () => {
       unregister();

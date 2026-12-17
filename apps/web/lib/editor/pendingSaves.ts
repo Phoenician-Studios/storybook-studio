@@ -4,7 +4,8 @@
 // and overwrite the suggestion. Editors register a flush; actions await
 // `flushPendingSaves()` before they run. Client-side only, per tab.
 
-type Flush = () => Promise<void>;
+/** Resolves once its saves have landed: false if one failed (what it holds is still unsaved). */
+type Flush = () => Promise<boolean | void>;
 
 const flushes = new Set<Flush>();
 
@@ -16,9 +17,14 @@ export function registerPendingSave(flush: Flush): () => void {
   };
 }
 
-/** Send everything waiting and resolve once every save in flight has finished. */
-export async function flushPendingSaves(): Promise<void> {
-  await Promise.all([...flushes].map((flush) => flush()));
+/**
+ * Send everything waiting and resolve once every save in flight has finished:
+ * true when all landed, false when one failed (its work is still only on
+ * screen, so an action that replaces it should stop, SS-76).
+ */
+export async function flushPendingSaves(): Promise<boolean> {
+  const results = await Promise.all([...flushes].map((flush) => flush()));
+  return results.every((ok) => ok !== false);
 }
 
 type ReplaceWords = (text: string) => void;
