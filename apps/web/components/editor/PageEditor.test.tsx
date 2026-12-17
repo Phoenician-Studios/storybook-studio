@@ -544,7 +544,7 @@ describe("finishing saves before a suggestion replaces the words (SS-90)", () =>
   });
 
   it("a flush reports words that failed to save (SS-76: a restore stops instead of losing them)", async () => {
-    const onSaveText = vi.fn(async (_text: string): Promise<{ personalInfo: boolean }> => {
+    const onSaveText = vi.fn(async (): Promise<{ personalInfo: boolean }> => {
       throw new Error("offline");
     });
     render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" onSaveText={onSaveText} saveDelayMs={10_000} />);
