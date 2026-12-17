@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const currentChild = vi.fn();
 const currentParent = vi.fn();
 const getCover = vi.fn();
+const getBookCredits = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
@@ -17,6 +18,7 @@ vi.mock("@/lib/cover/actions", () => ({ saveCoverTextAction: vi.fn() }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   getCover: (...args: unknown[]) => getCover(...args),
+  getBookCredits: (...args: unknown[]) => getBookCredits(...args),
 }));
 
 class Redirected extends Error {
@@ -43,7 +45,8 @@ const params = (bookId: string) => Promise.resolve({ bookId });
 const view = { bookId: "book-a", title: "Pip and the Synthetic Night", bookTitle: "Pip and the Synthetic Night", backBlurb: "A made-up blurb.", dedication: "For Testgran", pageLayouts: ["picture_top", "spread"] };
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, getCover]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, getCover, getBookCredits]) fn.mockReset();
+  getBookCredits.mockResolvedValue({ writers: [], illustrators: [], authors: [], polishedWithAiHelpers: false, line: "Story and art by Kid Synth" });
   currentChild.mockResolvedValue(null);
   currentParent.mockResolvedValue(null);
 });
@@ -57,6 +60,10 @@ describe("/books/[bookId]/cover", () => {
     expect(getCover).toHaveBeenCalledWith({ db, actor: childA }, "book-a");
     expect(html).toContain("Pip and the Synthetic Night");
     expect(html).toContain("For Testgran");
+    // The authors line from page credits (SS-92), read as the child; no link to reassign.
+    expect(getBookCredits).toHaveBeenCalledWith({ db, actor: childA }, "book-a");
+    expect(html).toContain("Story and art by Kid Synth");
+    expect(html).not.toContain("/books/book-a/people");
   });
 
   it("allowed: a parent opens a cover nobody has saved yet", async () => {
@@ -65,6 +72,8 @@ describe("/books/[bookId]/cover", () => {
     const html = renderToStaticMarkup(await Page({ params: params("book-a") }));
     expect(getCover).toHaveBeenCalledWith({ db, actor: parentA }, "book-a");
     expect(html).toContain("Saved");
+    // The parent gets the link to reassign pages.
+    expect(html).toContain('href="/books/book-a/people"');
   });
 
   it("denied: signed out goes to the kid sign-in without reading anything", async () => {
@@ -81,6 +90,7 @@ describe("/books/[bookId]/cover", () => {
   it("cross-family: another family's book (or a missing one) is not found", async () => {
     currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c" });
     getCover.mockRejectedValue(new AccessDeniedError("outside_family"));
+    getBookCredits.mockRejectedValue(new AccessDeniedError("outside_family"));
     await expect(Page({ params: params("book-a") })).rejects.toBeInstanceOf(NotFound);
   });
 });

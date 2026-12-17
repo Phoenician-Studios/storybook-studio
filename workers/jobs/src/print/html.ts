@@ -3,7 +3,9 @@ import {
   aboutTheAuthorPage,
   assertSpecMatchesLayout,
   backCoverText,
+  bookCreditLine,
   COVER_TYPE,
+  coverBylineBox,
   coverTitleBox,
   copyrightPage,
   coverGeometry,
@@ -126,6 +128,7 @@ html,body{background:#fff}
 .keepsake p{font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].text};font-size:0.2in;line-height:1.4;margin-bottom:0.12in;color:${theme.pageTextColor}}
 .cover-title{font-family:${fontStack(theme.titleFont)};font-weight:${fontWeights[theme.titleFont].title};color:${theme.coverTextColor};font-size:${inches(COVER_TYPE.title.fontSizeIn)};line-height:${COVER_TYPE.title.lineHeight};text-align:center;overflow-wrap:break-word}
 .cover-text{font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].text};color:${theme.coverTextColor};font-size:${inches(COVER_TYPE.backText.fontSizeIn)};line-height:${COVER_TYPE.backText.lineHeight};white-space:pre-wrap;overflow-wrap:break-word}
+.cover-byline{font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].text};color:${theme.coverTextColor};font-size:${inches(COVER_TYPE.byline.fontSizeIn)};line-height:${COVER_TYPE.byline.lineHeight};text-align:center;overflow-wrap:break-word}
 .spine{writing-mode:vertical-rl;font-family:${fontStack(theme.titleFont)};font-weight:${fontWeights[theme.titleFont].title};color:${theme.coverTextColor};font-size:${inches(COVER_TYPE.spine.fontSizeIn)};display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap}`;
 }
 
@@ -214,6 +217,11 @@ export function buildPrintDocuments(input: PrintRenderInput, spec: PrintSpec = p
   }
   const titleBox = coverTitleBox(c);
   coverParts.push(`<div class="box cover-title" data-fit style="${at(titleBox)};overflow:hidden">${escapeHtml(input.cover.title)}</div>`);
+  // The book credit under the title (SS-92): generated from page credits and the AI-use log, never typed in.
+  const toAuthor = (a: PrintRenderInput["authors"][number]): Author =>
+    a.kind === "child" ? { kind: "child", nickname: a.nickname, ageBand: a.ageBand } : { kind: "grown_up", displayName: a.displayName };
+  const byline = bookCreditLine({ writers: input.writers.map(toAuthor), illustrators: input.illustrators.map(toAuthor), polishedWithAiHelpers: input.usedAiHelpers });
+  coverParts.push(`<div class="box cover-byline" data-fit style="${at(coverBylineBox(c))};overflow:hidden">${escapeHtml(byline)}</div>`);
   const back = backCoverText(input.cover.backBlurb, input.cover.dedication);
   if (back) coverParts.push(`<div class="box cover-text" data-fit style="${at(c.backSafeBox)};overflow:hidden">${escapeHtml(back)}</div>`);
   // Text on the spine only when it is wide enough to read and to print safely.
@@ -225,7 +233,8 @@ export function buildPrintDocuments(input: PrintRenderInput, spec: PrintSpec = p
   const coverFonts = [
     ...new Set([
       ...(input.cover.title.trim() ? [printFonts[theme.titleFont].family] : []),
-      ...(back.trim() ? [printFonts[theme.textFont].family] : []),
+      // The byline is always there, in the text font.
+      printFonts[theme.textFont].family,
     ]),
   ];
   return {
