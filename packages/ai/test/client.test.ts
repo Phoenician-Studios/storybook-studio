@@ -257,7 +257,7 @@ describe("createAiClient: flagged output is replaced and recorded (SS-159)", () 
     );
     expect(out).toEqual({
       outcome: "replaced",
-      content: { kind: "text", text: "Let's think about your story another way. What would you like to happen next?" },
+      content: { kind: "text", text: "What would you like to happen next in your story?" },
       label: { icon: "ai-helper", text: "AI helper", kidText: "A computer helped with this." },
     });
     expect(flags.entries).toEqual([{ feature: "story_coach", pageId: "page_test_1", category: "personal_info", at: new Date("2026-12-14T12:00:00Z") }]);

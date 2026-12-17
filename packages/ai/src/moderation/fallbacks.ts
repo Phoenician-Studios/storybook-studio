@@ -10,7 +10,8 @@ import type { AiFeature } from "../features";
 // flagged output is withheld instead.
 
 export const safeTextFallbacks: Readonly<Partial<Record<AiFeature, string>>> = {
-  story_coach: "Let's think about your story another way. What would you like to happen next?",
+  // Only a question, like every coach output (SS-77): it passes `checkCoachQuestion`.
+  story_coach: "What would you like to happen next in your story?",
   word_helper: "No word ideas this time. Your own words are ready to use!",
 };
 

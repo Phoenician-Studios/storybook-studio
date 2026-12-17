@@ -20,6 +20,7 @@ const getTurn = vi.fn();
 const listTurnCandidates = vi.fn();
 const loadPageHistory = vi.fn();
 const listCharacters = vi.fn();
+const getAiLevelForPage = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: { synthetic: true }, signingSecret: "synthetic" };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
@@ -34,6 +35,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   getTurn: (...args: unknown[]) => getTurn(...args),
   listTurnCandidates: (...args: unknown[]) => listTurnCandidates(...args),
   listCharacters: (...args: unknown[]) => listCharacters(...args),
+  getAiLevelForPage: (...args: unknown[]) => getAiLevelForPage(...args),
 }));
 // The picture state (SS-86): AI versions and signed URLs, each authorized by
 // its data-access function (tested in packages/db and lib/aiVersions).
@@ -92,8 +94,9 @@ function propsOf(html: string) {
 }
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, loadPageHistory, listCharacters]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, loadPageHistory, listCharacters, getAiLevelForPage]) fn.mockReset();
   listCharacters.mockResolvedValue([]);
+  getAiLevelForPage.mockResolvedValue({ aiLevel: "off", scope: { familyId: "fam-a", bookId: "book-a", childProfileId: null } });
   getPageAbilities.mockResolvedValue({ write: true, illustrate: true, suggest: false, decideSuggestions: true, passTurn: true });
   getTurn.mockResolvedValue(null);
   listTurnCandidates.mockResolvedValue([]);
@@ -111,6 +114,36 @@ beforeEach(() => {
 });
 
 describe("/books/[bookId]/pages/[number]", () => {
+  it("allowed: Story Coach (SS-77) for the child who writes here at AI level Light or Full, its level read as that child", async () => {
+    currentChild.mockResolvedValue(childA);
+    currentParent.mockResolvedValue(parentA);
+    getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "5-8" });
+    for (const aiLevel of ["light", "full"] as const) {
+      getAiLevelForPage.mockResolvedValueOnce({ aiLevel, scope: { familyId: "fam-a", bookId: "book-a", childProfileId: "child-a" } });
+      const props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+      expect(props.page.storyCoach).toEqual({ label: { text: "AI helper", kidText: "A computer helped with this." } });
+    }
+    expect(getAiLevelForPage).toHaveBeenCalledWith({ db, actor: childA }, { pageId: "page-0" });
+  });
+
+  it("denied: no Story Coach at AI level Off, without ai_features consent, for another family, or for someone who can't write here", async () => {
+    currentChild.mockResolvedValue(childA);
+    currentParent.mockResolvedValue(parentA);
+    getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "5-8" });
+    let props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(props.page.storyCoach).toBeUndefined();
+    for (const reason of ["consent_required", "outside_family"] as const) {
+      getAiLevelForPage.mockRejectedValueOnce(new AccessDeniedError(reason));
+      props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+      expect(props.page.storyCoach).toBeUndefined();
+    }
+    getAiLevelForPage.mockClear();
+    getPageAbilities.mockResolvedValue({ write: false, illustrate: true });
+    props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(props.page.storyCoach).toBeUndefined();
+    expect(getAiLevelForPage).not.toHaveBeenCalled();
+  });
+
   it("allowed: the family's characters (SS-75), read as the session's child, URLs and who may remove only", async () => {
     currentChild.mockResolvedValue(childA);
     currentParent.mockResolvedValue(parentA);

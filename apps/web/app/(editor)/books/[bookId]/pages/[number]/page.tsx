@@ -26,6 +26,7 @@ import { loadPagePictureView } from "@/lib/aiVersions/view";
 import { loadPageHistory } from "@/lib/editor/versionView";
 import { planToOutline } from "@/lib/planner/outline";
 import { plannerPlanFrom } from "@/lib/planner/plans";
+import { loadStoryCoachView } from "@/lib/storyCoach/view";
 
 export const metadata: Metadata = { title: "My book" };
 
@@ -41,8 +42,9 @@ const DEFAULT_TRIM: TrimId = "hardcover_8_5x8_5";
 // `loadPagePictureView` (AI versions and signed URLs, each authorized), the
 // page's earlier versions when `?history=1` opens them (SS-76,
 // `loadPageHistory`), the family's characters (SS-75, `listCharacters`) for
-// those who may use them, and saving goes through the page server actions
-// (`page.update`). Someone else's book, a missing book and a page number out
+// those who may use them, Story Coach (SS-77, `loadStoryCoachView`) for
+// those who write here at AI level Light or Full, and saving goes through
+// the page server actions (`page.update`). Someone else's book, a missing book and a page number out
 // of range all show "not found".
 export default async function BookPage({
   params,
@@ -89,6 +91,8 @@ export default async function BookPage({
     abilities.characters && abilities.illustrate
       ? (await listCharacters(ctx, media, bookId)).map(({ id, imageUrl, canRemove }) => ({ id, imageUrl, canRemove }))
       : null;
+  // Story Coach (SS-77): only for someone who writes here, at AI level Light or Full.
+  const storyCoach = await loadStoryCoachView(ctx, page.id, abilities.write);
   const shownVersion = picture.versions.find((v) => v.id === picture.shownVersionId);
 
   // The note keeps a parent template's prompts (SS-69) even if the book later leaves parent mode.
@@ -135,6 +139,7 @@ export default async function BookPage({
           characters: characters ? { initial: characters, limit: maxCharactersPerFamily } : undefined,
           aiPicture: shownVersion ? { imageUrl: shownVersion.imageUrl, label: shownVersion.label } : undefined,
           note,
+          storyCoach,
         }}
       />
       <PageSuggestions

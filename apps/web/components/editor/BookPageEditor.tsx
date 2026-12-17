@@ -9,9 +9,11 @@ import { listCharactersAction, removeCharacterAction, startCharacterSaveAction }
 import type { CharacterTile } from "@/lib/editor/characterTypes";
 import { setPageDrawingAction, startDrawingUploadAction } from "@/lib/editor/drawingActions";
 import { savePageLayoutAction, savePageTextAction } from "@/lib/editor/pageActions";
+import { askStoryCoachAction } from "@/lib/storyCoach/actions";
 import { registerPendingSave } from "@/lib/editor/pendingSaves";
 import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
 import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
+import { StoryCoachPanel } from "./StoryCoachPanel";
 import { loadAsObjectUrl, useCharacterLibrary, type LibraryActions } from "./useCharacterLibrary";
 
 const focus = "focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold";
@@ -37,6 +39,11 @@ export interface BookPageView {
    * this page: the family's parents and children, never a co-author.
    */
   readonly characters?: { readonly initial: readonly CharacterTile[]; readonly limit: number };
+  /**
+   * Story Coach (SS-77), when this person writes here and the page's AI
+   * level is Light or Full. Display only: the server action checks again.
+   */
+  readonly storyCoach?: { readonly label: AiLabelView };
 }
 
 const libraryActions: LibraryActions = {
@@ -156,6 +163,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
         canDraw={page.canDraw ?? true}
         characters={page.characters ? library : undefined}
       />
+      {page.storyCoach ? <StoryCoachPanel pageId={page.pageId} label={page.storyCoach.label} ask={askStoryCoachAction} /> : null}
     </div>
   );
 }

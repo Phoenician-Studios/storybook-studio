@@ -63,6 +63,7 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 | Rate limits | Done: `consumeAiQuota` in `@storybook-studio/db/access`, wired as the client's `AiRateLimiter` by `createServerAiClient` (`d1RateLimiter`, SS-82), so SS-77 and every later endpoint get it without wiring their own |
 | Nightly log deletion | Done (SS-168): the jobs Worker, 10:17 UTC. Needs the `AI_GATEWAY_LOGS_TOKEN` secret, not set yet: until then it alerts nightly |
 | `AI_GATEWAY_ACCOUNT_ID`, `AI_GATEWAY_TOKEN` secrets | Not set. Set them with `wrangler secret put <NAME> --env <env>` when the first provider is enabled |
+| Story Coach | Built (SS-77): see [below](#story-coach-the-question-coach-ss-77). Refused until a provider is enabled |
 | Providers | None enabled. Each needs signed terms (SS-116) |
 
 ## Rate limits (D1)
@@ -130,6 +131,25 @@ The shared pieces Story Coach (SS-77), Magic Polish (SS-83) and the author credi
 **Retention** (`ai_versions` row, interim): the chosen version stays with the book; the others go 30 days after they were made or taken out of the book; any whose page or original is gone goes at the next nightly sweep. Book, family and child deletions take them like any book file (child deletion includes the AI versions of the child's pages).
 
 **Not yet built here:** C2PA manifests on polished images and the print PDF (SS-117, with SS-83 and print rendering), the flipbook and print renderers' use of `getBookAiState` (SS-94, SS-97), and image moderation, which still withholds every image output (SS-107).
+
+## Story Coach, the question coach (SS-77)
+
+The first AI endpoint. When the child is stuck they tap **Help me** in the editor's Story Coach panel and get one open question about their own words ("What does the castle smell like?"). It never writes a sentence or the plot for them (product plan §1, §3.3b).
+
+| Piece | Where | What it guarantees |
+|---|---|---|
+| Panel | `apps/web/components/editor/StoryCoachPanel.tsx`, in `BookPageEditor` | A "Help me" button, then the question with "Hear the question" (on-device voice only) and "Ask me another". No text box, no chat, no name or face (a question icon). Opens with "I'm a computer helper, not a person" (interim position SS-117) and labels every question "AI helper" / "A computer helped with this." Nothing is kept between taps |
+| When it shows | `apps/web/lib/storyCoach/view.ts` (`loadStoryCoachView`) | Only for someone who may write the page, when `getAiLevelForPage` (VPC, ai_features consent) gives Light or Full. Display only: the action checks again |
+| Server action | `apps/web/lib/storyCoach/actions.ts` (`askStoryCoachAction`) | Takes the page ID only. Actor from the session; context from D1's scope; the input is the page's saved words (the panel flushes unsaved words first). Every refusal or failure is one friendly "The coach isn't available right now", never the reason |
+| Coach | `packages/ai/src/storyCoach/` (`askStoryCoach`) | Each call goes through the one client (level Light/Full on the server, flags, quota, moderation, AI-use log). Every output must pass `checkCoachQuestion`; one that fails is thrown away and asked for again, up to 3 calls, then our own fixed question (`safeTextFallbacks.story_coach`) is shown. A refused, blocked or failed call is never retried around |
+| Question check | `packages/ai/src/storyCoach/questionCheck.ts` | One line, at most 120 characters and 14 words, exactly one question mark at the end and no other sentence, no quoted lines, opens with what/who/where/when/why/how/which/whose, no "what if"/"how about"/"maybe"-style suggestion of events, no first person (no persona). Strict on purpose: a rejected good question costs one call; a story sentence let through breaks the promise. Linear, no backtracking regexes |
+| Request | `packages/ai/src/storyCoach/request.ts` | Anthropic Messages API (`v1/messages`, `claude-opus-5-5`, effort low) with fixed instructions and only this page's words in one user turn: no earlier questions, no history, no IDs. A refusal or cut-off answer reads as empty, so it is asked for again |
+
+**The child's own words are checked first** (`scanText`, locally). Personal information, self-harm, grooming or sexual content at any severity, or anything else at medium severity and up, and the coach makes no call and quietly says it isn't available: those words don't go to a vendor, and the coach never probes (interim position SS-109). It shows no help card or pop-up for it: whether a possible disclosure should show the help card is an open decision (SS-109 says never a pop-up triggered by what the child wrote; SS-117 says stop coaching and show the help card). The red-team set and the guardrail review are SS-81.
+
+**Fails closed today.** No provider has signed terms (SS-116), so every tap is refused before anything leaves the Worker and the child sees "The coach isn't available right now". Enabling Anthropic (below) turns it on with no code change; the `ai-story-coach` flag (and `ai-helpers`) must also be on.
+
+**Every call counts.** Each model call, a rejected one included, uses one rate-limit unit and writes one row in the book's AI-use log (feature `story_coach`), which turns on the page's "polished with AI helpers" credit (SS-86).
 
 ## Enabling the first provider
 
