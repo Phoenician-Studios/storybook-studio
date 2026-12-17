@@ -342,8 +342,13 @@ export function PageEditor({
     change((d) => addItem(d, layerId, item));
     setSelectedId(id);
   };
-  const placeCurrent = (at: { x: number; y: number }) =>
-    place(at, tool === "shapes" ? { shape } : { sticker });
+  const placeCurrent = (at: { x: number; y: number }) => {
+    // Only the shapes and stickers tools add something on a tap. With a
+    // character being moved (SS-75), tapping an empty spot just lets go of it.
+    if (tool === "shapes") place(at, { shape });
+    else if (tool === "stickers") place(at, { sticker });
+    else setSelectedId(null);
+  };
 
   const nudge = (dx: number, dy: number) => {
     if (!selected || !picture) return;

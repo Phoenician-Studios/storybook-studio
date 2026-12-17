@@ -79,6 +79,19 @@ describe("My characters panel", () => {
     expect(screen.queryByRole("button", { name: "Flip" })).toBeNull();
   });
 
+  it("tapping an empty spot after placing a character lets go of it and adds nothing (Codex, PR #84)", async () => {
+    editor(library());
+    fireEvent.click(screen.getByRole("button", { name: "Put Character 1 on your picture" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Flip" })).toBeTruthy());
+    const canvas = screen.getByTestId("drawing-canvas");
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, right: 600, bottom: 400, width: 600, height: 400, x: 0, y: 0, toJSON: () => ({}) });
+    // Far from the character in the middle of the picture.
+    fireEvent.pointerDown(canvas, { pointerId: 1, button: 0, clientX: 5, clientY: 5 });
+    fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 5, clientY: 5 });
+    expect(canvas.getAttribute("aria-label")).toContain("1 mark");
+    expect(screen.queryByRole("button", { name: "Flip" })).toBeNull();
+  });
+
   it("says so when a character's picture doesn't load, and puts nothing on the page", async () => {
     const loadImage = vi.fn(async () => {
       throw new Error("synthetic");
