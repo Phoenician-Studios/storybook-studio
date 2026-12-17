@@ -54,7 +54,7 @@ test("a child sends a book for approval, and the parent approves it with the gro
   // The child sends it from the flipbook.
   await page.goto(`/books/${bookId}/flipbook`);
   await page.getByRole("button", { name: "Send for approval" }).click();
-  await page.waitForURL(`**/books/${bookId}/flipbook?sent=1`);
+  await page.waitForURL(new RegExp(`/books/${bookId}/flipbook\\?sent=1$`));
   await expect(page.getByText("Sent! A grown-up will look at your book.")).toBeVisible();
 
   // A child can't approve: the print checks are in the parent area, closed in kid mode.
@@ -87,7 +87,7 @@ test("a child sends a book for approval, and the parent approves it with the gro
   await approval.getByRole("checkbox").check();
   await approval.getByRole("button", { name: "Approve for print" }).click();
   // The panel sends the format it checked (hardcover by default), and comes back to it.
-  await page.waitForURL(`**/books/${bookId}/preview?trim=hardcover_8_5x8_5&approved=1`);
+  await page.waitForURL(new RegExp(`/books/${bookId}/preview\\?trim=hardcover_8_5x8_5&approved=1$`));
   await expect(approval.getByText("Approved for print.")).toBeVisible();
   await expect(approval.getByRole("button", { name: "Approve for print" })).toHaveCount(0);
 
