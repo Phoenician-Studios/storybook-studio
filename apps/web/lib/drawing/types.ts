@@ -8,8 +8,12 @@ export function isBrushTool(tool: string): tool is BrushTool {
   return (brushTools as readonly string[]).includes(tool);
 }
 
-/** Every tool: brushes, plus placing shapes and stickers (no freehand needed). */
-export type Tool = BrushTool | "fill" | "shapes" | "stickers";
+/**
+ * Every tool: brushes, plus placing shapes and stickers (no freehand needed),
+ * moving placed characters (SS-75), and cutting out part of the picture to
+ * save as a character.
+ */
+export type Tool = BrushTool | "fill" | "shapes" | "stickers" | "characters" | "cutout";
 
 /** A point on the page, in inches from the page's bleed edge (as in book-layout). */
 export interface Point {
@@ -63,12 +67,33 @@ export interface Fill {
   readonly mask: FillMask;
 }
 
-export type Item = Stroke | Fill | Shape | Sticker;
-export type PlacedItem = Shape | Sticker;
+/**
+ * A character from the family's library (SS-75), placed by its center. Size
+ * is its width in inches; its height follows the picture (`aspect`). The
+ * picture is the character's own pixels, loaded in this tab: drawings live
+ * only here until they're saved as the page's PNG, where it is baked in.
+ */
+export interface CharacterItem extends Placed {
+  readonly kind: "character";
+  readonly characterId: string;
+  readonly image: CanvasImageSource;
+  /** Height over width of the picture. */
+  readonly aspect: number;
+  /** Mirrored left to right. */
+  readonly flipped: boolean;
+}
 
-/** Shapes and stickers: the items that can be selected, moved and resized. */
+export type Item = Stroke | Fill | Shape | Sticker | CharacterItem;
+export type PlacedItem = Shape | Sticker | CharacterItem;
+
+/** Shapes, stickers and characters: the items that can be selected, moved and resized. */
 export function isPlaced(item: Item): item is PlacedItem {
-  return item.kind === "shape" || item.kind === "sticker";
+  return item.kind === "shape" || item.kind === "sticker" || item.kind === "character";
+}
+
+/** Half a placed item's width and height, in inches: shapes and stickers are square, characters follow their picture. */
+export function halfExtents(item: PlacedItem): { readonly x: number; readonly y: number } {
+  return { x: item.size / 2, y: item.kind === "character" ? (item.size * item.aspect) / 2 : item.size / 2 };
 }
 
 export interface Layer {

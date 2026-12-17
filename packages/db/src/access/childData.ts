@@ -107,7 +107,13 @@ async function childView(ctx: AccessContext, profile: ChildProfileView): Promise
   const uploads = await ctx.db
     .select({ id: asset.id, kind: asset.kind, status: asset.status, createdAt: asset.createdAt, byteSize: asset.byteSize })
     .from(asset)
-    .where(and(eq(asset.familyId, familyId), eq(asset.createdByChildProfileId, id)))
+    // What the child made, and the characters saved from their drawings by someone else (SS-75).
+    .where(
+      and(
+        eq(asset.familyId, familyId),
+        sql`(${asset.createdByChildProfileId} = ${id} OR ${asset.id} IN (SELECT asset_id FROM character WHERE family_id = ${familyId} AND child_profile_id = ${id}))`,
+      ),
+    )
     .orderBy(desc(asset.createdAt));
   const aiUse = await ctx.db
     .select({

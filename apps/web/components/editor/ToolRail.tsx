@@ -21,6 +21,8 @@ const toolLabels: Readonly<Record<Tool, string>> = {
   fill: "Fill",
   shapes: "Shapes",
   stickers: "Stickers",
+  characters: "Characters",
+  cutout: "Cut out",
 };
 
 const icon = (path: ReactNode) => (
@@ -57,6 +59,18 @@ const toolIcons: Readonly<Record<Tool, ReactNode>> = {
     </>,
   ),
   stickers: icon(<path d="M12 2l2.6 5.6 6 .7-4.5 4.1 1.3 6L12 15.4 6.6 18.4l1.3-6L3.4 8.3l6-.7z" />),
+  // Characters and "Cut out" (SS-75) are picked from the "My characters" panel, not the rail.
+  characters: icon(
+    <>
+      <circle cx="12" cy="7" r="4" />
+      <path d="M4 21c1-4.5 4.5-7 8-7s7 2.5 8 7" />
+    </>,
+  ),
+  cutout: icon(
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="1" strokeDasharray="3 3" />
+    </>,
+  ),
 };
 
 const order: readonly Tool[] = ["crayon", "marker", "paint", "fill", "eraser", "shapes", "stickers"];

@@ -17,6 +17,7 @@ import {
   purgeRawUploads,
   purgeResolvedModerationFlags,
   purgeDecidedSuggestions,
+  purgeUnfinishedCharacters,
   purgeStaffAuthRecords,
   purgeUntouchedDrafts,
   purgeWithdrawnChildData,
@@ -446,6 +447,20 @@ export const suggestionsRule: RetentionRule = {
   },
 };
 
+/**
+ * The character library (SS-75): characters whose picture never finished
+ * uploading, after 24 hours. The picture row and the character, R2 included.
+ */
+export const charactersRule: RetentionRule = {
+  name: "characters",
+  enforces: ["characters"],
+  async run(ctx) {
+    const r = await purgeUnfinishedCharacters(accessFor(ctx), ctx.env.MEDIA);
+    logHeld(ctx, "characters", r.held, r.filesPending);
+    return { deleted: r.deleted, held: r.held, pending: r.filesPending };
+  },
+};
+
 /** Expired parent sessions, kid-mode sessions, tokens and PIN attempts (SS-115, SS-64, SS-65). */
 export const signInRecordsRule: RetentionRule = {
   name: "sign-in-records",
@@ -512,6 +527,7 @@ export const retentionRules: readonly RetentionRule[] = [
   printFilesRule,
   moderationFlagsRule,
   suggestionsRule,
+  charactersRule,
   signInRecordsRule,
   staffAuthRecordsRule,
   aiQuotaWindowsRule,

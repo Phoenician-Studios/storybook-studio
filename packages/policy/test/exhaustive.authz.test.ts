@@ -460,6 +460,20 @@ const expected: { readonly [A in Action]: Row } = {
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
   },
+  "character.list": {
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
+    child: Y, sibling: Y, childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+  },
+  "character.create": {
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
+    child: Y, sibling: Y, childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+  },
   "order.list": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
     child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",

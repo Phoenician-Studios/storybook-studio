@@ -21,3 +21,4 @@ export { bookPdf } from "./bookPdf";
 export { bookRoomDeletion } from "./bookRoom";
 export { legalHold, legalHoldEvent } from "./legalHold";
 export { staffUser, staffAuthSession, staffAuthAccount, staffAuthVerification, staffTwoFactor, staffEnrollment, staffAuthEvent } from "./staff";
+export { character } from "./character";

@@ -70,12 +70,15 @@ export function childVersion(v: SQL, familyId: string, childProfileId: string): 
  * only they worked on, and the print files (SS-97) of every book they worked
  * on, since those PDFs hold their pages and their nickname. Also the earlier
  * drawings page history keeps (SS-76) that only the child's versions (below)
- * still hold: a drawing another version or page keeps stays.
+ * still hold: a drawing another version or page keeps stays. And the
+ * characters saved from their drawings (SS-75): deleting the picture deletes
+ * the `character` row with it.
  */
 export function childAssets(familyId: string, childProfileId: string): SQL {
   const pages = childPages(familyId, childProfileId);
   return sql`asset.family_id = ${familyId} AND (
     asset.created_by_child_profile_id = ${childProfileId}
+    OR asset.id IN (SELECT asset_id FROM character WHERE family_id = ${familyId} AND child_profile_id = ${childProfileId})
     OR asset.book_id IN ${childOnlyBooks(familyId, childProfileId)}
     OR asset.id IN (SELECT drawing_asset_id FROM page WHERE id IN ${pages} AND drawing_asset_id IS NOT NULL)
     OR asset.id IN (SELECT narration_asset_id FROM page WHERE id IN ${pages} AND narration_asset_id IS NOT NULL)

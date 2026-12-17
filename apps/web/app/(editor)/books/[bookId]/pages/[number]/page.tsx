@@ -5,7 +5,9 @@ import {
   getPageAbilities,
   getStoryPlan,
   getTurn,
+  listCharacters,
   listPages,
+  maxCharactersPerFamily,
   listTurnCandidates,
   listSuggestions,
   type AccessContext,
@@ -38,7 +40,8 @@ const DEFAULT_TRIM: TrimId = "hardcover_8_5x8_5";
 // pages are read as the book (`book.read`), the picture state through
 // `loadPagePictureView` (AI versions and signed URLs, each authorized), the
 // page's earlier versions when `?history=1` opens them (SS-76,
-// `loadPageHistory`), and saving goes through the page server actions
+// `loadPageHistory`), the family's characters (SS-75, `listCharacters`) for
+// those who may use them, and saving goes through the page server actions
 // (`page.update`). Someone else's book, a missing book and a page number out
 // of range all show "not found".
 export default async function BookPage({
@@ -81,6 +84,11 @@ export default async function BookPage({
     historyOpen ? loadPageHistory(ctx, media, page.id) : Promise.resolve(null),
   ]);
   const savedPictureUrl = picture.originalImageUrl ?? undefined;
+  // The family's character library (SS-75), only for those who may use it and draw here.
+  const characters =
+    abilities.characters && abilities.illustrate
+      ? (await listCharacters(ctx, media, bookId)).map(({ id, imageUrl, canRemove }) => ({ id, imageUrl, canRemove }))
+      : null;
   const shownVersion = picture.versions.find((v) => v.id === picture.shownVersionId);
 
   // The note keeps a parent template's prompts (SS-69) even if the book later leaves parent mode.
@@ -124,6 +132,7 @@ export default async function BookPage({
           savedPictureUrl,
           canWrite: abilities.write,
           canDraw: abilities.illustrate,
+          characters: characters ? { initial: characters, limit: maxCharactersPerFamily } : undefined,
           aiPicture: shownVersion ? { imageUrl: shownVersion.imageUrl, label: shownVersion.label } : undefined,
           note,
         }}

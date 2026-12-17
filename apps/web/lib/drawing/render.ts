@@ -32,6 +32,7 @@ export type DrawingContext = Pick<
   | "globalCompositeOperation"
   | "shadowBlur"
   | "shadowColor"
+  | "drawImage"
 >;
 
 /** How a canvas maps to the page. */
@@ -94,6 +95,16 @@ export function renderItem(ctx: DrawingContext, item: Item, pxPerIn: number): vo
       drawSticker(ctx, item.sticker);
       ctx.restore();
       break;
+    case "character": {
+      // The character's own pixels, scaled to its size and mirrored when flipped (SS-75).
+      const height = item.size * item.aspect;
+      ctx.save();
+      ctx.translate(item.x, item.y);
+      if (item.flipped) ctx.scale(-1, 1);
+      ctx.drawImage(item.image, -item.size / 2, -height / 2, item.size, height);
+      ctx.restore();
+      break;
+    }
   }
 }
 

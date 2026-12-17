@@ -231,6 +231,18 @@ export interface ActionResourceMap {
   "asset.read": AssetResource;
   "asset.upload": BookResource;
   "asset.delete": AssetResource;
+  /**
+   * See the family's character library (SS-75): the drawings saved to reuse
+   * on any page of the family's books, with signed URLs to their pictures.
+   * The family's parents and children only, never an invited co-author.
+   */
+  "character.list": FamilyResource;
+  /**
+   * Save a drawing, or part of one, to the family's character library
+   * (SS-75). The family's parents and children only; it stores a child's
+   * drawing, so VPC first. Removing one is `asset.delete` on its picture.
+   */
+  "character.create": FamilyResource;
 
   "order.list": FamilyResource;
   "order.create": FamilyResource;
@@ -445,6 +457,8 @@ const actionList = {
   "asset.read": true,
   "asset.upload": true,
   "asset.delete": true,
+  "character.list": true,
+  "character.create": true,
   "order.list": true,
   "order.create": true,
   "order.read": true,

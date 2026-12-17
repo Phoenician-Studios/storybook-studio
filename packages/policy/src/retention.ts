@@ -160,6 +160,15 @@ export const retentionPeriods = {
   pageVersionDays: 90,
   pageVersionEditMinutes: 10,
   /**
+   * A character (SS-75) whose picture never finished uploading (the tab
+   * closed, the upload failed) is deleted by the nightly `characters` rule
+   * once it is this many hours old. Finished characters have no period of
+   * their own: they last until removed, or until the child or the account
+   * is deleted (also after `inactiveAccountDays` with no grown-up sign-in).
+   * INTERIM, pending attorney review.
+   */
+  characterUploadUnfinishedHours: 24,
+  /**
    * A parent's contact at the email provider (SS-180, Plunk), with the
    * email and event records the provider keeps on it, is deleted once no
    * email has been sent to that address for this many days (24 months).
@@ -405,6 +414,18 @@ export const retentionSchedule: readonly RetentionRow[] = [
     data: "Earlier versions of each page (its words, layout and drawing), so your child can go back to one",
     keptFor: "90 days after each was saved, and only the 20 most recent of each page",
     deletion: "Deleted automatically, and always with the page, the book or the child whose work it holds",
+  },
+  {
+    // SS-75: the family's character library, in D1 (`character`) and R2
+    // (each picture a family-level `drawing` asset). The nightly `characters`
+    // rule deletes saves whose picture never arrived; child deletion takes
+    // the characters drawn by or saved by that child, and the account and
+    // inactive-account deletions take every family asset. INTERIM, pending
+    // attorney review.
+    id: "characters",
+    data: "Characters saved to reuse across your family’s books (a drawing, or part of one, your child or you picked)",
+    keptFor: "Until your child or you remove it, and never longer than your account",
+    deletion: "Deleted with the child whose drawing it is, or with your account (also after 24 months with no grown-up sign-in). Pages it was placed on keep it as part of their picture",
   },
   {
     // SS-34: payload logging is off, so the gateway logs request details

@@ -69,6 +69,7 @@ Plan story → Write pages → Illustrate → Design cover & layout → Preview 
 - **Drawing canvas:** brushes, crayon/marker/watercolor textures, fill, stickers and shapes, layers (Explorer), undo, works with stylus and touch.
 - **Upload paper drawings:** photo or scan → automatic crop, background clean-up, color boost and de-skew, so kids can still draw on paper.
 - **Character library:** save a drawn hero once and reuse them across pages.
+  *Character library (SS-75, 2026-12-17):* a child or grown-up saves the whole picture, or a part cut out of it, to the family's "My characters", and puts it on any page of the family's books to move, resize and flip. It isn't AI and never works from faces or photos: the character is the drawn pixels. It belongs to the family (parents and children, never invited co-authors). It is kept until removed, and is deleted with the child whose drawing it is or with the account. See [character-library.md](character-library.md).
 
 ### 3.3a AI Magic Studio (the child's art, enhanced)
 | Feature | What the kid does | What AI does |

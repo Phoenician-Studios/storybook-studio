@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { brushWidths, pressureFrom } from "@/lib/drawing/brushes";
 import { itemCount } from "@/lib/drawing/edit";
 import { renderItem, renderLayer, renderStroke } from "@/lib/drawing/render";
-import { isBrushTool, isPlaced, type BrushTool, type Drawing, type Layer, type PlacedItem, type Point, type Stroke, type Tool } from "@/lib/drawing/types";
+import { halfExtents, isBrushTool, isPlaced, type BrushTool, type Drawing, type Layer, type PlacedItem, type Point, type Stroke, type Tool } from "@/lib/drawing/types";
 
 /**
  * The drawing surface over the layout's picture box. Finger, mouse and
@@ -27,6 +27,7 @@ export function DrawingCanvas({
   onFill,
   onSelect,
   onMove,
+  onCutout,
 }: {
   /** The layout's picture box, in inches from the page's bleed edge. */
   box: Box;
@@ -46,6 +47,8 @@ export function DrawingCanvas({
   onSelect: (itemId: string | null) => void;
   /** A shape or sticker dragged to a new spot. */
   onMove: (itemId: string, to: { x: number; y: number }) => void;
+  /** With the "cut out" tool (SS-75): the box dragged over the picture, in page inches. */
+  onCutout?: (area: Box) => void;
 }) {
   const live = useRef<HTMLCanvasElement>(null);
   const points = useRef<Point[] | null>(null);
@@ -53,6 +56,8 @@ export function DrawingCanvas({
   const drag = useRef<{ item: PlacedItem; dx: number; dy: number; x: number; y: number } | null>(null);
   // One stroke or drag at a time: other fingers are ignored until the first one lifts.
   const activePointer = useRef<number | null>(null);
+  // The box being dragged with the "cut out" tool (SS-75), corner to corner.
+  const cut = useRef<{ from: { x: number; y: number }; to: { x: number; y: number } } | null>(null);
   // Previews drawn inside the active layer, so they sit at its depth: the eraser
   // (it cuts into its layer), strokes under other artwork, and dragged items.
   const [preview, setPreview] = useState<{ stroke?: Stroke; moved?: PlacedItem } | null>(null);
@@ -94,6 +99,13 @@ export function DrawingCanvas({
   const end = (e: React.PointerEvent<HTMLCanvasElement>, cancelled: boolean) => {
     if (e.pointerId !== activePointer.current) return;
     activePointer.current = null;
+    if (cut.current) {
+      const area = cutoutBox(cut.current.from, cut.current.to, box);
+      cut.current = null;
+      paintLive(live.current, box, scale, null, null);
+      if (!cancelled && area) onCutout?.(area);
+      return;
+    }
     if (drag.current) {
       const { item, x, y } = drag.current;
       drag.current = null;
@@ -132,7 +144,7 @@ export function DrawingCanvas({
         role="img"
         aria-label={`Drawing area: draw with your finger, a pen or the mouse. ${countLabel(itemCount(drawing))} so far.`}
         data-testid="drawing-canvas"
-        className={`absolute left-0 top-0 touch-none outline-none ${isBrush ? "cursor-crosshair" : "cursor-pointer"}`}
+        className={`absolute left-0 top-0 touch-none outline-none ${isBrush || tool === "cutout" ? "cursor-crosshair" : "cursor-pointer"}`}
         tabIndex={-1}
         onPointerDown={(e) => {
           if (e.button !== 0 && e.pointerType === "mouse") return;
@@ -147,6 +159,11 @@ export function DrawingCanvas({
             // Some pointers can't be captured; drawing still works without it.
           }
           const at = pagePoint(e.clientX, e.clientY, e.currentTarget);
+          if (tool === "cutout") {
+            onSelect(null);
+            cut.current = { from: at, to: at };
+            return;
+          }
           if (tool === "fill") {
             activePointer.current = null;
             onSelect(null);
@@ -171,6 +188,11 @@ export function DrawingCanvas({
         }}
         onPointerMove={(e) => {
           if (e.pointerId !== activePointer.current) return;
+          if (cut.current) {
+            cut.current = { ...cut.current, to: pagePoint(e.clientX, e.clientY, e.currentTarget) };
+            paintLive(live.current, box, scale, null, null, cutoutBox(cut.current.from, cut.current.to, box));
+            return;
+          }
           if (drag.current) {
             const at = pagePoint(e.clientX, e.clientY, e.currentTarget);
             drag.current = { ...drag.current, x: at.x - drag.current.dx, y: at.y - drag.current.dy };
@@ -236,7 +258,8 @@ export function topPlacedAt(layer: Layer, at: { x: number; y: number }): PlacedI
   for (let i = layer.items.length - 1; i >= 0; i--) {
     const item = layer.items[i];
     if (!item || !isPlaced(item)) continue;
-    if (Math.abs(at.x - item.x) <= item.size / 2 && Math.abs(at.y - item.y) <= item.size / 2) return item;
+    const half = halfExtents(item);
+    if (Math.abs(at.x - item.x) <= half.x && Math.abs(at.y - item.y) <= half.y) return item;
   }
   return undefined;
 }
@@ -248,6 +271,7 @@ function paintLive(
   scale: number,
   outline: PlacedItem | null,
   draw: Stroke | PlacedItem | null,
+  area: Box | null = null,
 ) {
   const ctx = canvas?.getContext("2d");
   if (!canvas || !ctx) return;
@@ -261,10 +285,34 @@ function paintLive(
     ctx.strokeStyle = "#0B6E6A";
     ctx.lineWidth = 3 / scale;
     ctx.setLineDash([8 / scale, 6 / scale]);
-    const half = outline.size / 2 + 0.05;
-    ctx.strokeRect(outline.x - half, outline.y - half, half * 2, half * 2);
+    const half = halfExtents(outline);
+    ctx.strokeRect(outline.x - half.x - 0.05, outline.y - half.y - 0.05, half.x * 2 + 0.1, half.y * 2 + 0.1);
     ctx.restore();
   }
+  if (area) {
+    // The part being cut out (SS-75): a dashed box over a light veil.
+    ctx.save();
+    ctx.fillStyle = "rgba(11, 110, 106, 0.12)";
+    ctx.fillRect(area.x, area.y, area.width, area.height);
+    ctx.strokeStyle = "#0B6E6A";
+    ctx.lineWidth = 3 / scale;
+    ctx.setLineDash([8 / scale, 6 / scale]);
+    ctx.strokeRect(area.x, area.y, area.width, area.height);
+    ctx.restore();
+  }
+}
+
+/** Smallest part that can be cut out, in inches: anything smaller was a tap, not a drag. */
+export const MIN_CUTOUT_IN = 0.3;
+
+/** The box between two corners, kept inside the picture; null when it's too small to cut out. */
+export function cutoutBox(from: { x: number; y: number }, to: { x: number; y: number }, picture: Box): Box | null {
+  const x0 = Math.max(picture.x, Math.min(from.x, to.x));
+  const y0 = Math.max(picture.y, Math.min(from.y, to.y));
+  const x1 = Math.min(picture.x + picture.width, Math.max(from.x, to.x));
+  const y1 = Math.min(picture.y + picture.height, Math.max(from.y, to.y));
+  if (x1 - x0 < MIN_CUTOUT_IN || y1 - y0 < MIN_CUTOUT_IN) return null;
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 }
 
 function countLabel(n: number): string {

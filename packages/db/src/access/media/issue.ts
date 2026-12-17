@@ -122,3 +122,27 @@ export async function createAssetUpload(
   });
   return { assetId, url: `${mediaPathPrefix}${token}`, expiresAt: new Date(exp) };
 }
+
+/**
+ * Sign a 5-minute download URL for a ready asset whose read the caller has
+ * already authorized (the character library lists every picture after
+ * `character.list`, SS-75). Internal to the data-access modules.
+ */
+export async function signAssetDownload(media: MediaContext, assetId: string, r2Key: string): Promise<SignedUrl> {
+  const key = await importSigningKey(media.signingSecret);
+  const exp = clock(media) + signedUrlTtlMs;
+  const token = await signGrant(key, { op: "get", aid: assetId, key: r2Key, exp });
+  return { url: `${mediaPathPrefix}${token}`, expiresAt: new Date(exp) };
+}
+
+/**
+ * Sign a 5-minute upload URL for a `pending` asset the caller has just
+ * created after authorizing it (a character's picture, SS-75). PNG only.
+ * Internal to the data-access modules.
+ */
+export async function signAssetUpload(media: MediaContext, assetId: string, r2Key: string, contentType: string, byteSize: number): Promise<SignedUrl> {
+  const key = await importSigningKey(media.signingSecret);
+  const exp = clock(media) + signedUrlTtlMs;
+  const token = await signGrant(key, { op: "put", aid: assetId, key: r2Key, exp, ct: contentType, max: byteSize });
+  return { url: `${mediaPathPrefix}${token}`, expiresAt: new Date(exp) };
+}

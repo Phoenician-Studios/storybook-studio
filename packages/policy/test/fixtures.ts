@@ -182,6 +182,8 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "asset.read": bookAssetByChild,
   "asset.upload": bookA,
   "asset.delete": bookAssetByChild,
+  "character.list": familyA,
+  "character.create": familyA,
   "order.list": familyA,
   "order.create": familyA,
   "order.read": orderA,

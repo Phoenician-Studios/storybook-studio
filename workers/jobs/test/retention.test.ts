@@ -46,6 +46,7 @@ describe("retention sweep", () => {
       "print-files",
       "moderation-flags",
       "suggestions",
+      "characters",
       "sign-in-records",
       "staff-auth-records",
       "ai-quota-windows",
