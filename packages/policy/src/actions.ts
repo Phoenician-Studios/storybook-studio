@@ -240,6 +240,12 @@ export interface ActionResourceMap {
   "asset.upload": BookResource;
   "asset.delete": AssetResource;
   /**
+   * Run image moderation on an asset that was just stored (SS-107): sends
+   * its bytes to the moderation vendor and records the outcome. Whoever made
+   * it, or the family's parent. Needs VPC (childDataActions).
+   */
+  "asset.moderate": AssetResource;
+  /**
    * See the family's character library (SS-75): the drawings saved to reuse
    * on any page of the family's books, with signed URLs to their pictures.
    * The family's parents and children only, never an invited co-author.
@@ -466,6 +472,7 @@ const actionList = {
   "asset.read": true,
   "asset.upload": true,
   "asset.delete": true,
+  "asset.moderate": true,
   "character.list": true,
   "character.create": true,
   "order.list": true,

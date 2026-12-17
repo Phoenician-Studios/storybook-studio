@@ -8,6 +8,7 @@ import { loadBookResource, loadPageResource } from "./loaders";
 import type { MediaBucket } from "./media/context";
 import { maxUploadBytes, uploadContentTypes } from "./media/issue";
 import { newMediaKey } from "./media/keys";
+import { displayableModerationStatuses } from "./media/moderation";
 import { pageSnapshotStatements } from "./pageVersions";
 
 // AI versions of a page's picture (SS-86; product plan §1 "The original is
@@ -150,6 +151,12 @@ function toView(row: VersionRow): AiVersionView | null {
   };
 }
 
+/**
+ * An AI version's image may be shown (SS-107): it passed image moderation.
+ * A new version is `held` until it does, and a blocked one is hidden.
+ */
+const versionShowable = sql`EXISTS (SELECT 1 FROM asset a WHERE a.id = ${aiVersion.assetId} AND ${inArray(sql`a.moderation_status`, [...displayableModerationStatuses])})`;
+
 /** Only versions made from the page's current original count; anything else is never shown or chosen. */
 function current(rows: readonly VersionRow[], originalAssetId: string | null): AiVersionView[] {
   if (originalAssetId === null) return [];
@@ -175,7 +182,7 @@ async function readPageVersions(ctx: AccessContext, pageId: string, slot: AiVers
   const rows = await ctx.db
     .select(versionColumns)
     .from(aiVersion)
-    .where(and(eq(aiVersion.pageId, pageId), eq(aiVersion.slot, slot)))
+    .where(and(eq(aiVersion.pageId, pageId), eq(aiVersion.slot, slot), versionShowable))
     .orderBy(asc(aiVersion.generatedAt), asc(aiVersion.id));
   const versions = current(rows, originalAssetId);
   return { pageId, slot, originalAssetId, versions, shown: shownFor(versions, originalAssetId) };
@@ -192,7 +199,9 @@ async function readPageVersions(ctx: AccessContext, pageId: string, slot: AiVers
  * - must match a row of the page's AI-use log (feature, provider, model and
  *   time), so it was logged and counts in the book's credit;
  * - is never chosen: the page keeps showing the original until the child
- *   picks it.
+ *   picks it;
+ * - is `held` (SS-107): it isn't listed, shown or choosable until image
+ *   moderation of the stored image (`moderateAsset`) passes it.
  *
  * Writes the image to R2 under a fresh random key, then the asset and the
  * version rows in one batch; if the batch fails the object is deleted again.
@@ -257,6 +266,9 @@ export async function saveAiVersion(ctx: AccessContext, bucket: MediaBucket, inp
         createdByParentUserId: parent,
         createdByChildProfileId: child,
         createdAt: now,
+        // SS-107: hidden until image moderation of the stored image passes it
+        // (`moderateAsset`), even though the AI client already moderated the output.
+        moderationStatus: "held",
       }),
       ctx.db.insert(aiVersion).values({
         id: versionId,
@@ -328,8 +340,10 @@ export async function chooseAiVersion(
 
   const now = new Date();
   // The version is eligible when the batch runs: on this page and slot, made from the current original.
-  const eligible = sql`EXISTS (SELECT 1 FROM ai_version v JOIN page p ON p.id = v.page_id
-    WHERE v.id = ${versionId} AND v.page_id = ${pageId} AND v.slot = ${slot} AND v.source_asset_id = p.drawing_asset_id)`;
+  // And its image passed image moderation (SS-107): a held or blocked one can't be put in the book.
+  const eligible = sql`EXISTS (SELECT 1 FROM ai_version v JOIN page p ON p.id = v.page_id JOIN asset a ON a.id = v.asset_id
+    WHERE v.id = ${versionId} AND v.page_id = ${pageId} AND v.slot = ${slot} AND v.source_asset_id = p.drawing_asset_id
+      AND ${inArray(sql`a.moderation_status`, [...displayableModerationStatuses])})`;
   const [, , , chosen] = await ctx.db.batch([
     // SS-76: the page as it was, right before an AI change, so it can be put back.
     ...pageSnapshotStatements(ctx.db, pageId, { reason: "before_ai", changes: eligible, always: true }, now.getTime()),
@@ -443,7 +457,7 @@ export async function getBookAiState(ctx: AccessContext, bookId: string): Promis
       : await ctx.db
           .select(versionColumns)
           .from(aiVersion)
-          .where(and(eq(aiVersion.bookId, id.data), eq(aiVersion.slot, "drawing"), isNotNull(aiVersion.chosenAt)));
+          .where(and(eq(aiVersion.bookId, id.data), eq(aiVersion.slot, "drawing"), isNotNull(aiVersion.chosenAt), versionShowable));
 
   const states: PageAiState[] = pages.map((p) => {
     const versions = current(

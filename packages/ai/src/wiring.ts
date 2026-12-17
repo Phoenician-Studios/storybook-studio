@@ -9,7 +9,7 @@ import type { TextModerationCategory } from "./moderation/categories";
 import type { TextClassifier } from "./moderation/classifier";
 import { createTextModerator } from "./moderation/textModerator";
 import { createGatewayImageClassifier } from "./moderation/image/classifier";
-import { createImageModerator, type ImageModerator } from "./moderation/image/moderator";
+import { createImageModerator, unavailableImageModerator, type ImageModerator } from "./moderation/image/moderator";
 import { createOutputModerator } from "./moderation/image/output";
 import type { AiProviderId, VendorTerms } from "./providers";
 
@@ -111,8 +111,10 @@ export function d1FlagRecorder(data: Pick<AiDataAccess, "recordAiModerationFlag"
 
 /**
  * The image moderator for this Worker (SS-107): the gateway classifier for
- * the signed, allowlisted vendor (none today: null) and the
- * `image-moderation` flag. Upload and drawing checks build it the same way.
+ * the signed, allowlisted vendor and the `image-moderation` flag. Null when
+ * no vendor is configured here (today, everywhere): then there is nothing to
+ * check with, so callers skip reading the image at all, and anything that
+ * must pass moderation stays hidden.
  */
 export function serverImageModerator(deps: {
   readonly env: Readonly<Record<string, unknown>>;
@@ -120,13 +122,14 @@ export function serverImageModerator(deps: {
   readonly fetch?: typeof fetch;
   readonly logger?: Logger;
   readonly registry?: Readonly<Record<AiProviderId, VendorTerms>>;
-}): ImageModerator {
+}): ImageModerator | null {
   const classifier = createGatewayImageClassifier({
     config: readAiGatewayConfig(deps.env),
     ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
     ...(deps.logger === undefined ? {} : { logger: deps.logger }),
     ...(deps.registry === undefined ? {} : { registry: deps.registry }),
   });
+  if (classifier === null) return null;
   return createImageModerator({ classifier, flags: deps.flags, ...(deps.logger === undefined ? {} : { logger: deps.logger }) });
 }
 
@@ -144,7 +147,7 @@ export function createServerAiClient(deps: ServerAiClientDeps): AiClient {
       deps.moderator ??
       createOutputModerator({
         text: createTextModerator({ classifier: deps.classifier ?? null }),
-        image: deps.imageModerator ?? serverImageModerator(deps),
+        image: deps.imageModerator ?? serverImageModerator(deps) ?? unavailableImageModerator,
       }),
     flagRecorder: d1FlagRecorder(deps.data),
     useRecorder: d1UseRecorder(deps.data),

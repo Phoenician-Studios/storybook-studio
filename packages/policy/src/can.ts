@@ -45,6 +45,7 @@ export const childDataActions: readonly Action[] = [
   "page.useParentWritingHelp",
   "aiUse.record",
   "aiModeration.flag",
+  "asset.moderate",
   "storyText.flag",
   "storyText.keepForPrivatePrint",
   "aiVersion.save",

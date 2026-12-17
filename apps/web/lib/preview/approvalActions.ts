@@ -16,6 +16,7 @@ import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { bookPreviewPathFor, withQueryParam } from "@/lib/grownUp/paths";
 import { errorName, serverLog } from "@/lib/log";
+import { releasePictureOptions } from "@/lib/moderation/server";
 
 // The parent approval gate's server actions (SS-96; docs/approval.md).
 //
@@ -90,7 +91,8 @@ async function approve(bookId: string, formData: FormData): Promise<ApproveActio
   if (field(formData, "looked") !== "yes") return "not_looked";
   const { db, media } = await getBindings();
   try {
-    await approveBook({ db, actor: parent }, media.bucket, bookId, trim);
+    const access = { db, actor: parent };
+    await approveBook(access, media.bucket, bookId, trim, await releasePictureOptions(access, parent.familyId, bookId));
     serverLog.log("info", "approval.approved", { product: trim });
     return "approved";
   } catch (error) {

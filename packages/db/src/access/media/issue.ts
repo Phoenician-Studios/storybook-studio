@@ -6,6 +6,7 @@ import { InvalidInputError } from "../errors";
 import { loadAssetResource, loadBookResource } from "../loaders";
 import { clock, type MediaContext } from "./context";
 import { newMediaKey, type AssetKind } from "./keys";
+import { moderationAllowsDisplay } from "./moderation";
 import { importSigningKey, signedUrlTtlMs, signGrant } from "./tokens";
 
 // Issuing signed URLs (SS-32). These are the only functions that mint media
@@ -46,15 +47,20 @@ export interface UploadTicket extends SignedUrl {
 
 /**
  * A short-lived URL to download one asset. Allowed only if the actor may
- * read the asset (asset.read), and only once its bytes have been uploaded.
+ * read the asset (asset.read), only once its bytes have been uploaded, and
+ * only while image moderation lets it be shown (SS-107: never a `held` or
+ * `blocked` image; staff use `issueReviewPictureUrl`).
  */
 export async function issueAssetDownloadUrl(ctx: AccessContext, media: MediaContext, assetId: string): Promise<SignedUrl> {
   const resource = await loadAssetResource(ctx.db, assetId);
   await authorize(ctx, "asset.read", resource, { type: "asset", id: assetId });
 
-  const [row] = await ctx.db.select({ key: asset.r2Key, status: asset.status }).from(asset).where(eq(asset.id, assetId));
+  const [row] = await ctx.db
+    .select({ key: asset.r2Key, status: asset.status, moderation: asset.moderationStatus })
+    .from(asset)
+    .where(eq(asset.id, assetId));
   if (!row) throw new Error("Asset disappeared after authorization");
-  if (row.status !== "ready") throw new InvalidInputError("asset");
+  if (row.status !== "ready" || !moderationAllowsDisplay(row.moderation)) throw new InvalidInputError("asset");
 
   const key = await importSigningKey(media.signingSecret);
   const exp = clock(media) + signedUrlTtlMs;
@@ -108,6 +114,9 @@ export async function createAssetUpload(
     contentType: input.contentType,
     byteSize: input.byteSize,
     deleteAfter: input.kind === "upload" ? new Date(now + rawUploadTtlMs) : null,
+    // SS-107: an upload (a photo of a paper drawing) is hidden until image
+    // moderation passes it. A canvas drawing starts `unchecked`.
+    moderationStatus: input.kind === "upload" ? "held" : "unchecked",
     ...creator,
   });
 
@@ -132,6 +141,19 @@ export async function signAssetDownload(media: MediaContext, assetId: string, r2
   const key = await importSigningKey(media.signingSecret);
   const exp = clock(media) + signedUrlTtlMs;
   const token = await signGrant(key, { op: "get", aid: assetId, key: r2Key, exp });
+  return { url: `${mediaPathPrefix}${token}`, expiresAt: new Date(exp) };
+}
+
+/**
+ * Sign a 5-minute download URL for staff review (SS-110, SS-107): it serves
+ * the image whatever its moderation state, so a reviewer can see a `held` or
+ * `blocked` one. Internal: only `issueReviewPictureUrl` calls it, after
+ * `staffReview.viewContext` and its audit row.
+ */
+export async function signReviewAssetDownload(media: MediaContext, assetId: string, r2Key: string): Promise<SignedUrl> {
+  const key = await importSigningKey(media.signingSecret);
+  const exp = clock(media) + signedUrlTtlMs;
+  const token = await signGrant(key, { op: "get", aid: assetId, key: r2Key, exp, rv: true });
   return { url: `${mediaPathPrefix}${token}`, expiresAt: new Date(exp) };
 }
 

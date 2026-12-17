@@ -58,10 +58,21 @@ async function logCall(actor: Actor, pageId: string, generatedAt: Date = at, fea
 
 async function freshVersion(actor: Actor = actors.childA, generatedAt: Date = at) {
   await logCall(actor, ids.childPage, generatedAt);
-  return saveAiVersion(as(actor), bucket, polish({ provenance: { feature: "magic_polish", provider: "synthetic", model: "synthetic-image-model", generatedAt } }));
+  return saveAndModerate(as(actor), bucket, polish({ provenance: { feature: "magic_polish", provider: "synthetic", model: "synthetic-image-model", generatedAt } }));
 }
 
 const versionRows = () => db.select().from(aiVersion);
+
+/**
+ * Save a version, then let image moderation pass it (SS-107): a new version
+ * is `held`, hidden until `moderateAsset` passes the stored image. The
+ * moderation step itself is tested in imageModeration.authz.test.ts.
+ */
+async function saveAndModerate(...args: Parameters<typeof saveAiVersion>) {
+  const v = await saveAiVersion(...args);
+  await db.update(asset).set({ moderationStatus: "passed" }).where(eq(asset.id, v.assetId));
+  return v;
+}
 
 beforeAll(async () => {
   ({ db, bucket, dispose } = await localD1());
@@ -119,15 +130,36 @@ describe("saveAiVersion: allowed", () => {
   });
 });
 
+describe("saveAiVersion: image moderation (SS-107)", () => {
+  it("a new version is held: not listed, not shown, not choosable, until moderation passes it", async () => {
+    await logCall(actors.childA, ids.childPage);
+    const v = await saveAiVersion(as(actors.childA), bucket, polish());
+    const [file] = await db.select({ s: asset.moderationStatus }).from(asset).where(eq(asset.id, v.assetId));
+    expect(file?.s).toBe("held");
+    const state = await listAiVersions(as(actors.childA), { pageId: ids.childPage, slot: "drawing" });
+    expect(state.versions.map((x) => x.id)).not.toContain(v.id);
+    await expect(chooseAiVersion(as(actors.childA), { pageId: ids.childPage, slot: "drawing", versionId: v.id })).rejects.toBeInstanceOf(InvalidInputError);
+  });
+
+  it("a chosen version that is later blocked stops being the page's picture: the original shows again", async () => {
+    const v = await freshVersion();
+    await chooseAiVersion(as(actors.childA), { pageId: ids.childPage, slot: "drawing", versionId: v.id });
+    await db.update(asset).set({ moderationStatus: "blocked" }).where(eq(asset.id, v.assetId));
+    const state = await getBookAiState(as(actors.childA), ids.bookA);
+    expect(state.pages.find((p) => p.pageId === ids.childPage)?.picture).toEqual({ kind: "original", assetId: original });
+    await keepOriginalDrawing(as(actors.childA), { pageId: ids.childPage, slot: "drawing" });
+  });
+});
+
 describe("saveAiVersion: denied and refused", () => {
   it("denies a non-contributing sibling, another family and staff, and stores nothing", async () => {
     await logCall(actors.childA, ids.childPage);
-    await expect(saveAiVersion(as(actors.siblingA), bucket, polish())).rejects.toMatchObject({ reason: "not_a_contributor" });
-    await expect(saveAiVersion(as(actors.childB), bucket, polish())).rejects.toMatchObject({ reason: "outside_family" });
-    await expect(saveAiVersion(as(actors.parentC), bucket, polish())).rejects.toMatchObject({ reason: "outside_family" });
-    await expect(saveAiVersion(as(admin), bucket, polish())).rejects.toMatchObject({ reason: "staff_not_allowed" });
-    await expect(saveAiVersion(as(retentionJob), bucket, polish())).rejects.toBeInstanceOf(AccessDeniedError);
-    await expect(saveAiVersion(as(actors.childA), bucket, polish({ pageId: "no-such-page" }))).rejects.toMatchObject({ reason: "not_found" });
+    await expect(saveAndModerate(as(actors.siblingA), bucket, polish())).rejects.toMatchObject({ reason: "not_a_contributor" });
+    await expect(saveAndModerate(as(actors.childB), bucket, polish())).rejects.toMatchObject({ reason: "outside_family" });
+    await expect(saveAndModerate(as(actors.parentC), bucket, polish())).rejects.toMatchObject({ reason: "outside_family" });
+    await expect(saveAndModerate(as(admin), bucket, polish())).rejects.toMatchObject({ reason: "staff_not_allowed" });
+    await expect(saveAndModerate(as(retentionJob), bucket, polish())).rejects.toBeInstanceOf(AccessDeniedError);
+    await expect(saveAndModerate(as(actors.childA), bucket, polish({ pageId: "no-such-page" }))).rejects.toMatchObject({ reason: "not_found" });
     expect(await versionRows()).toHaveLength(0);
   });
 
@@ -135,13 +167,13 @@ describe("saveAiVersion: denied and refused", () => {
     await logCall(actors.childA, ids.childPage);
     await revoke(db, ids.famA, "ai_features", ids.parentA);
     try {
-      await expect(saveAiVersion(as(actors.childA), bucket, polish())).rejects.toMatchObject({ reason: "consent_required" });
+      await expect(saveAndModerate(as(actors.childA), bucket, polish())).rejects.toMatchObject({ reason: "consent_required" });
     } finally {
       await grant(db, ids.famA, ["ai_features"], ids.parentA);
     }
     await revoke(db, ids.famA, "vpc", ids.parentA);
     try {
-      await expect(saveAiVersion(as(actors.parentA), bucket, polish())).rejects.toMatchObject({ reason: "consent_required" });
+      await expect(saveAndModerate(as(actors.parentA), bucket, polish())).rejects.toMatchObject({ reason: "consent_required" });
     } finally {
       await grant(db, ids.famA, ["vpc"], ids.parentA);
     }
@@ -150,20 +182,20 @@ describe("saveAiVersion: denied and refused", () => {
 
   it("refuses a version not made from the page's current original drawing (the child's own input comes first)", async () => {
     await logCall(actors.childA, ids.childPage);
-    await expect(saveAiVersion(as(actors.childA), bucket, polish({ sourceAssetId: otherOriginal }))).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(saveAndModerate(as(actors.childA), bucket, polish({ sourceAssetId: otherOriginal }))).rejects.toBeInstanceOf(InvalidInputError);
     await db.update(page).set({ drawingAssetId: "asset-upload-a" }).where(eq(page.id, ids.childPage));
-    await expect(saveAiVersion(as(actors.childA), bucket, polish({ sourceAssetId: "asset-upload-a" }))).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(saveAndModerate(as(actors.childA), bucket, polish({ sourceAssetId: "asset-upload-a" }))).rejects.toBeInstanceOf(InvalidInputError);
     await db.update(page).set({ drawingAssetId: null }).where(eq(page.id, ids.childPage));
-    await expect(saveAiVersion(as(actors.childA), bucket, polish())).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(saveAndModerate(as(actors.childA), bucket, polish())).rejects.toBeInstanceOf(InvalidInputError);
     expect(await versionRows()).toHaveLength(0);
   });
 
   it("refuses a version with no matching AI-use log row, so nothing unlogged reaches the book", async () => {
-    await expect(saveAiVersion(as(actors.childA), bucket, polish())).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(saveAndModerate(as(actors.childA), bucket, polish())).rejects.toBeInstanceOf(InvalidInputError);
     await logCall(actors.childA, ids.childPage, new Date(at.getTime() + 1000));
-    await expect(saveAiVersion(as(actors.childA), bucket, polish())).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(saveAndModerate(as(actors.childA), bucket, polish())).rejects.toBeInstanceOf(InvalidInputError);
     await logCall(actors.childA, ids.coAuthorPage);
-    await expect(saveAiVersion(as(actors.childA), bucket, polish())).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(saveAndModerate(as(actors.childA), bucket, polish())).rejects.toBeInstanceOf(InvalidInputError);
     expect(await versionRows()).toHaveLength(0);
   });
 
@@ -177,8 +209,8 @@ describe("saveAiVersion: denied and refused", () => {
       { image: { bytes: new ArrayBuffer(0), contentType: "image/png" } },
       { image: { bytes: syntheticPng(), contentType: "image/svg+xml" as never } },
     ];
-    for (const b of bad) await expect(saveAiVersion(as(actors.childA), bucket, polish(b))).rejects.toBeInstanceOf(InvalidInputError);
-    await expect(saveAiVersion(as(actors.childA), bucket, { ...polish(), chosen: true } as never)).rejects.toBeInstanceOf(InvalidInputError);
+    for (const b of bad) await expect(saveAndModerate(as(actors.childA), bucket, polish(b))).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(saveAndModerate(as(actors.childA), bucket, { ...polish(), chosen: true } as never)).rejects.toBeInstanceOf(InvalidInputError);
     expect(await versionRows()).toHaveLength(0);
   });
 });
@@ -262,7 +294,7 @@ describe("chooseAiVersion and keepOriginalDrawing (one-tap undo)", () => {
     await chooseAiVersion(as(actors.childA), { pageId: ids.childPage, slot: "drawing", versionId: v.id });
     const other = await (async () => {
       await logCall(actors.parentA, ids.coAuthorPage);
-      return saveAiVersion(as(actors.parentA), bucket, polish({ pageId: ids.coAuthorPage, sourceAssetId: otherOriginal }));
+      return saveAndModerate(as(actors.parentA), bucket, polish({ pageId: ids.coAuthorPage, sourceAssetId: otherOriginal }));
     })();
     await expect(chooseAiVersion(as(actors.childA), { pageId: ids.childPage, slot: "drawing", versionId: other.id })).rejects.toBeInstanceOf(InvalidInputError);
     await expect(chooseAiVersion(as(actors.childA), { pageId: ids.childPage, slot: "drawing", versionId: "no-such-version" })).rejects.toBeInstanceOf(InvalidInputError);
@@ -471,7 +503,7 @@ describe("deletion paths: book and child deletion take the AI versions", () => {
     await db.insert(page).values({ id: "p-v", bookId: "book-v", position: 0, text: "Synthetic", illustratorContributorId: "c-v", drawingAssetId: "orig-v" });
     const parentV = parent("parent-v", "fam-v");
     await recordAiUse(as(parentV), { pageId: "p-v", feature: "magic_polish", provider: "synthetic", model: "synthetic-image-model", occurredAt: at });
-    const v = await saveAiVersion(as(parentV), bucket, polish({ pageId: "p-v", sourceAssetId: "orig-v" }));
+    const v = await saveAndModerate(as(parentV), bucket, polish({ pageId: "p-v", sourceAssetId: "orig-v" }));
     const [file] = await db.select({ key: asset.r2Key }).from(asset).where(eq(asset.id, v.assetId));
 
     const pin = parent("parent-v", "fam-v", true);

@@ -1,4 +1,4 @@
-import { issueAssetDownloadUrl, listPageVersions, type AccessContext, type MediaContext } from "@storybook-studio/db/access";
+import { InvalidInputError, issueAssetDownloadUrl, listPageVersions, type AccessContext, type MediaContext } from "@storybook-studio/db/access";
 import type { PageVersionItem } from "@/components/editor/PageHistory";
 
 // Server-only: a page's saved versions (SS-76) as the editor's history panel
@@ -26,9 +26,19 @@ export async function loadPageHistory(access: AccessContext, media: MediaContext
       reason: v.reason,
       when: timeAgo(v.savedAt, now),
       text: v.text,
-      imageUrl: v.drawingAssetId === null ? null : (await issueAssetDownloadUrl(access, media, v.drawingAssetId)).url,
+      imageUrl: v.drawingAssetId === null ? null : await urlOrNone(access, media, v.drawingAssetId),
       canRestore: v.canRestore,
     });
   }
   return items;
+}
+
+/** A drawing image moderation hides (SS-107) shows as no picture. */
+async function urlOrNone(access: AccessContext, media: MediaContext, assetId: string): Promise<string | null> {
+  try {
+    return (await issueAssetDownloadUrl(access, media, assetId)).url;
+  } catch (error) {
+    if (error instanceof InvalidInputError) return null;
+    throw error;
+  }
 }

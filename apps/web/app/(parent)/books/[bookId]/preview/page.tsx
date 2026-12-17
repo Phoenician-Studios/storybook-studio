@@ -21,6 +21,7 @@ import { PreflightChecks } from "@/components/preview/PreflightChecks";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { bookPreviewPathFor } from "@/lib/grownUp/paths";
+import { releasePictureOptions } from "@/lib/moderation/server";
 
 export const metadata: Metadata = { title: "Print checks" };
 
@@ -92,7 +93,7 @@ export default async function BookPreviewPage({
   let preflight: BookPreflightView | null = null;
   if (pin.unlocked && parent.grownUpPinVerified) {
     try {
-      check = await checkBookForRelease(ctx, bookId, "book.approve");
+      check = await checkBookForRelease(ctx, bookId, "book.approve", await releasePictureOptions(ctx, parent.familyId, bookId));
       preflight = await getBookPreflight(ctx, media.bucket, bookId, trim);
     } catch (error) {
       // The gate closed in between: ask for the PIN again.

@@ -10,6 +10,7 @@ import { newMediaKey } from "./media/keys";
 import { notOnLegalHold } from "./childDeletion";
 import { purgeQueuedMedia, queueAssetMedia } from "./media/purge";
 import { loggedCreditFeatures } from "./aiVersions";
+import { hiddenPictureInBook } from "./media/moderation";
 import { shownPictures } from "./shownPictures";
 import { keptForPrivatePrint, openBookFlagsWhere } from "./storyText";
 
@@ -46,6 +47,8 @@ export const printRenderBlockReasons = [
   "legal_hold",
   "job_closed",
   "book_missing",
+  /** SS-107: a page or the cover shows an image moderation holds or blocked. */
+  "picture_hidden",
 ] as const;
 export type PrintRenderBlockReason = (typeof printRenderBlockReasons)[number];
 
@@ -70,7 +73,8 @@ function renderGate(bookId: string): SQL {
         AND gb.status IN ('approved', 'printed')
         AND gb.review_hold IS NULL
         AND NOT gf.legal_hold)
-    AND NOT EXISTS (SELECT 1 FROM ${moderationFlag} WHERE ${openBookFlagsWhere(bookId)} AND NOT ${keptForPrivatePrint})`;
+    AND NOT EXISTS (SELECT 1 FROM ${moderationFlag} WHERE ${openBookFlagsWhere(bookId)} AND NOT ${keptForPrivatePrint})
+    AND NOT ${hiddenPictureInBook(bookId)}`;
 }
 
 /** Which part of the gate fails, for the log. Read after the gated write refused. */
@@ -84,6 +88,8 @@ async function blockReason(ctx: AccessContext, bookId: string): Promise<PrintRen
   if (row.legalHold) return "legal_hold";
   if (row.hold !== null) return "review_hold";
   if (!printableBookStatuses.some((s) => s === row.status)) return "not_approved";
+  const [hidden] = await ctx.db.select({ id: book.id }).from(book).where(and(eq(book.id, bookId), hiddenPictureInBook(bookId)));
+  if (hidden) return "picture_hidden";
   return "flagged";
 }
 

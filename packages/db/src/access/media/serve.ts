@@ -1,8 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { asset, mediaDeletion } from "../../schema";
 import type { Database } from "../db";
 import { loadFamilyScope } from "../loaders";
 import { clock, type MediaContext } from "./context";
+import { displayableModerationStatuses } from "./moderation";
 import { purgeQueuedMedia } from "./purge";
 import { importSigningKey, verifyToken } from "./tokens";
 
@@ -26,7 +27,12 @@ export type MediaUpload = { readonly ok: true; readonly assetId: string } | Medi
 
 const notFound = (reason: string): MediaRefusal => ({ ok: false, status: 404, reason });
 
-/** Stream the object a `get` token names, if the token is valid and the asset still exists. */
+/**
+ * Stream the object a `get` token names, if the token is valid, the asset
+ * still exists and image moderation lets it be shown (SS-107: re-checked on
+ * every request, so an image blocked after its URL was issued stops being
+ * served at once). Only a staff review grant serves a hidden image.
+ */
 export async function readSignedMedia(db: Database, media: MediaContext, token: string): Promise<MediaDownload> {
   const key = await importSigningKey(media.signingSecret);
   const verified = await verifyToken(key, token, clock(media));
@@ -37,7 +43,14 @@ export async function readSignedMedia(db: Database, media: MediaContext, token: 
   const [row] = await db
     .select({ contentType: asset.contentType })
     .from(asset)
-    .where(and(eq(asset.id, grant.aid), eq(asset.r2Key, grant.key), eq(asset.status, "ready")));
+    .where(
+      and(
+        eq(asset.id, grant.aid),
+        eq(asset.r2Key, grant.key),
+        eq(asset.status, "ready"),
+        grant.rv === true ? undefined : inArray(asset.moderationStatus, [...displayableModerationStatuses]),
+      ),
+    );
   if (!row) return notFound("asset_gone");
 
   const object = await media.bucket.get(grant.key);

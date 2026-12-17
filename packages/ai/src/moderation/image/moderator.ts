@@ -46,11 +46,18 @@ export interface ImageModerationScope {
 
 export interface ImageModerator {
   check(image: ImageToModerate, scope: ImageModerationScope): Promise<ImageModerationResult>;
+  /**
+   * True when moderation is switched on for this family: a signed vendor is
+   * wired and the `image-moderation` flag is on. Then the release gate needs
+   * every picture in the book checked and passed (SS-107). Any failure: false.
+   */
+  enabledFor(scope: ImageModerationScope): Promise<boolean>;
 }
 
-/** The moderator when nothing is configured: nothing passes. */
+/** The moderator when nothing is configured: nothing passes, and it is never on. */
 export const unavailableImageModerator: ImageModerator = {
   check: async () => ({ outcome: "unavailable", reason: "not_configured" }),
+  enabledFor: async () => false,
 };
 
 const signatures: Readonly<Record<ModeratedImageType, (b: Uint8Array) => boolean>> = {
@@ -72,20 +79,25 @@ export function createImageModerator(deps: ImageModeratorDeps): ImageModerator {
     return { outcome: "unavailable", reason };
   }
 
+  async function flagOn(scope: ImageModerationScope): Promise<boolean> {
+    const flags = deps.flags;
+    if (flags === null) return false;
+    try {
+      return (await flags.isEnabled(imageModerationFlag, scope.familyId)) === true;
+    } catch (error) {
+      log.log("error", "image_moderation.flag_failed", { error: errorName(error) });
+      return false;
+    }
+  }
+
   return {
+    async enabledFor(scope) {
+      return deps.classifier !== null && (await flagOn(scope));
+    },
     async check(image, scope) {
       const classifier = deps.classifier;
       if (classifier === null) return unavailable("not_configured");
-      const flags = deps.flags;
-      if (flags === null) return unavailable("switched_off");
-      let on = false;
-      try {
-        on = (await flags.isEnabled(imageModerationFlag, scope.familyId)) === true;
-      } catch (error) {
-        log.log("error", "image_moderation.flag_failed", { error: errorName(error) });
-        on = false;
-      }
-      if (!on) return unavailable("switched_off");
+      if (!(await flagOn(scope))) return unavailable("switched_off");
 
       const type = image.contentType.split(";")[0]?.trim().toLowerCase() ?? "";
       if (!isModeratedType(type) || !(image.bytes instanceof Uint8Array) || !signatures[type](image.bytes)) {

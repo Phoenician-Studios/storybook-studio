@@ -1,11 +1,13 @@
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { aiVersion, asset } from "../schema";
 import type { Database } from "./db";
+import { displayableModerationStatuses } from "./media/moderation";
 
 // The picture each page shows (SS-86): a chosen AI version made from the
 // page's current original, else the original drawing. Print (SS-97) and
-// preflight (SS-95) both place pictures by this rule. Internal: callers
-// authorize first.
+// preflight (SS-95) both place pictures by this rule. A chosen version that
+// image moderation hides (SS-107) doesn't count. Internal: callers authorize
+// first.
 
 export interface PageDrawingRef {
   readonly id: string;
@@ -31,7 +33,15 @@ export async function shownPictures(db: Database, pages: readonly PageDrawingRef
           .select({ pageId: aiVersion.pageId, sourceAssetId: aiVersion.sourceAssetId, key: asset.r2Key, contentType: asset.contentType })
           .from(aiVersion)
           .innerJoin(asset, eq(asset.id, aiVersion.assetId))
-          .where(and(inArray(aiVersion.pageId, pageIds), eq(aiVersion.slot, "drawing"), isNotNull(aiVersion.chosenAt)));
+          .where(
+            and(
+              inArray(aiVersion.pageId, pageIds),
+              eq(aiVersion.slot, "drawing"),
+              isNotNull(aiVersion.chosenAt),
+              // SS-107: a version image moderation hides is never the page's picture.
+              inArray(asset.moderationStatus, [...displayableModerationStatuses]),
+            ),
+          );
   return pages.map((p) => {
     const version = chosen.find((v) => v.pageId === p.id && v.sourceAssetId !== null && v.sourceAssetId === p.drawingAssetId);
     if (version) return { key: version.key, contentType: version.contentType, ai: true };

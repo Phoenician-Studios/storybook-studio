@@ -10,6 +10,7 @@ import { isExportKey, newExportKey } from "./media/keys";
 import { purgeQueuedMedia } from "./media/purge";
 import { importSigningKey, signGrant, signedUrlTtlMs, verifyToken } from "./media/tokens";
 import { loadPrintBookContent, type PrintBookContent } from "./printRender";
+import { hiddenPictureInBook, type ReleasePictureOptions } from "./media/moderation";
 import { keptForPrivatePrint, openBookFlagsWhere } from "./storyText";
 
 // The parent's PDF of an approved book (SS-104; product plan §5 Digital, §7
@@ -85,7 +86,8 @@ function pdfGate(bookId: string | SQL, revision: number | SQL): SQL {
       AND gb.status IN ('approved', 'printed')
       AND gb.review_hold IS NULL
       AND gb.content_revision = ${revision})
-    AND NOT EXISTS (SELECT 1 FROM ${moderationFlag} WHERE ${openBookFlagsWhere(bookId)} AND NOT ${keptForPrivatePrint})`;
+    AND NOT EXISTS (SELECT 1 FROM ${moderationFlag} WHERE ${openBookFlagsWhere(bookId)} AND NOT ${keptForPrivatePrint})
+    AND NOT ${hiddenPictureInBook(bookId)}`;
 }
 
 async function gateHolds(ctx: AccessContext, bookId: string, revision: number): Promise<boolean> {
@@ -150,11 +152,22 @@ export type BookPdfRequest =
  * `BookPdfUnavailableError` when the book isn't approved or is held, and
  * `BookPdfRateLimitedError` after `bookPdfRequestsPerDay` in 24 hours.
  */
-export async function requestBookPdf(ctx: AccessContext, bucket: MediaBucket, bookId: string, nowMs: number = Date.now()): Promise<BookPdfRequest> {
+export async function requestBookPdf(
+  ctx: AccessContext,
+  bucket: MediaBucket,
+  bookId: string,
+  nowMs: number = Date.now(),
+  options: ReleasePictureOptions = {},
+): Promise<BookPdfRequest> {
   const { revision } = await authorizeDownload(ctx, bookId);
   const parent = parentOf(ctx);
   const now = new Date(nowMs);
   if (!(await gateHolds(ctx, bookId, revision))) throw new BookPdfUnavailableError();
+  // SS-107: while moderation is on for the family, every picture must have passed it.
+  if (options.picturesMustPass === true) {
+    const [held] = await ctx.db.select({ id: book.id }).from(book).where(and(eq(book.id, bookId), hiddenPictureInBook(bookId, options)));
+    if (held) throw new BookPdfUnavailableError();
+  }
 
   const existing = await currentRow(ctx, bookId, revision, now);
   if (existing?.status === "ready") return { kind: "ready" };

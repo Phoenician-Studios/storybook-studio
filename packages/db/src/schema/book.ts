@@ -11,6 +11,7 @@ import {
 import { id, oneOf, timestamp, timestamps } from "./columns";
 import {
   assetKinds,
+  assetModerationStatuses,
   assetStatuses,
   bookModes,
   bookStatuses,
@@ -115,6 +116,10 @@ export const asset = sqliteTable(
     createdAt: timestamp("created_at")
       .notNull()
       .$defaultFn(() => new Date()),
+    /** Image moderation (SS-107). See `assetModerationStatuses`. Never holds what was found, only this state. */
+    moderationStatus: text("moderation_status", { enum: assetModerationStatuses }).notNull().default("unchecked"),
+    /** When moderation last decided (passed or blocked), else null. */
+    moderatedAt: timestamp("moderated_at"),
   },
   (t) => [
     index("asset_family_idx").on(t.familyId),
@@ -122,6 +127,7 @@ export const asset = sqliteTable(
     index("asset_delete_after_idx").on(t.deleteAfter),
     check("asset_kind_check", oneOf(t.kind, assetKinds)),
     check("asset_status_check", oneOf(t.status, assetStatuses)),
+    check("asset_moderation_status_check", oneOf(t.moderationStatus, assetModerationStatuses)),
     check("asset_byte_size_check", sql`${t.byteSize} is null or ${t.byteSize} >= 0`),
   ],
 );

@@ -9,6 +9,7 @@ import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
 import { loadBookResource } from "./loaders";
 import type { MediaBucket } from "./media/context";
+import { hiddenPictureInBook, type ReleasePictureOptions } from "./media/moderation";
 import { parentKeepRefusal } from "./reviewRules";
 import {
   authorizeFlagging,
@@ -127,9 +128,14 @@ export class BookNeedsReviewError extends Error {
  * the book may be released for `action`. Authorized as `action` itself
  * (the parent approval gate, with the grown-up PIN).
  */
-export async function checkBookForRelease(ctx: AccessContext, bookId: string, action: ReleaseAction): Promise<ReleaseCheck> {
+export async function checkBookForRelease(
+  ctx: AccessContext,
+  bookId: string,
+  action: ReleaseAction,
+  options: ReleasePictureOptions = {},
+): Promise<ReleaseCheck> {
   const resource = await authorizeRelease(ctx, bookId, action);
-  return scanForRelease(ctx, resource, bookId, action);
+  return scanForRelease(ctx, resource, bookId, action, options);
 }
 
 async function authorizeRelease(ctx: AccessContext, bookId: string, action: ReleaseAction): Promise<BookResource> {
@@ -139,7 +145,13 @@ async function authorizeRelease(ctx: AccessContext, bookId: string, action: Rele
   return resource;
 }
 
-async function scanForRelease(ctx: AccessContext, resource: BookResource, bookId: string, action: ReleaseAction): Promise<ReleaseCheck> {
+async function scanForRelease(
+  ctx: AccessContext,
+  resource: BookResource,
+  bookId: string,
+  action: ReleaseAction,
+  options: ReleasePictureOptions = {},
+): Promise<ReleaseCheck> {
   await authorizeFlagging(ctx, resource, bookId);
 
   const familyId = resource.family.familyId;
@@ -166,10 +178,10 @@ async function scanForRelease(ctx: AccessContext, resource: BookResource, bookId
   const [first, ...rest] = statements;
   if (first !== undefined) await ctx.db.batch([first, ...rest]);
 
-  return openFlagsCheck(ctx, bookId, releaseKindOf(action));
+  return openFlagsCheck(ctx, bookId, releaseKindOf(action), options);
 }
 
-async function openFlagsCheck(ctx: AccessContext, bookId: string, kind: ReleaseKind): Promise<ReleaseCheck> {
+async function openFlagsCheck(ctx: AccessContext, bookId: string, kind: ReleaseKind, options: ReleasePictureOptions): Promise<ReleaseCheck> {
   const [open, [held]] = await ctx.db.batch([
     ctx.db
       .select({
@@ -184,9 +196,19 @@ async function openFlagsCheck(ctx: AccessContext, bookId: string, kind: ReleaseK
       })
       .from(moderationFlag)
       .where(openBookFlagsWhere(bookId)),
-    ctx.db.select({ hold: book.reviewHold, heldBy: book.reviewHoldBy, twoReviewers: book.reviewHoldTwoReviewers }).from(book).where(eq(book.id, bookId)),
+    ctx.db
+      .select({
+        hold: book.reviewHold,
+        heldBy: book.reviewHoldBy,
+        twoReviewers: book.reviewHoldTwoReviewers,
+        hiddenPicture: sql<number>`${hiddenPictureInBook(bookId, options)}`,
+      })
+      .from(book)
+      .where(eq(book.id, bookId)),
   ]);
-  const onHold = held?.hold !== null && held?.hold !== undefined;
+  // SS-107: a picture image moderation holds or blocked holds the book like
+  // a review hold, with the same generic "being checked" message.
+  const onHold = (held?.hold !== null && held?.hold !== undefined) || Boolean(held?.hiddenPicture);
 
   const spots = open.filter((f) => f.source === "text_filter" && f.category === "personal_info" && f.field !== null);
   const requested = open.filter((f) => f.decision === "change_requested" && !spots.includes(f));
@@ -266,7 +288,13 @@ export async function submitBookForReview(ctx: AccessContext, bookId: string): P
  * changes nothing. The format is the one the parent looked at; checkout runs
  * the print checks again for the format ordered.
  */
-export async function approveBook(ctx: AccessContext, bucket: MediaBucket, bookId: string, product: PrintProduct): Promise<BookView> {
+export async function approveBook(
+  ctx: AccessContext,
+  bucket: MediaBucket,
+  bookId: string,
+  product: PrintProduct,
+  options: ReleasePictureOptions = {},
+): Promise<BookView> {
   const resource = await authorizeRelease(ctx, bookId, "book.approve");
   // The revision is read before anything is checked, so an edit that lands
   // during the checks below makes the approving write miss.
@@ -274,7 +302,7 @@ export async function approveBook(ctx: AccessContext, bucket: MediaBucket, bookI
   if (!before) throw new Error("Book disappeared after authorization");
   if (before.status === "approved") return getBook(ctx, bookId);
   if (before.status !== "review") throw new InvalidInputError("status");
-  const check = await scanForRelease(ctx, resource, bookId, "book.approve");
+  const check = await scanForRelease(ctx, resource, bookId, "book.approve", options);
   if (!check.cleared) throw new BookNeedsReviewError(check);
   const preflight = await getBookPreflight(ctx, bucket, bookId, product);
   if (!preflight.result.approvable) throw new BookNotPrintReadyError(preflight.result);
@@ -298,6 +326,8 @@ export async function approveBook(ctx: AccessContext, bucket: MediaBucket, bookI
           // Approving is the private-print release: a flag the parent kept for
           // these words doesn't hold it (SS-173), re-checked here in SQL.
           sql`NOT EXISTS (SELECT 1 FROM ${moderationFlag} WHERE ${holdingFlagsWhere(bookId, "private_print")})`,
+          // SS-107: no picture image moderation holds or blocked (or, while it is on, left unchecked).
+          sql`NOT ${hiddenPictureInBook(bookId, options)}`,
         ),
       )
       .returning({ id: book.id }),
@@ -312,7 +342,7 @@ export async function approveBook(ctx: AccessContext, bucket: MediaBucket, bookI
     if (after?.status === "approved") return getBook(ctx, bookId);
     if (after?.status !== "review") throw new InvalidInputError("status");
     if (after.revision !== before.revision) throw new BookChangedError();
-    throw new BookNeedsReviewError(await openFlagsCheck(ctx, bookId, "private_print"));
+    throw new BookNeedsReviewError(await openFlagsCheck(ctx, bookId, "private_print", options));
   }
   return getBook(ctx, bookId);
 }

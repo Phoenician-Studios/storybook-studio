@@ -1,0 +1,296 @@
+import type { Actor } from "@storybook-studio/policy";
+import { and, desc, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  AccessDeniedError,
+  checkBookForRelease,
+  createAssetUpload,
+  decideReviewItem,
+  InvalidInputError,
+  issueAssetDownloadUrl,
+  issueReviewPictureUrl,
+  moderateAsset,
+  moderateBookPictures,
+  moderationAllowsDisplay,
+  readSignedMedia,
+  type AccessContext,
+  type AssetImageModerator,
+  type Database,
+  type MediaBucket,
+  type MediaContext,
+} from "../../src/access";
+import { asset, auditLog, book, cover, moderationFlag, page } from "../../src/schema";
+import { localD1 } from "./d1";
+import { actors, ids, parent, seed } from "./seed";
+
+// Image moderation of stored assets (SS-107), against a local D1 and R2: who
+// may run it, what each outcome does, that hidden images are never served to
+// the family (only to staff, through the review queue), that a hidden
+// picture holds the book's release, and that a reviewer's approval shows it
+// again. The moderator is a test double: no vendor is called. The "images"
+// are a few synthetic bytes with a PNG signature. Synthetic data only.
+
+let db: Database;
+let bucket: MediaBucket;
+let dispose: () => Promise<void>;
+
+const secret = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+const media = (): MediaContext => ({ bucket, signingSecret: secret });
+const as = (actor: Actor): AccessContext => ({ db, actor });
+
+const bookM = "book-moderation";
+const pageM = "page-moderation";
+const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7, 7]);
+const staff1: Actor = { kind: "admin", staffId: "staff-1" };
+
+/** A moderator double that answers the same thing every time and counts its calls. */
+function moderatorSaying(answer: Awaited<ReturnType<AssetImageModerator["check"]>>): AssetImageModerator & { calls: { familyId: string }[] } {
+  const calls: { familyId: string }[] = [];
+  return {
+    calls,
+    check: async (_image, scope) => {
+      calls.push(scope);
+      return answer;
+    },
+  };
+}
+const passing = () => moderatorSaying({ outcome: "passed" });
+const off = () => moderatorSaying({ outcome: "unavailable", reason: "switched_off" });
+const flagging = (category = "violence") => moderatorSaying({ outcome: "flagged", category, severity: "medium" });
+
+let n = 0;
+/** A ready image in book M made by child A, stored in the local R2. */
+async function storedImage(opts: { kind?: "drawing" | "upload"; moderation?: "unchecked" | "held"; bookId?: string | null; byteSize?: number; onPage?: boolean } = {}) {
+  n += 1;
+  const id = crypto.randomUUID();
+  const r2Key = `media/${crypto.randomUUID()}`;
+  await bucket.put(r2Key, pngBytes.buffer.slice(0), { httpMetadata: { contentType: "image/png" }, onlyIf: { etagDoesNotMatch: "*" } });
+  await db.insert(asset).values({
+    id,
+    familyId: ids.famA,
+    bookId: opts.bookId === undefined ? bookM : opts.bookId,
+    kind: opts.kind ?? "drawing",
+    status: "ready",
+    r2Key,
+    contentType: "image/png",
+    byteSize: opts.byteSize ?? pngBytes.byteLength,
+    createdByChildProfileId: ids.childA,
+    moderationStatus: opts.moderation ?? "unchecked",
+  });
+  if (opts.onPage) await db.update(page).set({ drawingAssetId: id }).where(eq(page.id, pageM));
+  return id;
+}
+
+async function statusOf(assetId: string) {
+  const [row] = await db.select({ s: asset.moderationStatus, at: asset.moderatedAt }).from(asset).where(eq(asset.id, assetId));
+  return row;
+}
+
+async function imageFlags(assetId: string) {
+  return db.select().from(moderationFlag).where(and(eq(moderationFlag.assetId, assetId), eq(moderationFlag.source, "image_moderation")));
+}
+
+function tokenOf(url: string): string {
+  return url.slice("/media/".length);
+}
+
+beforeAll(async () => {
+  ({ db, bucket, dispose } = await localD1());
+  await seed(db);
+  await db.insert(book).values({ id: bookM, familyId: ids.famA, title: "Synthetic Moderation Book", mode: "kid" });
+  await db.insert(page).values({ id: pageM, bookId: bookM, position: 0, text: "Synthetic words" });
+});
+
+afterAll(async () => {
+  await dispose();
+});
+
+describe("moderationAllowsDisplay", () => {
+  it("shows passed and (for now) unchecked images; never held or blocked ones", () => {
+    expect(moderationAllowsDisplay("passed")).toBe(true);
+    expect(moderationAllowsDisplay("unchecked")).toBe(true);
+    expect(moderationAllowsDisplay("held")).toBe(false);
+    expect(moderationAllowsDisplay("blocked")).toBe(false);
+  });
+});
+
+describe("moderateAsset: allowed", () => {
+  it("the child who made it: a pass marks it passed; the moderator gets the family only for the flag, nothing else", async () => {
+    const id = await storedImage();
+    const moderator = passing();
+    await expect(moderateAsset(as(actors.childA), media(), moderator, id)).resolves.toEqual({ status: "passed" });
+    expect(await statusOf(id)).toMatchObject({ s: "passed" });
+    expect(moderator.calls).toEqual([{ familyId: ids.famA }]);
+  });
+
+  it("the family's parent; an already-decided image isn't checked again", async () => {
+    const id = await storedImage();
+    await moderateAsset(as(actors.parentA), media(), passing(), id);
+    const again = flagging();
+    await expect(moderateAsset(as(actors.parentA), media(), again, id)).resolves.toEqual({ status: "passed" });
+    expect(again.calls).toHaveLength(0);
+  });
+
+  it("while moderation is switched off nothing changes: a canvas drawing stays unchecked and shown, an upload stays held and hidden", async () => {
+    const drawing = await storedImage();
+    await expect(moderateAsset(as(actors.childA), media(), off(), drawing)).resolves.toEqual({ status: "unchecked" });
+    await expect(issueAssetDownloadUrl(as(actors.childA), media(), drawing)).resolves.toMatchObject({ url: expect.stringMatching(/^\/media\//) });
+
+    const upload = await storedImage({ kind: "upload", moderation: "held" });
+    await expect(moderateAsset(as(actors.childA), media(), off(), upload)).resolves.toEqual({ status: "held" });
+    await expect(issueAssetDownloadUrl(as(actors.childA), media(), upload)).rejects.toBeInstanceOf(InvalidInputError);
+    expect(await imageFlags(upload)).toHaveLength(0);
+  });
+
+  it("a held upload that passes is shown", async () => {
+    const upload = await storedImage({ kind: "upload", moderation: "held" });
+    await moderateAsset(as(actors.childA), media(), passing(), upload);
+    await expect(issueAssetDownloadUrl(as(actors.childA), media(), upload)).resolves.toBeDefined();
+  });
+
+  it("an image too big to check isn't read or sent, and isn't passed", async () => {
+    const id = await storedImage({ moderation: "held", byteSize: 5 * 1024 * 1024 });
+    const moderator = passing();
+    await expect(moderateAsset(as(actors.childA), media(), moderator, id)).resolves.toEqual({ status: "held" });
+    expect(moderator.calls).toHaveLength(0);
+  });
+});
+
+describe("moderateAsset: flagged images are hidden and go to the review queue", () => {
+  it("blocks it, files one open flag (category, asset, page, book; no content), and stops serving it at once", async () => {
+    const id = await storedImage({ onPage: true });
+    const before = await issueAssetDownloadUrl(as(actors.parentA), media(), id);
+    await expect(moderateAsset(as(actors.childA), media(), flagging("violence"), id)).resolves.toEqual({ status: "blocked" });
+
+    const flags = await imageFlags(id);
+    expect(flags).toHaveLength(1);
+    expect(flags[0]).toMatchObject({ familyId: ids.famA, bookId: bookM, pageId: pageM, assetId: id, category: "violence", status: "open", aiFeature: null, field: null });
+
+    await expect(issueAssetDownloadUrl(as(actors.parentA), media(), id)).rejects.toBeInstanceOf(InvalidInputError);
+    // A URL issued before the block stops working: every request re-reads the row.
+    await expect(readSignedMedia(db, media(), tokenOf(before.url))).resolves.toMatchObject({ ok: false, status: 404 });
+
+    // Running it again files no second flag.
+    await moderateAsset(as(actors.parentA), media(), flagging("violence"), id);
+    expect(await imageFlags(id)).toHaveLength(1);
+  });
+
+  it("a category moderation doesn't know is filed as unsafe_image", async () => {
+    const id = await storedImage();
+    await moderateAsset(as(actors.childA), media(), flagging("something_new"), id);
+    expect((await imageFlags(id))[0]).toMatchObject({ category: "unsafe_image", pageId: null });
+  });
+
+  it("a hidden picture holds the book's release (generic 'being checked', never the category)", async () => {
+    // The page from the first flagged test still shows a blocked drawing, and its flag is open.
+    const check = await checkBookForRelease(as(parent(ids.parentA, ids.famA, true)), bookM, "book.approve");
+    expect(check).toMatchObject({ cleared: false, otherReview: true });
+    expect(JSON.stringify(check)).not.toContain("violence");
+  });
+
+  it("a held cover picture holds the release too, even with no flag", async () => {
+    await db.insert(book).values({ id: "book-cover-held", familyId: ids.famA, title: "Synthetic Cover Book", mode: "kid" });
+    const id = await storedImage({ kind: "upload", moderation: "held", bookId: "book-cover-held" });
+    await db.insert(cover).values({ bookId: "book-cover-held", title: "Synthetic", frontImageAssetId: id });
+    const check = await checkBookForRelease(as(parent(ids.parentA, ids.famA, true)), "book-cover-held", "book.approve");
+    expect(check).toMatchObject({ cleared: false, otherReview: true });
+  });
+});
+
+describe("staff review of a flagged image", () => {
+  it("a reviewer sees the hidden image through the queue only (audited); approving shows it to the family again", async () => {
+    const id = await storedImage();
+    await moderateAsset(as(actors.childA), media(), flagging("hate"), id);
+    const [flag] = await imageFlags(id);
+    if (!flag) throw new Error("expected a flag");
+
+    const signed = await issueReviewPictureUrl(as(staff1), media(), { kind: "flag", flagId: flag.id }, id);
+    const served = await readSignedMedia(db, media(), tokenOf(signed.url));
+    expect(served).toMatchObject({ ok: true, contentType: "image/png" });
+    const [audit] = await db.select().from(auditLog).where(eq(auditLog.action, "staffReview.viewContext")).orderBy(desc(auditLog.occurredAt)).limit(1);
+    expect(audit).toMatchObject({ familyId: null, actorId: "staff-1" });
+
+    await decideReviewItem(as(staff1), { kind: "flag", flagId: flag.id, decision: "approve", reasonCode: "no_issue_found" });
+    expect(await statusOf(id)).toMatchObject({ s: "passed" });
+    await expect(issueAssetDownloadUrl(as(actors.parentA), media(), id)).resolves.toBeDefined();
+  });
+
+  it("blocking keeps it hidden", async () => {
+    const id = await storedImage();
+    await moderateAsset(as(actors.childA), media(), flagging("violence"), id);
+    const [flag] = await imageFlags(id);
+    if (!flag) throw new Error("expected a flag");
+    await decideReviewItem(as(staff1), { kind: "flag", flagId: flag.id, decision: "block", reasonCode: "unsafe_content" });
+    expect(await statusOf(id)).toMatchObject({ s: "blocked" });
+    await expect(issueAssetDownloadUrl(as(actors.parentA), media(), id)).rejects.toBeInstanceOf(InvalidInputError);
+  });
+});
+
+describe("while moderation is on: every picture must have passed (option A, the user's decision)", () => {
+  const bookOn = "book-moderation-on";
+  const pageOn = "page-moderation-on";
+  const pinParent = () => parent(ids.parentA, ids.famA, true);
+
+  it("an unchecked drawing (saved before the switch-on) holds the release only when pictures must pass", async () => {
+    await db.insert(book).values({ id: bookOn, familyId: ids.famA, title: "Synthetic Switch-on Book", mode: "kid" });
+    const id = await storedImage({ bookId: bookOn });
+    await db.insert(page).values({ id: pageOn, bookId: bookOn, position: 0, text: "Synthetic words", drawingAssetId: id });
+    expect(await checkBookForRelease(as(pinParent()), bookOn, "book.approve")).toMatchObject({ cleared: true });
+    expect(await checkBookForRelease(as(pinParent()), bookOn, "book.approve", { picturesMustPass: true })).toMatchObject({ cleared: false, otherReview: true });
+  });
+
+  it("moderateBookPictures checks the book's unchecked pictures; a failed or switched-off check leaves them holding it", async () => {
+    await expect(moderateBookPictures(as(pinParent()), media(), off(), bookOn)).resolves.toEqual({ notPassed: 1 });
+    const moderator = passing();
+    await expect(moderateBookPictures(as(pinParent()), media(), moderator, bookOn)).resolves.toEqual({ notPassed: 0 });
+    expect(moderator.calls).toHaveLength(1);
+    expect(await checkBookForRelease(as(pinParent()), bookOn, "book.approve", { picturesMustPass: true })).toMatchObject({ cleared: true });
+    // Already passed: nothing is sent again.
+    const again = passing();
+    await expect(moderateBookPictures(as(pinParent()), media(), again, bookOn)).resolves.toEqual({ notPassed: 0 });
+    expect(again.calls).toHaveLength(0);
+  });
+
+  it("denied: another family's parent, staff, and a missing book look alike", async () => {
+    for (const actor of [actors.parentC, staff1]) {
+      await expect(moderateBookPictures(as(actor), media(), passing(), bookOn)).rejects.toBeInstanceOf(AccessDeniedError);
+    }
+    await expect(moderateBookPictures(as(pinParent()), media(), passing(), "no-such-book")).rejects.toBeInstanceOf(AccessDeniedError);
+  });
+});
+
+describe("moderateAsset: denied", () => {
+  async function expectDenied(actor: Actor, reason: string) {
+    const id = await storedImage();
+    const moderator = passing();
+    const error = await moderateAsset(as(actor), media(), moderator, id).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(AccessDeniedError);
+    expect((error as AccessDeniedError).reason).toBe(reason);
+    expect(moderator.calls).toHaveLength(0);
+    expect(await statusOf(id)).toMatchObject({ s: "unchecked" });
+  }
+
+  it("a sibling can't run it on another child's picture", () => expectDenied(actors.siblingA, "child_not_allowed"));
+  it("a co-author of another book in the family is outside it", () => expectDenied(actors.coAuthorB, "outside_family"));
+  it("cross-family: another family's parent", () => expectDenied(actors.parentC, "outside_family"));
+  it("staff don't run it", () => expectDenied(staff1, "staff_not_allowed"));
+
+  it("a missing asset looks like someone else's", async () => {
+    await expect(moderateAsset(as(actors.parentA), media(), passing(), crypto.randomUUID())).rejects.toBeInstanceOf(AccessDeniedError);
+  });
+
+  it("a family-level picture (the character library) isn't checked here", async () => {
+    const id = await storedImage({ bookId: null });
+    await expect(moderateAsset(as(actors.childA), media(), passing(), id)).rejects.toBeInstanceOf(InvalidInputError);
+  });
+
+  it("an upload registered through the app starts held, a canvas drawing unchecked", async () => {
+    const upload = await createAssetUpload(as(actors.parentA), media(), ids.bookA, { kind: "upload", contentType: "image/png", byteSize: 8 });
+    const drawing = await createAssetUpload(as(actors.parentA), media(), ids.bookA, { kind: "drawing", contentType: "image/png", byteSize: 8 });
+    expect(await statusOf(upload.assetId)).toMatchObject({ s: "held" });
+    expect(await statusOf(drawing.assetId)).toMatchObject({ s: "unchecked" });
+  });
+});

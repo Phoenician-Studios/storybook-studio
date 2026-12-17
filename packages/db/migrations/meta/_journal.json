@@ -211,6 +211,13 @@
       "when": 1797530938899,
       "tag": "0029_add_parent_writing_help",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1797541203019,
+      "tag": "0030_add_asset_moderation",
+      "breakpoints": true
     }
   ]
 }

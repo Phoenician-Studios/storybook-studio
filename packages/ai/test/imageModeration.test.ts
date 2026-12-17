@@ -172,6 +172,16 @@ describe("createImageModerator (fails closed)", () => {
     expect(classifier.calls).toBe(0);
   });
 
+  it("is on for a family only with a vendor wired and the flag on", async () => {
+    expect(await createImageModerator({ classifier: null, flags: await flagsWith([imageModerationFlag]), logger: quiet }).enabledFor(family)).toBe(false);
+    expect(await createImageModerator({ classifier: fixedClassifier({ flagged: false }), flags: await flagsWith([]), logger: quiet }).enabledFor(family)).toBe(false);
+    expect(await createImageModerator({ classifier: fixedClassifier({ flagged: false }), flags: null, logger: quiet }).enabledFor(family)).toBe(false);
+    const failingFlags: FlagEvaluator = { isEnabled: async () => Promise.reject(new Error("down")) };
+    expect(await createImageModerator({ classifier: fixedClassifier({ flagged: false }), flags: failingFlags, logger: quiet }).enabledFor(family)).toBe(false);
+    expect(await createImageModerator({ classifier: fixedClassifier({ flagged: false }), flags: await flagsWith([imageModerationFlag]), logger: quiet }).enabledFor(family)).toBe(true);
+    expect(await unavailableImageModerator.enabledFor(family)).toBe(false);
+  });
+
   it("passes only what the vendor checked and found nothing in", async () => {
     const flags = await flagsWith([imageModerationFlag]);
     const moderator = createImageModerator({ classifier: fixedClassifier({ flagged: false }), flags, logger: quiet });
@@ -216,12 +226,12 @@ describe("AI image output (moderate all AI output)", () => {
   const text = createTextModerator();
 
   it("releases an AI image only when it passed", async () => {
-    const passing: ImageModerator = { check: async () => ({ outcome: "passed" }) };
+    const passing: ImageModerator = { check: async () => ({ outcome: "passed" }), enabledFor: async () => true };
     await expect(createOutputModerator({ text, image: passing }).moderate({ kind: "image", bytes: png, contentType: "image/png" }, context)).resolves.toEqual({ decision: "allow" });
   });
 
   it("flags a flagged AI image (the client then records it for review and withholds it)", async () => {
-    const flagging: ImageModerator = { check: async () => ({ outcome: "flagged", category: "sexual_content", severity: "low" }) };
+    const flagging: ImageModerator = { check: async () => ({ outcome: "flagged", category: "sexual_content", severity: "low" }), enabledFor: async () => true };
     await expect(createOutputModerator({ text, image: flagging }).moderate({ kind: "image", bytes: png, contentType: "image/png" }, context)).resolves.toEqual({
       decision: "flag",
       category: "sexual_content",
@@ -237,7 +247,7 @@ describe("AI image output (moderate all AI output)", () => {
     await expect(moderator.moderate({ kind: "audio", bytes: png, contentType: "audio/mpeg" }, context)).resolves.toMatchObject({ decision: "block" });
   });
 
-  it("serverImageModerator is unavailable with today's committed registry, even with the flag on and Azure allowlisted", async () => {
+  it("serverImageModerator is null (nothing to check with) under today's committed registry, even with the flag on and Azure allowlisted", async () => {
     const env = {
       APP_ENV: "staging",
       AI_GATEWAY_ID: "storybook-studio-staging",
@@ -246,9 +256,14 @@ describe("AI image output (moderate all AI output)", () => {
       AI_ENABLED_PROVIDERS: "azure-content-safety",
     };
     const http = recordingFetch(() => azureAnswer({}));
-    const moderator = serverImageModerator({ env, flags: await flagsWith([imageModerationFlag]), fetch: http.fetch, logger: quiet });
-    await expect(moderator.check({ bytes: png, contentType: "image/png" }, family)).resolves.toEqual({ outcome: "unavailable", reason: "not_configured" });
+    expect(serverImageModerator({ env, flags: await flagsWith([imageModerationFlag]), fetch: http.fetch, logger: quiet })).toBeNull();
     expect(http.calls).toHaveLength(0);
+    // Signed (in a test registry) and allowlisted: a moderator, which still needs the flag on.
+    const signed = serverImageModerator({ env, flags: await flagsWith([]), fetch: http.fetch, logger: quiet, registry: signedAzureRegistry });
+    await expect(signed?.check({ bytes: png, contentType: "image/png" }, family)).resolves.toEqual({ outcome: "unavailable", reason: "switched_off" });
+    const on = serverImageModerator({ env, flags: await flagsWith([imageModerationFlag]), fetch: http.fetch, logger: quiet, registry: signedAzureRegistry });
+    await expect(on?.check({ bytes: png, contentType: "image/png" }, family)).resolves.toEqual({ outcome: "passed" });
+    expect(http.calls).toHaveLength(1);
   });
 
   it("createServerAiClient withholds a Magic Polish image and records no flag while image moderation is off", async () => {

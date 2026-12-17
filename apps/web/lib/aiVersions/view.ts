@@ -1,5 +1,5 @@
 import { aiOutputLabel } from "@storybook-studio/ai";
-import { issueAssetDownloadUrl, listAiVersions, type AccessContext, type MediaContext, type PageAiVersions } from "@storybook-studio/db/access";
+import { InvalidInputError, issueAssetDownloadUrl, listAiVersions, type AccessContext, type MediaContext, type PageAiVersions } from "@storybook-studio/db/access";
 import type { AiLabelView, AiVersionChoiceView, PagePictureView } from "@/components/ai/types";
 
 // Server-only: turns a page's AI versions (SS-86) into what the kid screens
@@ -27,7 +27,7 @@ export async function pagePictureView(access: AccessContext, media: MediaContext
   }
   return {
     pageId: state.pageId,
-    originalImageUrl: state.originalAssetId === null ? null : await url(state.originalAssetId),
+    originalImageUrl: state.originalAssetId === null ? null : await urlOrNone(access, media, state.originalAssetId),
     versions,
     shownVersionId: state.shown.kind === "ai_version" ? state.shown.version.id : null,
   };
@@ -36,4 +36,14 @@ export async function pagePictureView(access: AccessContext, media: MediaContext
 /** The page's picture state for the editor and the Magic Polish picker. */
 export async function loadPagePictureView(access: AccessContext, media: MediaContext, pageId: string): Promise<PagePictureView> {
   return pagePictureView(access, media, await listAiVersions(access, { pageId, slot: "drawing" }));
+}
+
+/** A picture image moderation hides (SS-107) shows as no picture, like one still uploading. */
+async function urlOrNone(access: AccessContext, media: MediaContext, assetId: string): Promise<string | null> {
+  try {
+    return (await issueAssetDownloadUrl(access, media, assetId)).url;
+  } catch (error) {
+    if (error instanceof InvalidInputError) return null;
+    throw error;
+  }
 }

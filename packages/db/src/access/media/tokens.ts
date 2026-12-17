@@ -31,6 +31,8 @@ const payloadSchema = z.discriminatedUnion("op", [
     aid: z.uuid(),
     key: z.string().refine(isMediaKey),
     exp: z.number().int().positive(),
+    /** A staff review grant (SS-107): serves an image moderation hides. Only `signReviewAssetDownload` sets it. */
+    rv: z.literal(true).optional(),
   }),
   z.object({
     op: z.literal("put"),

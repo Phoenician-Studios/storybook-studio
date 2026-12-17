@@ -6,6 +6,7 @@ import { z } from "zod";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { errorName, serverLog } from "@/lib/log";
+import { moderateStoredImage } from "@/lib/moderation/server";
 
 // Server actions that save a page's drawing (SS-73 step 4). The editor
 // exports the drawing as a PNG, asks for a signed upload URL
@@ -60,8 +61,13 @@ export async function setPageDrawingAction(input: unknown): Promise<SetDrawingRe
   const { db, media } = await getBindings();
   try {
     await setPageDrawing({ db, actor }, media.bucket, parsed.data.pageId, parsed.data.assetId);
-    return { ok: true };
   } catch (error) {
     return refused("drawing.save_refused", error);
   }
+  // SS-107: check the saved drawing with image moderation (when a vendor is
+  // configured and the flag is on). It never fails the save; the result is
+  // never shown to the child (a blocked drawing is hidden from preview and
+  // print, and goes to the staff review queue).
+  await moderateStoredImage({ db, actor }, parsed.data.assetId);
+  return { ok: true };
 }

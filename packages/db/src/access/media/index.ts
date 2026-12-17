@@ -18,3 +18,14 @@ export {
 export { readSignedMedia, writeSignedMedia, type MediaDownload, type MediaRefusal, type MediaUpload, type UploadBody } from "./serve";
 export { signedUrlTtlMs } from "./tokens";
 export { purgeDeletedMedia } from "./purge";
+export {
+  displayableModerationStatuses,
+  maxModerationReadBytes,
+  moderateAsset,
+  moderateBookPictures,
+  moderationAllowsDisplay,
+  type AssetImageModerator,
+  type AssetModerationOutcome,
+  type AssetModerationStatus,
+  type ReleasePictureOptions,
+} from "./moderation";

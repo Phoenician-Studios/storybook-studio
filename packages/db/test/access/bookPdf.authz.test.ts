@@ -20,7 +20,7 @@ import {
   type MediaBucket,
   type MediaContext,
 } from "../../src/access";
-import { auditLog, book, bookPdf, contributor, family, mediaDeletion, moderationFlag, page } from "../../src/schema";
+import { asset, auditLog, book, bookPdf, contributor, family, mediaDeletion, moderationFlag, page } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, ids } from "./seed";
 import { seed } from "./seed";
@@ -167,7 +167,25 @@ describe("requestBookPdf", () => {
     expect(await rows()).toHaveLength(1);
   });
 
-  it("works for a printed book too, and returns ready once rendered", async () => {
+  it("SS-107: a held or blocked picture holds the PDF; an unchecked one too, while moderation is on", async () => {
+    const id = crypto.randomUUID();
+    await db.insert(asset).values({ id, familyId: ids.famA, bookId: ids.bookA, kind: "drawing", status: "ready", r2Key: `media/${crypto.randomUUID()}`, contentType: "image/png" });
+    await db.update(page).set({ drawingAssetId: id }).where(eq(page.id, ids.childPage));
+    // A new picture sends the book back to review (migration 0024); approve it again for the test.
+    await db.update(book).set({ status: "approved" }).where(eq(book.id, ids.bookA));
+    try {
+      await expectError(() => requestBookPdf(as(parentA), bucket, ids.bookA, now, { picturesMustPass: true }), BookPdfUnavailableError);
+      await db.update(asset).set({ moderationStatus: "blocked" }).where(eq(asset.id, id));
+      await expectError(() => requestBookPdf(as(parentA), bucket, ids.bookA, now), BookPdfUnavailableError);
+      await db.update(asset).set({ moderationStatus: "passed" }).where(eq(asset.id, id));
+      expect((await requestBookPdf(as(parentA), bucket, ids.bookA, now, { picturesMustPass: true })).kind).toBe("queued");
+    } finally {
+      await db.update(page).set({ drawingAssetId: null }).where(eq(page.id, ids.childPage));
+      await db.delete(asset).where(eq(asset.id, id));
+    }
+  });
+
+    it("works for a printed book too, and returns ready once rendered", async () => {
     await db.update(book).set({ status: "printed" }).where(eq(book.id, ids.bookA));
     await readyPdf();
     expect(await requestBookPdf(as(parentA), bucket, ids.bookA, now)).toEqual({

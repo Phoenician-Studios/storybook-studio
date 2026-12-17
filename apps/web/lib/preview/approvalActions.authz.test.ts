@@ -15,6 +15,8 @@ const approveBook = vi.fn();
 const log = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: { synthetic: "bucket" } };
+const releasePictureOptions = vi.fn(async (..._args: unknown[]) => ({}));
+vi.mock("@/lib/moderation/server", () => ({ releasePictureOptions: (...args: unknown[]) => releasePictureOptions(...args) }));
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, media, appEnv: "local" }) }));
 vi.mock("@/lib/log", () => ({ serverLog: { log: (...args: unknown[]) => log(...args) }, errorName: (e: unknown) => (e instanceof Error ? e.name : "unknown") }));
@@ -111,7 +113,9 @@ describe("approveBookAction", () => {
     await expect(approveBookAction(form({ ...approval, familyId: "fam-z", parentUserId: "parent-z" }))).rejects.toEqual(
       new Redirected("/books/book-a/preview?trim=hardcover_8_5x8_5&approved=1"),
     );
-    expect(approveBook).toHaveBeenCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5");
+    expect(approveBook).toHaveBeenCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5", {});
+    // SS-107: the picture rule comes from the session parent's family, never the form.
+    expect(releasePictureOptions).toHaveBeenCalledWith({ db, actor: parentAPin }, parentAPin.familyId, "book-a");
   });
 
   it("refuses without the 'looked through all the pages' box, or without a valid format, before the data layer", async () => {

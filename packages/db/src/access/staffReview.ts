@@ -23,7 +23,8 @@ import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
 import { loadBookResource } from "./loaders";
-import { issueAssetDownloadUrl, type MediaContext, type SignedUrl } from "./media";
+import type { MediaContext, SignedUrl } from "./media";
+import { signReviewAssetDownload } from "./media/issue";
 import {
   clearRefusal,
   escalateRefusal,
@@ -149,6 +150,8 @@ export interface QueuedFlag {
   readonly field: ModerationField | null;
   /** The page's position (0-based), when the flag names a page. */
   readonly pagePosition: number | null;
+  /** The flagged image (image moderation, SS-107), else null. Open it with `issueReviewPictureUrl` (audited). */
+  readonly assetId: string | null;
   readonly flaggedAt: Date;
   /** `change_requested` or `escalated` while open, else null. */
   readonly decision: StoredDecision | null;
@@ -229,6 +232,7 @@ export async function listReviewQueue(ctx: AccessContext): Promise<ReviewQueue> 
         category: moderationFlag.category,
         field: moderationFlag.field,
         pagePosition: sql<number | null>`(SELECT position FROM page WHERE page.id = ${moderationFlag.pageId})`,
+        assetId: moderationFlag.assetId,
         flaggedAt: moderationFlag.createdAt,
         decision: moderationFlag.decision,
         escalatedBy: moderationFlag.escalatedBy,
@@ -290,6 +294,7 @@ export async function listReviewQueue(ctx: AccessContext): Promise<ReviewQueue> 
       category: f.category,
       field: f.field,
       pagePosition: f.pagePosition,
+      assetId: f.assetId,
       flaggedAt: f.flaggedAt,
       decision: f.decision,
       escalatedByMe: f.escalatedBy === me.staffId,
@@ -571,10 +576,15 @@ export async function issueReviewPictureUrl(ctx: AccessContext, media: MediaCont
   const ref = parseRef(input);
   if (!opaqueId.safeParse(assetId).success) throw new InvalidInputError("assetId");
   const { book: resource, bookId, me } = await authorizeItem(ctx, "staffReview.viewContext", ref);
-  const [row] = await ctx.db.select({ id: asset.id }).from(asset).where(and(eq(asset.id, assetId), eq(asset.bookId, bookId)));
-  if (!row) throw new InvalidInputError("assetId");
+  const [row] = await ctx.db
+    .select({ id: asset.id, key: asset.r2Key, status: asset.status })
+    .from(asset)
+    .where(and(eq(asset.id, assetId), eq(asset.bookId, bookId)));
+  if (!row || row.status !== "ready") throw new InvalidInputError("assetId");
   await viewAudit(ctx, me.staffId, resource.family.familyId, ref, "picture", { bookId, assetId });
-  return issueAssetDownloadUrl(ctx, media, assetId);
+  // SS-107: a reviewer must see the image moderation hid (held or blocked),
+  // which a family download URL never serves.
+  return signReviewAssetDownload(media, row.id, row.key);
 }
 
 // ------------------------------------------------------- decisions
@@ -737,6 +747,18 @@ async function decideOnce(ctx: AccessContext, input: ReviewDecisionInput, now: D
           )
           .returning({ id: moderationFlag.id }),
         decisionAudit(ctx, me.staffId, familyId, ref, "approve", metadata, at, flagLanded(flag.id, "approved", at, resolver)),
+        // SS-107: approving an image flag shows the image again (`passed`).
+        // A block leaves it `blocked`: hidden for good.
+        ctx.db
+          .update(asset)
+          .set({ moderationStatus: "passed", moderatedAt: now })
+          .where(
+            and(
+              sql`${asset.id} = (SELECT asset_id FROM moderation_flag WHERE id = ${flag.id} AND source = 'image_moderation')`,
+              eq(asset.moderationStatus, "blocked"),
+              sql`${flagLanded(flag.id, "approved", at, resolver)}`,
+            ),
+          ),
       ]);
       if (updated.length === 0) {
         const [still] = await ctx.db.select({ status: moderationFlag.status }).from(moderationFlag).where(eq(moderationFlag.id, flag.id));
