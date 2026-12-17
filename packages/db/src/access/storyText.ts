@@ -318,6 +318,17 @@ export function openBookFlagsWhere(bookId: string | SQL): SQL {
     // A flag on AI output names an output that was dropped and never reached
     // the book (SS-159), so it doesn't hold the book's release.
     notInArray(moderationFlag.source, ["ai_output"]),
+    // A flag on an image (SS-107) holds the book only while the book shows
+    // that image (a page's drawing, the front cover's picture or a chosen AI
+    // version). A redrawn page's old drawing can stay in the page history,
+    // still blocked and still in the staff queue, without holding the
+    // corrected book (Codex, PR #87). Putting it back (a restore) shows it
+    // again, and then this flag and the hidden picture hold the book again.
+    sql`NOT (${moderationFlag.source} = 'image_moderation' AND ${moderationFlag.assetId} IS NOT NULL AND NOT (
+      ${moderationFlag.assetId} IN (SELECT drawing_asset_id FROM page WHERE book_id = ${bookId} AND drawing_asset_id IS NOT NULL)
+      OR ${moderationFlag.assetId} IN (SELECT front_image_asset_id FROM cover WHERE book_id = ${bookId} AND front_image_asset_id IS NOT NULL)
+      OR ${moderationFlag.assetId} IN (SELECT v.asset_id FROM ai_version v JOIN page p ON p.id = v.page_id
+        WHERE p.book_id = ${bookId} AND v.chosen_at IS NOT NULL AND v.source_asset_id = p.drawing_asset_id)))`,
     sql`(${moderationFlag.bookId} = ${bookId}
       OR ${moderationFlag.pageId} IN (SELECT id FROM page WHERE book_id = ${bookId})
       OR ${moderationFlag.assetId} IN (SELECT id FROM asset WHERE book_id = ${bookId}))`,

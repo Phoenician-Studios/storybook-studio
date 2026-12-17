@@ -27,7 +27,8 @@ Every `asset` row has a `moderation_status` (migration 0030). `moderationAllowsD
 | `readSignedMedia` (`/media/<token>`) | 404, re-checked on every request, so a URL issued before a block stops working at once. Only a staff review grant (`rv`, minted by `issueReviewPictureUrl`) serves a hidden image |
 | AI versions (`listAiVersions`, `chooseAiVersion`, `getBookAiState`) | A new version is saved `held`: not listed, not choosable. A chosen version that is later blocked stops being the page's picture: the original shows again |
 | `shownPictures` (print, preflight) | A hidden chosen AI version doesn't count; the original is used |
-| Release gate (`checkBookForRelease`, `approveBook`) | A page or cover showing a hidden picture holds the book with the generic "being checked" message. With `picturesMustPass` (moderation on), an `unchecked` one holds it too. Checked again in the approving write's SQL |
+| Release gate (`checkBookForRelease`, `approveBook`) | A page or cover showing a hidden picture holds the book with the generic "being checked" message. With `picturesMustPass` (moderation on), an `unchecked` one holds it too, a chosen AI version included. Checked again in the approving write's SQL |
+| Open image flags (`openBookFlagsWhere`) | An image flag holds the book only while the book shows that image (a page's drawing, the front cover's picture or a chosen AI version). A redrawn page's old drawing can stay in the page history, still blocked and still in the staff queue, without holding the corrected book. Restoring it shows it again, and then the book is held again |
 | PDF (`requestBookPdf`, `getBookPdf`, `readBookPdf`, the PDF gate) and print (`startPrintRender`, `renderGate`) | Refused while a page or the cover shows a hidden picture (`picture_hidden` in the print job's log). Requesting, handing out and downloading a PDF also take `picturesMustPass`, so a PDF made while moderation was off isn't served once it is on until every picture passed |
 
 The editor's canvas is the child's own strokes (Yjs), not the stored PNG, so a blocked drawing's strokes stay in the editor for the people working on the book. What is hidden is the stored image: preview, PDF, print, version history and anything served from R2.
@@ -37,7 +38,7 @@ The editor's canvas is the child's own strokes (Yjs), not the stored PNG, so a b
 | Function | Who | What |
 |---|---|---|
 | `moderateAsset(ctx, media, moderator, assetId)` | `asset.moderate` (new): whoever stored the image, or the family's parent; VPC (`childDataActions`). Never staff, co-authors on someone else's picture, or jobs | Checks one ready book image that is `unchecked` or `held` (at most 4 MB, read from R2). `passed` marks it passed. `flagged` marks it `blocked` and files one open `moderation_flag` (source `image_moderation`, the category, the asset, its page or book, the time) in the same batch. `unavailable` changes nothing. Family-level pictures (the character library) aren't checked here: a placed character is part of the page drawing, which is |
-| `moderateBookPictures(ctx, media, moderator, bookId)` | `book.read`, then `asset.moderate` on each picture | Checks every page drawing and the front cover picture not checked yet. The boundary runs it before a release while moderation is on |
+| `moderateBookPictures(ctx, media, moderator, bookId)` | `book.read`, then `asset.moderate` on each picture | Checks every page drawing, chosen AI version and the front cover picture not checked yet. The boundary runs it before a release while moderation is on |
 
 In the app (`apps/web/lib/moderation/server.ts`):
 
@@ -80,7 +81,7 @@ The user's choice (Jira SS-107, 2026-12-17). Microsoft's Content Safety privacy 
 
 ## Review queue
 
-An image flag shows in the queue like any flag. "Show the flagged image" opens it through `issueReviewPictureUrl` (audited, 5 minutes, staff only). Approve marks the image `passed` and shows it again; block keeps it `blocked` and holds the book; request a change keeps the flag open (the family can redraw the page; deleting the old drawing deletes its flag). Child-safety categories (`sexual_content`, `self_harm`) follow the second-reviewer rule.
+An image flag shows in the queue like any flag. "Show the flagged image" opens it through `issueReviewPictureUrl` (audited, 5 minutes, staff only). Approve marks the image `passed` and shows it again; block keeps it `blocked` and holds the book; request a change keeps the flag open: the family redraws the page, and the old drawing's flag then no longer holds the book (it stays in the queue until a reviewer closes it; deleting the old drawing deletes its flag). Child-safety categories (`sexual_content`, `self_harm`) follow the second-reviewer rule.
 
 ## Data and retention
 

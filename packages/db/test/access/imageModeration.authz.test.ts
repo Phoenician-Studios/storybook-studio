@@ -19,7 +19,7 @@ import {
   type MediaBucket,
   type MediaContext,
 } from "../../src/access";
-import { asset, auditLog, book, cover, moderationFlag, page } from "../../src/schema";
+import { aiVersion, asset, auditLog, book, cover, moderationFlag, page } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, ids, parent, seed } from "./seed";
 
@@ -254,6 +254,51 @@ describe("while moderation is on: every picture must have passed (option A, the 
       await expect(moderateBookPictures(as(actor), media(), passing(), bookOn)).rejects.toBeInstanceOf(AccessDeniedError);
     }
     await expect(moderateBookPictures(as(pinParent()), media(), passing(), "no-such-book")).rejects.toBeInstanceOf(AccessDeniedError);
+  });
+});
+
+describe("Codex, PR #87: superseded drawings and chosen AI pictures", () => {
+  const pinParent = () => parent(ids.parentA, ids.famA, true);
+
+  it("a redrawn page's old, blocked drawing stays blocked and in the queue, but no longer holds the book; restoring it holds it again", async () => {
+    await db.insert(book).values({ id: "book-redraw", familyId: ids.famA, title: "Synthetic Redraw Book", mode: "kid" });
+    const old = await storedImage({ bookId: "book-redraw" });
+    await db.insert(page).values({ id: "page-redraw", bookId: "book-redraw", position: 0, text: "Synthetic words", drawingAssetId: old });
+    await moderateAsset(as(actors.childA), media(), flagging("violence"), old);
+    expect(await checkBookForRelease(as(pinParent()), "book-redraw", "book.approve")).toMatchObject({ cleared: false });
+
+    // The child redraws the page; the old drawing is kept in the page's history.
+    const redrawn = await storedImage({ bookId: "book-redraw" });
+    await db.update(page).set({ drawingAssetId: redrawn }).where(eq(page.id, "page-redraw"));
+    await moderateAsset(as(actors.childA), media(), passing(), redrawn);
+    expect(await checkBookForRelease(as(pinParent()), "book-redraw", "book.approve", { picturesMustPass: true })).toMatchObject({ cleared: true });
+    expect(await statusOf(old)).toMatchObject({ s: "blocked" });
+    expect((await imageFlags(old))[0]).toMatchObject({ status: "open" });
+
+    await db.update(page).set({ drawingAssetId: old }).where(eq(page.id, "page-redraw"));
+    expect(await checkBookForRelease(as(pinParent()), "book-redraw", "book.approve")).toMatchObject({ cleared: false });
+  });
+
+  it("an unchecked chosen AI version holds a must-pass release, and moderateBookPictures checks it", async () => {
+    await db.insert(book).values({ id: "book-chosen", familyId: ids.famA, title: "Synthetic Chosen Book", mode: "kid" });
+    const original = await storedImage({ bookId: "book-chosen" });
+    await db.update(asset).set({ moderationStatus: "passed" }).where(eq(asset.id, original));
+    await db.insert(page).values({ id: "page-chosen", bookId: "book-chosen", position: 0, text: "Synthetic words", drawingAssetId: original });
+    // A version from before SS-107: its image is `unchecked`, and it is the page's picture.
+    const version = await storedImage({ bookId: "book-chosen" });
+    const now = new Date();
+    await db.insert(aiVersion).values({
+      id: crypto.randomUUID(), familyId: ids.famA, bookId: "book-chosen", pageId: "page-chosen", slot: "drawing", assetId: version, sourceAssetId: original,
+      feature: "magic_polish", provider: "synthetic", model: "synthetic-image-model", generatedAt: now, chosenAt: now, idleSince: now, createdAt: now,
+    });
+    expect(await checkBookForRelease(as(pinParent()), "book-chosen", "book.approve")).toMatchObject({ cleared: true });
+    expect(await checkBookForRelease(as(pinParent()), "book-chosen", "book.approve", { picturesMustPass: true })).toMatchObject({ cleared: false });
+
+    const moderator = passing();
+    await expect(moderateBookPictures(as(pinParent()), media(), moderator, "book-chosen")).resolves.toEqual({ notPassed: 0 });
+    expect(moderator.calls).toHaveLength(1);
+    expect(await statusOf(version)).toMatchObject({ s: "passed" });
+    expect(await checkBookForRelease(as(pinParent()), "book-chosen", "book.approve", { picturesMustPass: true })).toMatchObject({ cleared: true });
   });
 });
 

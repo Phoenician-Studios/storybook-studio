@@ -251,7 +251,15 @@ describe("startPrintRender", () => {
   it("blocked: an open fan-art flag on a picture, and an open moderation flag on the text", async () => {
     await drawing("d-flagged");
     await db.insert(moderationFlag).values({ familyId: ids.famA, assetId: "d-flagged", source: "image_moderation", category: "fan_art" });
+    // SS-107 (Codex, PR #87): an image flag holds the book only while the book shows the image.
+    expect((await startPrintRender(as(printer), bucket, jobA)).kind).toBe("render");
+    await db.update(printJob).set({ status: "queued" }).where(eq(printJob.id, jobA));
+    await db.update(page).set({ drawingAssetId: "d-flagged" }).where(eq(page.id, ids.childPage));
+    // Putting a picture on a page sends the book back to review; approve it again for the test.
+    await db.update(book).set({ status: "approved" }).where(eq(book.id, ids.bookA));
     await expectBlocked(() => startPrintRender(as(printer), bucket, jobA), "flagged");
+    await db.update(page).set({ drawingAssetId: null }).where(eq(page.id, ids.childPage));
+    await db.update(book).set({ status: "approved" }).where(eq(book.id, ids.bookA));
     await db.delete(moderationFlag);
     await db.insert(moderationFlag).values({ familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, source: "user_report", category: "violence" });
     await expectBlocked(() => startPrintRender(as(printer), bucket, jobA), "flagged");

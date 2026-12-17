@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import { aiVersion, asset, assetModerationStatuses, cover, moderationCategories, moderationFlag, page } from "../../schema";
 import { authorize } from "../authorize";
 import type { AccessContext } from "../context";
@@ -56,11 +56,21 @@ const hiddenStatuses = assetModerationStatuses.filter((s) => !moderationAllowsDi
  * picture: shownPictures.ts falls back to the original.)
  */
 export function hiddenPictureInBook(bookId: string | SQL, options: ReleasePictureOptions = {}): SQL {
-  const holding = options.picturesMustPass === true ? [...hiddenStatuses, "unchecked"] : [...hiddenStatuses];
+  const mustPass = options.picturesMustPass === true;
+  const holding = mustPass ? [...hiddenStatuses, "unchecked"] : [...hiddenStatuses];
+  // A chosen AI version that is hidden is never the page's picture (the
+  // original shows instead), so only an `unchecked` one holds, and only while
+  // pictures must pass (Codex, PR #87): it is what the page would show.
+  const chosenUnchecked = mustPass
+    ? sql`OR EXISTS (SELECT 1 FROM ai_version hv JOIN page hp ON hp.id = hv.page_id JOIN asset ha ON ha.id = hv.asset_id
+        WHERE hp.book_id = ${bookId} AND hv.chosen_at IS NOT NULL AND hv.source_asset_id = hp.drawing_asset_id
+          AND ha.moderation_status = 'unchecked')`
+    : sql``;
   return sql`(EXISTS (SELECT 1 FROM page hp JOIN asset ha ON ha.id = hp.drawing_asset_id
       WHERE hp.book_id = ${bookId} AND ${inArray(sql`ha.moderation_status`, holding)})
     OR EXISTS (SELECT 1 FROM cover hc JOIN asset ha ON ha.id = hc.front_image_asset_id
-      WHERE hc.book_id = ${bookId} AND ${inArray(sql`ha.moderation_status`, holding)}))`;
+      WHERE hc.book_id = ${bookId} AND ${inArray(sql`ha.moderation_status`, holding)})
+    ${chosenUnchecked})`;
 }
 
 /**
@@ -196,7 +206,8 @@ async function currentStatus(ctx: AccessContext, assetId: string): Promise<Asset
 
 /**
  * Check every picture the book shows that hasn't been checked yet (its pages'
- * drawings and the front cover's picture), before a release while moderation
+ * drawings, the chosen AI versions made from them, and the front cover's
+ * picture), before a release while moderation
  * is on (SS-107: drawings saved before the switch-on included). Authorized
  * as `book.read` on the book, then `asset.moderate` on each picture (the
  * family's parent may for any of them). Returns how many are still not
@@ -212,7 +223,7 @@ export async function moderateBookPictures(
   const resource = await loadBookResource(ctx.db, bookId);
   await authorize(ctx, "book.read", resource, { type: "book", id: bookId });
 
-  const [pages, covers] = await ctx.db.batch([
+  const [pages, covers, chosen] = await ctx.db.batch([
     ctx.db
       .select({ id: asset.id, status: asset.moderationStatus })
       .from(page)
@@ -223,8 +234,17 @@ export async function moderateBookPictures(
       .from(cover)
       .innerJoin(asset, eq(asset.id, cover.frontImageAssetId))
       .where(eq(cover.bookId, bookId)),
+    // Chosen AI versions made from the page's current drawing (Codex, PR #87): what those pages show.
+    ctx.db
+      .select({ id: asset.id, status: asset.moderationStatus })
+      .from(aiVersion)
+      .innerJoin(page, eq(page.id, aiVersion.pageId))
+      .innerJoin(asset, eq(asset.id, aiVersion.assetId))
+      .where(and(eq(page.bookId, bookId), isNotNull(aiVersion.chosenAt), sql`${aiVersion.sourceAssetId} = ${page.drawingAssetId}`)),
   ]);
-  const pictures = new Map([...pages, ...covers].map((p) => [p.id, p.status]));
+  // A chosen version that is held or blocked isn't shown (the original is), so it doesn't count against the book.
+  const shownChosen = chosen.filter((c) => c.status === "unchecked" || c.status === "passed");
+  const pictures = new Map([...pages, ...covers, ...shownChosen].map((p) => [p.id, p.status]));
   let notPassed = 0;
   for (const [id, status] of pictures) {
     const after = status === "unchecked" || status === "held" ? (await moderateAsset(ctx, media, moderator, id)).status : status;
