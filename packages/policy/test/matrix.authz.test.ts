@@ -192,6 +192,11 @@ const cases: Case[] = [
   c("book.addContributor", coAuthorB, bookA, "co_author_not_allowed", "co-authors can't add people"),
   c("book.setMode", parentA, bookA, true, "the family's parent sets the mode"),
   c("book.setMode", childA, bookA, "child_not_allowed", "child"),
+  c("book.useParentPlanner", parentA, bookA, true, "the family's parent plans their own book with templates"),
+  c("book.useParentPlanner", childA, bookA, "child_not_allowed", "templates are parent mode only"),
+  c("book.useParentPlanner", coAuthorB, bookA, "co_author_not_allowed", "an invited co-author doesn't get the parent planner"),
+  c("book.useParentPlanner", parentC, bookA, "outside_family", "cross-family"),
+  c("book.useParentPlanner", parentA, bookIn(scope("fam-a", [])), "consent_required", "no VPC"),
 
   // Pages.
   c("page.read", parentA, childPage, true, "parent"),

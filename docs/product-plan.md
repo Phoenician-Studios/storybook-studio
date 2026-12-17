@@ -57,6 +57,7 @@ Plan story → Write pages → Illustrate → Design cover & layout → Preview 
 - **Junior:** a picture-card story spine: *Who is your hero? → Where do they live? → What goes wrong? → How do they fix it? → How does it end?* Read-aloud prompts, plus tap-to-pick answers or voice input.
 - **Explorer:** a character sheet, setting, beginning/middle/end plot board, and optional story structures (adventure, mystery, friendship, "how-to", poems).
 - **Parent mode:** the same structures plus templates such as bedtime story, first-day-of-school, new sibling, family-history and memory book.
+  *Parent templates (SS-69, 2026-12-17):* the five templates are sets of prompts we wrote on the Explorer board (character and setting tips, a prompt per part). They fill in nothing and write nothing, so there is no one-click book. Only the family's parent can use them, on a book in parent mode; a child on that book sees that a grown-up is planning it.
 - The planner turns into a **page outline** (12, 16 or 24 story pages).
 
 ### 3.2 Page editor

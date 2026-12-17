@@ -155,6 +155,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "book.removeContributor": bookA,
   "book.addContributor": bookA,
   "book.setMode": bookA,
+  "book.useParentPlanner": bookA,
   "page.read": childPage,
   "page.create": bookA,
   "page.update": coAuthorPage,

@@ -1,6 +1,7 @@
 import type { StoryPageCount } from "@storybook-studio/book-layout";
-import { boardColumns, columnNames, columnPrompt, type BoardColumn, type ExplorerPlan } from "./explorer-plan";
+import { boardColumns, columnNames, type BoardColumn, type BoardPlan } from "./explorer-plan";
 import { answerLabel, cardFor } from "./junior-cards";
+import { boardPrompt } from "./parent-plan";
 import type { PlannerPlan } from "./plans";
 import { juniorSteps, type JuniorStep, type StoryPlan } from "./story-plan";
 
@@ -72,7 +73,7 @@ const moreNotes: Readonly<Record<JuniorStep, string>> = {
 
 /** The outline for a plan: one note per story page. */
 export function planToOutline(plan: PlannerPlan, storyPages: StoryPageCount): OutlinePage[] {
-  return plan.structure === "explorer_board" ? boardToOutline(plan, storyPages) : spineToOutline(plan, storyPages);
+  return plan.structure === "junior_spine" ? spineToOutline(plan, storyPages) : boardToOutline(plan, storyPages);
 }
 
 function spineToOutline(plan: StoryPlan, storyPages: StoryPageCount): OutlinePage[] {
@@ -93,9 +94,9 @@ function spineToOutline(plan: StoryPlan, storyPages: StoryPageCount): OutlinePag
  * starts on a page with its own words as the note; when a column has more
  * cards than pages, a page's note joins the cards that start there, so none
  * is dropped. The pages a card keeps going on, and a column with no cards,
- * get the column's prompt.
+ * get the column's prompt (a parent template's, SS-69, when one is picked).
  */
-function boardToOutline(plan: ExplorerPlan, storyPages: StoryPageCount): OutlinePage[] {
+function boardToOutline(plan: BoardPlan, storyPages: StoryPageCount): OutlinePage[] {
   const perColumn = pagesPerColumn(storyPages);
   const pages: OutlinePage[] = [];
   for (const column of boardColumns) {
@@ -108,7 +109,7 @@ function boardToOutline(plan: ExplorerPlan, storyPages: StoryPageCount): Outline
       const from = Math.ceil((i * cards.length) / n);
       const to = Math.ceil(((i + 1) * cards.length) / n);
       const starting = cards.slice(from, to);
-      let note = starting.length > 0 ? starting.map((c) => c.text).join(" · ") : columnPrompt(plan, column);
+      let note = starting.length > 0 ? starting.map((c) => c.text).join(" · ") : boardPrompt(plan, column);
       if (pages.length === 0 && plan.answers.character.name.trim()) note = `Meet ${plan.answers.character.name}. ${note}`;
       pages.push({ position: pages.length, beat: column, label: columnNames[column], startsBeat: i === 0, note });
     }

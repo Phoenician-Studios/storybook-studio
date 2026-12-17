@@ -106,7 +106,7 @@ export function SavedPlanner({
 
   return (
     <div className="flex flex-col gap-3">
-      {initialPlan.structure === "explorer_board" ? (
+      {initialPlan.structure !== "junior_spine" ? (
         <ExplorerPlanner
           initialPlan={initialPlan}
           onPlanChange={onPlanChange}

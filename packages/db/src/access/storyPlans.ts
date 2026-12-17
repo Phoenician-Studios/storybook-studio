@@ -16,16 +16,24 @@ import { loadBookResource } from "./loaders";
 // (SS-106); page text written from it is scanned when it's saved.
 
 /**
- * Plan structures the planner can save: the Junior five-card spine (SS-67)
- * and the Explorer board (SS-68): a character sheet, a setting, a story type
- * and beginning, middle and end cards.
+ * Plan structures the planner can save: the Junior five-card spine (SS-67),
+ * the Explorer board (SS-68): a character sheet, a setting, a story type and
+ * beginning, middle and end cards, and the parent board (SS-69): the same
+ * board plus a parent template, for parent-authored books only.
  */
-export const storyPlanStructures = ["junior_spine", "explorer_board"] as const;
+export const storyPlanStructures = ["junior_spine", "explorer_board", "parent_board"] as const;
 export type StoryPlanStructure = (typeof storyPlanStructures)[number];
 
 /** The Explorer story types (product plan §3.1). Each is a set of prompts, never generated text. */
 export const explorerStoryTypes = ["adventure", "mystery", "friendship", "how_to", "poems"] as const;
 export type ExplorerStoryType = (typeof explorerStoryTypes)[number];
+
+/**
+ * The parent-mode templates (SS-69, product plan §3.1). Each is a set of
+ * prompts we wrote, never generated text: the parent writes every word.
+ */
+export const parentTemplates = ["bedtime", "first_day_of_school", "new_sibling", "family_history", "memory_book"] as const;
+export type ParentTemplate = (typeof parentTemplates)[number];
 
 export const maxAnswerTextLength = 500;
 const maxAnswers = 20;
@@ -53,6 +61,8 @@ const explorerSchema = z
   })
   .strict();
 
+const parentBoardSchema = explorerSchema.extend({ template: z.enum(parentTemplates).nullable() }).strict();
+
 const planSchema = z.discriminatedUnion("structure", [
   z
     .object({
@@ -63,14 +73,17 @@ const planSchema = z.discriminatedUnion("structure", [
     })
     .strict(),
   z.object({ structure: z.literal("explorer_board"), answers: explorerSchema }).strict(),
+  z.object({ structure: z.literal("parent_board"), answers: parentBoardSchema }).strict(),
 ]);
 
 export type StoryPlanAnswer = z.infer<typeof answerSchema>;
 export type ExplorerAnswers = z.infer<typeof explorerSchema>;
+export type ParentBoardAnswers = z.infer<typeof parentBoardSchema>;
 
 export type StoryPlanInput =
   | { readonly structure: "junior_spine"; readonly answers: Readonly<Record<string, StoryPlanAnswer>> }
-  | { readonly structure: "explorer_board"; readonly answers: ExplorerAnswers };
+  | { readonly structure: "explorer_board"; readonly answers: ExplorerAnswers }
+  | { readonly structure: "parent_board"; readonly answers: ParentBoardAnswers };
 
 export type StoryPlanView = StoryPlanInput & {
   readonly bookId: string;
@@ -105,6 +118,10 @@ export async function getStoryPlan(ctx: AccessContext, bookId: string): Promise<
 /**
  * Save the whole plan (creating it on the first save). Answers are stored
  * exactly as entered: typed text isn't trimmed or changed.
+ *
+ * The parent board (SS-69) is parent mode only: it is saved only on a book in
+ * parent mode, and saving one, or replacing a saved one while the book is in
+ * parent mode, also needs `book.useParentPlanner` (the family's parent).
  */
 export async function saveStoryPlan(ctx: AccessContext, bookId: string, input: StoryPlanInput): Promise<StoryPlanView> {
   const resource = await loadBookResource(ctx.db, bookId);
@@ -112,8 +129,20 @@ export async function saveStoryPlan(ctx: AccessContext, bookId: string, input: S
   const parsed = planSchema.safeParse(input);
   if (!parsed.success) throw new InvalidInputError(String(parsed.error.issues[0]?.path.join(".") || "plan"));
 
-  const now = new Date();
   const { structure, answers } = parsed.data;
+  const [stored] = await ctx.db.select({ structure: storyPlan.structure }).from(storyPlan).where(eq(storyPlan.bookId, bookId));
+  const [bookRow] = await ctx.db.select({ mode: book.mode }).from(book).where(eq(book.id, bookId));
+  const parentMode = bookRow?.mode === "parent";
+  // While the book is in parent mode, its parent board is the parent's. Once
+  // the parent moves the book out of parent mode (`setBookMode`), the planner
+  // opens the saved board as an Explorer board, and whoever may change the
+  // book saves it as one.
+  if (structure === "parent_board" || (parentMode && stored?.structure === "parent_board")) {
+    await authorize(ctx, "book.useParentPlanner", resource, { type: "book", id: bookId });
+  }
+  if (structure === "parent_board" && !parentMode) throw new InvalidInputError("structure");
+
+  const now = new Date();
   const [rows] = await ctx.db.batch([
     ctx.db
       .insert(storyPlan)

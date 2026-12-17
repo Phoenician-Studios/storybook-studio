@@ -24,14 +24,23 @@ export interface BoardCard {
   readonly text: string;
 }
 
+/** The board's answers: the Explorer board's, and the parent board's (SS-69) with its template on top. */
+export interface BoardAnswers {
+  readonly character: { readonly name: string; readonly traits: string; readonly wants: string };
+  readonly setting: { readonly place: string; readonly when: string };
+  readonly storyType: StoryType | null;
+  readonly board: Readonly<Record<BoardColumn, readonly BoardCard[]>>;
+}
+
 export interface ExplorerPlan {
   readonly structure: "explorer_board";
-  readonly answers: {
-    readonly character: { readonly name: string; readonly traits: string; readonly wants: string };
-    readonly setting: { readonly place: string; readonly when: string };
-    readonly storyType: StoryType | null;
-    readonly board: Readonly<Record<BoardColumn, readonly BoardCard[]>>;
-  };
+  readonly answers: BoardAnswers;
+}
+
+/** Any plan on the board: the Explorer board, or the parent board (`parent-plan.ts`). */
+export interface BoardPlan {
+  readonly structure: "explorer_board" | "parent_board";
+  readonly answers: BoardAnswers;
 }
 
 export const emptyExplorerPlan: ExplorerPlan = {
@@ -76,56 +85,58 @@ export const storyTypeInfo: Readonly<Record<StoryType, StoryTypeInfo>> = {
 };
 
 /** The prompt for a column: the story type's when one is picked. */
-export function columnPrompt(plan: ExplorerPlan, column: BoardColumn): string {
+export function columnPrompt(plan: BoardPlan, column: BoardColumn): string {
   const type = plan.answers.storyType;
   if (type) return storyTypeInfo[type].prompts[column];
   return { beginning: "How does the story start?", middle: "What happens in the middle?", end: "How does it end?" }[column];
 }
 
-type Answers = ExplorerPlan["answers"];
+type Answers = BoardAnswers;
 
-function withAnswers(plan: ExplorerPlan, change: (a: Answers) => Answers): ExplorerPlan {
-  return { ...plan, answers: change(plan.answers) };
+// The edits below work on either board and keep everything else in the plan
+// (the structure, and the parent board's template) as it is.
+function withAnswers<P extends BoardPlan>(plan: P, change: (a: Answers) => Answers): P {
+  return { ...plan, answers: { ...plan.answers, ...change(plan.answers) } };
 }
 
-export function setCharacter(plan: ExplorerPlan, field: keyof Answers["character"], value: string): ExplorerPlan {
+export function setCharacter<P extends BoardPlan>(plan: P, field: keyof Answers["character"], value: string): P {
   return withAnswers(plan, (a) => ({ ...a, character: { ...a.character, [field]: value } }));
 }
 
-export function setSetting(plan: ExplorerPlan, field: keyof Answers["setting"], value: string): ExplorerPlan {
+export function setSetting<P extends BoardPlan>(plan: P, field: keyof Answers["setting"], value: string): P {
   return withAnswers(plan, (a) => ({ ...a, setting: { ...a.setting, [field]: value } }));
 }
 
-export function setStoryType(plan: ExplorerPlan, type: StoryType | null): ExplorerPlan {
+export function setStoryType<P extends BoardPlan>(plan: P, type: StoryType | null): P {
   return withAnswers(plan, (a) => ({ ...a, storyType: type }));
 }
 
-function withColumn(plan: ExplorerPlan, column: BoardColumn, change: (cards: readonly BoardCard[]) => readonly BoardCard[]): ExplorerPlan {
+function withColumn<P extends BoardPlan>(plan: P, column: BoardColumn, change: (cards: readonly BoardCard[]) => readonly BoardCard[]): P {
   return withAnswers(plan, (a) => ({ ...a, board: { ...a.board, [column]: change(a.board[column]) } }));
 }
 
-export function canAddCard(plan: ExplorerPlan, column: BoardColumn): boolean {
+export function canAddCard(plan: BoardPlan, column: BoardColumn): boolean {
   return plan.answers.board[column].length < MAX_BOARD_CARDS;
 }
 
-export function addCard(plan: ExplorerPlan, column: BoardColumn, id: string): ExplorerPlan {
+export function addCard<P extends BoardPlan>(plan: P, column: BoardColumn, id: string): P {
   if (!canAddCard(plan, column)) return plan;
   return withColumn(plan, column, (cards) => [...cards, { id, text: "" }]);
 }
 
-export function editCard(plan: ExplorerPlan, id: string, text: string): ExplorerPlan {
+export function editCard<P extends BoardPlan>(plan: P, id: string, text: string): P {
   const at = findCard(plan, id);
   if (!at) return plan;
   return withColumn(plan, at.column, (cards) => cards.map((c) => (c.id === id ? { ...c, text } : c)));
 }
 
-export function removeCard(plan: ExplorerPlan, id: string): ExplorerPlan {
+export function removeCard<P extends BoardPlan>(plan: P, id: string): P {
   const at = findCard(plan, id);
   if (!at) return plan;
   return withColumn(plan, at.column, (cards) => cards.filter((c) => c.id !== id));
 }
 
-export function findCard(plan: ExplorerPlan, id: string): { column: BoardColumn; index: number } | null {
+export function findCard(plan: BoardPlan, id: string): { column: BoardColumn; index: number } | null {
   for (const column of boardColumns) {
     const index = plan.answers.board[column].findIndex((c) => c.id === id);
     if (index >= 0) return { column, index };
@@ -137,7 +148,7 @@ export function findCard(plan: ExplorerPlan, id: string): { column: BoardColumn;
  * Move a card to a column, at an index (clamped). Moving into a full column
  * does nothing. Used by drag and drop and by the move buttons.
  */
-export function moveCard(plan: ExplorerPlan, id: string, to: { column: BoardColumn; index: number }): ExplorerPlan {
+export function moveCard<P extends BoardPlan>(plan: P, id: string, to: { column: BoardColumn; index: number }): P {
   const from = findCard(plan, id);
   if (!from) return plan;
   const card = plan.answers.board[from.column][from.index];
@@ -151,7 +162,7 @@ export function moveCard(plan: ExplorerPlan, id: string, to: { column: BoardColu
 }
 
 /** Ready to make pages: a named character and at least one card with words in each part. */
-export function isBoardReady(plan: ExplorerPlan): boolean {
+export function isBoardReady(plan: BoardPlan): boolean {
   const a = plan.answers;
   return a.character.name.trim() !== "" && boardColumns.every((column) => a.board[column].some((c) => c.text.trim() !== ""));
 }

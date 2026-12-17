@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExplorerPlan } from "@/lib/planner/explorer-plan";
+import { emptyParentPlan, type ParentPlan } from "@/lib/planner/parent-plan";
 import { ExplorerPlanner } from "./ExplorerPlanner";
 
 afterEach(cleanup);
@@ -89,5 +90,36 @@ describe("Explorer planner", () => {
     for (const el of [...screen.getAllByRole("button"), ...screen.getAllByRole("textbox")]) {
       expect(el.className).toMatch(/min-h-12|h-12/);
     }
+  });
+});
+
+describe("Parent board (SS-69)", () => {
+  it("shows the five templates only on the parent board", () => {
+    render(<ExplorerPlanner newId={ids()} />);
+    expect(screen.queryByRole("group", { name: /Start from a template/ })).toBeNull();
+    cleanup();
+    render(<ExplorerPlanner initialPlan={emptyParentPlan} newId={ids()} />);
+    const group = screen.getByRole("group", { name: /Start from a template/ });
+    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual(["Bedtime story", "First day of school", "New sibling", "Family history", "Memory book"]);
+  });
+
+  it("a template gives prompts and tips but fills in nothing, and taps again to skip it", () => {
+    const onPlanChange = vi.fn();
+    render(<ExplorerPlanner initialPlan={emptyParentPlan} onPlanChange={onPlanChange} newId={ids()} />);
+    const bedtime = screen.getByRole("button", { name: "Bedtime story" });
+    fireEvent.click(bedtime);
+    expect(bedtime.getAttribute("aria-pressed")).toBe("true");
+    expect(last(onPlanChange)).toEqual({ ...emptyParentPlan, answers: { ...emptyParentPlan.answers, template: "bedtime" } });
+    expect(screen.getByText("A gentle adventure: where do they go in their imagination?")).toBeTruthy();
+    expect(screen.getByText("Who is the story about? Your child can be the hero.")).toBeTruthy();
+    expect(screen.getByLabelText("Name")).toHaveProperty("value", "");
+    fireEvent.click(bedtime);
+    expect((onPlanChange.mock.lastCall?.[0] as ParentPlan).answers.template).toBeNull();
+  });
+
+  it("has no button that writes or generates the book", () => {
+    render(<ExplorerPlanner initialPlan={emptyParentPlan} newId={ids()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Memory book" }));
+    for (const button of screen.getAllByRole("button")) expect(button.textContent ?? "").not.toMatch(/generate|write (it|my|the) (book|story)|make (it|the book) for me/i);
   });
 });

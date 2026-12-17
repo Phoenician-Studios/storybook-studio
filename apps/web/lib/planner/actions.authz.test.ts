@@ -152,6 +152,50 @@ describe("saveStoryPlanAction: the Explorer board (SS-68)", () => {
   });
 });
 
+describe("saveStoryPlanAction: the parent board with templates (SS-69)", () => {
+  const parentBoard = {
+    structure: "parent_board",
+    answers: {
+      character: { name: "Sam", traits: "", wants: "" },
+      setting: { place: "", when: "" },
+      storyType: null,
+      template: "new_sibling",
+      board: { beginning: [], middle: [], end: [] },
+    },
+  } as const;
+
+  it("allowed: saves the parent's board as the session's parent", async () => {
+    currentParent.mockResolvedValue(parentA);
+    saveStoryPlan.mockResolvedValue({});
+    expect(await saveStoryPlanAction({ bookId: "book-p", plan: parentBoard })).toEqual({ ok: true });
+    expect(saveStoryPlan).toHaveBeenCalledWith({ db, actor: parentA }, "book-p", parentBoard);
+  });
+
+  it("denied: a child is refused by the policy layer (parent mode only) and it comes back generic", async () => {
+    currentChild.mockResolvedValue(childA);
+    saveStoryPlan.mockRejectedValue(new AccessDeniedError("child_not_allowed"));
+    expect(await saveStoryPlanAction({ bookId: "book-p", plan: parentBoard })).toEqual({ ok: false, reason: "failed" });
+    expect(saveStoryPlan).toHaveBeenCalledWith({ db, actor: childA }, "book-p", parentBoard);
+  });
+
+  it("cross-family: another family's parent is refused generically", async () => {
+    currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c" });
+    saveStoryPlan.mockRejectedValue(new AccessDeniedError("outside_family"));
+    expect(await saveStoryPlanAction({ bookId: "book-p", plan: parentBoard })).toEqual({ ok: false, reason: "failed" });
+  });
+
+  it("refuses an unknown template, or a template on the Explorer board, before reading the session", async () => {
+    for (const plan of [
+      { ...parentBoard, answers: { ...parentBoard.answers, template: "write_the_whole_book" } },
+      { structure: "explorer_board", answers: parentBoard.answers },
+      { structure: "parent_board", answers: { ...parentBoard.answers, template: undefined } },
+    ]) {
+      expect(await saveStoryPlanAction({ bookId: "book-p", plan })).toEqual({ ok: false, reason: "failed" });
+    }
+    expect(currentParent).not.toHaveBeenCalled();
+  });
+});
+
 describe("makeOutlinePagesAction", () => {
   it("allowed: makes the pages as the kid-mode child", async () => {
     currentChild.mockResolvedValue(childA);

@@ -28,6 +28,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   listChildProfiles: (...args: unknown[]) => listChildProfiles(...args),
 }));
 vi.mock("@/lib/retention/actions", () => ({ keepDraftAction: async () => undefined }));
+vi.mock("@/lib/planner/actions", () => ({ startStoryAction: async () => undefined }));
 
 class Redirected extends Error {
   constructor(readonly to: string) {
@@ -71,6 +72,20 @@ describe("/family", () => {
     expect(listFamilyBooks).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
     expect(html).toContain("Untitled story");
     expect(html).toContain('href="/books/book-a/people"');
+  });
+
+  it("offers to write a book for the child, and links a parent-mode book to its planner with templates (SS-69)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "n", recordedAt: new Date(0) }, granted: ["vpc"] });
+    const book = { familyId: "fam-a", title: "", status: "draft", lastEditedAt: new Date(0) };
+    listFamilyBooks.mockResolvedValue([
+      { ...book, id: "book-p", mode: "parent" },
+      { ...book, id: "book-k", mode: "kid" },
+    ]);
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html).toContain("Write a book for your child");
+    expect(html).toContain('href="/books/book-p/plan"');
+    expect(html).not.toContain('href="/books/book-k/plan"');
   });
 
   it("shows whose turn it is on each book, read as the parent (SS-89)", async () => {
