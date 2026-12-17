@@ -86,7 +86,8 @@ test("a child sends a book for approval, and the parent approves it with the gro
   await expect(page).toHaveURL(new RegExp(`/books/${bookId}/preview$`));
   await approval.getByRole("checkbox").check();
   await approval.getByRole("button", { name: "Approve for print" }).click();
-  await page.waitForURL(`**/books/${bookId}/preview?approved=1`);
+  // The panel sends the format it checked (hardcover by default), and comes back to it.
+  await page.waitForURL(`**/books/${bookId}/preview?trim=hardcover_8_5x8_5&approved=1`);
   await expect(approval.getByText("Approved for print.")).toBeVisible();
   await expect(approval.getByRole("button", { name: "Approve for print" })).toHaveCount(0);
 
