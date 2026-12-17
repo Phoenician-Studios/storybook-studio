@@ -83,3 +83,29 @@ WHEN OLD.`chosen_at` IS NOT NULL
 BEGIN
 	UPDATE `book` SET `content_revision` = `content_revision` + 1, `status` = CASE WHEN `status` = 'approved' THEN 'review' ELSE `status` END WHERE `id` = OLD.`book_id`;
 END;
+--> statement-breakpoint
+-- The printed author list is built from the book's contributors (printRender),
+-- by each child's nickname and age band.
+CREATE TRIGGER `book_content_on_contributor_insert` AFTER INSERT ON `contributor`
+BEGIN
+	UPDATE `book` SET `content_revision` = `content_revision` + 1, `status` = CASE WHEN `status` = 'approved' THEN 'review' ELSE `status` END WHERE `id` = NEW.`book_id`;
+END;
+--> statement-breakpoint
+CREATE TRIGGER `book_content_on_contributor_update` AFTER UPDATE OF `book_id`, `parent_user_id`, `child_profile_id`, `role` ON `contributor`
+WHEN NEW.`book_id` IS NOT OLD.`book_id` OR NEW.`parent_user_id` IS NOT OLD.`parent_user_id`
+	OR NEW.`child_profile_id` IS NOT OLD.`child_profile_id` OR NEW.`role` IS NOT OLD.`role`
+BEGIN
+	UPDATE `book` SET `content_revision` = `content_revision` + 1, `status` = CASE WHEN `status` = 'approved' THEN 'review' ELSE `status` END WHERE `id` IN (NEW.`book_id`, OLD.`book_id`);
+END;
+--> statement-breakpoint
+CREATE TRIGGER `book_content_on_contributor_delete` AFTER DELETE ON `contributor`
+BEGIN
+	UPDATE `book` SET `content_revision` = `content_revision` + 1, `status` = CASE WHEN `status` = 'approved' THEN 'review' ELSE `status` END WHERE `id` = OLD.`book_id`;
+END;
+--> statement-breakpoint
+CREATE TRIGGER `book_content_on_child_author_update` AFTER UPDATE OF `nickname`, `age_band` ON `child_profile`
+WHEN NEW.`nickname` IS NOT OLD.`nickname` OR NEW.`age_band` IS NOT OLD.`age_band`
+BEGIN
+	UPDATE `book` SET `content_revision` = `content_revision` + 1, `status` = CASE WHEN `status` = 'approved' THEN 'review' ELSE `status` END
+	WHERE `id` IN (SELECT `book_id` FROM `contributor` WHERE `child_profile_id` = NEW.`id`);
+END;

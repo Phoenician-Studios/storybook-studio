@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, isNull, not, sql, type SQL } from "drizzle-orm";
+import type { BookResource } from "@storybook-studio/policy";
 import type { PreflightResult } from "@storybook-studio/book-layout";
 import { auditLog, book, cover, moderationFlag, page, type printProducts } from "../schema";
 import { authorize } from "./authorize";
@@ -127,9 +128,18 @@ export class BookNeedsReviewError extends Error {
  * (the parent approval gate, with the grown-up PIN).
  */
 export async function checkBookForRelease(ctx: AccessContext, bookId: string, action: ReleaseAction): Promise<ReleaseCheck> {
+  const resource = await authorizeRelease(ctx, bookId, action);
+  return scanForRelease(ctx, resource, bookId, action);
+}
+
+async function authorizeRelease(ctx: AccessContext, bookId: string, action: ReleaseAction): Promise<BookResource> {
   const resource = await loadBookResource(ctx.db, bookId);
   await authorize(ctx, action, resource, { type: "book", id: bookId });
   if (resource === null) throw new Error("authorize() lets a missing book through");
+  return resource;
+}
+
+async function scanForRelease(ctx: AccessContext, resource: BookResource, bookId: string, action: ReleaseAction): Promise<ReleaseCheck> {
   await authorizeFlagging(ctx, resource, bookId);
 
   const familyId = resource.family.familyId;
@@ -257,11 +267,14 @@ export async function submitBookForReview(ctx: AccessContext, bookId: string): P
  * the print checks again for the format ordered.
  */
 export async function approveBook(ctx: AccessContext, bucket: MediaBucket, bookId: string, product: PrintProduct): Promise<BookView> {
-  const check = await checkBookForRelease(ctx, bookId, "book.approve");
+  const resource = await authorizeRelease(ctx, bookId, "book.approve");
+  // The revision is read before anything is checked, so an edit that lands
+  // during the checks below makes the approving write miss.
   const [before] = await ctx.db.select({ status: book.status, revision: book.contentRevision }).from(book).where(eq(book.id, bookId));
   if (!before) throw new Error("Book disappeared after authorization");
   if (before.status === "approved") return getBook(ctx, bookId);
   if (before.status !== "review") throw new InvalidInputError("status");
+  const check = await scanForRelease(ctx, resource, bookId, "book.approve");
   if (!check.cleared) throw new BookNeedsReviewError(check);
   const preflight = await getBookPreflight(ctx, bucket, bookId, product);
   if (!preflight.result.approvable) throw new BookNotPrintReadyError(preflight.result);

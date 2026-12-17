@@ -7,6 +7,7 @@ import {
   BookChangedError,
   BookNotPrintReadyError,
   InvalidInputError,
+  setBookContributor,
   submitBookForReview,
   updateBookTitle,
   updateCoverText,
@@ -16,7 +17,7 @@ import {
   type Database,
   type MediaBucket,
 } from "../../src/access";
-import { aiVersion, asset, auditLog, book, cover, moderationFlag, page, theme } from "../../src/schema";
+import { aiVersion, asset, auditLog, book, childProfile, contributor, cover, moderationFlag, page, theme } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, ids, parent, revoke, seed } from "./seed";
 import { expectNoText } from "./noContent";
@@ -84,6 +85,8 @@ beforeEach(async () => {
   await db.update(page).set({ drawingAssetId: null, layout: "picture_top" }).where(eq(page.bookId, ids.bookA));
   await db.update(page).set({ text: "Synthetic child text" }).where(eq(page.id, ids.childPage));
   await db.delete(asset).where(eq(asset.bookId, ids.bookA));
+  await db.update(childProfile).set({ nickname: "Kid A", ageBand: "5-8" }).where(eq(childProfile.id, ids.childA));
+  await db.delete(contributor).where(and(eq(contributor.bookId, ids.bookA), eq(contributor.childProfileId, ids.siblingA)));
   await db.update(book).set({ status: "draft", title: "Synthetic Book A", reviewHold: null }).where(eq(book.id, ids.bookA));
 });
 
@@ -194,6 +197,29 @@ describe("approveBook: the parent approval gate", () => {
     expect(await approvals()).toHaveLength(0);
   });
 
+  it("refuses when a clean edit lands during the release check itself", async () => {
+    await submitBookForReview(as(actors.childA), ids.bookA);
+    // The first batch the gate sends is the release check's read of the text;
+    // a clean save from another device lands just before it, once.
+    let saved = false;
+    const racing = new Proxy(db, {
+      get(target, key, receiver) {
+        if (key !== "batch") return Reflect.get(target, key, receiver) as unknown;
+        return async (...args: Parameters<Database["batch"]>) => {
+          if (!saved) {
+            saved = true;
+            await db.update(page).set({ text: "Synthetic words from another device" }).where(eq(page.id, ids.childPage));
+          }
+          return target.batch(...args);
+        };
+      },
+    });
+    await expect(approveBook({ db: racing, actor: parentAPin }, bucket, ids.bookA, hardcover)).rejects.toBeInstanceOf(BookChangedError);
+    expect(saved).toBe(true);
+    expect(await status()).toBe("review");
+    expect(await approvals()).toHaveLength(0);
+  });
+
   it("denies without the grown-up PIN, to children, co-authors, other families and staff, without consent, and changes nothing", async () => {
     await submitBookForReview(as(actors.childA), ids.bookA);
     await expectDenied(() => approveBook(as(actors.parentA), bucket, ids.bookA, hardcover), "grown_up_pin_required");
@@ -237,6 +263,9 @@ describe("any change after approval sends the book back to review", () => {
       await db.insert(aiVersion).values({ familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, slot: "drawing", assetId: "ai-picture", feature: "magic_polish", provider: "synthetic", model: "synthetic", generatedAt: new Date(), idleSince: new Date() });
       await db.update(aiVersion).set({ chosenAt: new Date() }).where(eq(aiVersion.assetId, "ai-picture"));
     }],
+    ["the people on the book", () => setBookContributor(as(actors.parentA), ids.bookA, { kind: "child", childProfileId: ids.siblingA }, ["writer"])],
+    ["a contributing child's nickname", () => db.update(childProfile).set({ nickname: "Kid Z" }).where(eq(childProfile.id, ids.childA))],
+    ["a contributing child's age band", () => db.update(childProfile).set({ ageBand: "9-12" }).where(eq(childProfile.id, ids.childA))],
   ];
 
   for (const [what, change] of changes) {

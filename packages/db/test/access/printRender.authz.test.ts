@@ -438,6 +438,7 @@ describe("print files go with the child (deleteChildProfile)", () => {
     const contrib = "contrib-mid-render";
     await db.insert(childProfile).values({ id: kid, familyId: ids.famA, nickname: "Kid M", ageBand: "5-8", avatar: "avatar-fox", pinHash: "hash:synthetic" });
     await db.insert(contributor).values({ id: contrib, bookId: ids.bookA, childProfileId: kid, role: "illustrator" });
+    await approveAsIs();
     const start = await startPrintRender(as(printer), bucket, jobA);
     if (start.kind !== "render") throw new Error("expected a render");
     expect(JSON.stringify(start.input.authors)).toContain("Kid M");
@@ -447,7 +448,9 @@ describe("print files go with the child (deleteChildProfile)", () => {
     await expectBlocked(() => savePrintRender(as(printer), bucket, jobA, { interior: pdfA, cover: pdfB }), "job_closed");
     expect(await printFiles()).toEqual([]);
     expect(await db.select().from(mediaDeletion)).toEqual([]);
-    // The next render no longer has the child.
+    // The author list changed, so the book needs approving again (SS-96); then the next render no longer has the child.
+    expect((await db.select({ status: book.status }).from(book).where(eq(book.id, ids.bookA)))[0]?.status).toBe("review");
+    await approveAsIs();
     const again = await startPrintRender(as(printer), bucket, jobA);
     if (again.kind !== "render") throw new Error("expected a render");
     expect(JSON.stringify(again.input.authors)).not.toContain("Kid M");
@@ -459,6 +462,7 @@ describe("print files go with the child (deleteChildProfile)", () => {
     const kid = "child-mid-upload";
     await db.insert(childProfile).values({ id: kid, familyId: ids.famA, nickname: "Kid U", ageBand: "5-8", avatar: "avatar-fox", pinHash: "hash:synthetic" });
     await db.insert(contributor).values({ id: "contrib-mid-upload", bookId: ids.bookA, childProfileId: kid, role: "writer" });
+    await approveAsIs();
     await startPrintRender(as(printer), bucket, jobA);
     const written: string[] = [];
     let deleted = false;
@@ -486,6 +490,7 @@ describe("print files go with the child (deleteChildProfile)", () => {
     const kid = "child-after-render";
     await db.insert(childProfile).values({ id: kid, familyId: ids.famA, nickname: "Kid R", ageBand: "9-12", avatar: "avatar-owl", pinHash: "hash:synthetic" });
     await db.insert(contributor).values({ id: "contrib-after-render", bookId: ids.bookA, childProfileId: kid, role: "writer" });
+    await approveAsIs();
     for (const job of [jobA, jobB]) {
       await startPrintRender(as(printer), bucket, job);
       await savePrintRender(as(printer), bucket, job, { interior: pdfA, cover: pdfB });
