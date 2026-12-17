@@ -8,6 +8,7 @@ import { loadBookResource, loadPageResource } from "./loaders";
 import type { MediaBucket } from "./media/context";
 import { maxUploadBytes, uploadContentTypes } from "./media/issue";
 import { newMediaKey } from "./media/keys";
+import { pageSnapshotStatements } from "./pageVersions";
 
 // AI versions of a page's picture (SS-86; product plan §1 "The original is
 // always kept", §3.3a "Default is always the original").
@@ -329,7 +330,9 @@ export async function chooseAiVersion(
   // The version is eligible when the batch runs: on this page and slot, made from the current original.
   const eligible = sql`EXISTS (SELECT 1 FROM ai_version v JOIN page p ON p.id = v.page_id
     WHERE v.id = ${versionId} AND v.page_id = ${pageId} AND v.slot = ${slot} AND v.source_asset_id = p.drawing_asset_id)`;
-  const [, chosen] = await ctx.db.batch([
+  const [, , , chosen] = await ctx.db.batch([
+    // SS-76: the page as it was, right before an AI change, so it can be put back.
+    ...pageSnapshotStatements(ctx.db, pageId, { reason: "before_ai", changes: eligible, always: true }, now.getTime()),
     // Un-choose the current one first: one chosen version per page slot (unique index).
     ctx.db
       .update(aiVersion)

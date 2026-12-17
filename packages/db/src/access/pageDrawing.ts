@@ -8,15 +8,18 @@ import { InvalidInputError } from "./errors";
 import { loadPageResource } from "./loaders";
 import type { MediaBucket } from "./media/context";
 import { purgeQueuedMedia, queueAssetMedia } from "./media/purge";
+import { pageSnapshotStatements } from "./pageVersions";
 
 // A page's drawing (SS-73 step 4). The editor exports the drawing as a PNG
 // (300 DPI, trim plus bleed), uploads it through a signed URL from
 // `createAssetUpload` (which checks VPC and that the actor may add to the
 // book), then calls `setPageDrawing` to put it on the page.
 //
-// The drawing it replaces is deleted with its R2 object, in the same batch,
-// unless the family is on legal hold or something else still points at it.
-// Page history (SS-76) will keep earlier drawings instead.
+// The drawing it replaces is kept when page history saves it (SS-76: the
+// first save of an editing session saves the page as it was, drawing
+// included, in the same batch). Otherwise it is deleted with its R2 object,
+// in the same batch, unless the family is on legal hold or something else
+// (another page, a saved version) still points at it.
 
 export interface PageDrawingView {
   readonly pageId: string;
@@ -65,6 +68,7 @@ export async function setPageDrawing(ctx: AccessContext, bucket: MediaBucket, pa
         eq(asset.familyId, familyId),
         notOnLegalHold(familyId),
         sql`NOT EXISTS (SELECT 1 FROM page p WHERE p.drawing_asset_id = ${previous} AND p.id <> ${pageId})`,
+        sql`NOT EXISTS (SELECT 1 FROM page_version v WHERE v.drawing_asset_id = ${previous})`,
       )
     : undefined;
 
@@ -74,7 +78,9 @@ export async function setPageDrawing(ctx: AccessContext, bucket: MediaBucket, pa
     credit === null
       ? page.illustratorContributorId
       : sql`CASE WHEN ${page.illustratorContributorId} IS NULL OR ${page.drawingAssetId} IS NULL THEN ${credit.contributorId} ELSE ${page.illustratorContributorId} END`;
-  const [, rows] = await ctx.db.batch([
+  const [, , , rows] = await ctx.db.batch([
+    // SS-76: the page as it was (its drawing kept with it), when this starts an editing session.
+    ...pageSnapshotStatements(ctx.db, pageId, { reason: "edit", changes: sql`p.drawing_asset_id IS NOT ${assetId}` }, now.getTime()),
     // A parent's first role row on the book, or a harmless repeat of the
     // book's edit time below, so the batch keeps one shape.
     credit?.addParent ?? ctx.db.update(book).set({ lastEditedAt: now }).where(eq(book.id, bookId)),

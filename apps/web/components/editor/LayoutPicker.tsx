@@ -46,9 +46,12 @@ function Thumb({ layout }: { layout: LayoutId }) {
 export function LayoutPicker({
   value,
   onChange,
+  disabled = false,
 }: {
   value: LayoutId;
   onChange: (layout: LayoutId) => void;
+  /** While the page is locked (a restore or a suggestion's words going in). */
+  disabled?: boolean;
 }) {
   if (order.length !== layoutIds.length) throw new Error("LayoutPicker is missing a layout");
   return (
@@ -65,8 +68,9 @@ export function LayoutPicker({
               type="button"
               aria-label={layoutLabels[layout]}
               aria-pressed={selected}
+              disabled={disabled}
               onClick={() => onChange(layout)}
-              className={`h-[62px] min-w-[56px] rounded-[14px] p-2 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+              className={`h-[62px] min-w-[56px] rounded-[14px] p-2 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:opacity-60 ${
                 selected
                   ? "border-[3px] border-teal bg-teal-soft text-teal"
                   : "border-2 border-line bg-white text-sand"

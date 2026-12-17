@@ -4,7 +4,8 @@
 // and overwrite the suggestion. Editors register a flush; actions await
 // `flushPendingSaves()` before they run. Client-side only, per tab.
 
-type Flush = () => Promise<void>;
+/** Resolves once its saves have landed: false if one failed (what it holds is still unsaved). */
+type Flush = () => Promise<boolean | void>;
 
 const flushes = new Set<Flush>();
 
@@ -16,9 +17,14 @@ export function registerPendingSave(flush: Flush): () => void {
   };
 }
 
-/** Send everything waiting and resolve once every save in flight has finished. */
-export async function flushPendingSaves(): Promise<void> {
-  await Promise.all([...flushes].map((flush) => flush()));
+/**
+ * Send everything waiting and resolve once every save in flight has finished:
+ * true when all landed, false when one failed (its work is still only on
+ * screen, so an action that replaces it should stop, SS-76).
+ */
+export async function flushPendingSaves(): Promise<boolean> {
+  const results = await Promise.all([...flushes].map((flush) => flush()));
+  return results.every((ok) => ok !== false);
 }
 
 type ReplaceWords = (text: string) => void;
@@ -85,5 +91,29 @@ export function lockPageWords(pageId: string): () => void {
     if (left > 0) holders.set(pageId, left);
     else holders.delete(pageId);
     tell(pageId);
+  };
+}
+
+// Drawing saves held back (SS-76): a restore replaces the page's picture on
+// the server, so from just before it starts until it's done, the drawing
+// autosave sends nothing new (what was already waiting is flushed through
+// `flushPendingSaves`, which a hold doesn't stop). A change made meanwhile
+// stays waiting and goes with the next change, or is dropped by the reload
+// that shows the restored page.
+let drawingHolds = 0;
+
+/** True while a restore holds drawing saves back. */
+export function drawingSavesHeld(): boolean {
+  return drawingHolds > 0;
+}
+
+/** Hold the drawing autosave's new sends until the returned release is called. Releasing twice does nothing. */
+export function holdDrawingSaves(): () => void {
+  drawingHolds += 1;
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    drawingHolds -= 1;
   };
 }

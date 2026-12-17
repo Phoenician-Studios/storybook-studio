@@ -6,6 +6,7 @@ import type { AccessContext } from "./context";
 import { creditFor } from "./credits";
 import { InvalidInputError } from "./errors";
 import { loadBookResource, loadPageResource } from "./loaders";
+import { pageSnapshotStatements, removesMostWords } from "./pageVersions";
 import { authorizeFlagging, checkFor, flagStatements, scanStoryText, type StoryTextCheck } from "./storyText";
 
 export interface PageView {
@@ -47,7 +48,9 @@ export async function updatePageLayout(ctx: AccessContext, pageId: string, layou
   if (!(pageLayouts as readonly string[]).includes(layout)) throw new InvalidInputError("layout");
   if (resource === null) throw new Error("authorize() lets a missing page through");
   const now = new Date();
-  const [rows] = await ctx.db.batch([
+  // SS-76: the page as it was, when this starts an editing session.
+  const [, , rows] = await ctx.db.batch([
+    ...pageSnapshotStatements(ctx.db, pageId, { reason: "edit", changes: sql`p.layout <> ${layout}` }, now.getTime()),
     ctx.db
       .update(page)
       .set({ layout: layout as (typeof pageLayouts)[number], updatedAt: now })
@@ -90,7 +93,10 @@ export async function updatePageText(ctx: AccessContext, pageId: string, text: s
       : wasEmpty
         ? sql`CASE WHEN ${page.writerContributorId} IS NULL OR ${page.text} IS ${old.text} THEN ${credit.contributorId} ELSE ${page.writerContributorId} END`
         : sql`CASE WHEN ${page.writerContributorId} IS NULL THEN ${credit.contributorId} ELSE ${page.writerContributorId} END`;
-  const [, rows] = await ctx.db.batch([
+  const [, , , rows] = await ctx.db.batch([
+    // SS-76: the page as it was, when this starts an editing session or
+    // removes most of its words. Before the update, which it must not see.
+    ...pageSnapshotStatements(ctx.db, pageId, { reason: "edit", changes: sql`p.text <> ${text}`, bigLoss: removesMostWords(text) }, now.getTime()),
     // A parent's first role row on the book when doing the work adds one
     // (credits.ts); otherwise a harmless repeat of the book's edit time below,
     // so the batch keeps one shape.

@@ -135,6 +135,10 @@ export function PageEditor({
   const queued = useRef<string | null>(null);
   // Waiting for every save to finish (flushPendingSaves, SS-90).
   const settled = useRef<(() => void)[]>([]);
+  // The last save failed: its words are only on screen (SS-76: a restore must not replace them).
+  const lastFailed = useRef(false);
+  // Words not sent yet: a change waiting for its pause, or words whose save failed.
+  const waitingText = useRef<string | null>(null);
   // The words the server has (or is getting): the opening words, then each one sent.
   const lastSent = useRef<string | null>(null);
   // The last words a save confirmed (null: none yet, the opening words stand).
@@ -156,14 +160,19 @@ export function PageEditor({
         .then(
           (result) => {
             confirmed.current = text;
+            lastFailed.current = false;
             if (!mounted.current || queued.current !== null) return;
             setPersonalInfo((was) => (!result.personalInfo ? "none" : was === "dismissed" ? "dismissed" : "showing"));
           },
           // A failed save leaves the words on screen; the next change tries
           // again. The server still has the last confirmed words, so going
-          // back to these words must save them again.
+          // back to these words must save them again. With no newer words
+          // waiting, these wait again, so a flush (SS-76: before a restore)
+          // or leaving the page retries them without another change.
           () => {
             lastSent.current = confirmed.current;
+            lastFailed.current = true;
+            if (queued.current === null && waitingText.current === null) waitingText.current = text;
           },
         )
         .finally(() => {
@@ -181,7 +190,6 @@ export function PageEditor({
   // The words it opened with aren't saved again; a change waits for a pause,
   // and is sent at once if the editor closes or the tab is hidden first.
   const [openedContent] = useState(content);
-  const waitingText = useRef<string | null>(null);
   useEffect(() => {
     if (content === undefined || content === openedContent || saveRef.current === undefined) return;
     const text = plainText(content);
@@ -191,6 +199,8 @@ export function PageEditor({
     // What the server ends up with: the newest words waiting behind a save in flight, else the last sent.
     if (text === (queued.current ?? lastSent.current)) {
       waitingText.current = null;
+      // Back to the words the server has, with no save in flight: nothing is unsaved (SS-76).
+      if (!inFlight.current && queued.current === null) lastFailed.current = false;
       return;
     }
     waitingText.current = text;
@@ -217,8 +227,8 @@ export function PageEditor({
     // send what's waiting and wait until every save has landed.
     const unregister = registerPendingSave(() => {
       sendWaiting();
-      if (!inFlight.current) return Promise.resolve();
-      return new Promise<void>((resolve) => settled.current.push(resolve));
+      if (!inFlight.current) return Promise.resolve(!lastFailed.current);
+      return new Promise<boolean>((resolve) => settled.current.push(() => resolve(!lastFailed.current)));
     });
     // Words the server just saved for this page (a suggestion taken): show
     // them as saved, so they aren't sent back. Only the text box reloads.
@@ -252,11 +262,16 @@ export function PageEditor({
   // The saved picture's signed URL stops working once a save replaces it, so
   // the preview shows a copy kept in this tab (a blob: URL) as soon as it's loaded.
   const [pictureCopy, setPictureCopy] = useState<string | undefined>(undefined);
+  // The picture the editor opened on, for the whole session, as the autosave
+  // keeps it under the drawing (useDrawingAutosave): a later URL (the page
+  // re-rendered in place, for example opening its history, SS-76) already
+  // holds this session's strokes, and showing it would leave erased ones behind.
+  const [openedPictureUrl] = useState(savedPictureUrl);
   useEffect(() => {
-    if (!savedPictureUrl) return;
+    if (!openedPictureUrl) return;
     let objectUrl: string | undefined;
     let cancelled = false;
-    fetch(savedPictureUrl, { credentials: "same-origin" })
+    fetch(openedPictureUrl, { credentials: "same-origin" })
       .then((response) => (response.ok ? response.blob() : null))
       .then((blob) => {
         if (cancelled || !blob) return;
@@ -268,8 +283,8 @@ export function PageEditor({
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [savedPictureUrl]);
-  const shownPicture = pictureCopy ?? savedPictureUrl;
+  }, [openedPictureUrl]);
+  const shownPicture = pictureCopy ?? openedPictureUrl;
   // While an AI version is in the book (SS-86), the child's drawing is kept
   // untouched under it: no tool, panel, undo or key may change it unseen.
   const drawingLocked = aiPicture !== undefined || !canDraw;
@@ -411,9 +426,9 @@ export function PageEditor({
                       height: picture.height * pxPerIn,
                     }}
                   >
-                    {itemCount(drawing) === 0 && !savedPictureUrl ? "Draw your picture here" : null}
+                    {itemCount(drawing) === 0 && !openedPictureUrl ? "Draw your picture here" : null}
                   </div>
-                  {savedPictureUrl ? (
+                  {openedPictureUrl ? (
                     <div
                       className="absolute overflow-hidden"
                       style={{ left: picture.x * pxPerIn, top: picture.y * pxPerIn, width: picture.width * pxPerIn, height: picture.height * pxPerIn }}
@@ -499,7 +514,10 @@ export function PageEditor({
         <aside className="w-[320px] rounded-[20px] bg-white p-[18px]">
           <LayoutPicker
             value={layout}
+            // Locked with the words: a restore (SS-76) replaces the layout too.
+            disabled={wordsLocked}
             onChange={(next) => {
+              if (wordsLocked) return;
               setLayout(next);
               onLayoutChange?.(next);
             }}

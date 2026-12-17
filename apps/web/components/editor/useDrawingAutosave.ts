@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { itemCount } from "@/lib/drawing/edit";
 import { renderForPrint } from "@/lib/drawing/export";
 import type { Drawing } from "@/lib/drawing/types";
+import { drawingSavesHeld, registerPendingSave } from "@/lib/editor/pendingSaves";
 
 /** How long drawing pauses before the picture is exported and saved. */
 export const DRAWING_SAVE_DELAY_MS = 2000;
@@ -73,6 +74,10 @@ interface Pending {
  * The page's saved picture is loaded once when the editor opens and kept for
  * every later save. If it can't be loaded, nothing is saved, so the saved
  * picture is never lost under a new one.
+ *
+ * Another action that replaces the picture (a restore, SS-76) awaits
+ * `flushPendingSaves()`, which sends what waits and resolves once the queue
+ * is idle, and holds new sends back while it runs (`holdDrawingSaves`).
  */
 export function useDrawingAutosave({
   drawing,
@@ -99,7 +104,13 @@ export function useDrawingAutosave({
   // Once the drawing has moved away from the one it opened with, every
   // change saves, including undo all the way back to it.
   const edited = useRef(false);
-  const queue = useRef<{ pending: Pending | null; running: boolean }>({ pending: null, running: false });
+  // `failed`: the last save didn't land, so its drawing is only on screen (SS-76).
+  const queue = useRef<{ pending: Pending | null; running: boolean; failed: boolean; idle: ((ok: boolean) => void)[] }>({
+    pending: null,
+    running: false,
+    failed: false,
+    idle: [],
+  });
   // The change waiting for its timer, sent at once if the editor closes first.
   const scheduled = useRef<Pending | null>(null);
   const base = useRef<Promise<CanvasImageSource | undefined> | null>(null);
@@ -114,15 +125,29 @@ export function useDrawingAutosave({
     latest.current = { save, trim, render };
   }, [save, trim, render]);
 
+  // The picture underneath is the one the editor opened on, for the whole
+  // session: a later URL for the page's picture (the page re-rendered in
+  // place, for example opening its history, SS-76, or taking a suggestion)
+  // already holds this session's objects, so drawing it under them again
+  // would bake them in twice.
+  const baseStarted = useRef(false);
+  // Loads the picture the editor opened on; a failed load is tried again by the next save.
+  const openedBase = useRef<(() => void) | null>(null);
   useEffect(() => {
+    if (baseStarted.current) return;
+    baseStarted.current = true;
     if (baseUrl === undefined) {
       base.current = Promise.resolve(undefined);
       return;
     }
-    const loading = loadBase(baseUrl);
-    // Keep the rejection for the save to see, without an unhandled-rejection warning.
-    loading.catch(() => undefined);
-    base.current = loading;
+    const load = () => {
+      const loading = loadBase(baseUrl);
+      // Keep the rejection for the save to see, without an unhandled-rejection warning.
+      loading.catch(() => undefined);
+      base.current = loading;
+    };
+    openedBase.current = load;
+    load();
   }, [baseUrl, loadBase]);
 
   // Stable: reads only refs, so the unmount and page-event handlers can use it.
@@ -137,14 +162,26 @@ export function useDrawingAutosave({
         q.pending = null;
         const { save: saveNow, trim: trimNow, render: renderNow } = latest.current;
         if (saveNow === undefined) continue;
+        let ok = false;
         try {
-          const under = await (base.current ?? Promise.resolve(undefined));
-          await saveNow(await renderNow(item.drawing, trimNow, item.layout, under));
+          let under: CanvasImageSource | undefined;
+          try {
+            under = await (base.current ?? Promise.resolve(undefined));
+          } catch (error) {
+            // The saved picture didn't load: nothing is saved over it, and the next save loads it again.
+            openedBase.current?.();
+            throw error;
+          }
+          ok = await saveNow(await renderNow(item.drawing, trimNow, item.layout, under));
         } catch {
           // Not saved: the saved picture stays as it was, and the next change tries again.
         }
+        q.failed = !ok;
+        // Not saved and nothing newer: it waits again, so leaving the page or a flush retries it.
+        if (!ok && !q.pending && !scheduled.current) scheduled.current = item;
       }
       q.running = false;
+      for (const resolve of q.idle.splice(0)) resolve(!q.failed);
     })();
   });
 
@@ -154,18 +191,30 @@ export function useDrawingAutosave({
     scheduled.current = null;
     if (save === undefined) return;
     if (drawing !== opened.current) edited.current = true;
-    if (!edited.current || itemCount(drawing) === 0) return;
+    // Nothing to save (an undo back to an empty canvas, say) and nothing in
+    // flight: nothing unsaved is left, so an earlier failure no longer counts (SS-76).
+    const nothingLeft = () => {
+      const q = queue.current;
+      if (!q.running && !q.pending && !scheduled.current) q.failed = false;
+    };
+    if (!edited.current || itemCount(drawing) === 0) {
+      nothingLeft();
+      return;
+    }
     // A layout with no picture (words only) prints none: saving it would put a
     // blank file over the page's picture. The drawing waits instead, rendered
     // with the last picture layout, and still goes if the editor closes.
     if (!pageGeometry(trim, layout).picture) {
       const pictureLayout = lastPictureLayout.current;
       if (pictureLayout) scheduled.current = { drawing, layout: pictureLayout };
+      else nothingLeft();
       return;
     }
     const pending = { drawing, layout };
     scheduled.current = pending;
     const timer = setTimeout(() => {
+      // A restore is replacing the picture (SS-76): keep this waiting instead.
+      if (drawingSavesHeld()) return;
       scheduled.current = null;
       send(pending);
     }, delayMs);
@@ -173,17 +222,30 @@ export function useDrawingAutosave({
   }, [drawing, layout, trim, save, delayMs, send]);
 
   useEffect(() => {
-    const sendWaiting = () => {
+    const sendNow = () => {
       const waiting = scheduled.current;
       scheduled.current = null;
       if (waiting) send(waiting);
+    };
+    // Leaving or hiding the page sends what waits, unless a restore holds it back (SS-76).
+    const sendWaiting = () => {
+      if (!drawingSavesHeld()) sendNow();
     };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") sendWaiting();
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", sendWaiting);
+    // Before another action replaces the picture (a restore, SS-76): send what
+    // waits and resolve once every drawing save has landed.
+    const unregister = registerPendingSave(() => {
+      sendNow();
+      const q = queue.current;
+      if (!q.running) return Promise.resolve(!q.failed);
+      return new Promise<boolean>((resolve) => q.idle.push(resolve));
+    });
     return () => {
+      unregister();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", sendWaiting);
       sendWaiting();

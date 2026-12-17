@@ -1,9 +1,10 @@
 import { sql, type SQL } from "drizzle-orm";
-import { asset, auditLog, book, childProfile, family, page, printJob } from "../schema";
+import { asset, auditLog, book, childProfile, family, page, pageVersion, printJob } from "../schema";
 import { and, eq } from "drizzle-orm";
 import type { Database } from "./db";
 import { dataExportDeletionStatements } from "./dataExport/store";
 import { queueAssetMedia } from "./media/purge";
+import { drawingsLeftByVersions } from "./pageVersionDrawings";
 
 // Deleting one child's data (SS-66), shared by the parent's own deletion
 // (childData.ts), the deletion 30 days after a consent withdrawal
@@ -55,10 +56,21 @@ export function childPages(familyId: string, childProfileId: string): SQL {
 }
 
 /**
+ * SQL on a `page_version` alias: a saved version (SS-76) that goes with the
+ * child: on one of their pages, or holding their words or picture.
+ */
+export function childVersion(v: SQL, familyId: string, childProfileId: string): SQL {
+  const mine = contributorIdsOf(childProfileId);
+  return sql`(${v}.page_id IN ${childPages(familyId, childProfileId)} OR ${v}.writer_contributor_id IN ${mine} OR ${v}.illustrator_contributor_id IN ${mine})`;
+}
+
+/**
  * Assets that go with the child: what they made, the files on their pages
  * (the AI versions of their drawings included, SS-86), everything in books
  * only they worked on, and the print files (SS-97) of every book they worked
- * on, since those PDFs hold their pages and their nickname.
+ * on, since those PDFs hold their pages and their nickname. Also the earlier
+ * drawings page history keeps (SS-76) that only the child's versions (below)
+ * still hold: a drawing another version or page keeps stays.
  */
 export function childAssets(familyId: string, childProfileId: string): SQL {
   const pages = childPages(familyId, childProfileId);
@@ -68,6 +80,7 @@ export function childAssets(familyId: string, childProfileId: string): SQL {
     OR asset.id IN (SELECT drawing_asset_id FROM page WHERE id IN ${pages} AND drawing_asset_id IS NOT NULL)
     OR asset.id IN (SELECT narration_asset_id FROM page WHERE id IN ${pages} AND narration_asset_id IS NOT NULL)
     OR asset.id IN (SELECT asset_id FROM ai_version WHERE page_id IN ${pages})
+    OR ${drawingsLeftByVersions((v) => childVersion(v, familyId, childProfileId), (p) => sql`${p}.id IN ${pages}`)}
     OR (asset.kind = 'print_pdf' AND asset.book_id IN (SELECT book_id FROM contributor WHERE child_profile_id = ${childProfileId})))`;
 }
 
@@ -126,6 +139,8 @@ export function childDeletionStatements(db: Database, d: ChildDeletion) {
     queueAssetMedia(db, d.requestId, sql`(${assets}) AND ${guard}`),
     ...dataExportDeletionStatements(db, familyId, d.requestId, guard),
     db.delete(asset).where(sql`(${assets}) AND ${guard}`),
+    // Saved versions holding the child's words or picture (SS-76), on any page: the credit of a version is who made it then.
+    db.delete(pageVersion).where(sql`${childVersion(sql.raw("page_version"), familyId, childProfileId)} AND ${guard}`),
     db.delete(page).where(sql`${page.id} IN ${pages} AND ${guard}`),
     db.delete(book).where(sql`${book.id} IN ${books} AND ${guard}`),
     db.delete(childProfile).where(and(eq(childProfile.id, childProfileId), eq(childProfile.familyId, familyId), guard)),

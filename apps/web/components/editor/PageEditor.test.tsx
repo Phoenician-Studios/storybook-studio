@@ -534,10 +534,81 @@ describe("finishing saves before a suggestion replaces the words (SS-90)", () =>
       release = lockPageWords("page-1");
     });
     await waitFor(async () => expect((await textbox()).getAttribute("contenteditable")).toBe("false"));
+    // The layout is locked with the words: a restore (SS-76) replaces it too.
+    expect((layoutButton("Words only") as HTMLButtonElement).disabled).toBe(true);
     await act(async () => {
       release();
     });
     await waitFor(async () => expect((await textbox()).getAttribute("contenteditable")).toBe("true"));
+    expect((layoutButton("Words only") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("a flush reports words that failed to save (SS-76: a restore stops instead of losing them)", async () => {
+    const onSaveText = vi.fn(async (): Promise<{ personalInfo: boolean }> => {
+      throw new Error("offline");
+    });
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" onSaveText={onSaveText} saveDelayMs={10_000} />);
+    const editor = await editorOf();
+    await act(async () => {
+      editor.commands.insertContent("Pip flew home.");
+    });
+    let ok: boolean | undefined;
+    await act(async () => {
+      ok = await flushPendingSaves();
+    });
+    expect(onSaveText).toHaveBeenCalled();
+    expect(ok).toBe(false);
+  });
+
+  it("after a failed save, going back to the saved words leaves nothing unsaved (SS-76)", async () => {
+    const onSaveText = vi.fn(async (): Promise<{ personalInfo: boolean }> => {
+      throw new Error("offline");
+    });
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" initialText="Pip woke up." onSaveText={onSaveText} saveDelayMs={10_000} />);
+    const editor = await editorOf();
+    await act(async () => {
+      editor.commands.insertContent(" More.");
+    });
+    let ok: boolean | undefined;
+    await act(async () => {
+      ok = await flushPendingSaves();
+    });
+    expect(ok).toBe(false);
+    // The child takes the new words out again: the server already has these words.
+    await act(async () => {
+      editor.commands.setContent("<p>Pip woke up.</p>");
+    });
+    await act(async () => {
+      ok = await flushPendingSaves();
+    });
+    expect(ok).toBe(true);
+    expect(onSaveText).toHaveBeenCalledTimes(1);
+  });
+
+  it("a flush retries words whose save failed, without another change (SS-76)", async () => {
+    let fail = true;
+    const onSaveText = vi.fn(async (): Promise<{ personalInfo: boolean }> => {
+      if (fail) throw new Error("offline");
+      return { personalInfo: false };
+    });
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" onSaveText={onSaveText} saveDelayMs={10_000} />);
+    const editor = await editorOf();
+    await act(async () => {
+      editor.commands.insertContent("Pip flew home.");
+    });
+    let ok: boolean | undefined;
+    await act(async () => {
+      ok = await flushPendingSaves();
+    });
+    expect(ok).toBe(false);
+    // Back online: the next flush sends the same words again and reports them saved.
+    fail = false;
+    await act(async () => {
+      ok = await flushPendingSaves();
+    });
+    expect(ok).toBe(true);
+    expect(onSaveText).toHaveBeenCalledTimes(2);
+    expect(onSaveText.mock.calls[1]).toEqual(onSaveText.mock.calls[0]);
   });
 
   it("after a failed save, going back to those same words saves them again", async () => {
@@ -628,6 +699,25 @@ describe("the saved picture's preview (SS-70)", () => {
       expect(screen.getByTestId("saved-picture").getAttribute("src")).toBe("blob:synthetic-copy");
       unmount();
       expect(revoked).toHaveBeenCalledWith("blob:synthetic-copy");
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it("keeps the picture it opened on when the page re-renders with a newer URL (SS-76: opening the history)", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, blob: async () => new Blob(["png"], { type: "image/png" }) } as Response);
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:opened-copy"), revokeObjectURL: vi.fn() });
+    try {
+      const { rerender } = render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} savedPictureUrl="/media/opened" />);
+      await waitFor(() => expect(screen.getByTestId("saved-picture").getAttribute("src")).toBe("blob:opened-copy"));
+      // The new URL points at a picture that already holds this session's strokes.
+      rerender(<PageEditor trim="hardcover_8_5x8_5" speller={speller} savedPictureUrl="/media/after-save" />);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      // Neither the preview nor the autosave's picture underneath loads the newer one.
+      expect(fetchMock).not.toHaveBeenCalledWith("/media/after-save", expect.anything());
+      expect(screen.getByTestId("saved-picture").getAttribute("src")).toBe("blob:opened-copy");
     } finally {
       fetchMock.mockRestore();
     }

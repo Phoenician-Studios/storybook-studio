@@ -10,6 +10,7 @@ import {
   purgeExpiredAiQuota,
   purgeExpiredSessions,
   purgeIdleAiVersions,
+  purgePageVersions,
   purgeInactiveAccounts,
   purgeLegalHoldRecords,
   purgeNarrationOff,
@@ -378,6 +379,22 @@ export const narrationOffRule: RetentionRule = {
 };
 
 /**
+ * Page version history (SS-76): versions older than 90 days, and all but each
+ * page's 20 most recent, with the earlier drawings nothing else uses. Files
+ * and R2 objects. Before `ai-versions`, which then deletes AI versions made
+ * from a drawing this deleted.
+ */
+export const pageVersionsRule: RetentionRule = {
+  name: "page-versions",
+  enforces: ["page_versions"],
+  async run(ctx) {
+    const r = await purgePageVersions(accessFor(ctx), ctx.env.MEDIA);
+    logHeld(ctx, "page-versions", r.held, r.filesPending);
+    return { deleted: r.deleted, held: r.held, pending: r.filesPending };
+  },
+};
+
+/**
  * AI versions of pictures (SS-86): those not in the book for 30 days, and
  * any whose page or original drawing is gone. The child's original is never
  * touched. Files and R2 objects.
@@ -490,6 +507,7 @@ export const retentionRules: readonly RetentionRule[] = [
   inactiveAccountsRule,
   rawUploadsRule,
   narrationOffRule,
+  pageVersionsRule,
   aiVersionsRule,
   printFilesRule,
   moderationFlagsRule,

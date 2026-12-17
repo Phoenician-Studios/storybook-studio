@@ -101,6 +101,16 @@ describe("the retention schedule", () => {
       expect(retentionPeriods.bookRoomSnapshotMinutes).toBeGreaterThan(0);
     });
 
+    it("page versions: 90 days, the 20 most recent per page, deleted with the page (SS-76)", () => {
+      const row = byId.get("page_versions");
+      expect(row?.notEnforcedByJob).toBeUndefined();
+      expect(row?.keptFor).toMatch(new RegExp(`${retentionPeriods.pageVersionDays} days after each was saved`));
+      expect(row?.keptFor).toMatch(new RegExp(`only the ${retentionPeriods.pageVersionsPerPage} most recent of each page`));
+      expect(row?.deletion).toMatch(/with the page, the book or the child/);
+      expect(retentionPeriods.pageVersionEditMinutes).toBeGreaterThan(0);
+      expect(retentionPeriods.pageVersionsPerPage).toBeGreaterThan(1);
+    });
+
     it("download ZIPs: deleted after the download, or after 24 hours (SS-166)", () => {
       expect(byId.get("data_exports")?.keptFor).toMatch(new RegExp(`never more than ${retentionPeriods.dataExportHours} hours`));
       expect(byId.get("data_exports")?.deletion).toMatch(new RegExp(`after ${retentionPeriods.dataExportHours} hours`));

@@ -6,10 +6,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // (tested in their own authz tests).
 const keepOriginalDrawingAction = vi.fn();
 vi.mock("@/lib/aiVersions/actions", () => ({ keepOriginalDrawingAction: (input: unknown) => keepOriginalDrawingAction(input) }));
-vi.mock("@/lib/editor/pageActions", () => ({ savePageTextAction: vi.fn(), savePageLayoutAction: vi.fn() }));
+const savePageLayoutAction = vi.fn();
+vi.mock("@/lib/editor/pageActions", () => ({
+  savePageTextAction: vi.fn(async () => ({ ok: true, personalInfo: false })),
+  savePageLayoutAction: (input: unknown) => savePageLayoutAction(input),
+}));
 vi.mock("@/lib/editor/drawingActions", () => ({ startDrawingUploadAction: vi.fn(), setPageDrawingAction: vi.fn() }));
 
 const { BookPageEditor } = await import("./BookPageEditor");
+const { flushPendingSaves } = await import("@/lib/editor/pendingSaves");
 
 afterEach(cleanup);
 
@@ -33,6 +38,33 @@ describe("BookPageEditor", () => {
     });
     expect(keepOriginalDrawingAction).toHaveBeenCalledWith({ pageId: "page-1" });
     expect(screen.queryByRole("button", { name: /use my drawing/i })).toBeNull();
+  });
+
+  it("a flush resends a layout whose save failed, and reports whether it landed (SS-76)", async () => {
+    savePageLayoutAction.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ ok: false, reason: "failed" }).mockResolvedValue({ ok: true });
+    render(<BookPageEditor trim="hardcover_8_5x8_5" mode="junior" page={{ ...page, aiPicture: undefined }} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Words only" }));
+    });
+    let ok: boolean | undefined;
+    // The first try failed and the resend fails too: still unsaved.
+    await act(async () => {
+      ok = await flushPendingSaves();
+    });
+    expect(ok).toBe(false);
+    // Back online: the next flush resends the same layout and it lands.
+    await act(async () => {
+      ok = await flushPendingSaves();
+    });
+    expect(ok).toBe(true);
+    expect(savePageLayoutAction).toHaveBeenCalledTimes(3);
+    expect(savePageLayoutAction).toHaveBeenLastCalledWith({ pageId: "page-1", layout: "text_only" });
+    // Nothing left: the next flush sends nothing.
+    await act(async () => {
+      ok = await flushPendingSaves();
+    });
+    expect(ok).toBe(true);
+    expect(savePageLayoutAction).toHaveBeenCalledTimes(3);
   });
 
   it("links the pages around it and the plan", () => {

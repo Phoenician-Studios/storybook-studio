@@ -17,7 +17,7 @@ const coreTables = [
   "page",
   "cover",
   "theme",
-  "version",
+  "page_version",
   "asset",
   "orders",
   "order_item",

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addItem } from "@/lib/drawing/edit";
 import { emptyDrawing, type Drawing } from "@/lib/drawing/types";
 import type { LayoutId } from "@storybook-studio/book-layout";
+import { flushPendingSaves, holdDrawingSaves } from "@/lib/editor/pendingSaves";
 import { DRAWING_SAVE_DELAY_MS, useDrawingAutosave } from "./useDrawingAutosave";
 
 beforeEach(() => vi.useFakeTimers());
@@ -68,12 +69,116 @@ describe("useDrawingAutosave", () => {
     expect(render).toHaveBeenLastCalledWith(expect.anything(), "hardcover_8_5x8_5", "picture_top", picture);
   });
 
+  it("keeps the picture it opened on when the page re-renders with a newer picture URL (SS-76)", async () => {
+    loadBase.mockClear();
+    const save = vi.fn(async () => true);
+    const hook = renderHook(
+      ({ drawing, baseUrl }) => useDrawingAutosave({ drawing, trim: "hardcover_8_5x8_5", layout: "picture_top", save, baseUrl, render, loadBase }),
+      { initialProps: { drawing: emptyDrawing, baseUrl: "/media/token-1" as string | undefined } },
+    );
+    const one = withSun(emptyDrawing, "a");
+    hook.rerender({ drawing: one, baseUrl: "/media/token-1" });
+    await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
+    // The page re-rendered in place (history opened): the URL now points at the drawing just saved.
+    hook.rerender({ drawing: withSun(one, "b"), baseUrl: "/media/token-2" });
+    await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
+    expect(loadBase).toHaveBeenCalledTimes(1);
+    expect(loadBase).toHaveBeenCalledWith("/media/token-1");
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
   it("saves nothing when the saved picture can't be loaded, so it's never lost", async () => {
     const save = vi.fn(async () => true);
     const hook = setup(save, emptyDrawing, "/media/expired", vi.fn(async () => Promise.reject(new Error("gone"))));
     hook.rerender({ layout: "picture_top", drawing: withSun(emptyDrawing, "a") });
     await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("a restore's flush sends the waiting drawing and waits for the save in flight (SS-76)", async () => {
+    let finish: (ok: boolean) => void = () => undefined;
+    const save = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    const hook = setup(save);
+    hook.rerender({ layout: "picture_top", drawing: withSun(emptyDrawing, "a") });
+    let flushed = false;
+    const flushing = flushPendingSaves().then(() => (flushed = true));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(flushed).toBe(false);
+    await act(async () => {
+      finish(true);
+      await flushing;
+    });
+    expect(flushed).toBe(true);
+  });
+
+  it("a flush reports a drawing that didn't save, and keeps it waiting to try again (SS-76)", async () => {
+    const save = vi.fn(async () => false);
+    const hook = setup(save);
+    hook.rerender({ layout: "picture_top", drawing: withSun(emptyDrawing, "a") });
+    let result: boolean | undefined;
+    await act(async () => {
+      result = await flushPendingSaves();
+    });
+    expect(result).toBe(false);
+    save.mockResolvedValue(true);
+    await act(async () => {
+      result = await flushPendingSaves();
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(result).toBe(true);
+  });
+
+  it("an undo back to an empty canvas after a failed save leaves nothing unsaved (SS-76)", async () => {
+    const save = vi.fn(async () => false);
+    const hook = setup(save);
+    hook.rerender({ layout: "picture_top", drawing: withSun(emptyDrawing, "a") });
+    let result: boolean | undefined;
+    await act(async () => {
+      result = await flushPendingSaves();
+    });
+    expect(result).toBe(false);
+    hook.rerender({ layout: "picture_top", drawing: emptyDrawing });
+    await act(async () => {
+      result = await flushPendingSaves();
+    });
+    expect(result).toBe(true);
+  });
+
+  it("loads the saved picture again after a failed load, on the next save (SS-76)", async () => {
+    const load = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(picture);
+    const save = vi.fn(async () => true);
+    const hook = setup(save, emptyDrawing, "/media/token-1", load);
+    hook.rerender({ layout: "picture_top", drawing: withSun(emptyDrawing, "a") });
+    let result: boolean | undefined;
+    await act(async () => {
+      result = await flushPendingSaves();
+    });
+    expect(result).toBe(false);
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => {
+      result = await flushPendingSaves();
+    });
+    expect(result).toBe(true);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(load).toHaveBeenLastCalledWith("/media/token-1");
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("while a restore holds drawing saves, nothing new is sent, not even when the page is left (SS-76)", async () => {
+    const save = vi.fn(async () => true);
+    const hook = setup(save);
+    const release = holdDrawingSaves();
+    hook.rerender({ layout: "picture_top", drawing: withSun(emptyDrawing, "a") });
+    await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS * 2));
+    window.dispatchEvent(new Event("pagehide"));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(save).not.toHaveBeenCalled();
+    release();
+    // Released (the restore failed): the waiting drawing goes when the page is left.
+    window.dispatchEvent(new Event("pagehide"));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(save).toHaveBeenCalledTimes(1);
   });
 
   it("sends a waiting change at once when the editor closes or the tab is hidden", async () => {
