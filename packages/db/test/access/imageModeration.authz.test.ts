@@ -302,6 +302,42 @@ describe("Codex, PR #87: superseded drawings and chosen AI pictures", () => {
   });
 });
 
+describe("Codex, PR #87 round 3: hiding a shown image changes what the book prints", () => {
+  async function bookState(bookId: string) {
+    const [row] = await db.select({ status: book.status, revision: book.contentRevision }).from(book).where(eq(book.id, bookId));
+    return row;
+  }
+
+  it("blocking a chosen AI version bumps the revision and sends an approved book back to review; passing an unchecked one doesn't", async () => {
+    await db.insert(book).values({ id: "book-rev", familyId: ids.famA, title: "Synthetic Revision Book", mode: "kid" });
+    const original = await storedImage({ bookId: "book-rev" });
+    await db.insert(page).values({ id: "page-rev", bookId: "book-rev", position: 0, text: "Synthetic words", drawingAssetId: original });
+    const version = await storedImage({ bookId: "book-rev" });
+    const now = new Date();
+    await db.insert(aiVersion).values({
+      id: crypto.randomUUID(), familyId: ids.famA, bookId: "book-rev", pageId: "page-rev", slot: "drawing", assetId: version, sourceAssetId: original,
+      feature: "magic_polish", provider: "synthetic", model: "synthetic-image-model", generatedAt: now, chosenAt: now, idleSince: now, createdAt: now,
+    });
+    await db.update(book).set({ status: "approved" }).where(eq(book.id, "book-rev"));
+    const before = await bookState("book-rev");
+
+    // Passing the unchecked original changes nothing the book shows.
+    await moderateAsset(as(actors.childA), media(), passing(), original);
+    expect(await bookState("book-rev")).toEqual(before);
+
+    // Blocking the chosen version does: the page shows the original instead.
+    await moderateAsset(as(actors.childA), media(), flagging("violence"), version);
+    expect(await bookState("book-rev")).toEqual({ status: "review", revision: (before?.revision ?? 0) + 1 });
+  });
+
+  it("an image the book doesn't show (an unchosen version, an old drawing) changes nothing when it is blocked", async () => {
+    const loose = await storedImage({ bookId: "book-rev" });
+    const before = await bookState("book-rev");
+    await moderateAsset(as(actors.childA), media(), flagging("violence"), loose);
+    expect(await bookState("book-rev")).toEqual(before);
+  });
+});
+
 describe("moderateAsset: denied", () => {
   async function expectDenied(actor: Actor, reason: string) {
     const id = await storedImage();

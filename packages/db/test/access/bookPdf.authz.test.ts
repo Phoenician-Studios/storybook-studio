@@ -1,5 +1,5 @@
 import type { Actor, SystemActor } from "@storybook-studio/policy";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   abandonBookPdf,
@@ -20,7 +20,7 @@ import {
   type MediaBucket,
   type MediaContext,
 } from "../../src/access";
-import { asset, auditLog, book, bookPdf, contributor, family, mediaDeletion, moderationFlag, page } from "../../src/schema";
+import { aiVersion, asset, auditLog, book, bookPdf, contributor, family, mediaDeletion, moderationFlag, page } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, ids } from "./seed";
 import { seed } from "./seed";
@@ -178,6 +178,9 @@ describe("requestBookPdf", () => {
       await db.update(asset).set({ moderationStatus: "blocked" }).where(eq(asset.id, id));
       await expectError(() => requestBookPdf(as(parentA), bucket, ids.bookA, now), BookPdfUnavailableError);
       await db.update(asset).set({ moderationStatus: "passed" }).where(eq(asset.id, id));
+      // Blocking and then passing the page's picture changed what it prints, so the book went back to review (Codex, PR #87).
+      expect((await db.select({ status: book.status }).from(book).where(eq(book.id, ids.bookA)))[0]?.status).toBe("review");
+      await db.update(book).set({ status: "approved" }).where(eq(book.id, ids.bookA));
       expect((await requestBookPdf(as(parentA), bucket, ids.bookA, now, { picturesMustPass: true })).kind).toBe("queued");
     } finally {
       await db.update(page).set({ drawingAssetId: null }).where(eq(page.id, ids.childPage));
@@ -205,6 +208,40 @@ describe("requestBookPdf", () => {
     } finally {
       await db.update(page).set({ drawingAssetId: null }).where(eq(page.id, ids.childPage));
       await db.delete(asset).where(eq(asset.id, id));
+    }
+  });
+
+    it("SS-107 (Codex, PR #87 round 3): a PDF made before a chosen AI picture was blocked is never served again, even after re-approval", async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const original = crypto.randomUUID();
+    const version = crypto.randomUUID();
+    for (const id of [original, version]) {
+      const r2Key = `media/${crypto.randomUUID()}`;
+      await bucket.put(r2Key, png.buffer.slice(0), { httpMetadata: { contentType: "image/png" }, onlyIf: { etagDoesNotMatch: "*" } });
+      await db.insert(asset).values({ id, familyId: ids.famA, bookId: ids.bookA, kind: "drawing", status: "ready", r2Key, contentType: "image/png", moderationStatus: id === original ? "passed" : "unchecked" });
+    }
+    await db.update(page).set({ drawingAssetId: original }).where(eq(page.id, ids.childPage));
+    const at = new Date(now);
+    await db.insert(aiVersion).values({
+      id: crypto.randomUUID(), familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, slot: "drawing", assetId: version, sourceAssetId: original,
+      feature: "magic_polish", provider: "synthetic", model: "synthetic-image-model", generatedAt: at, chosenAt: at, idleSince: at, createdAt: at,
+    });
+    await db.update(book).set({ status: "approved" }).where(eq(book.id, ids.bookA));
+    try {
+      await readyPdf();
+      expect((await getBookPdf(as(parentA), media(), ids.bookA)).kind).toBe("ready");
+      const token = await tokenFor();
+
+      // The AI picture is blocked (moderation or a reviewer), the hold is lifted and the book approved again.
+      await db.update(asset).set({ moderationStatus: "blocked" }).where(eq(asset.id, version));
+      await db.update(book).set({ status: "approved" }).where(eq(book.id, ids.bookA));
+
+      expect((await getBookPdf(as(parentA), media(), ids.bookA)).kind).toBe("none");
+      expect(await readBookPdf(as(parentA), media(), ids.bookA, token)).toMatchObject({ ok: false });
+    } finally {
+      await db.delete(aiVersion).where(eq(aiVersion.assetId, version));
+      await db.update(page).set({ drawingAssetId: null }).where(eq(page.id, ids.childPage));
+      await db.delete(asset).where(inArray(asset.id, [original, version]));
     }
   });
 
