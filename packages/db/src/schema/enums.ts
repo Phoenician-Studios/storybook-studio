@@ -41,6 +41,24 @@ export const assetKinds = [
 export const assetStatuses = ["pending", "ready"] as const;
 
 /**
+ * Where an image stands with image moderation (SS-107). Only `passed` and,
+ * for now, `unchecked` may be shown or printed (`media/moderation.ts`,
+ * `moderationAllowsDisplay`, is the one place that decides):
+ *
+ * - `unchecked`: not checked yet, and shown while it waits: the child's own
+ *   canvas drawings, and every asset from before SS-107. Interim, pending
+ *   the user's decision on drawings while moderation is switched off.
+ * - `held`: must pass moderation before anyone sees or prints it: uploads
+ *   (photos of paper drawings, SS-74) and AI images (SS-83). While
+ *   moderation is switched off they stay held.
+ * - `passed`: the moderation vendor checked it and found nothing, or a
+ *   reviewer approved its flag.
+ * - `blocked`: moderation flagged it. Hidden everywhere but the staff review
+ *   queue, until a reviewer approves it.
+ */
+export const assetModerationStatuses = ["unchecked", "held", "passed", "blocked"] as const;
+
+/**
  * A parent's screen PDF of a book (SS-104): `queued` until the print job
  * renders it, then `ready` (or `failed`, when the book can't be laid out).
  */

@@ -242,9 +242,15 @@ export default async function ReviewItemPage({
           <Link className={linkClass} href={`${base}?show=text`}>
             Show the text
           </Link>
-          {item.kind === "flag" ? (
+          {item.kind === "flag" && flag?.pagePosition !== null ? (
             <Link className={linkClass} href={`${base}?show=page`}>
               Show the page
+            </Link>
+          ) : null}
+          {flag !== undefined && flag.assetId !== null ? (
+            // SS-107: the image moderation hid. Only staff can open it, through this audited, short-lived link.
+            <Link className={linkClass} href={`${base}?show=picture&assetId=${encodeURIComponent(flag.assetId)}`}>
+              Show the flagged image
             </Link>
           ) : null}
         </div>
@@ -291,7 +297,7 @@ export default async function ReviewItemPage({
         {shown?.kind === "picture" ? (
           // A signed, short-lived URL for this one drawing (SS-32); plain <img>, no optimiser.
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={shown.url} alt="The page’s drawing, under review" className="max-w-full rounded-[16px] border border-line bg-white" />
+          <img src={shown.url} alt="The picture under review" className="max-w-full rounded-[16px] border border-line bg-white" />
         ) : null}
       </section>
 

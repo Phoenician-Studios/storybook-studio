@@ -330,6 +330,21 @@ export const rules: Rules = {
     return deny(notAllowed[relation]);
   },
 
+  // Image moderation (SS-107) runs on the server right after an image is
+  // stored, for the person who stored it (or the family's parent). The
+  // vendor is a `safety_moderation` service provider (disclosures.ts):
+  // integral, so no separate toggle, but VPC like any child data.
+  "asset.moderate": (actor, resource, relation) => {
+    if (relation === "familyParent") return allow;
+    if (relation === "familyChild" || relation === "coAuthor") {
+      const me = personOf(actor);
+      return me !== null && resource.createdBy !== null && samePerson(me, resource.createdBy)
+        ? allow
+        : deny(notAllowed[relation]);
+    }
+    return deny(notAllowed[relation]);
+  },
+
   // The character library (SS-75) belongs to the family: its parents and
   // children share it. Invited co-authors and staff never see it.
   "character.list": (_actor, _resource, relation) =>

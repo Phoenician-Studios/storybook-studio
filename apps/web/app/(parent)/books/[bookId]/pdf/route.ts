@@ -4,6 +4,7 @@ import { currentParent } from "@/lib/auth";
 import { getBindings, type QueueProducer } from "@/lib/bindings";
 import { bookPreviewPathFor, withQueryParam } from "@/lib/grownUp/paths";
 import { errorName, serverLog } from "@/lib/log";
+import { releasePictureOptions } from "@/lib/moderation/server";
 
 // The parent's PDF of an approved book (SS-104; docs/book-pdf.md).
 //
@@ -52,7 +53,7 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
   const { db, media, printRenderQueue } = await getBindings();
   try {
     const ctx = { db, actor: parent };
-    const result = await requestBookPdf(ctx, media.bucket, bookId);
+    const result = await requestBookPdf(ctx, media.bucket, bookId, Date.now(), await releasePictureOptions(ctx, parent.familyId, bookId));
     if (result.kind === "queued") {
       if (printRenderQueue === undefined) {
         serverLog.log("error", "book_pdf.queue_missing", { alert: true });
@@ -93,7 +94,8 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
   if (bookPreviewPathFor(bookId) === null) return to("/family", request);
   try {
     const { db, media } = await getBindings();
-    const state = await getBookPdf({ db, actor: parent }, media, bookId);
+    const ctx = { db, actor: parent };
+    const state = await getBookPdf(ctx, media, bookId, await releasePictureOptions(ctx, parent.familyId, bookId));
     if (state.kind === "ready") return to(state.url, request);
     return back(bookId, request);
   } catch (error) {

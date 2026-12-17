@@ -69,6 +69,9 @@ export async function setPageDrawing(ctx: AccessContext, bucket: MediaBucket, pa
         notOnLegalHold(familyId),
         sql`NOT EXISTS (SELECT 1 FROM page p WHERE p.drawing_asset_id = ${previous} AND p.id <> ${pageId})`,
         sql`NOT EXISTS (SELECT 1 FROM page_version v WHERE v.drawing_asset_id = ${previous})`,
+        // SS-107 (code-review, PR #87): a drawing with an open moderation flag
+        // stays until a reviewer decides; deleting it would delete the flag too.
+        sql`NOT EXISTS (SELECT 1 FROM moderation_flag f WHERE f.asset_id = ${previous} AND f.status = 'open')`,
       )
     : undefined;
 

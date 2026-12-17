@@ -29,6 +29,7 @@ The closed list is in `packages/flags/src/flags.ts`. Every flag is a boolean, an
 | `ai-read-aloud` | Rollout | No read-aloud |
 | `ai-magic-polish` | Rollout | No Magic Polish (the child's drawing is untouched) |
 | `ai-parent-writing-help` | Rollout | No parent-mode writing help (SS-80) |
+| `image-moderation` | Rollout | No image is sent to the moderation vendor (SS-107); uploads and AI images stay hidden, since they can't pass moderation. Not an AI helper: `ai-helpers` doesn't touch it, and it runs whatever the child's AI level |
 
 To add a flag, put it in `flagDefinitions` with tests, then create it in each environment's Flagship app as a boolean flag whose default variation is **off** (`false`), with no rule that serves `true` until you mean to roll it out (see "Managing the flags" below).
 

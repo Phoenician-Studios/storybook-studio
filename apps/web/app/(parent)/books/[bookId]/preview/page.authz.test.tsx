@@ -16,6 +16,8 @@ const getBookPreflight = vi.fn();
 const getBookPdf = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: { synthetic: "bucket" } };
+const releasePictureOptions = vi.fn<(...args: unknown[]) => Promise<object>>(async () => ({}));
+vi.mock("@/lib/moderation/server", () => ({ releasePictureOptions: (...args: unknown[]) => releasePictureOptions(...args) }));
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, media, appEnv: "local" }) }));
 vi.mock("@/lib/preview/actions", () => ({ keepForPrivatePrintAction: async () => undefined }));
@@ -96,7 +98,7 @@ describe("/books/[bookId]/preview", () => {
   it("allowed: the parent with the PIN sees the private-print checks and Keep it on each keepable notice", async () => {
     currentParent.mockResolvedValue(parentAPin);
     const html = renderToStaticMarkup(await Page(props()));
-    expect(checkBookForRelease).toHaveBeenCalledWith({ db, actor: parentAPin }, "book-a", "book.approve");
+    expect(checkBookForRelease).toHaveBeenCalledWith({ db, actor: parentAPin }, "book-a", "book.approve", {});
     expect(html).toContain("Print checks");
     expect(html).toContain("Page 12");
     expect(html).toContain("Keep it: Page 12");
@@ -234,7 +236,7 @@ describe("/books/[bookId]/preview", () => {
       currentParent.mockResolvedValue(parentAPin);
       getBook.mockResolvedValue(approvedBook);
       const none = renderToStaticMarkup(await Page(props()));
-      expect(getBookPdf).toHaveBeenCalledWith({ db, actor: parentAPin }, media, "book-a");
+      expect(getBookPdf).toHaveBeenCalledWith({ db, actor: parentAPin }, media, "book-a", {});
       expect(none).toContain("Download a PDF");
       expect(none).toContain('action="/books/book-a/pdf"');
       expect(none).toContain("Make a PDF");

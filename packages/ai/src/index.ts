@@ -6,7 +6,7 @@ export { childInputSchema, createAiClient, type AiClient, type AiClientDeps, typ
 export { deployedEnvironments, readAiGatewayConfig, type AiGatewayConfig } from "./config";
 export { aiRefusalReasons, AiOutputBlockedError, AiProviderError, AiRefusedError, AiUseLogError, type AiRefusalReason } from "./errors";
 export { aiFeatures, aiFeatureSpecs, aiLevelAllows, aiLevels, type AiFeature, type AiFeatureSpec, type AiLevel, type AiOutputKind } from "./features";
-export { buildGatewayRequest, gatewayOrigin, isSafeProviderPath, type GatewayRequest } from "./gateway";
+export { buildGatewayRequest, gatewayOrigin, isSafeProviderPath, type GatewayPurpose, type GatewayRequest } from "./gateway";
 export {
   blockAllModerator,
   denyAllAccessCheck,
@@ -28,6 +28,6 @@ export { aiOutputLabel, type AiOutputLabel, type AiProvenance } from "./labels";
 export { aiProviderIds, isAiProviderId, isProviderEnabled, termsCleared, vendorTerms, type AiProviderId, type VendorTerms } from "./providers";
 export { bindingRateLimiter, rateLimitKeys, withinRateLimits, type RateLimitBinding } from "./rateLimits";
 export * from "./moderation";
-export { createServerAiClient, d1FlagRecorder, d1RateLimiter, d1UseRecorder, type AiDataAccess, type ServerAiClientDeps } from "./wiring";
+export { createServerAiClient, d1FlagRecorder, d1RateLimiter, d1UseRecorder, serverImageModerator, type AiDataAccess, type ServerAiClientDeps } from "./wiring";
 export * from "./storyCoach";
 export * from "./parentWritingHelp";

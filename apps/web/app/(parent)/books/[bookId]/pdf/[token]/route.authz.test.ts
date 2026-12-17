@@ -11,6 +11,8 @@ const readBookPdf = vi.fn();
 const log = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: {}, signingSecret: "synthetic" };
+const releasePictureOptions = vi.fn<(...args: unknown[]) => Promise<object>>(async () => ({}));
+vi.mock("@/lib/moderation/server", () => ({ releasePictureOptions: (...args: unknown[]) => releasePictureOptions(...args) }));
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({
   getBindings: async () => ({ db, media, appEnv: "local" }),
@@ -55,7 +57,9 @@ describe("GET /books/[bookId]/pdf/[token]", () => {
       filename: "storybook-2026-12-17.pdf",
     });
     const response = await call();
-    expect(readBookPdf).toHaveBeenCalledWith({ db, actor: parentA }, media, "book-a", token);
+    expect(readBookPdf).toHaveBeenCalledWith({ db, actor: parentA }, media, "book-a", token, {});
+    // SS-107 (Codex, PR #87): the download is checked against the family's picture rule too.
+    expect(releasePictureOptions).toHaveBeenCalledWith({ db, actor: parentA }, parentA.familyId, "book-a");
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("application/pdf");
     expect(response.headers.get("Content-Length")).toBe("14");
@@ -90,7 +94,7 @@ describe("GET /books/[bookId]/pdf/[token]", () => {
     currentParent.mockResolvedValue(parentB);
     readBookPdf.mockRejectedValue(new AccessDeniedError("outside_family"));
     const response = await call();
-    expect(readBookPdf).toHaveBeenCalledWith({ db, actor: parentB }, media, "book-a", token);
+    expect(readBookPdf).toHaveBeenCalledWith({ db, actor: parentB }, media, "book-a", token, {});
     expect(response.status).toBe(404);
   });
 

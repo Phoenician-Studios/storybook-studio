@@ -312,8 +312,12 @@ describe("checkBookForRelease and approveBook: the print and publish gate", () =
     await db.insert(asset).values({ id: "asset-gate", familyId: ids.famA, bookId: ids.bookA, kind: "drawing", r2Key: "gate/synthetic-key", contentType: "image/png" });
     await db.insert(moderationFlag).values({ familyId: ids.famA, assetId: "asset-gate", source: "image_moderation", category: "unsafe_image" });
     try {
+      // SS-107 (Codex, PR #87): it holds the book only while the book shows that image.
+      expect((await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).cleared).toBe(true);
+      await db.update(page).set({ drawingAssetId: "asset-gate" }).where(eq(page.id, ids.childPage));
       expect(await checkBookForRelease(as(parentAPin), ids.bookA, "book.approve")).toEqual({ kind: "private_print", cleared: false, personalInfo: [], changesRequested: [], otherReview: true });
     } finally {
+      await db.update(page).set({ drawingAssetId: null }).where(eq(page.id, ids.childPage));
       await db.delete(moderationFlag);
       await db.delete(asset).where(eq(asset.id, "asset-gate"));
     }

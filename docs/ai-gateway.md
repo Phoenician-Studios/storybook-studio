@@ -58,13 +58,13 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 | AI-use log table | Done (SS-82): `ai_use_log`, written by `recordAiUse` (`aiUse.record` on the page) through `d1UseRecorder`. Shown and exported on the privacy dashboard; deleted with the book, the page, the child or the family |
 | Wiring | Done (SS-82): every AI endpoint gets its client from `aiClientFor(actor)` (`apps/web/lib/ai/server.ts`), which calls `createServerAiClient` (`packages/ai/src/wiring.ts`) with the data-access functions bound to the verified session |
 | AI versions, labels, undo, credit | Done (SS-86): see [below](#ai-versions-labels-undo-and-the-credit-ss-86) |
-| Moderation | Done for text (SS-159): `createTextModerator`, wired by `createServerAiClient`. Local checks only; the classifier step stays off until a vendor is signed. Image and audio output is withheld until its moderation lands (SS-107) |
+| Moderation | Done for text (SS-159): `createTextModerator`, wired by `createServerAiClient`. Local checks only; the classifier step stays off until a vendor is signed. Images (SS-107): `createOutputModerator` sends AI image output to the image moderator (Azure AI Content Safety, unsigned, so every AI image is withheld; [image-moderation.md](image-moderation.md)). Audio output is withheld |
 | Moderation flags | Done (SS-159): `moderation_flag` rows (source `ai_output`), written by `recordAiModerationFlag` (`aiModeration.flag` on the page) through `d1FlagRecorder`. Read by the admin review queue (SS-110) |
 | Rate limits | Done: `consumeAiQuota` in `@storybook-studio/db/access`, wired as the client's `AiRateLimiter` by `createServerAiClient` (`d1RateLimiter`, SS-82), so SS-77 and every later endpoint get it without wiring their own |
 | Nightly log deletion | Done (SS-168): the jobs Worker, 10:17 UTC. Needs the `AI_GATEWAY_LOGS_TOKEN` secret, not set yet: until then it alerts nightly |
 | `AI_GATEWAY_ACCOUNT_ID`, `AI_GATEWAY_TOKEN` secrets | Not set. Set them with `wrangler secret put <NAME> --env <env>` when the first provider is enabled |
 | Story Coach | Built (SS-77): see [below](#story-coach-the-question-coach-ss-77). Refused until a provider is enabled |
-| Providers | None enabled. Each needs signed terms (SS-116) |
+| Providers | None enabled. Each needs signed terms (SS-116). Azure AI Content Safety (image moderation, SS-107) is recorded unsigned, reached through a gateway custom provider (`custom-azure-content-safety`) once signed |
 
 ## Rate limits (D1)
 
@@ -130,7 +130,7 @@ The shared pieces Story Coach (SS-77), Magic Polish (SS-83) and the author credi
 
 **Retention** (`ai_versions` row, interim): the chosen version stays with the book; the others go 30 days after they were made or taken out of the book; any whose page or original is gone goes at the next nightly sweep. Book, family and child deletions take them like any book file (child deletion includes the AI versions of the child's pages).
 
-**Not yet built here:** C2PA manifests on polished images and the print PDF (SS-117, with SS-83 and print rendering), the flipbook and print renderers' use of `getBookAiState` (SS-94, SS-97), and image moderation, which still withholds every image output (SS-107).
+**Not yet built here:** C2PA manifests on polished images and the print PDF (SS-117, with SS-83 and print rendering), and the flipbook and print renderers' use of `getBookAiState` (SS-94, SS-97). Image moderation (SS-107): a saved AI version is `held` (not listed, shown or choosable) until `moderateAsset` passes its stored image; while moderation is switched off it stays held ([image-moderation.md](image-moderation.md)).
 
 ## Story Coach, the question coach (SS-77)
 

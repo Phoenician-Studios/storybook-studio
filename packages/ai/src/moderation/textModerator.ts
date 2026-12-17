@@ -13,7 +13,8 @@ import type { AiModerator } from "../hooks";
 // A finding gives a "flag" verdict: the client drops the output, records the
 // flag for the admin review queue (SS-110) and returns the safe fallback.
 // Anything the moderator can't check gives "block" (withheld): image and
-// audio output (SS-107 brings image moderation), empty or over-long text.
+// audio output (image output goes to the image moderator instead, SS-107:
+// image/output.ts), empty or over-long text.
 // A failing classifier throws, which the client also treats as withheld.
 
 export interface TextModeratorOptions {

@@ -12,11 +12,13 @@ const currentParent = vi.fn();
 const createAssetUpload = vi.fn();
 const setPageDrawing = vi.fn();
 const log = vi.fn();
+const moderateStoredImage = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: { synthetic: true }, signingSecret: "synthetic" };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, media, appEnv: "local" }) }));
 vi.mock("@/lib/log", () => ({ serverLog: { log: (...args: unknown[]) => log(...args) }, errorName: (e: unknown) => (e instanceof Error ? e.name : "unknown") }));
+vi.mock("@/lib/moderation/server", () => ({ moderateStoredImage: (...args: unknown[]) => moderateStoredImage(...args) }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   createAssetUpload: (...args: unknown[]) => createAssetUpload(...args),
@@ -31,7 +33,7 @@ const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", g
 const parentC = { kind: "parent", parentUserId: "parent-c", familyId: "fam-c", grownUpPinVerified: false } as const;
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, createAssetUpload, setPageDrawing, log]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, createAssetUpload, setPageDrawing, log, moderateStoredImage]) fn.mockReset();
   currentChild.mockResolvedValue(null);
   currentParent.mockResolvedValue(null);
 });
@@ -73,6 +75,15 @@ describe("setPageDrawingAction", () => {
     setPageDrawing.mockResolvedValue({ pageId: "page-1", drawingAssetId: "asset-1" });
     expect(await setPageDrawingAction({ pageId: "page-1", assetId: "asset-1" })).toEqual({ ok: true });
     expect(setPageDrawing).toHaveBeenCalledWith({ db, actor: childA }, media.bucket, "page-1", "asset-1");
+    // SS-107: the saved drawing goes to image moderation, as the same session actor.
+    expect(moderateStoredImage).toHaveBeenCalledWith({ db, actor: childA }, "asset-1");
+  });
+
+  it("a moderation outcome never changes the save's answer to the child (SS-107)", async () => {
+    currentChild.mockResolvedValue(childA);
+    setPageDrawing.mockResolvedValue({ pageId: "page-1", drawingAssetId: "asset-1" });
+    moderateStoredImage.mockResolvedValue("blocked");
+    expect(await setPageDrawingAction({ pageId: "page-1", assetId: "asset-1" })).toEqual({ ok: true });
   });
 
   it("denied: signed out changes nothing", async () => {
@@ -86,5 +97,7 @@ describe("setPageDrawingAction", () => {
     expect(await setPageDrawingAction({ pageId: "page-1", assetId: "asset-1" })).toEqual({ ok: false, reason: "failed" });
     setPageDrawing.mockRejectedValue(new InvalidInputError("assetId"));
     expect(await setPageDrawingAction({ pageId: "page-1", assetId: "asset-1" })).toEqual({ ok: false, reason: "failed" });
+    // A refused save sends nothing to moderation.
+    expect(moderateStoredImage).not.toHaveBeenCalled();
   });
 });

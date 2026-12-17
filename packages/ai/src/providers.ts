@@ -17,7 +17,7 @@
 // in BYOK-only mode, so keys are stored in AI Gateway itself once terms are
 // signed (docs/ai-gateway.md).
 
-export const aiProviderIds = ["anthropic", "openai", "google-vertex-ai", "elevenlabs"] as const;
+export const aiProviderIds = ["anthropic", "openai", "google-vertex-ai", "elevenlabs", "azure-content-safety"] as const;
 export type AiProviderId = (typeof aiProviderIds)[number];
 
 export interface VendorTerms {
@@ -74,6 +74,25 @@ export const vendorTerms: Readonly<Record<AiProviderId, VendorTerms>> = {
     gatewaySegment: "elevenlabs",
     requestHeaders: {},
     use: "Read-aloud text to speech (zero retention is Enterprise only)",
+    noTraining: false,
+    minimalRetention: false,
+    minorsPermitted: false,
+    signedOn: null,
+  },
+  // SS-107: image moderation of uploads, drawings and AI images. The user's
+  // vendor choice (2026-12-17, Jira SS-107). Microsoft's Content Safety
+  // privacy page says inputs aren't stored, used for training or seen by
+  // staff, and stay in the resource's region; that is NOT a signed agreement.
+  // Still open, so it stays unsigned and off: the Content Safety resource in a
+  // US region with Microsoft's data agreement confirmed to cover it, the terms
+  // confirmed to allow use with children, and this entry recorded as signed.
+  // Reached through an AI Gateway custom provider (`custom-<slug>`), whose
+  // base URL (the Azure resource endpoint) and key (BYOK) live in the gateway,
+  // never in this repo or a Worker. Not set up in any environment yet.
+  "azure-content-safety": {
+    gatewaySegment: "custom-azure-content-safety",
+    requestHeaders: {},
+    use: "Image moderation of uploads, drawings and AI images (Azure AI Content Safety)",
     noTraining: false,
     minimalRetention: false,
     minorsPermitted: false,

@@ -17,7 +17,7 @@ The admin moderation and print-QA queue (product plan §2 Admin / moderator, §6
 
 `listReviewQueue` returns IDs, categories, fields and times only, never the book's words. Child-safety categories come first, then oldest first. At most 200 of each kind.
 
-- **Open flags**: AI output (SS-159, the output was dropped), story text (SS-106), and later images (SS-107). A flag shows its decision so far (`change_requested` or `escalated`), whether the current reviewer escalated it, and whether the words changed since a change request.
+- **Open flags**: AI output (SS-159, the output was dropped), story text (SS-106), and images (SS-107: the image is hidden; "Show the flagged image" opens it, audited. Approving shows it to the family again; blocking keeps it hidden. See [image-moderation.md](image-moderation.md)). A flag shows its decision so far (`change_requested` or `escalated`), whether the current reviewer escalated it, and whether the words changed since a change request.
 - **Held books**: `needs_review` (the retention backstop deleted a flag nobody resolved, see below) or `blocked` (by a reviewer).
 - **Flagged print orders**: a print job whose file failed preflight, or an active job whose book has an open flag or a hold. A book in the queue only for its print job can be blocked from its item page; fixing and re-queueing a print file belongs to the print pipeline (not built yet).
 
@@ -29,7 +29,7 @@ Nothing is copied into a flag. A reviewer opens the book's words and pages on de
 |---|---|
 | `viewReviewText` | The flagged field's current text (a held book: every text field). A suggestion isn't stored yet, so it shows as not stored |
 | `viewReviewPage` | The page's text, layout, the picture the book shows (a chosen AI version made from the current original, else the child's original) and the original, and the age band of a child writer. Only the age band: no nickname or anything else about the child (the protocol allows at most page text, nickname and age band) |
-| `issueReviewPictureUrl` | A short-lived signed URL for one drawing in the book (SS-32) |
+| `issueReviewPictureUrl` | A short-lived signed URL for one picture in the book (SS-32), including one image moderation hides (SS-107: a review grant the family's URLs never carry) |
 
 ## Decisions
 
