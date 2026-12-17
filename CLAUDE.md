@@ -150,8 +150,11 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, type
 
 - **Never push to `main`.** All changes go through a pull request that passes review (a Codex review for agent PRs, or the `code-review` fallback while Codex is out of usage; see below).
 - Jira project key is **SS**. Reference the issue in the branch name and PR title.
+- **Whose tickets, for agents:** you work for the person running the session. In Jira that is the account the Atlassian connector is signed in as (`assignee = currentUser()` in JQL; `atlassianUserInfo` gives its account ID).
+  - Unless the user asks for something else, start from their assigned SS tickets that aren't Done, In Progress before To Do, and get to work on them one at a time.
+  - Don't reassign a ticket, or work on one assigned to someone else, unless the user asks you to. Before you work on someone else's ticket at the user's request, reassign it to the user, so two people's agents don't work on it at once.
 - **Jira tickets, for agents:** when you work on an SS ticket, keep it in step with the work:
-  - Assign it to Orkun Ozekin when you pick it up, if it isn't already.
+  - When you pick up an unassigned ticket, assign it to the session's user.
   - Move it through the board's statuses as the work moves, never skipping ahead:
     - **To Do**: not started yet.
     - **In Progress**: when you start work on it.
