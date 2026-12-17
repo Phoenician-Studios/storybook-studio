@@ -259,6 +259,9 @@ export const rules: Rules = {
   // Family members only (SS-87); people outside the family join by invitation (book.inviteCoAuthor).
   "book.addContributor": parentOnly(ownFamily, { consents: ["vpc"] }),
   "book.setMode": parentOnly(ownFamily),
+  // Parent-mode templates (SS-69): the family's parent writing their own
+  // book. Saving a plan is also a `book.update`, so VPC applies as there.
+  "book.useParentPlanner": parentOnly(ownFamily, { consents: ["vpc"] }),
 
   "page.read": (_actor, resource, relation) => readBook(resource.book, relation),
   "page.create": (actor, resource, relation) => contributeToBook(actor, resource, relation),

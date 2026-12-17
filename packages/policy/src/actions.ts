@@ -110,6 +110,13 @@ export interface ActionResourceMap {
   "book.addContributor": BookResource;
   /** Set the book's mode: kid, parent or co-authored (SS-87). Parent-only. */
   "book.setMode": BookResource;
+  /**
+   * Plan a parent-authored book with the parent planner and its templates
+   * (SS-69: bedtime story, first day of school, new sibling, family history,
+   * memory book). The family's parent only, never a child or a co-author.
+   * The data-access layer also requires a book in parent mode.
+   */
+  "book.useParentPlanner": BookResource;
 
   "page.read": PageResource;
   "page.create": BookResource;
@@ -411,6 +418,7 @@ const actionList = {
   "book.removeContributor": true,
   "book.addContributor": true,
   "book.setMode": true,
+  "book.useParentPlanner": true,
   "page.read": true,
   "page.create": true,
   "page.update": true,

@@ -9,10 +9,12 @@ import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { errorName, serverLog } from "@/lib/log";
 import { boardColumns, MAX_BOARD_CARDS, MAX_CARD_TEXT, MAX_FIELD_TEXT, storyTypes } from "./explorer-plan";
+import { parentTemplates } from "./parent-plan";
 import { juniorSteps, maxTypedAnswerLength } from "./story-plan";
 
-// Server actions for the story planner (SS-67, SS-68): start a new book from
-// the kid home, save the plan (the Junior spine or the Explorer board) as the
+// Server actions for the story planner (SS-67, SS-68, SS-69): start a new book from
+// the kid home, save the plan (the Junior spine, the Explorer board or the
+// parent board with its template) as the
 // child answers, and make the book's pages from it (SS-70). The actor is the verified
 // session (the kid-mode child first, else the parent), never the request.
 // The data-access layer checks the policy (the book is the family's, the
@@ -27,24 +29,23 @@ const answerInput = z.discriminatedUnion("kind", [
 const field = z.string().max(MAX_FIELD_TEXT);
 const cards = z.array(z.object({ id: z.string().min(1).max(64), text: z.string().max(MAX_CARD_TEXT) }).strict()).max(MAX_BOARD_CARDS);
 
+const boardAnswers = z
+  .object({
+    character: z.object({ name: field, traits: field, wants: field }).strict(),
+    setting: z.object({ place: field, when: field }).strict(),
+    storyType: z.enum(storyTypes).nullable(),
+    board: z.object(Object.fromEntries(boardColumns.map((c) => [c, cards])) as Record<(typeof boardColumns)[number], typeof cards>).strict(),
+  })
+  .strict();
+
 const saveInput = z
   .object({
     bookId: z.string().min(1).max(64),
     plan: z.discriminatedUnion("structure", [
       z.object({ structure: z.literal("junior_spine"), answers: z.partialRecord(z.enum(juniorSteps), answerInput) }).strict(),
-      z
-        .object({
-          structure: z.literal("explorer_board"),
-          answers: z
-            .object({
-              character: z.object({ name: field, traits: field, wants: field }).strict(),
-              setting: z.object({ place: field, when: field }).strict(),
-              storyType: z.enum(storyTypes).nullable(),
-              board: z.object(Object.fromEntries(boardColumns.map((c) => [c, cards])) as Record<(typeof boardColumns)[number], typeof cards>).strict(),
-            })
-            .strict(),
-        })
-        .strict(),
+      z.object({ structure: z.literal("explorer_board"), answers: boardAnswers }).strict(),
+      // Parent mode (SS-69): the data-access layer saves it only for the family's parent, on a parent-mode book.
+      z.object({ structure: z.literal("parent_board"), answers: boardAnswers.extend({ template: z.enum(parentTemplates).nullable() }).strict() }).strict(),
     ]),
   })
   .strict();

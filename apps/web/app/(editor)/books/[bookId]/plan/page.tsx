@@ -1,4 +1,4 @@
-import { AccessDeniedError, getChildProfile, getStoryPlan, type AccessContext, type StoryPlanView } from "@storybook-studio/db/access";
+import { AccessDeniedError, getBook, getChildProfile, getStoryPlan, type AccessContext, type StoryPlanView } from "@storybook-studio/db/access";
 import { isStoryPageCount } from "@storybook-studio/book-layout";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
@@ -6,7 +6,8 @@ import { SavedPlanner } from "@/components/planner/SavedPlanner";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { emptyExplorerPlan } from "@/lib/planner/explorer-plan";
-import type { PlannerPlan } from "@/lib/planner/plans";
+import { emptyParentPlan } from "@/lib/planner/parent-plan";
+import { plannerPlanFrom, type PlannerPlan } from "@/lib/planner/plans";
 import { emptyJuniorPlan } from "@/lib/planner/story-plan";
 
 export const metadata: Metadata = { title: "Story planner" };
@@ -18,6 +19,9 @@ export const dynamic = "force-dynamic";
 // kid-mode child first, else the parent); the plan is read through the policy
 // layer as the book (`book.read`), and saved as `book.update` by the server
 // action. Someone else's book and a missing one both show "not found".
+// Parent mode (SS-69): the parent board with its templates is for the
+// family's parent on a book in parent mode; a child who opens it only sees
+// that a grown-up is planning this story (saving it is refused in the data layer too).
 export default async function BookPlanPage({ params }: { params: Promise<{ bookId: string }> }) {
   const { bookId } = await params;
   const actor = (await currentChild()) ?? (await currentParent());
@@ -25,19 +29,32 @@ export default async function BookPlanPage({ params }: { params: Promise<{ bookI
   const { db } = await getBindings();
   const ctx: AccessContext = { db, actor };
   let saved: StoryPlanView | null;
+  let parentMode: boolean;
   try {
     saved = await getStoryPlan(ctx, bookId);
+    parentMode = (await getBook(ctx, bookId)).mode === "parent";
   } catch (error) {
     if (error instanceof AccessDeniedError) notFound();
     throw error;
   }
+
+  if (saved?.structure === "parent_board" && actor.kind !== "parent") {
+    return (
+      <div className="min-h-screen bg-paper-kid">
+        <main className="mx-auto max-w-5xl p-6 font-body text-ink">
+          <p className="rounded-[22px] bg-white p-5 text-[20px]">A grown-up is planning this story.</p>
+        </main>
+      </div>
+    );
+  }
+
   let plan: PlannerPlan;
-  if (saved?.structure === "explorer_board") plan = { structure: "explorer_board", answers: saved.answers };
-  else if (saved) plan = { structure: "junior_spine", answers: saved.answers };
+  if (saved) plan = plannerPlanFrom(saved);
+  else if (actor.kind === "parent" && parentMode) plan = emptyParentPlan;
   else plan = (await startsAsExplorer(ctx)) ? emptyExplorerPlan : emptyJuniorPlan;
 
   return (
-    <div className="min-h-screen bg-paper-kid">
+    <div className={`min-h-screen ${plan.structure === "parent_board" ? "bg-paper" : "bg-paper-kid"}`}>
       <main className="mx-auto max-w-5xl p-6 font-body text-ink">
         <SavedPlanner
           bookId={bookId}
@@ -51,8 +68,9 @@ export default async function BookPlanPage({ params }: { params: Promise<{ bookI
 
 /**
  * A new plan's planner, from the product plan's modes (§2): Junior for
- * children 5 to 8, Explorer for 9 to 12. Grown-ups get the Explorer board
- * until parent templates land (SS-69). A saved plan keeps its own planner.
+ * children 5 to 8, Explorer for 9 to 12. A grown-up gets the Explorer board
+ * on a book that isn't in parent mode (a kid or family book), and the parent
+ * board on a parent-mode one (above). A saved plan keeps its own planner.
  */
 async function startsAsExplorer(ctx: AccessContext): Promise<boolean> {
   if (ctx.actor.kind !== "child") return true;

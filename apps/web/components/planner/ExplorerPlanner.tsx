@@ -9,7 +9,6 @@ import {
   boardColumns,
   canAddCard,
   columnNames,
-  columnPrompt,
   editCard,
   emptyExplorerPlan,
   findCard,
@@ -25,8 +24,8 @@ import {
   storyTypes,
   type BoardCard,
   type BoardColumn,
-  type ExplorerPlan,
 } from "@/lib/planner/explorer-plan";
+import { type AnyBoardPlan, boardPrompt, isParentPlan, parentTemplateInfo, parentTemplates, setTemplate, templateOf } from "@/lib/planner/parent-plan";
 
 const focus = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal";
 const typedHelpOff = { spellCheck: false, autoCorrect: "off", autoCapitalize: "off", "data-gramm": "false" } as const;
@@ -38,6 +37,10 @@ const columnColors: Readonly<Record<BoardColumn, string>> = { beginning: "bg-[#F
  * (finger, mouse or stylus) or with the move buttons (keyboard and switch
  * users). Everything typed is kept exactly as entered; nothing changes the
  * child's words.
+ *
+ * The parent board (SS-69) is the same board for a parent writing their own
+ * book, with a template on top. A template only changes the prompts: it fills
+ * in no field and no card, and there is nothing here that writes the book.
  */
 export function ExplorerPlanner({
   initialPlan = emptyExplorerPlan,
@@ -45,21 +48,23 @@ export function ExplorerPlanner({
   whenReady,
   newId = () => crypto.randomUUID(),
 }: {
-  initialPlan?: ExplorerPlan;
-  onPlanChange?: (plan: ExplorerPlan) => void;
+  initialPlan?: AnyBoardPlan;
+  onPlanChange?: (plan: AnyBoardPlan) => void;
   /** Shown under the board once it has a character and a card in each part (making the pages, SS-70). */
-  whenReady?: (plan: ExplorerPlan) => ReactNode;
+  whenReady?: (plan: AnyBoardPlan) => ReactNode;
   /** Tests pass fixed IDs. */
   newId?: () => string;
 }) {
-  const [plan, setPlan] = useState<ExplorerPlan>(initialPlan);
+  const [plan, setPlan] = useState<AnyBoardPlan>(initialPlan);
   const [announcement, setAnnouncement] = useState("");
   // When a move takes away the button that was pressed (a card moved to
   // another column remounts there; one moved to the top or bottom loses its
   // up or down button), the card's text box takes focus, so keyboard and
   // switch users carry on from the card they moved.
   const [focusCard, setFocusCard] = useState<string | null>(null);
-  const update = (next: ExplorerPlan) => {
+  const template = templateOf(plan);
+  const tips = template ? parentTemplateInfo[template] : null;
+  const update = (next: AnyBoardPlan) => {
     setPlan(next);
     onPlanChange?.(next);
   };
@@ -82,11 +87,39 @@ export function ExplorerPlanner({
 
   return (
     <div className="flex flex-col gap-4">
+      {isParentPlan(plan) ? (
+        <section aria-labelledby="template-h" className="flex flex-col gap-3 rounded-[22px] bg-white p-5">
+          <h2 id="template-h" className="font-story text-[24px] font-semibold">
+            Start from a template <span className="text-[16px] font-normal text-ink-muted">(you can skip this)</span>
+          </h2>
+          <p id="template-about" className="text-[16px] text-ink-muted">
+            A template gives you questions to plan with. It doesn’t write anything: every word in the book is yours.
+          </p>
+          <div role="group" aria-labelledby="template-h" aria-describedby="template-about" className="flex flex-wrap gap-2">
+            {parentTemplates.map((t) => {
+              const on = plan.answers.template === t;
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => update(setTemplate(plan, on ? null : t))}
+                  className={`min-h-12 rounded-[14px] border-2 px-4 text-[16px] font-bold ${on ? "border-teal bg-teal-soft" : "border-line bg-paper"} ${focus}`}
+                >
+                  {parentTemplateInfo[t].name}
+                </button>
+              );
+            })}
+          </div>
+          {tips ? <p className="text-[16px]">{tips.about}</p> : null}
+        </section>
+      ) : null}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <section aria-labelledby="character-h" className="flex flex-col gap-3 rounded-[22px] bg-white p-5">
           <h2 id="character-h" className="font-story text-[24px] font-semibold">
             Your main character
           </h2>
+          {tips ? <p className="text-[16px] text-ink-muted">{tips.characterTip}</p> : null}
           <Field label="Name" value={plan.answers.character.name} onChange={(v) => update(setCharacter(plan, "name", v))} />
           <Field label="What are they like?" value={plan.answers.character.traits} onChange={(v) => update(setCharacter(plan, "traits", v))} />
           <Field label="What do they want?" value={plan.answers.character.wants} onChange={(v) => update(setCharacter(plan, "wants", v))} />
@@ -95,6 +128,7 @@ export function ExplorerPlanner({
           <h2 id="setting-h" className="font-story text-[24px] font-semibold">
             Setting
           </h2>
+          {tips ? <p className="text-[16px] text-ink-muted">{tips.settingTip}</p> : null}
           <Field label="Where does it happen?" value={plan.answers.setting.place} onChange={(v) => update(setSetting(plan, "place", v))} />
           <Field label="When does it happen?" value={plan.answers.setting.when} onChange={(v) => update(setSetting(plan, "when", v))} />
         </section>
@@ -132,7 +166,7 @@ export function ExplorerPlanner({
               <Column
                 key={column}
                 column={column}
-                prompt={columnPrompt(plan, column)}
+                prompt={boardPrompt(plan, column)}
                 cards={plan.answers.board[column]}
                 canAdd={canAddCard(plan, column)}
                 onAdd={() => update(addCard(plan, column, newId()))}

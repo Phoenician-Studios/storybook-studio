@@ -7,6 +7,7 @@ import { SignOutButton } from "@/components/account/SignOutButton";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { startKidModeAction } from "@/lib/kids/actions";
+import { startStoryAction } from "@/lib/planner/actions";
 import { keepDraftAction } from "@/lib/retention/actions";
 
 export const metadata: Metadata = { title: "Family" };
@@ -125,7 +126,7 @@ export default async function FamilyPage({
               Your family’s books
             </h2>
             {books.length === 0 ? (
-              <p className="text-sm text-ink-muted">No books yet. Your child starts one with “Start a story” in kid mode.</p>
+              <p className="text-sm text-ink-muted">No books yet. Your child starts one with “Start a story” in kid mode, or you can write one for them.</p>
             ) : (
               <ul className="flex flex-col gap-2">
                 {books.map((b) => (
@@ -139,10 +140,21 @@ export default async function FamilyPage({
                     <Link href={`/books/${encodeURIComponent(b.id)}/people`} className="font-bold text-teal">
                       Who’s making it
                     </Link>
+                    {b.mode === "parent" ? (
+                      <Link href={`/books/${encodeURIComponent(b.id)}/plan`} className="font-bold text-teal">
+                        Plan it
+                      </Link>
+                    ) : null}
                   </li>
                 ))}
               </ul>
             )}
+            {/* Parent-authored books (SS-69): the parent board with its templates. */}
+            <form action={startStoryAction} className="pt-2">
+              <button type="submit" className="min-h-12 rounded-[14px] bg-teal px-5 font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal">
+                Write a book for your child
+              </button>
+            </form>
           </section>
           <Link href="/family/children" className="self-start font-bold text-teal">
             Your children and their AI help

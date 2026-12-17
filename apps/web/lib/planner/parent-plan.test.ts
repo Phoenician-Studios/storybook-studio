@@ -1,0 +1,49 @@
+import { storyPageCounts } from "@storybook-studio/book-layout";
+import { parentTemplates as storedTemplates } from "@storybook-studio/db/access";
+import { describe, expect, it } from "vitest";
+import { addCard, boardColumns, editCard, emptyExplorerPlan, setCharacter, setStoryType } from "./explorer-plan";
+import { planToOutline } from "./outline";
+import { boardPrompt, emptyParentPlan, parentTemplateInfo, parentTemplates, setTemplate, templateOf } from "./parent-plan";
+
+describe("parent-mode templates (SS-69)", () => {
+  it("offers the five templates from the product plan, the same five the server saves", () => {
+    expect(parentTemplates.map((t) => parentTemplateInfo[t].name)).toEqual(["Bedtime story", "First day of school", "New sibling", "Family history", "Memory book"]);
+    expect([...parentTemplates]).toEqual([...storedTemplates]);
+  });
+
+  it("picking a template writes nothing: no field, no card, only the template changes", () => {
+    for (const t of parentTemplates) {
+      const picked = setTemplate(emptyParentPlan, t);
+      expect(picked).toEqual({ ...emptyParentPlan, answers: { ...emptyParentPlan.answers, template: t } });
+    }
+  });
+
+  it("keeps the parent's words exactly as typed, and the template, through board edits", () => {
+    let plan = setTemplate(emptyParentPlan, "memory_book");
+    plan = setCharacter(plan, "name", " Sam teh brave ");
+    plan = editCard(addCard(plan, "middle", "m1"), "m1", "  the beach  ");
+    plan = setStoryType(plan, "adventure");
+    expect(plan.structure).toBe("parent_board");
+    expect(plan.answers).toMatchObject({ template: "memory_book", character: { name: " Sam teh brave " }, board: { middle: [{ id: "m1", text: "  the beach  " }] } });
+  });
+
+  it("uses the template's prompts first, then the story type's, then the plain ones", () => {
+    const typed = setStoryType(emptyParentPlan, "mystery");
+    expect(boardPrompt(typed, "middle")).toBe("What clues are found? Who seems suspicious?");
+    const templated = setTemplate(typed, "bedtime");
+    for (const column of boardColumns) expect(boardPrompt(templated, column)).toBe(parentTemplateInfo.bedtime.prompts[column]);
+    expect(boardPrompt(emptyExplorerPlan, "end")).toBe("How does it end?");
+    expect(templateOf(emptyExplorerPlan)).toBeNull();
+  });
+
+  it("no one-click book: a template alone makes an outline of notes only, never page text", () => {
+    for (const count of storyPageCounts) {
+      const outline = planToOutline(setTemplate(emptyParentPlan, "first_day_of_school"), count);
+      expect(outline).toHaveLength(count);
+      for (const page of outline) {
+        expect(Object.keys(page).sort()).toEqual(["beat", "label", "note", "position", "startsBeat"]);
+        expect(Object.values(parentTemplateInfo.first_day_of_school.prompts)).toContain(page.note);
+      }
+    }
+  });
+});

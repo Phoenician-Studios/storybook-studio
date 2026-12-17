@@ -144,6 +144,69 @@ describe("saveStoryPlan: the Explorer board (SS-68)", () => {
   });
 });
 
+describe("saveStoryPlan: the parent board with templates (SS-69)", () => {
+  const parentBoard: StoryPlanInput = {
+    structure: "parent_board",
+    answers: {
+      character: { name: "Sam", traits: "sleepy, curious", wants: "one more story" },
+      setting: { place: "a cosy bedroom", when: "bedtime" },
+      storyType: null,
+      template: "bedtime",
+      board: { beginning: [{ id: "p1", text: "Pyjamas on" }], middle: [], end: [] },
+    },
+  };
+
+  it("lets the family's parent save it on a parent-mode book, exactly as entered", async () => {
+    expect(await saveStoryPlan(as(actors.parentA), ids.bookA2, parentBoard)).toMatchObject({ structure: "parent_board", answers: parentBoard.answers });
+    expect(await getStoryPlan(as(actors.parentA), ids.bookA2)).toMatchObject({ structure: "parent_board", answers: parentBoard.answers });
+  });
+
+  it("refuses it on a book that isn't in parent mode, saving nothing", async () => {
+    await expect(saveStoryPlan(as(actors.parentA), ids.bookA, parentBoard)).rejects.toBeInstanceOf(InvalidInputError);
+    expect(await storedPlans()).toHaveLength(0);
+  });
+
+  it("refuses an unknown template or a template on the Explorer board", async () => {
+    const a = parentBoard.answers as Extract<StoryPlanInput, { structure: "parent_board" }>["answers"];
+    const bad: unknown[] = [
+      { structure: "parent_board", answers: { ...a, template: "write_the_whole_book" } },
+      { structure: "parent_board", answers: { ...a, template: undefined } },
+      { structure: "explorer_board", answers: a },
+    ];
+    for (const input of bad) {
+      await expect(saveStoryPlan(as(actors.parentA), ids.bookA2, input as StoryPlanInput)).rejects.toBeInstanceOf(InvalidInputError);
+    }
+    expect(await storedPlans()).toHaveLength(0);
+  });
+
+  it("is parent mode only: a child writing the book (or a co-author) can't save it, nor replace a saved one", async () => {
+    // Child A is a writer on book A (co-authored); put book A in parent mode for this case.
+    await db.update(book).set({ mode: "parent" }).where(eq(book.id, ids.bookA));
+    try {
+      await expectDenied(() => saveStoryPlan(as(actors.childA), ids.bookA, parentBoard), "child_not_allowed");
+      await expectDenied(() => saveStoryPlan(as(actors.coAuthorB), ids.bookA, parentBoard), "co_author_not_allowed");
+      await saveStoryPlan(as(actors.parentA), ids.bookA, parentBoard);
+      await expectDenied(() => saveStoryPlan(as(actors.childA), ids.bookA, plan), "child_not_allowed");
+      expect((await storedPlans())[0]?.structure).toBe("parent_board");
+      // The child may still read it, as the book.
+      expect(await getStoryPlan(as(actors.childA), ids.bookA)).toMatchObject({ structure: "parent_board" });
+    } finally {
+      await db.update(book).set({ mode: "co" }).where(eq(book.id, ids.bookA));
+    }
+  });
+
+  it("denies other families and the parent without consent", async () => {
+    await expectDenied(() => saveStoryPlan(as(actors.parentC), ids.bookA2, parentBoard), "outside_family");
+    await revoke(db, ids.famA, "vpc", ids.parentA);
+    try {
+      await expectDenied(() => saveStoryPlan(as(actors.parentA), ids.bookA2, parentBoard), "consent_required");
+    } finally {
+      await grant(db, ids.famA, ["vpc"], ids.parentA);
+    }
+    expect(await storedPlans()).toHaveLength(0);
+  });
+});
+
 describe("getStoryPlan", () => {
   it("returns null before anyone starts the plan, then the saved plan to the family", async () => {
     expect(await getStoryPlan(as(actors.childA), ids.bookA)).toBeNull();
