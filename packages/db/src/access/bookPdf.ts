@@ -81,20 +81,20 @@ export class BookPdfBlockedError extends Error {
  * kept for their private copy doesn't hold it). A legal hold doesn't stop
  * it: nothing visible changes for a family on hold.
  */
-function pdfGate(bookId: string | SQL, revision: number | SQL): SQL {
+function pdfGate(bookId: string | SQL, revision: number | SQL, options: ReleasePictureOptions = {}): SQL {
   return sql`EXISTS (SELECT 1 FROM book gb WHERE gb.id = ${bookId}
       AND gb.status IN ('approved', 'printed')
       AND gb.review_hold IS NULL
       AND gb.content_revision = ${revision})
     AND NOT EXISTS (SELECT 1 FROM ${moderationFlag} WHERE ${openBookFlagsWhere(bookId)} AND NOT ${keptForPrivatePrint})
-    AND NOT ${hiddenPictureInBook(bookId)}`;
+    AND NOT ${hiddenPictureInBook(bookId, options)}`;
 }
 
-async function gateHolds(ctx: AccessContext, bookId: string, revision: number): Promise<boolean> {
+async function gateHolds(ctx: AccessContext, bookId: string, revision: number, options: ReleasePictureOptions = {}): Promise<boolean> {
   const rows = await ctx.db
     .select({ id: book.id })
     .from(book)
-    .where(and(eq(book.id, bookId), pdfGate(bookId, revision)));
+    .where(and(eq(book.id, bookId), pdfGate(bookId, revision, options)));
   return rows.length > 0;
 }
 
@@ -162,12 +162,8 @@ export async function requestBookPdf(
   const { revision } = await authorizeDownload(ctx, bookId);
   const parent = parentOf(ctx);
   const now = new Date(nowMs);
-  if (!(await gateHolds(ctx, bookId, revision))) throw new BookPdfUnavailableError();
-  // SS-107: while moderation is on for the family, every picture must have passed it.
-  if (options.picturesMustPass === true) {
-    const [held] = await ctx.db.select({ id: book.id }).from(book).where(and(eq(book.id, bookId), hiddenPictureInBook(bookId, options)));
-    if (held) throw new BookPdfUnavailableError();
-  }
+  // SS-107: while moderation is on for the family, every picture must have passed it (`options`).
+  if (!(await gateHolds(ctx, bookId, revision, options))) throw new BookPdfUnavailableError();
 
   const existing = await currentRow(ctx, bookId, revision, now);
   if (existing?.status === "ready") return { kind: "ready" };
@@ -189,7 +185,7 @@ export async function requestBookPdf(
     ctx.db.delete(bookPdf).where(and(eq(bookPdf.bookId, bookId), notHeld)),
     ctx.db.insert(bookPdf).select(sql`
       SELECT ${id}, ${parent.familyId}, ${bookId}, ${revision}, 'queued', NULL, NULL, ${nowMs}, ${expiresAt}
-      WHERE ${pdfGate(bookId, revision)}`),
+      WHERE ${pdfGate(bookId, revision, options)}`),
     ctx.db.insert(auditLog).select(sql`
       SELECT ${crypto.randomUUID()}, ${nowMs}, ${parent.familyId}, 'parent', ${parent.parentUserId}, 'book.pdf_requested',
         'book', ${bookId}, ${JSON.stringify({ bookPdfId: id, contentRevision: revision })}
@@ -223,10 +219,11 @@ export type BookPdfState =
  * When ready, signs a short-lived `book_pdf` token for it: never logged,
  * stored or emailed.
  */
-export async function getBookPdf(ctx: AccessContext, media: MediaContext, bookId: string): Promise<BookPdfState> {
+export async function getBookPdf(ctx: AccessContext, media: MediaContext, bookId: string, options: ReleasePictureOptions = {}): Promise<BookPdfState> {
   const { revision } = await authorizeDownload(ctx, bookId);
   const nowMs = clock(media);
-  if (!(await gateHolds(ctx, bookId, revision))) return { kind: "unavailable" };
+  // SS-107: a PDF made while moderation was off isn't handed out once it is on, until every picture passed.
+  if (!(await gateHolds(ctx, bookId, revision, options))) return { kind: "unavailable" };
   const row = await currentRow(ctx, bookId, revision, new Date(nowMs));
   if (row === null) return { kind: "none" };
   if (row.status === "failed") return { kind: "failed" };
@@ -270,7 +267,13 @@ const notFound = (reason: string): BookPdfDownload => ({
  * download it (a child, a co-author, another family, no grown-up PIN). The
  * PDF stays until it expires, so the parent can download it again.
  */
-export async function readBookPdf(ctx: AccessContext, media: MediaContext, bookId: string, token: string): Promise<BookPdfDownload> {
+export async function readBookPdf(
+  ctx: AccessContext,
+  media: MediaContext,
+  bookId: string,
+  token: string,
+  options: ReleasePictureOptions = {},
+): Promise<BookPdfDownload> {
   const key = await importSigningKey(media.signingSecret);
   const nowMs = clock(media);
   const verified = await verifyToken(key, token, nowMs);
@@ -302,7 +305,7 @@ export async function readBookPdf(ctx: AccessContext, media: MediaContext, bookI
         eq(bookPdf.r2Key, grant.key),
         eq(bookPdf.status, "ready"),
         gt(bookPdf.expiresAt, new Date(nowMs)),
-        pdfGate(bookId, sql`${bookPdf.contentRevision}`),
+        pdfGate(bookId, sql`${bookPdf.contentRevision}`, options),
       ),
     );
   if (!row || row.r2Key === null || row.byteSize === null) return notFound("pdf_gone");

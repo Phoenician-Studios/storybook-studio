@@ -103,6 +103,13 @@ describe("the Azure adapter", () => {
     await expect(readAzureImageVerdict(azureAnswer({ Hate: 6, Violence: 4 }))).resolves.toEqual({ flagged: true, category: "hate", severity: "high" });
   });
 
+  it("names a child-safety category whenever one is found, so the second-reviewer rule applies (Codex, PR #87)", async () => {
+    await expect(readAzureImageVerdict(azureAnswer({ Hate: 6, Sexual: 2 }))).resolves.toEqual({ flagged: true, category: "sexual_content", severity: "high" });
+    await expect(readAzureImageVerdict(azureAnswer({ Violence: 6, SelfHarm: 2 }))).resolves.toEqual({ flagged: true, category: "self_harm", severity: "high" });
+    await expect(readAzureImageVerdict(azureAnswer({ SelfHarm: 4, Sexual: 2 }))).resolves.toEqual({ flagged: true, category: "sexual_content", severity: "medium" });
+    await expect(readAzureImageVerdict(azureAnswer({ Hate: 4, Violence: 4 }))).resolves.toMatchObject({ flagged: true, severity: "medium" });
+  });
+
   it("throws on an answer it can't read or that misses a category (never a pass)", async () => {
     await expect(readAzureImageVerdict(Response.json({}))).rejects.toThrow();
     await expect(readAzureImageVerdict(Response.json({ categoriesAnalysis: [{ category: "Hate", severity: 0 }] }))).rejects.toThrow();

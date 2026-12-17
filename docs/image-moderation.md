@@ -28,7 +28,7 @@ Every `asset` row has a `moderation_status` (migration 0030). `moderationAllowsD
 | AI versions (`listAiVersions`, `chooseAiVersion`, `getBookAiState`) | A new version is saved `held`: not listed, not choosable. A chosen version that is later blocked stops being the page's picture: the original shows again |
 | `shownPictures` (print, preflight) | A hidden chosen AI version doesn't count; the original is used |
 | Release gate (`checkBookForRelease`, `approveBook`) | A page or cover showing a hidden picture holds the book with the generic "being checked" message. With `picturesMustPass` (moderation on), an `unchecked` one holds it too. Checked again in the approving write's SQL |
-| PDF (`requestBookPdf`, the PDF gate) and print (`startPrintRender`, `renderGate`) | Refused while a page or the cover shows a hidden picture (`picture_hidden` in the print job's log). `requestBookPdf` also takes `picturesMustPass` |
+| PDF (`requestBookPdf`, `getBookPdf`, `readBookPdf`, the PDF gate) and print (`startPrintRender`, `renderGate`) | Refused while a page or the cover shows a hidden picture (`picture_hidden` in the print job's log). Requesting, handing out and downloading a PDF also take `picturesMustPass`, so a PDF made while moderation was off isn't served once it is on until every picture passed |
 
 The editor's canvas is the child's own strokes (Yjs), not the stored PNG, so a blocked drawing's strokes stay in the editor for the people working on the book. What is hidden is the stored image: preview, PDF, print, version history and anything served from R2.
 
@@ -42,7 +42,7 @@ The editor's canvas is the child's own strokes (Yjs), not the stored PNG, so a b
 In the app (`apps/web/lib/moderation/server.ts`):
 
 - `setPageDrawingAction` calls `moderateStoredImage` after the drawing is saved. It never fails the save and the child is never told the result.
-- The print-checks page, `approveBookAction` and the PDF request call `releasePictureOptions`: while moderation is on for the family it checks the book's unchecked pictures, then asks the gate to require every picture passed. A failed check still holds the release.
+- The print-checks page, `approveBookAction` and the PDF routes (request, hand-out and download) call `releasePictureOptions`: while moderation is on for the family it checks the book's unchecked pictures, then asks the gate to require every picture passed. A failed check still holds the release.
 - `imageModeratorFor()` returns null while no vendor is configured, so today nothing is read from R2 for moderation and nothing is sent.
 
 Uploads (SS-74) and Magic Polish (SS-83) call `moderateAsset` on the stored image when they are built. The AI client also moderates every AI image output before release (packages/ai `createOutputModerator`): a flagged one is dropped and flagged (source `ai_output`), an unchecked one withheld.
@@ -55,7 +55,7 @@ Uploads (SS-74) and Magic Polish (SS-83) call `moderateAsset` on the stored imag
 |---|---|
 | `moderator.ts` | `createImageModerator`: no classifier (no signed vendor) or the flag off: `unavailable`. The image must be PNG, JPEG or WebP with matching file signature bytes, at most 4 MB. Then the vendor's verdict, or `unavailable` if the call fails. Never `passed` by default. `enabledFor(family)`: a classifier and the flag on. Logs codes only, never the image, a size or an ID |
 | `classifier.ts` | `createGatewayImageClassifier`: null unless the provider is on `AI_ENABLED_PROVIDERS` **and** recorded with signed terms in `vendorTerms` (both gates, like every AI provider). Calls AI Gateway with payload logging off, the cache skipped and `{"feature":"image_moderation"}` as the only metadata |
-| `azure.ts` | Azure AI Content Safety "Analyze image": the request body (the image as base64 and the four categories) and reading the answer. Any severity above 0 flags (interim: the strictest bar, pending a child-safety review of the threshold; Azure's lowest level may also catch fantasy violence suitable for the age group, which a reviewer then approves). A missing category or unreadable answer throws |
+| `azure.ts` | Azure AI Content Safety "Analyze image": the request body (the image as base64 and the four categories) and reading the answer. A child-safety finding (sexual content, self-harm) always names the flag, so the second-reviewer rule applies even when another category scored higher; the severity is the worst overall. Any severity above 0 flags (interim: the strictest bar, pending a child-safety review of the threshold; Azure's lowest level may also catch fantasy violence suitable for the age group, which a reviewer then approves). A missing category or unreadable answer throws |
 | `output.ts` | `createOutputModerator`: AI text to the text moderator (SS-159), AI images to the image moderator |
 
 `serverImageModerator(env, flags)` (wiring.ts) builds it for a Worker; `createServerAiClient` uses it for AI image output.

@@ -11,7 +11,7 @@ export {
   type ImageUnavailableReason,
   type ModeratedImageType,
 } from "./categories";
-export { azureContentSafetyPath, azureContentSafetyQuery, buildAzureImageBody, readAzureImageVerdict } from "./azure";
+export { azureContentSafetyPath, azureContentSafetyQuery, buildAzureImageBody, childSafetyImageCategories, readAzureImageVerdict } from "./azure";
 export {
   createGatewayImageClassifier,
   defaultImageModerationProvider,

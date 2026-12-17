@@ -155,7 +155,9 @@ describe("GET /books/[bookId]/pdf", () => {
       expiresAt: new Date(),
     });
     const response = await get();
-    expect(getBookPdf).toHaveBeenCalledWith({ db, actor: parentA }, media, "book-a");
+    expect(getBookPdf).toHaveBeenCalledWith({ db, actor: parentA }, media, "book-a", {});
+    // SS-107 (Codex, PR #87): a ready PDF is handed out only under the family's picture rule.
+    expect(releasePictureOptions).toHaveBeenCalledWith({ db, actor: parentA }, parentA.familyId, "book-a");
     expect(location(response)).toBe("/books/book-a/pdf/v1.synthetic.token");
     expect(JSON.stringify(log.mock.calls)).not.toContain("v1.synthetic.token");
   });

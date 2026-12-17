@@ -24,6 +24,13 @@ export const azureContentSafetyQuery: Readonly<Record<string, string>> = { "api-
 const azureCategories = ["Hate", "SelfHarm", "Sexual", "Violence"] as const;
 type AzureCategory = (typeof azureCategories)[number];
 
+/**
+ * Image categories that are child-safety categories in the review queue
+ * (packages/db `childSafetyCategories`), most serious first. A test keeps the
+ * two lists in step.
+ */
+export const childSafetyImageCategories: readonly ImageModerationCategory[] = ["sexual_content", "self_harm"];
+
 const categoryMap: Readonly<Record<AzureCategory, ImageModerationCategory>> = {
   Hate: "hate",
   SelfHarm: "self_harm",
@@ -65,17 +72,22 @@ export async function readAzureImageVerdict(response: Response): Promise<ImageCl
   const seen = new Map<string, number>();
   for (const entry of parsed.data.categoriesAnalysis) seen.set(entry.category, entry.severity);
 
-  let worst: { category: ImageModerationCategory; severity: ModerationSeverity } | null = null;
+  const found: { category: ImageModerationCategory; severity: ModerationSeverity }[] = [];
   for (const category of azureCategories) {
     const level = seen.get(category);
     if (level === undefined) throw new TypeError("moderation answer missing a category");
     const severity = severityOf(level);
-    if (severity === null) continue;
-    if (worst === null || maxSeverity(worst.severity, severity) !== worst.severity) {
-      worst = { category: categoryMap[category], severity };
-    }
+    if (severity !== null) found.push({ category: categoryMap[category], severity });
   }
-  return worst === null ? { flagged: false } : { flagged: true, ...worst };
+  if (found.length === 0) return { flagged: false };
+  // The flag keeps one category, and the review rules key on it: a
+  // child-safety category (sexual content, self-harm) needs a second
+  // reviewer to clear (staff-review.md). So any child-safety finding names
+  // the flag, whatever else scored higher; the severity is the worst overall.
+  const severity = found.map((f) => f.severity).reduce(maxSeverity);
+  const protectedFinding = childSafetyImageCategories.map((c) => found.find((f) => f.category === c)).find((f) => f !== undefined);
+  const named = protectedFinding ?? found.reduce((a, b) => (maxSeverity(a.severity, b.severity) === a.severity ? a : b));
+  return { flagged: true, category: named.category, severity };
 }
 
 function toBase64(bytes: Uint8Array): string {

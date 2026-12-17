@@ -94,7 +94,8 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
   if (bookPreviewPathFor(bookId) === null) return to("/family", request);
   try {
     const { db, media } = await getBindings();
-    const state = await getBookPdf({ db, actor: parent }, media, bookId);
+    const ctx = { db, actor: parent };
+    const state = await getBookPdf(ctx, media, bookId, await releasePictureOptions(ctx, parent.familyId, bookId));
     if (state.kind === "ready") return to(state.url, request);
     return back(bookId, request);
   } catch (error) {

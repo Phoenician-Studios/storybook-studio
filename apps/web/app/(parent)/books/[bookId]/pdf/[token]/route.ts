@@ -1,4 +1,5 @@
 import { AccessDeniedError, MediaNotConfiguredError, readBookPdf } from "@storybook-studio/db/access";
+import { releasePictureOptions } from "@/lib/moderation/server";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { errorName, serverLog } from "@/lib/log";
@@ -37,7 +38,8 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
   try {
     const { bookId, token } = await params;
     const { db, media } = await getBindings();
-    const result = await readBookPdf({ db, actor: parent }, media, bookId, token);
+    const ctx = { db, actor: parent };
+    const result = await readBookPdf(ctx, media, bookId, token, await releasePictureOptions(ctx, parent.familyId, bookId));
     if (!result.ok) {
       serverLog.log("warn", "book_pdf.download_refused", {
         reason: result.reason,
