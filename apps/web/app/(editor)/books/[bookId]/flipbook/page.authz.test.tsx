@@ -16,6 +16,7 @@ const issueAssetDownloadUrl = vi.fn();
 const db = { synthetic: true };
 const media = { synthetic: "media" };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
+vi.mock("@/lib/preview/approvalActions", () => ({ sendForApprovalAction: async () => undefined }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, media, appEnv: "local" }) }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
@@ -91,6 +92,25 @@ describe("/books/[bookId]/flipbook", () => {
     expect(html).toContain("/media/token-asset-1");
     expect(html).toContain("Page 1 of 24");
     expect(html).not.toContain('data-testid="print-guides"');
+  });
+
+  it("allowed: under the book, Send for approval for a draft, and where the book is otherwise (SS-96)", async () => {
+    currentChild.mockResolvedValue(childA);
+    const draft = renderToStaticMarkup(await Page({ params: params("book-a"), searchParams: noQuery }));
+    expect(draft).toContain("Send for approval");
+    expect(draft).toContain('name="bookId" value="book-a"');
+    getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Dragon Story", mode: "kid", status: "review", lastEditedAt: new Date(0) });
+    const sent = renderToStaticMarkup(await Page({ params: params("book-a"), searchParams: Promise.resolve({ sent: "1" }) }));
+    expect(sent).not.toContain("Send for approval</button>");
+    expect(sent).toContain("Sent! A grown-up will look at your book.");
+    getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Dragon Story", mode: "kid", status: "approved", lastEditedAt: new Date(0) });
+    expect(renderToStaticMarkup(await Page({ params: params("book-a"), searchParams: noQuery }))).toContain("A grown-up approved your book.");
+  });
+
+  it("no Send for approval before the book has pages", async () => {
+    currentChild.mockResolvedValue(childA);
+    listPages.mockResolvedValue([]);
+    expect(renderToStaticMarkup(await Page({ params: params("book-a"), searchParams: noQuery }))).not.toContain("Send for approval");
   });
 
   it("allowed: a parent opens the preflight view of the softcover", async () => {

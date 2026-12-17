@@ -18,6 +18,7 @@ const media = { bucket: { synthetic: "bucket" } };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, media, appEnv: "local" }) }));
 vi.mock("@/lib/preview/actions", () => ({ keepForPrivatePrintAction: async () => undefined }));
+vi.mock("@/lib/preview/approvalActions", () => ({ approveBookAction: async () => undefined, sendForApprovalAction: async () => undefined }));
 vi.mock("@/lib/grownUp/actions", () => ({ unlockGrownUpAction: async () => undefined }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
@@ -160,6 +161,59 @@ describe("/books/[bookId]/preview", () => {
   it("an unsafe book ID is not found", async () => {
     currentParent.mockResolvedValue(parentAPin);
     await expect(Page(props("../x"))).rejects.toBeInstanceOf(NotFound);
+  });
+
+  describe("grown-up approval (SS-96)", () => {
+    const ready = { ...check, cleared: true, personalInfo: [] };
+    const passing = { ...preflight, result: { ...preflight.result, issues: [], approvable: true } };
+
+    it("allowed: a book in review that passes both checks offers 'looked through all N pages' and Approve for the format checked", async () => {
+      currentParent.mockResolvedValue(parentAPin);
+      checkBookForRelease.mockResolvedValue(ready);
+      getBookPreflight.mockResolvedValue({ ...passing, product: "softcover_8x8" });
+      const html = renderToStaticMarkup(await Page(props("book-a", { trim: "softcover_8x8" })));
+      expect(html).toContain("Grown-up approval");
+      expect(html).toContain("I’ve looked through all 24 pages");
+      expect(html).toMatch(/<input type="checkbox" required="" [^>]*name="looked" value="yes"/);
+      expect(html).toContain("Approve for print");
+      expect(html).toContain('name="trim" value="softcover_8x8"');
+    });
+
+    it("no Approve while the words or the print checks hold the book", async () => {
+      currentParent.mockResolvedValue(parentAPin);
+      const blockedByPrint = renderToStaticMarkup(await Page(props()));
+      expect(blockedByPrint).toContain("Grown-up approval");
+      expect(blockedByPrint).not.toContain("Approve for print");
+      checkBookForRelease.mockResolvedValue(check);
+      getBookPreflight.mockResolvedValue(passing);
+      expect(renderToStaticMarkup(await Page(props()))).not.toContain("Approve for print");
+    });
+
+    it("a draft offers Send for approval; an approved book says so", async () => {
+      currentParent.mockResolvedValue(parentAPin);
+      checkBookForRelease.mockResolvedValue(ready);
+      getBookPreflight.mockResolvedValue(passing);
+      getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Book A", mode: "kid", status: "draft", lastEditedAt: new Date(0) });
+      const draft = renderToStaticMarkup(await Page(props()));
+      expect(draft).toContain("Send for approval");
+      expect(draft).not.toContain("Approve for print");
+      getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Book A", mode: "kid", status: "approved", lastEditedAt: new Date(0) });
+      const approved = renderToStaticMarkup(await Page(props("book-a", { approved: "1" })));
+      expect(approved).toContain("Approved for print.");
+      expect(approved).not.toContain("Approve for print<");
+    });
+
+    it("denied: without the PIN there is no approval panel", async () => {
+      currentParent.mockResolvedValue(parentA);
+      getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: false });
+      expect(renderToStaticMarkup(await Page(props()))).not.toContain("Grown-up approval");
+    });
+
+    it("shows an approval refusal in plain words", async () => {
+      currentParent.mockResolvedValue(parentAPin);
+      expect(renderToStaticMarkup(await Page(props("book-a", { approveError: "changed" })))).toContain("The book changed while you were approving it.");
+      expect(renderToStaticMarkup(await Page(props("book-a", { approveError: "<script>" })))).toContain("Something went wrong. Try again.");
+    });
   });
 
   it("shows a refusal in plain words", async () => {

@@ -3,6 +3,7 @@ import { AccessDeniedError, getBook, InvalidInputError } from "@storybook-studio
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { SendForApproval } from "@/components/preview/SendForApproval";
 import { RefreshingFlipbook } from "@/components/preview/RefreshingFlipbook";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
@@ -24,12 +25,14 @@ const defaultTrim: TrimId = "hardcover_8_5x8_5";
 // the book, its pages and its pictures are read through the policy layer as
 // `book.read` and `asset.read`. Someone else's book and a missing one both
 // show "not found". `?preflight=1` shows the trim, bleed and safe-area guides.
+// Under the book, "Send for approval" (SS-96) moves a draft to review, for a
+// grown-up to approve on the print checks.
 export default async function BookFlipbookPage({
   params,
   searchParams,
 }: {
   readonly params: Promise<{ bookId: string }>;
-  readonly searchParams: Promise<{ trim?: string | string[]; preflight?: string | string[] }>;
+  readonly searchParams: Promise<{ trim?: string | string[]; preflight?: string | string[]; sent?: string; sendError?: string }>;
 }) {
   const { bookId } = await params;
   const actor = (await currentChild()) ?? (await currentParent());
@@ -42,9 +45,10 @@ export default async function BookFlipbookPage({
   const preflight = query.preflight === "1";
 
   let title: string;
+  let status: "draft" | "review" | "approved" | "printed";
   let view: FlipbookView;
   try {
-    title = (await getBook(access, bookId)).title;
+    ({ title, status } = await getBook(access, bookId));
     view = await loadFlipbookView(access, media, bookId, trim);
   } catch (error) {
     if (error instanceof AccessDeniedError || error instanceof InvalidInputError) notFound();
@@ -71,6 +75,7 @@ export default async function BookFlipbookPage({
             <RefreshingFlipbook trim={trim} pages={view.pages} preflight={preflight} picturesExpireInMs={view.picturesExpireInMs} />
           </section>
         )}
+        {view.storyPages === 0 ? null : <SendForApproval bookId={bookId} status={status} justSent={query.sent === "1"} failed={query.sendError !== undefined} />}
       </main>
     </div>
   );
