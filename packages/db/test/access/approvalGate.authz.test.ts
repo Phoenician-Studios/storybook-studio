@@ -17,7 +17,8 @@ import {
   type Database,
   type MediaBucket,
 } from "../../src/access";
-import { aiVersion, asset, auditLog, book, childProfile, contributor, cover, moderationFlag, page, theme } from "../../src/schema";
+import { aiUseFeatures, aiUseLog, aiVersion, asset, auditLog, book, childProfile, contributor, cover, moderationFlag, page, theme } from "../../src/schema";
+import { loggedCreditFeatures } from "../../src/access/aiVersions";
 import { localD1 } from "./d1";
 import { actors, grant, ids, parent, revoke, seed } from "./seed";
 import { expectNoText } from "./noContent";
@@ -79,6 +80,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await db.delete(moderationFlag);
   await db.delete(aiVersion);
+  await db.delete(aiUseLog);
   await db.delete(theme);
   await db.delete(cover);
   await db.delete(page).where(and(eq(page.bookId, ids.bookA), eq(page.position, 2)));
@@ -278,6 +280,33 @@ describe("any change after approval sends the book back to review", () => {
       await db.delete(auditLog).where(eq(auditLog.action, "book.approve"));
     });
   }
+
+  const logUse = (feature: (typeof aiUseFeatures)[number], id = crypto.randomUUID()) =>
+    db.insert(aiUseLog).values({ id, familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, actorType: "child", childProfileId: ids.childA, feature, provider: "synthetic", model: "synthetic", occurredAt: new Date() });
+
+  for (const feature of aiUseFeatures) {
+    const credited = (loggedCreditFeatures as readonly string[]).includes(feature);
+    it(`when ${feature} is first logged on a page: ${credited ? "the printed AI credit turns on" : "no change, it isn't in the logged credit"}`, async () => {
+      const revision = await approved();
+      await logUse(feature);
+      const after = await bookRow();
+      expect(after?.status).toBe(credited ? "review" : "approved");
+      expect(after?.revision).toBe(credited ? revision + 1 : revision);
+      await db.delete(auditLog).where(eq(auditLog.action, "book.approve"));
+    });
+  }
+
+  it("not for more helper uses while the credit is on, but again when the last one goes", async () => {
+    await logUse("story_coach", "00000000-0000-4000-8000-00000000ac01");
+    const revision = await approved();
+    await logUse("word_helper", "00000000-0000-4000-8000-00000000ac02");
+    expect(await bookRow()).toEqual({ status: "approved", revision });
+    await db.delete(aiUseLog).where(eq(aiUseLog.id, "00000000-0000-4000-8000-00000000ac01"));
+    expect(await bookRow()).toEqual({ status: "approved", revision });
+    await db.delete(aiUseLog).where(eq(aiUseLog.id, "00000000-0000-4000-8000-00000000ac02"));
+    expect(await bookRow()).toEqual({ status: "review", revision: revision + 1 });
+    await db.delete(auditLog).where(eq(auditLog.action, "book.approve"));
+  });
 
   it("but not when a save changes nothing, or something the book doesn't print", async () => {
     const revision = await approved();

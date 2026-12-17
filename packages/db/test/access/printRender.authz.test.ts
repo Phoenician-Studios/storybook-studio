@@ -214,6 +214,9 @@ describe("startPrintRender", () => {
     // Story Coach on a current page does count.
     await db.update(printJob).set({ status: "queued" }).where(eq(printJob.id, jobA));
     await log("story_coach");
+    // That changes the printed credit, so the book needs approving again (SS-96).
+    expect((await db.select({ status: book.status }).from(book).where(eq(book.id, ids.bookA)))[0]?.status).toBe("review");
+    await approveAsIs();
     const coached = await startPrintRender(as(printer), bucket, jobA);
     if (coached.kind !== "render") throw new Error("expected a render");
     expect(coached.input.usedAiHelpers).toBe(true);

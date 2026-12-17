@@ -38,6 +38,7 @@ The approval is written to `audit_log` in the same batch: action `book.approve`,
 - an AI version chosen, unchosen or removed while chosen;
 - the people on the book (a contributor added, removed or changed), since the printed author list comes from them;
 - a contributing child's nickname or age band, which the author list prints.
+- the printed AI credit ("polished with AI helpers" on the copyright page) turning on or off: the first Story Coach or Word Helper use logged on one of the book's pages, or the last one removed. More uses while it is already on don't count.
 
 A save that changes nothing (the same words again), an AI version nobody chose, narration, story plans and suggestions waiting for a decision don't count. A `printed` book keeps its status. The story-text filters still send an approved book back to review when a save finds something (SS-106), as before.
 

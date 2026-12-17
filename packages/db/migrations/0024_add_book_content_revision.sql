@@ -109,3 +109,31 @@ BEGIN
 	UPDATE `book` SET `content_revision` = `content_revision` + 1, `status` = CASE WHEN `status` = 'approved' THEN 'review' ELSE `status` END
 	WHERE `id` IN (SELECT `book_id` FROM `contributor` WHERE `child_profile_id` = NEW.`id`);
 END;
+--> statement-breakpoint
+-- The book credit ("polished with AI helpers", printed on the copyright page)
+-- turns on with the first Story Coach or Word Helper use logged on one of the
+-- book's pages, and off when the last one goes (printRender, getBookAiState:
+-- `loggedCreditFeatures`; a test checks this list against it). Only that
+-- change counts: more uses while the credit is already on don't. AI-use rows
+-- are never updated.
+CREATE TRIGGER `book_content_on_ai_credit_insert` AFTER INSERT ON `ai_use_log`
+WHEN NEW.`feature` IN ('story_coach', 'word_helper')
+	AND EXISTS (SELECT 1 FROM `page` WHERE `id` = NEW.`page_id` AND `book_id` = NEW.`book_id`)
+	AND NOT EXISTS (
+		SELECT 1 FROM `ai_use_log` WHERE `book_id` = NEW.`book_id` AND `id` <> NEW.`id` AND `feature` IN ('story_coach', 'word_helper')
+			AND `page_id` IN (SELECT `id` FROM `page` WHERE `book_id` = NEW.`book_id`)
+	)
+BEGIN
+	UPDATE `book` SET `content_revision` = `content_revision` + 1, `status` = CASE WHEN `status` = 'approved' THEN 'review' ELSE `status` END WHERE `id` = NEW.`book_id`;
+END;
+--> statement-breakpoint
+CREATE TRIGGER `book_content_on_ai_credit_delete` AFTER DELETE ON `ai_use_log`
+WHEN OLD.`feature` IN ('story_coach', 'word_helper')
+	AND EXISTS (SELECT 1 FROM `page` WHERE `id` = OLD.`page_id` AND `book_id` = OLD.`book_id`)
+	AND NOT EXISTS (
+		SELECT 1 FROM `ai_use_log` WHERE `book_id` = OLD.`book_id` AND `feature` IN ('story_coach', 'word_helper')
+			AND `page_id` IN (SELECT `id` FROM `page` WHERE `book_id` = OLD.`book_id`)
+	)
+BEGIN
+	UPDATE `book` SET `content_revision` = `content_revision` + 1, `status` = CASE WHEN `status` = 'approved' THEN 'review' ELSE `status` END WHERE `id` = OLD.`book_id`;
+END;
