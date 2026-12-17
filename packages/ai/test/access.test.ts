@@ -56,6 +56,23 @@ describe("createAiAccessCheck", () => {
     expect(await check.authorize(context("story_coach"))).toEqual({ allowed: true, aiLevel: "full" });
   });
 
+  it("parent writing help (SS-80): allowed for a parent (no acting child), refused for any call carrying a child", async () => {
+    const parentScope = { ...scope, childProfileId: null };
+    const parentCheck = createAiAccessCheck({ readAiLevel: async () => ({ aiLevel: "full", scope: parentScope }), flags: await flagsWith(allOn), logger: quiet });
+    expect(await parentCheck.authorize({ ...context("parent_writing_help"), childProfileId: null })).toEqual({ allowed: true, aiLevel: "full" });
+    let read = false;
+    const childCheck = createAiAccessCheck({
+      readAiLevel: async () => {
+        read = true;
+        return lvl("full");
+      },
+      flags: await flagsWith(allOn),
+      logger: quiet,
+    });
+    expect(await childCheck.authorize(context("parent_writing_help"))).toEqual({ allowed: false });
+    expect(read).toBe(false);
+  });
+
   it("refuses without flags configured", async () => {
     const check = createAiAccessCheck({ readAiLevel: async () => lvl("full"), flags: null, logger: quiet });
     expect(await check.authorize(context())).toEqual({ allowed: false });

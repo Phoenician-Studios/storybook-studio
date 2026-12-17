@@ -284,14 +284,15 @@ describe("getBookAiState: labels and the honest credit, from the AI-use log and 
     ]);
   });
 
-  it("the credited helpers are exactly Story Coach, the word helper and Magic Polish", () => {
-    expect([...aiCreditFeatures].sort()).toEqual(["magic_polish", "story_coach", "word_helper"]);
+  it("the credited helpers are exactly Story Coach, the word helper, Magic Polish and parent writing help (SS-80)", () => {
+    expect([...aiCreditFeatures].sort()).toEqual(["magic_polish", "parent_writing_help", "story_coach", "word_helper"]);
   });
 
-  it("Story Coach or the word helper alone, from the log, turns the credit on", async () => {
-    for (const feature of ["story_coach", "word_helper"] as const) {
+  it("Story Coach, the word helper or parent writing help alone, from the log, turns the credit on", async () => {
+    for (const feature of ["story_coach", "word_helper", "parent_writing_help"] as const) {
       await db.delete(aiUseLog);
-      await recordAiUse(as(actors.childA), { pageId: ids.childPage, feature, provider: "synthetic", model: "synthetic-model", occurredAt: at });
+      // Parent writing help is logged only for a parent (SS-80).
+      await recordAiUse(as(feature === "parent_writing_help" ? actors.parentA : actors.childA), { pageId: ids.childPage, feature, provider: "synthetic", model: "synthetic-model", occurredAt: at });
       const state = await getBookAiState(as(actors.parentA), ids.bookA);
       expect(state.polishedWithAiHelpers, feature).toBe(true);
       expect(state.pages.find((p) => p.pageId === ids.childPage)?.usedAiHelpers, feature).toBe(true);

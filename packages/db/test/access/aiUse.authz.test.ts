@@ -95,6 +95,14 @@ describe("recordAiUse: denied", () => {
     await expect(recordAiUse(as(retentionJob), use(ids.childPage))).rejects.toBeInstanceOf(AccessDeniedError);
   });
 
+  it("refuses parent writing help (SS-80) logged for a child, and writes nothing; a parent's is logged", async () => {
+    const before = (await db.select().from(aiUseLog)).length;
+    await expect(recordAiUse(as(actors.childA), use(ids.childPage, { feature: "parent_writing_help" }))).rejects.toBeInstanceOf(InvalidInputError);
+    expect(await db.select().from(aiUseLog)).toHaveLength(before);
+    await recordAiUse(as(actors.parentA), use(ids.childPage, { feature: "parent_writing_help" }));
+    expect(await db.select().from(aiUseLog)).toHaveLength(before + 1);
+  });
+
   it("denies a missing page the same way as someone else's", async () => {
     await expect(recordAiUse(as(actors.childA), use("no-such-page"))).rejects.toMatchObject({ reason: "not_found" });
   });

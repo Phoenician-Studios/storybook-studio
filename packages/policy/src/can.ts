@@ -42,6 +42,7 @@ export const childDataActions: readonly Action[] = [
   "suggestion.decide",
   "aiQuota.consume",
   "aiAccess.read",
+  "page.useParentWritingHelp",
   "aiUse.record",
   "aiModeration.flag",
   "storyText.flag",

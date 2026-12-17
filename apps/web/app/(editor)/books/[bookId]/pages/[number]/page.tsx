@@ -26,6 +26,7 @@ import { loadPagePictureView } from "@/lib/aiVersions/view";
 import { loadPageHistory } from "@/lib/editor/versionView";
 import { planToOutline } from "@/lib/planner/outline";
 import { plannerPlanFrom } from "@/lib/planner/plans";
+import { loadParentWritingHelpView } from "@/lib/parentWritingHelp/view";
 import { loadStoryCoachView } from "@/lib/storyCoach/view";
 
 export const metadata: Metadata = { title: "My book" };
@@ -43,7 +44,9 @@ const DEFAULT_TRIM: TrimId = "hardcover_8_5x8_5";
 // page's earlier versions when `?history=1` opens them (SS-76,
 // `loadPageHistory`), the family's characters (SS-75, `listCharacters`) for
 // those who may use them, Story Coach (SS-77, `loadStoryCoachView`) for
-// those who write here at AI level Light or Full, and saving goes through
+// those who write here at AI level Light or Full, parent-mode writing help
+// (SS-80, `loadParentWritingHelpView`) for the family's parent on their
+// parent-mode book (never a child), and saving goes through
 // the page server actions (`page.update`). Someone else's book, a missing book and a page number out
 // of range all show "not found".
 export default async function BookPage({
@@ -93,6 +96,8 @@ export default async function BookPage({
       : null;
   // Story Coach (SS-77): only for someone who writes here, at AI level Light or Full.
   const storyCoach = await loadStoryCoachView(ctx, page.id, abilities.write);
+  // Parent-mode writing help (SS-80): only the family's parent, in a parent session, on a parent-mode book.
+  const writingHelp = await loadParentWritingHelpView(ctx, page.id, abilities.write);
   const shownVersion = picture.versions.find((v) => v.id === picture.shownVersionId);
 
   // The note keeps a parent template's prompts (SS-69) even if the book later leaves parent mode.
@@ -140,6 +145,7 @@ export default async function BookPage({
           aiPicture: shownVersion ? { imageUrl: shownVersion.imageUrl, label: shownVersion.label } : undefined,
           note,
           storyCoach,
+          writingHelp,
         }}
       />
       <PageSuggestions

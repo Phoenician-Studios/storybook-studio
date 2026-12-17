@@ -35,4 +35,5 @@ export const aiFeatureLabels: Readonly<Record<string, string>> = {
   word_helper: "Spelling hints",
   read_aloud: "Read-back",
   magic_polish: "Magic Polish",
+  parent_writing_help: "Grown-up writing help",
 };

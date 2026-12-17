@@ -30,3 +30,4 @@ export { bindingRateLimiter, rateLimitKeys, withinRateLimits, type RateLimitBind
 export * from "./moderation";
 export { createServerAiClient, d1FlagRecorder, d1RateLimiter, d1UseRecorder, type AiDataAccess, type ServerAiClientDeps } from "./wiring";
 export * from "./storyCoach";
+export * from "./parentWritingHelp";

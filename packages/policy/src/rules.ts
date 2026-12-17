@@ -262,6 +262,11 @@ export const rules: Rules = {
   // Parent-mode templates (SS-69): the family's parent writing their own
   // book. Saving a plan is also a `book.update`, so VPC applies as there.
   "book.useParentPlanner": parentOnly(ownFamily, { consents: ["vpc"] }),
+  // Parent-mode writing help (SS-80): the family's parent on their own
+  // parent-mode book (the mode is checked in the data-access layer). Never a
+  // child, never a co-author. VPC (childDataActions) and ai_features
+  // (disclosures.ts) are checked in decide as well.
+  "page.useParentWritingHelp": parentOnly(pageFamily, { consents: ["vpc", "ai_features"] }),
 
   "page.read": (_actor, resource, relation) => readBook(resource.book, relation),
   "page.create": (actor, resource, relation) => contributeToBook(actor, resource, relation),

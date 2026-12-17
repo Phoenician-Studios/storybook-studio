@@ -117,6 +117,14 @@ export interface ActionResourceMap {
    * The data-access layer also requires a book in parent mode.
    */
   "book.useParentPlanner": BookResource;
+  /**
+   * Ask the parent-mode writing help about a page's words (SS-80: structure,
+   * rhyme, editing, for one page or a passage of it). The family's parent
+   * only, never a child or a co-author, with VPC and the family's
+   * ai_features consent. The data-access layer also requires a book in
+   * parent mode; the AI client then checks the AI level, flags and quota.
+   */
+  "page.useParentWritingHelp": PageResource;
 
   "page.read": PageResource;
   "page.create": BookResource;
@@ -431,6 +439,7 @@ const actionList = {
   "book.addContributor": true,
   "book.setMode": true,
   "book.useParentPlanner": true,
+  "page.useParentWritingHelp": true,
   "page.read": true,
   "page.create": true,
   "page.update": true,

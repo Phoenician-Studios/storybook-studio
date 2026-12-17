@@ -13,6 +13,8 @@ export const safeTextFallbacks: Readonly<Partial<Record<AiFeature, string>>> = {
   // Only a question, like every coach output (SS-77): it passes `checkCoachQuestion`.
   story_coach: "What would you like to happen next in your story?",
   word_helper: "No word ideas this time. Your own words are ready to use!",
+  // Parent-facing (SS-80): no suggestion, nothing to apply.
+  parent_writing_help: "No suggestions this time. Your own words are unchanged.",
 };
 
 /** The fallback for `feature`, or null when it has none (non-text features). */
