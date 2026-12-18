@@ -98,6 +98,21 @@ export function jpegWithJfxxThumbnail(): Uint8Array {
   return bytes(base.subarray(0, 2), jfifWithThumb, jfxx, base.subarray(20));
 }
 
+/** A JPEG with an Adobe APP14 segment that carries extra bytes (the GPS marker) after its header, and an unknown APP14. */
+export function jpegWithAdobeExtras(): Uint8Array {
+  const base = syntheticJpeg(1);
+  const adobe = jpegSegment(0xee, bytes("Adobe", [0, 100], [0, 0], [0, 0], [1], markers.gps));
+  const unknown = jpegSegment(0xee, bytes("NotAdobe", markers.camera));
+  return bytes(base.subarray(0, 20), adobe, unknown, base.subarray(20));
+}
+
+/** A PNG whose eXIf chunk says the picture is turned (orientation 6). */
+export function pngWithOrientation(orientation: number): Uint8Array {
+  const png = syntheticPng();
+  const ihdrEnd = 8 + 12 + 13;
+  return bytes(png.subarray(0, ihdrEnd), pngChunk("eXIf", exifTiff(orientation)), png.subarray(ihdrEnd));
+}
+
 function crc32(data: Uint8Array): number {
   let c = 0xffffffff;
   for (const b of data) {

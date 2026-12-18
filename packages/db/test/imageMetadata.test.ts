@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exifOrientation, sniffImageType, stripImageMetadata, UnreadableImageError } from "../src/access/media/imageMetadata";
-import { contains, exifTiff, jpegWithJfxxThumbnail, markers, pngChunk, syntheticJpeg, syntheticPng, syntheticWebp } from "./imageFixtures";
+import { contains, exifTiff, jpegWithAdobeExtras, jpegWithJfxxThumbnail, pngWithOrientation, markers, pngChunk, syntheticJpeg, syntheticPng, syntheticWebp } from "./imageFixtures";
 
 // Metadata removal (SS-74: "EXIF/location metadata stripped on upload").
 // Synthetic files only.
@@ -37,6 +37,26 @@ describe("stripImageMetadata", () => {
     const at = out.bytes.indexOf(0xe0) - 1;
     expect([out.bytes[at], out.bytes[at + 1], out.bytes[at + 2], out.bytes[at + 3]]).toEqual([0xff, 0xe0, 0, 16]);
     expect([out.bytes[at + 16], out.bytes[at + 17]]).toEqual([0, 0]);
+  });
+
+  it("keeps only the Adobe APP14 header and drops anything after it, and any other APP14 (Codex, PR #88)", () => {
+    const input = jpegWithAdobeExtras();
+    expect(contains(input, markers.gps)).toBe(true);
+    const out = stripImageMetadata(input, "image/jpeg");
+    for (const m of everyMarker) expect(contains(out.bytes, m)).toBe(false);
+    expect(contains(out.bytes, "NotAdobe")).toBe(false);
+    // One Adobe segment, 14 bytes long, with its colour transform kept.
+    const at = out.bytes.findIndex((b, i) => b === 0xff && out.bytes[i + 1] === 0xee);
+    expect([out.bytes[at + 2], out.bytes[at + 3]]).toEqual([0, 14]);
+    expect(out.bytes[at + 15]).toBe(1);
+    expect(out.bytes.findIndex((b, i) => i > at && b === 0xff && out.bytes[i + 1] === 0xee)).toBe(-1);
+  });
+
+  it("reads a PNG's eXIf orientation before dropping it (Codex, PR #88)", () => {
+    const out = stripImageMetadata(pngWithOrientation(6), "image/png");
+    expect(out.orientation).toBe(6);
+    expect(contains(out.bytes, "eXIf")).toBe(false);
+    expect(contains(out.bytes, markers.gps)).toBe(false);
   });
 
   it("drops text, EXIF and time chunks from a PNG", () => {

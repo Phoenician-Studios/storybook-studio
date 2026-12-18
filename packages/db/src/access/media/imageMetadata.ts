@@ -48,7 +48,7 @@ export function sniffImageType(bytes: Uint8Array): StrippableType | null {
 export function stripImageMetadata(bytes: Uint8Array, claimedType: string): StrippedImage {
   const type = sniffImageType(bytes);
   if (type === null || type !== claimedType) throw new UnreadableImageError("type_mismatch");
-  if (type === "image/png") return { bytes: stripPng(bytes), contentType: type, orientation: 1 };
+  if (type === "image/png") return stripPng(bytes);
   if (type === "image/jpeg") return stripJpeg(bytes);
   return stripWebp(bytes);
 }
@@ -92,8 +92,10 @@ function concat(parts: readonly Uint8Array[]): Uint8Array {
  */
 const keptPngChunks: ReadonlySet<string> = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "sBIT"]);
 
-function stripPng(bytes: Uint8Array): Uint8Array {
+function stripPng(bytes: Uint8Array): StrippedImage {
   const parts: Uint8Array[] = [bytes.subarray(0, 8)];
+  let orientation: Orientation = 1;
+  let sawExif = false;
   let at = 8;
   let sawHeader = false;
   let sawEnd = false;
@@ -104,6 +106,13 @@ function stripPng(bytes: Uint8Array): Uint8Array {
     if (end > bytes.length || length > 0x7fffffff) throw new UnreadableImageError("png_chunk");
     if (!sawHeader && type !== "IHDR") throw new UnreadableImageError("png_header");
     if (type === "IHDR") sawHeader = true;
+    // The orientation is read before eXIf goes (Codex, PR #88), so a rotated PNG is still turned upright.
+    // PNG allows one eXIf chunk: the first one counts.
+    if (type === "eXIf" && !sawExif) {
+      sawExif = true;
+      const body = bytes.subarray(at + 8, at + 8 + length);
+      orientation = exifOrientation(ascii(body, 0, 6) === "Exif\0\0" ? body.subarray(6) : body);
+    }
     if (keptPngChunks.has(type)) parts.push(bytes.subarray(at, end));
     at = end;
     if (type === "IEND") {
@@ -112,22 +121,21 @@ function stripPng(bytes: Uint8Array): Uint8Array {
     }
   }
   if (!sawHeader || !sawEnd) throw new UnreadableImageError("png_truncated");
-  return concat(parts);
+  return { bytes: concat(parts), contentType: "image/png", orientation };
 }
 
 // ---- JPEG ------------------------------------------------------------------
 
 /**
- * Markers kept: the frame, tables, scans and restart interval, JFIF (APP0,
- * rewritten to its pixel density only, see `cleanJfif`) and Adobe (APP14:
- * how to read the colours). Dropped: any other APP0 (JFXX thumbnails can
+ * Markers kept: the frame, tables, scans and restart interval. JFIF (APP0)
+ * and Adobe (APP14) are rewritten to their fixed headers (`cleanJfif`,
+ * `cleanAdobe`); no other APPn is ever kept whole. Dropped: any other APP0 (JFXX thumbnails can
  * hold a whole JPEG with its own EXIF), APP1 (EXIF with GPS, XMP), APP2
  * (ICC, MPF thumbnails), APP3 to APP13 (APP13 holds IPTC: names, places),
  * APP15 and comments (COM).
  */
 function keptJpegMarker(marker: number): boolean {
-  if (marker === 0xee) return true;
-  if (marker >= 0xe1 && marker <= 0xef) return false;
+  if (marker >= 0xe0 && marker <= 0xef) return false;
   if (marker === 0xfe) return false;
   return true;
 }
@@ -157,6 +165,9 @@ function stripJpeg(bytes: Uint8Array): StrippedImage {
     if (marker === 0xe0) {
       const jfif = cleanJfif(bytes.subarray(at, segmentEnd));
       if (jfif) parts.push(jfif);
+    } else if (marker === 0xee) {
+      const adobe = cleanAdobe(bytes.subarray(at, segmentEnd));
+      if (adobe) parts.push(adobe);
     } else if (keptJpegMarker(marker)) parts.push(bytes.subarray(at, segmentEnd));
     at = segmentEnd;
     if (marker === 0xda) {
@@ -190,6 +201,21 @@ function cleanJfif(segment: Uint8Array): Uint8Array | null {
   out[3] = 16;
   out[16] = 0;
   out[17] = 0;
+  return out;
+}
+
+/**
+ * An Adobe APP14 segment cut down to its fixed 12-byte body ("Adobe",
+ * version, two flag words, colour transform), which tells a decoder how to
+ * read CMYK and YCCK colours. Anything after it, or any other APP14, gives
+ * null and is dropped (Codex, PR #88).
+ */
+function cleanAdobe(segment: Uint8Array): Uint8Array | null {
+  if (segment.length < 16 || ascii(segment, 4, 5) !== "Adobe") return null;
+  const out = new Uint8Array(16);
+  out.set(segment.subarray(0, 16), 0);
+  out[2] = 0;
+  out[3] = 14;
   return out;
 }
 
