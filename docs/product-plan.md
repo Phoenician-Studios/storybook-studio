@@ -175,7 +175,7 @@ We build on **Cloudflare's developer platform**: Workers, D1, R2, Durable Object
 | Payments | Stripe Checkout + Stripe Tax; Stripe Billing for the Author Club subscription; webhooks into a Worker | Only the parent is ever charged |
 | Fulfilment | POD vendor API (Lulu / Gelato / IngramSpark) via Queues + webhooks → order status → email to the parent through **Plunk** (owner decision, SS-170, 2026-12-15; EU-hosted, DPA with its terms; parent's address only, never child content; [details](email.md)) | |
 | Bot protection | **Turnstile** on sign-up, login and checkout | Privacy-friendly CAPTCHA alternative |
-| Analytics and ops | Privacy-first, first-party only: Workers Analytics Engine for product metrics (server side, no IDs, only with the family's `analytics` consent); Workers Logs/observability for errors, scrubbed of personal information ([details](observability.md), SS-35); **no third-party trackers on child screens** | Required by the COPPA plan |
+| Analytics and ops | Privacy-first, first-party only: Workers Analytics Engine for product metrics (server side, no IDs, only with the family's `analytics` consent); Workers Logs/observability for errors, scrubbed of personal information ([details](observability.md), SS-35); **no third-party trackers on child screens**: a strict Content Security Policy, a static check and an E2E network audit enforce it ([network audit](network-audit.md), SS-119) | Required by the COPPA plan |
 | Environments | Separate Cloudflare environments (dev / staging / prod), each with its own D1, R2 and Durable Object namespaces; Wrangler + CI deploys | Test data never touches production |
 
 ### Known trade-offs and how we handle them

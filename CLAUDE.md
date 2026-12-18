@@ -31,6 +31,7 @@ These come from the plans. A PR that breaks one of them doesn't merge.
 **Tracking**
 - No third-party analytics, pixels, attribution or ad SDKs on child-facing screens. First-party analytics only (Workers Analytics Engine).
 - No engagement nudges, social metrics, likes or comments on child surfaces.
+- The Content Security Policy, the static check and the E2E network audit enforce this on child routes ([docs/network-audit.md](docs/network-audit.md)). Don't loosen the child-route CSP; an approved integral vendor needs a terms check first.
 
 **AI**
 - Every AI call starts from the child's own input (a drawing, a sentence, an idea). No "generate a book from a prompt".
@@ -121,7 +122,7 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, type
 | Authorization tests only | `npm run test:authz` (policy matrix, data-access tests on a local D1, route tests, then the coverage check). A required check on `main`; see [docs/access-review.md](docs/access-review.md) |
 | Authorization coverage check only | `npm run check:authz-coverage` (every route and data-access function has an authorization test) |
 | E2E tests | `npm run test:e2e` (Playwright against `next dev` on a local D1; needs `apps/web/.dev.vars` and access to `challenges.cloudflare.com`). First flow: consent, see [docs/consent.md](docs/consent.md) |
-| Lint | `npm run lint` |
+| Lint | `npm run lint` (in `apps/web` it also runs the child-screen third-party check, see [docs/network-audit.md](docs/network-audit.md)) |
 | Typecheck | `npm run typecheck` |
 | DB: generate a migration after a schema change | `npm run db:generate` |
 | DB: check schema and migrations are in sync | `npm run db:check` |
