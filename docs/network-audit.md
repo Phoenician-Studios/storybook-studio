@@ -16,7 +16,7 @@ Cloudflare Turnstile (`challenges.cloudflare.com`) is bot protection on the pare
 |---|---|---|---|
 | Content Security Policy | `apps/web/lib/security/csp.ts`, sent by `next.config.ts` `headers()` | Every response, in `next dev`, the OpenNext build and `npm run preview` | The browser blocks any script, frame, font, image, fetch or WebSocket to another origin on child screens |
 | Static check | `apps/web/scripts/check-child-third-party.mjs` (tests next to it) | `npm run lint` (CI "Lint" step) | A file reachable by import from the child route groups or the root layout imports `next/script`, `next/font/google`, `@next/third-parties` or a known analytics/tracking/ads/error-reporting SDK, names an `http(s)://` URL on another host, or renders an `<iframe>` |
-| E2E network audit | `apps/web/e2e/child-network-audit.spec.ts` | `npm run test:e2e` (CI "E2E tests" job) | In kid mode, any request goes to another origin, a child page lacks the strict CSP, the app trips a CSP violation, or an injected third-party script isn't blocked |
+| E2E network audit | `apps/web/e2e/child-network-audit.spec.ts` | `npm run test:e2e` (CI "E2E tests" job) | In kid mode, any request goes to another origin, a child page lacks the strict CSP, the app trips a CSP violation on any screen, or an injected third-party script isn't blocked; or moving to or from a sign-in page by client-side navigation keeps the wrong policy |
 
 ### The policy
 
@@ -32,6 +32,7 @@ frame-ancestors 'none'; manifest-src 'self'
 - The three Turnstile pages get the same policy plus `https://challenges.cloudflare.com` in `script-src`, `connect-src` and `frame-src`.
 - `next dev` adds `'unsafe-eval'` to `script-src` (React's development build needs it). The production build and `npm run preview` don't.
 - The signed file routes (`/media/[token]`, the book PDF `/books/[bookId]/pdf/[token]` and the data-export archive `/settings/privacy/export/archive/[token]`) keep their own `default-src 'none'; sandbox` and get no second policy.
+- **Client-side navigation:** a browser keeps the CSP of the document it first loaded for every client-side navigation after it (a Next.js `Link`, `router.replace`, a server action's `redirect()`). `CspBoundary` (`apps/web/components/security/CspBoundary.tsx`, in the root layout) compares the policy the current path needs (`cspKindFor`, `apps/web/lib/security/cspRoutes.ts`) with the policy of the path the document was loaded on, and loads the page again as a full document when they differ. So "Grown-up sign-in" on `/kids`, or signing out, gets a sign-in page where Turnstile works, and leaving a sign-in page gets the strict policy back. The E2E spec tests both directions.
 - **Inline scripts:** Next.js App Router streams its page data in inline `<script>` tags, so `script-src` allows `'unsafe-inline'` but no other origin. Nonces would need a proxy (middleware) on every request and would make every page dynamic; that is an open hardening decision (XSS defence in depth), not needed to block third-party scripts.
 
 ## Audit record

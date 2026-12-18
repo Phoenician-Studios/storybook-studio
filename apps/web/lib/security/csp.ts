@@ -10,6 +10,13 @@
 // otherwise only 'self'. That still blocks every script from another origin,
 // which is what this policy is for. See docs/network-audit.md.
 
+import { turnstilePaths } from "./cspRoutes";
+
+/** Escapes a literal for use inside a path-to-regexp / RegExp pattern. */
+function escapeForPattern(literal: string): string {
+  return literal.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+}
+
 /** Cloudflare Turnstile's origin: bot protection on the account and staff sign-in pages only. */
 export const turnstileOrigin = "https://challenges.cloudflare.com";
 
@@ -21,11 +28,7 @@ export const turnstileOrigin = "https://challenges.cloudflare.com";
  */
 export const childRouteApprovedOrigins: readonly string[] = [];
 
-/**
- * The pages that show the Turnstile widget (components/account/Turnstile.tsx).
- * Paths, not route groups; none of them is reachable in kid mode.
- */
-export const turnstilePaths: readonly string[] = ["/sign-up", "/sign-in", "/admin/sign-in"];
+export { turnstilePaths } from "./cspRoutes";
 
 export interface CspOptions {
   /** Allow Cloudflare Turnstile (account and staff sign-in pages only). */
@@ -87,7 +90,7 @@ export const ownPolicyRoutePatterns: readonly string[] = [
  * paths are also excluded from the general rule so the order can't matter.
  */
 export function securityHeaderRules(development: boolean): HeaderRule[] {
-  const turnstilePattern = turnstilePaths.map((path) => path.slice(1).replace(/\//g, "\\/")).join("|");
+  const turnstilePattern = turnstilePaths.map((path) => escapeForPattern(path.slice(1))).join("|");
   const excluded = [...ownPolicyRoutePatterns, `(?:${turnstilePattern})$`].join("|");
   const general: HeaderRule = {
     source: `/((?!${excluded}).*)`,

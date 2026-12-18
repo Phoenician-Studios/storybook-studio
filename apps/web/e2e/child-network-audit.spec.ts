@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Request, type Response } from "@playwright/test";
 import { childRouteApprovedOrigins, contentSecurityPolicy } from "../lib/security/csp";
-import { giveConsent, signUpAndVerify } from "./helpers";
+import { giveConsent, password, signUpAndVerify } from "./helpers";
 
 // E2E network audit of every child-facing screen (SS-119, docs/network-audit.md).
 // A parent sets up a child and turns kid mode on; from then on every request
@@ -8,15 +8,45 @@ import { giveConsent, signUpAndVerify } from "./helpers";
 // integral vendor in `childRouteApprovedOrigins`, today none), every page
 // must carry the strict Content Security Policy, the browser must report no
 // CSP violation from the app itself, and a third-party script that someone
-// tries to add is blocked. Synthetic data only.
+// tries to add is blocked. The CSP is a response header, so it also checks
+// that moving between a sign-in page (Turnstile allowed) and the strict pages
+// by client-side navigation loads a fresh document (CspBoundary). Synthetic
+// data only.
 
 const childPin = "2468"; // Tree, Fish, Star, Apple
 const strictPolicy = contentSecurityPolicy({ turnstile: false, development: true });
 
+interface Violation {
+  readonly blockedURI: string;
+  readonly directive: string;
+}
+
 declare global {
   interface Window {
-    __cspViolations?: { blockedURI: string; directive: string }[];
+    __reportCspViolation?: (violation: Violation) => Promise<void>;
   }
+}
+
+/**
+ * Every CSP violation on every document, kept in the test process so a later
+ * navigation can't drop one (blocked inline scripts make no request).
+ */
+async function collectViolations(page: Page, audit: Audit): Promise<(Violation & { screen: string })[]> {
+  const violations: (Violation & { screen: string })[] = [];
+  await page.exposeBinding("__reportCspViolation", (_source, violation: Violation) => {
+    if (audit.recording) violations.push({ ...violation, screen: audit.screen });
+  });
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (event) => {
+      void window.__reportCspViolation?.({ blockedURI: event.blockedURI, directive: event.effectiveDirective });
+    });
+  });
+  return violations;
+}
+
+/** Turnstile's test site key passes on its own once its script has loaded. */
+async function expectTurnstileToken(page: Page) {
+  await expect(page.locator('input[name="cf-turnstile-response"]')).toHaveValue(/.+/, { timeout: 60_000 });
 }
 
 interface Audit {
@@ -91,19 +121,30 @@ async function visit(page: Page, audit: Audit, path: string) {
 
 test("child screens make first-party requests only, under a strict CSP", async ({ page, baseURL }) => {
   const appOrigin = new URL(baseURL ?? "http://localhost:3000").origin;
-  await page.addInitScript(() => {
-    window.__cspViolations = [];
-    document.addEventListener("securitypolicyviolation", (event) => {
-      window.__cspViolations?.push({ blockedURI: event.blockedURI, directive: event.effectiveDirective });
-    });
-  });
   const audit = startAudit(page);
+  const violations = await collectViolations(page, audit);
 
   // Parent set-up (the sign-up page loads Turnstile: not a child screen, not audited).
-  await signUpAndVerify(page, `e2e-${crypto.randomUUID()}@example.test`);
+  const email = `e2e-${crypto.randomUUID()}@example.test`;
+  await signUpAndVerify(page, email);
   await giveConsent(page);
   await addChild(page, "Pip");
   await page.goto("/family");
+
+  // Sign out and in again by client-side navigation: /family -> /sign-in needs
+  // a fresh document for Turnstile, and /sign-in -> /family a fresh, strict one.
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL("**/sign-in");
+  await expectTurnstileToken(page);
+  await page.getByLabel("Your email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  const familyDocument = page.waitForResponse(
+    (response) => response.request().resourceType() === "document" && new URL(response.url()).pathname === "/family",
+  );
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL("**/family");
+  expect((await familyDocument).headers()["content-security-policy"]).toBe(strictPolicy);
+  await settle(page, audit);
 
   // Kid mode from here on: everything the browser fetches is audited.
   audit.recording = true;
@@ -170,8 +211,8 @@ test("child screens make first-party requests only, under a strict CSP", async (
   expect(loaded).toEqual(expect.arrayContaining(visited));
   for (const document of audit.documents) expect(document, document.url).toEqual({ url: document.url, csp: strictPolicy });
 
-  // 3. The app itself trips no CSP violation (the policy doesn't break a child screen).
-  expect(await page.evaluate(() => window.__cspViolations ?? [])).toEqual([]);
+  // 3. The app itself trips no CSP violation on any screen (the policy doesn't break a child screen).
+  expect(violations).toEqual([]);
 
   // 4. A third-party script added to a child screen is blocked before any request.
   audit.screen = "injected third-party script";
@@ -186,8 +227,11 @@ test("child screens make first-party requests only, under a strict CSP", async (
       }),
   );
   expect(blocked).toBe("blocked");
-  const violations = await page.evaluate(() => window.__cspViolations ?? []);
-  expect(violations).toEqual([{ blockedURI: "https://tracker.example.net/pixel.js", directive: "script-src-elem" }]);
+  await expect
+    .poll(() => violations)
+    .toEqual([
+      { blockedURI: "https://tracker.example.net/pixel.js", directive: "script-src-elem", screen: "injected third-party script" },
+    ]);
   // Chromium reports the attempt as a request that the CSP stopped before it left the browser.
   expect(thirdParty(audit, appOrigin)).toEqual([
     { url: "https://tracker.example.net/pixel.js", screen: "injected third-party script", failure: "csp" },
@@ -204,4 +248,19 @@ test("the sign-in pages allow Turnstile, and nothing else from another origin", 
   // A child route next to them gets the strict policy.
   const kids = await page.goto("/kids");
   expect(kids?.headers()["content-security-policy"]).toBe(strictPolicy);
+});
+
+test("Grown-up sign-in from the kid screen loads the sign-in page with Turnstile working", async ({ page }) => {
+  // /kids (strict) links to /sign-in with a client-side Link; the sign-in
+  // page must arrive in its own document so Turnstile's script may load.
+  await page.goto("/kids");
+  const signInDocument = page.waitForResponse(
+    (response) => response.request().resourceType() === "document" && new URL(response.url()).pathname === "/sign-in",
+  );
+  await page.getByRole("link", { name: "Grown-up sign-in" }).click();
+  await page.waitForURL("**/sign-in");
+  expect((await signInDocument).headers()["content-security-policy"]).toBe(
+    contentSecurityPolicy({ turnstile: true, development: true }),
+  );
+  await expectTurnstileToken(page);
 });
