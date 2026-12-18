@@ -202,7 +202,7 @@ describe("createPaperDrawingProcessor (Cloudflare Images, a test double)", () =>
     expect(result.original.contentType).toBe("image/jpeg");
     expect(result.cleaned?.contentType).toBe("image/jpeg");
     expect(calls.map((c) => c.format)).toEqual(["image/png", "image/jpeg", "image/jpeg"]);
-    expect(calls[0]!.transforms).toEqual([{ width: 2400, height: 2400, fit: "scale-down" }]);
+    expect(calls[0]!.transforms).toEqual([{ width: 2000, height: 2000, fit: "scale-down" }]);
     expect(calls[1]!.transforms).toEqual([]);
     expect(calls[2]!.transforms).toEqual([colourBoost]);
     // Never face cropping or the machine-learning background removal.

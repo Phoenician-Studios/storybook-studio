@@ -7,6 +7,7 @@ import {
   getTurn,
   listCharacters,
   listPaperDrawings,
+  paperDrawingUploadOpen,
   listPages,
   maxCharactersPerFamily,
   listTurnCandidates,
@@ -28,7 +29,7 @@ import { loadPageHistory } from "@/lib/editor/versionView";
 import { planToOutline } from "@/lib/planner/outline";
 import { plannerPlanFrom } from "@/lib/planner/plans";
 import { loadParentWritingHelpView } from "@/lib/parentWritingHelp/view";
-import { paperDrawingProcessorFor } from "@/lib/paperDrawing/server";
+import { paperDrawingUploadsOpen } from "@/lib/paperDrawing/server";
 import { loadStoryCoachView } from "@/lib/storyCoach/view";
 
 export const metadata: Metadata = { title: "My book" };
@@ -106,7 +107,8 @@ export default async function BookPage({
           cleaned: d.cleaned ? { url: d.cleaned.url } : null,
           canRemove: d.canRemove,
         })),
-        enabled: actor.kind === "parent" || actor.kind === "child" ? (await paperDrawingProcessorFor(actor.familyId)) !== null : false,
+        // The book's family decides, never a co-author's own (code-review, PR #88).
+        enabled: await paperDrawingUploadOpen(ctx, page.id, paperDrawingUploadsOpen),
       }
     : null;
   // Story Coach (SS-77): only for someone who writes here, at AI level Light or Full.

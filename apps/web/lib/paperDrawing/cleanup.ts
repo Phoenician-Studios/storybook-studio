@@ -292,7 +292,8 @@ const backgroundBlock = 32;
  * Even out the paper: estimate the paper's brightness in each block (a high
  * percentile, so the drawing itself doesn't count), smooth it, and divide
  * every pixel by it, so the paper turns white under shadows and grey light
- * while the marks keep their colour. Near-white goes fully white.
+ * while the marks keep their colour. Near-white goes fully white. Works in
+ * place: the picture passed in is changed and returned.
  */
 export function whitenBackground(image: Rgba): Rgba {
   const { width, height, data } = image;
@@ -326,7 +327,8 @@ export function whitenBackground(image: Rgba): Rgba {
       maxed[by * bw + bx] = m;
     }
   }
-  const out = rgba(width, height);
+  // In place: each pixel depends only on itself and the levels measured above, so no second copy is needed.
+  const out = image;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       // Bilinear between block centres.

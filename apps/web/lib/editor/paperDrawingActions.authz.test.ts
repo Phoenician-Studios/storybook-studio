@@ -25,7 +25,9 @@ const processor = { process: vi.fn() };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, media, appEnv: "local" }) }));
 vi.mock("@/lib/log", () => ({ serverLog: { log: (...args: unknown[]) => log(...args) }, errorName: (e: unknown) => (e instanceof Error ? e.name : "unknown") }));
-vi.mock("@/lib/paperDrawing/server", () => ({ paperDrawingProcessorFor: (...args: unknown[]) => processorFor(...args) }));
+const processorForFn = (...args: unknown[]) => processorFor(...args);
+const uploadsOpenFn = async (familyId: string) => (await processorFor(familyId)) !== null;
+vi.mock("@/lib/paperDrawing/server", () => ({ paperDrawingProcessorFor: processorForFn, paperDrawingUploadsOpen: uploadsOpenFn }));
 vi.mock("@/lib/moderation/server", () => ({ moderateStoredImage: (...args: unknown[]) => moderate(...args) }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
@@ -35,7 +37,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   deletePaperDrawing: (...args: unknown[]) => deletePaperDrawing(...args),
 }));
 
-const { AccessDeniedError, DeletionOnHoldError, InvalidInputError } = await import("@storybook-studio/db/access");
+const { AccessDeniedError, DeletionOnHoldError, InvalidInputError, PaperDrawingUploadsOffError } = await import("@storybook-studio/db/access");
 const { listPaperDrawingsAction, processPaperDrawingAction, removePaperDrawingAction, startPaperDrawingUploadAction } = await import("./paperDrawingActions");
 
 const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } as const;
@@ -57,15 +59,20 @@ describe("startPaperDrawingUploadAction", () => {
     currentParent.mockResolvedValue(parentA);
     createPaperDrawingUpload.mockResolvedValue({ paperDrawingId: "paper-1", url: "/media/token", expiresAt: new Date(0) });
     expect(await startPaperDrawingUploadAction(upload)).toEqual({ ok: true, paperDrawingId: "paper-1", url: "/media/token" });
-    expect(processorFor).toHaveBeenCalledWith("fam-a");
-    expect(createPaperDrawingUpload).toHaveBeenCalledWith({ db, actor: childA }, media, "page-1", { contentType: "image/jpeg", byteSize: 1234 });
+    // The data-access layer asks the gate for the book's family (packages/db paperDrawings.authz).
+    expect(createPaperDrawingUpload).toHaveBeenCalledWith({ db, actor: childA }, media, "page-1", { contentType: "image/jpeg", byteSize: 1234 }, uploadsOpenFn);
   });
 
-  it("off: nothing is registered while photo upload is off for the family (no Images binding, or the flag off)", async () => {
+  it("off: the book's family has photo upload off (no Images binding, or the flag off)", async () => {
     currentParent.mockResolvedValue(parentA);
-    processorFor.mockResolvedValue(null);
+    createPaperDrawingUpload.mockRejectedValueOnce(new PaperDrawingUploadsOffError());
     expect(await startPaperDrawingUploadAction(upload)).toEqual({ ok: false, reason: "off" });
-    expect(createPaperDrawingUpload).not.toHaveBeenCalled();
+  });
+
+  it("the gate it hands over is open only where the processor exists for that family", async () => {
+    processorFor.mockImplementation(async (familyId: string) => (familyId === "fam-a" ? processor : null));
+    expect(await uploadsOpenFn("fam-a")).toBe(true);
+    expect(await uploadsOpenFn("fam-b")).toBe(false);
   });
 
   it("denied: signed out gets nothing", async () => {
@@ -106,18 +113,18 @@ describe("processPaperDrawingAction", () => {
       ok: true,
       drawing: { id: "paper-1", original: { url: null }, cleaned: { url: null }, canRemove: true },
     });
-    expect(processPaperDrawing).toHaveBeenCalledWith({ db, actor: childA }, media, processor, "paper-1");
+    expect(processPaperDrawing).toHaveBeenCalledWith({ db, actor: childA }, media, processorForFn, "paper-1");
     expect(moderate.mock.calls).toEqual([
       [{ db, actor: childA }, "asset-o"],
       [{ db, actor: childA }, "asset-c"],
     ]);
   });
 
-  it("off: nothing is processed while photo upload is off", async () => {
+  it("off: nothing is processed while photo upload is off for the book's family", async () => {
     currentChild.mockResolvedValue(childA);
-    processorFor.mockResolvedValue(null);
+    processPaperDrawing.mockRejectedValueOnce(new PaperDrawingUploadsOffError());
     expect(await processPaperDrawingAction({ paperDrawingId: "paper-1" })).toEqual({ ok: false, reason: "off" });
-    expect(processPaperDrawing).not.toHaveBeenCalled();
+    expect(moderate).not.toHaveBeenCalled();
   });
 
   it("denied: signed out, someone else's drawing, another family, or a photo it can't read", async () => {

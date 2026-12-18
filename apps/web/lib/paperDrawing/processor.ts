@@ -38,8 +38,13 @@ export interface ImageTransform {
 
 export const allowedTransformKeys: ReadonlySet<string> = new Set(["width", "height", "fit", "saturation", "contrast"]);
 
-/** Longest side the photo is scaled down to before we work on it. */
-export const workingSize = 2400;
+/**
+ * Longest side the photo is scaled down to before we work on it: about 3 MP
+ * at most, so each RGBA copy is under 16 MB and the few alive at once stay
+ * well inside a Worker's 128 MB (code-review, PR #88). Plenty for a page at
+ * print size.
+ */
+export const workingSize = 2000;
 
 /** The colour boost: a little more saturation and contrast, nothing that changes the drawing's shapes. */
 export const colourBoost = { saturation: 1.35, contrast: 1.1 } as const;
@@ -72,14 +77,17 @@ async function run(images: ImagesBinding, bytes: Uint8Array, transform: ImageTra
 export function createPaperDrawingProcessor(images: ImagesBinding): PaperDrawingProcessor {
   return {
     async process(photo: ImageBytes & { readonly orientation: Orientation }, options: { readonly cleanUp: boolean }) {
-      // Decode and scale down (Cloudflare Images), to pixels we can work on.
-      const working = await run(images, photo.bytes, { width: workingSize, height: workingSize, fit: "scale-down" }, "image/png");
-      const upright = orient(await decodePng(working), photo.orientation);
+      // Decode and scale down (Cloudflare Images), to pixels we can work on. Each step keeps
+      // only what the next one needs, so few full-size copies are alive at once.
+      const upright = orient(
+        await decodePng(await run(images, photo.bytes, { width: workingSize, height: workingSize, fit: "scale-down" }, "image/png")),
+        photo.orientation,
+      );
       const original: ImageBytes = { bytes: await run(images, await encodePng(upright), null, "image/jpeg"), contentType: "image/jpeg" };
       if (!options.cleanUp) return { original, cleaned: null };
 
-      const cleanedPixels = cleanUpPixels(upright);
-      const cleaned: ImageBytes = { bytes: await run(images, await encodePng(cleanedPixels), { ...colourBoost }, "image/jpeg"), contentType: "image/jpeg" };
+      const cleanedPng = await encodePng(cleanUpPixels(upright));
+      const cleaned: ImageBytes = { bytes: await run(images, cleanedPng, { ...colourBoost }, "image/jpeg"), contentType: "image/jpeg" };
       return { original, cleaned };
     },
   };

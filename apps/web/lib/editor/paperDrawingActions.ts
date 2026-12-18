@@ -4,6 +4,7 @@ import {
   AccessDeniedError,
   DeletionOnHoldError,
   InvalidInputError,
+  PaperDrawingUploadsOffError,
   createPaperDrawingUpload,
   deletePaperDrawing,
   listPaperDrawings,
@@ -17,7 +18,7 @@ import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { errorName, serverLog } from "@/lib/log";
 import { moderateStoredImage } from "@/lib/moderation/server";
-import { paperDrawingProcessorFor } from "@/lib/paperDrawing/server";
+import { paperDrawingProcessorFor, paperDrawingUploadsOpen } from "@/lib/paperDrawing/server";
 import { paperPhotoTypes, type PaperDrawingTile, type PaperListResult, type PaperProcessResult, type PaperRemoveResult, type PaperUploadResult } from "./paperDrawingTypes";
 
 // Server actions for photos of paper drawings (SS-74). Uploading one: ask for
@@ -26,8 +27,10 @@ import { paperPhotoTypes, type PaperDrawingTile, type PaperListResult, type Pape
 // metadata removed, the original kept upright, the clean-up made, both held
 // until image moderation (SS-107) passes them, which runs straight after.
 // Both steps are off (`reason: "off"`) unless photo upload is on for the
-// family (`paperDrawingProcessorFor`: the Cloudflare Images binding and the
-// `paper-drawing-upload` flag, which stays off until SS-108). Listing and
+// book's family (`paperDrawingProcessorFor`: the Cloudflare Images binding
+// and the `paper-drawing-upload` flag, which stays off until SS-108). The
+// data-access functions ask for the book's family, so an invited co-author's
+// own family never decides it. Listing and
 // removing work whatever the flag, so a family can always see and delete
 // what it uploaded; listing also retries image moderation on pictures still
 // held. The actor is the verified session (the kid-mode child
@@ -46,10 +49,6 @@ const listInput = z.object({ bookId: z.string().min(1).max(64) }).strict();
 
 async function sessionActor(): Promise<Actor | null> {
   return (await currentChild()) ?? (await currentParent());
-}
-
-function familyOf(actor: Actor): string | null {
-  return actor.kind === "parent" || actor.kind === "child" ? actor.familyId : null;
 }
 
 function refused(event: string, error: unknown): { ok: false; reason: "failed" } {
@@ -75,14 +74,13 @@ export async function startPaperDrawingUploadAction(input: unknown): Promise<Pap
   if (!parsed.success) return { ok: false, reason: "failed" };
   const actor = await sessionActor();
   if (!actor) return { ok: false, reason: "signed_out" };
-  const familyId = familyOf(actor);
-  if (familyId === null || (await paperDrawingProcessorFor(familyId)) === null) return { ok: false, reason: "off" };
   const { db, media } = await getBindings();
   try {
     const { pageId, contentType, byteSize } = parsed.data;
-    const ticket = await createPaperDrawingUpload({ db, actor }, media, pageId, { contentType, byteSize });
+    const ticket = await createPaperDrawingUpload({ db, actor }, media, pageId, { contentType, byteSize }, paperDrawingUploadsOpen);
     return { ok: true, paperDrawingId: ticket.paperDrawingId, url: ticket.url };
   } catch (error) {
+    if (error instanceof PaperDrawingUploadsOffError) return { ok: false, reason: "off" };
     return refused("paper_drawing.upload_refused", error);
   }
 }
@@ -97,15 +95,13 @@ export async function processPaperDrawingAction(input: unknown): Promise<PaperPr
   if (!parsed.success) return { ok: false, reason: "failed" };
   const actor = await sessionActor();
   if (!actor) return { ok: false, reason: "signed_out" };
-  const familyId = familyOf(actor);
-  const processor = familyId === null ? null : await paperDrawingProcessorFor(familyId);
-  if (processor === null) return { ok: false, reason: "off" };
   const { db, media } = await getBindings();
   const access = { db, actor };
   let processed: Awaited<ReturnType<typeof processPaperDrawing>>;
   try {
-    processed = await processPaperDrawing(access, media, processor, parsed.data.paperDrawingId);
+    processed = await processPaperDrawing(access, media, paperDrawingProcessorFor, parsed.data.paperDrawingId);
   } catch (error) {
+    if (error instanceof PaperDrawingUploadsOffError) return { ok: false, reason: "off" };
     if (error instanceof AccessDeniedError || error instanceof InvalidInputError) return refused("paper_drawing.process_refused", error);
     serverLog.log("warn", "paper_drawing.process_failed", { error: errorName(error) });
     return { ok: false, reason: "failed" };

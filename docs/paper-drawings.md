@@ -2,7 +2,7 @@
 
 "Upload paper drawings: photo or scan → automatic crop, background clean-up, color boost and de-skew, so kids can still draw on paper" (product plan §3.3, Illustration studio). Photos of paper drawings are personal information (Legal Workplan §1 item 5). Added 2026-12-18. Positions marked **interim** are interim, pending attorney review.
 
-**Photo upload is switched off.** It needs the Cloudflare Images binding (`IMAGES`) in the Worker *and* the `paper-drawing-upload` flag on for the family. Neither is set anywhere. The flag must stay off until upload-time hash matching (SS-108) is live: the interim legal positions say photo upload doesn't launch before it. Image moderation (SS-107) is off too, so even a family that could upload would see every photo as "Being checked".
+**Photo upload is switched off.** It needs the Cloudflare Images binding (`IMAGES`) in the Worker *and* the `paper-drawing-upload` flag on for the **book's** family (never an invited co-author's own family: the data-access functions ask the gate for the book's family). Neither is set anywhere. The flag must stay off until upload-time hash matching (SS-108) is live: the interim legal positions say photo upload doesn't launch before it. Image moderation (SS-107) is off too, so even a family that could upload would see every photo as "Being checked".
 
 ## How it works
 
@@ -14,7 +14,7 @@
 | Moderate | `moderateStoredImage` on each stored picture | SS-107's path, unchanged. Until a picture passes, it gets no URL, isn't served and can't be placed. A check that couldn't run (moderation off, the vendor down) runs again whenever the uploader or the parent lists the book's paper drawings (`awaitingModeration`), and on a repeat of processing. Today moderation is off, so they stay held |
 | Show | `listPaperDrawingsAction` → `listPaperDrawings` (`book.read`) | Newest first. A picture gets a 5-minute signed URL only once moderation passed it; until then the tile shows an hourglass and "Being checked". Works whatever the flag, so a family always sees what it uploaded |
 | Use | Editor only | **Tidied up** is picked first; **As I drew it** (the original) is one tap away. **Put it on my page** adds it to the picture like a character (a `character` drawing item with `source: "paper"`), to move and resize. Saving the page bakes it into the page's PNG through `setPageDrawing`, so roles, credits, page history and the content-revision triggers apply as for any drawing. A paper drawing's own files can never become a page's picture directly (`setPageDrawing` refuses them) |
-| Remove | `removePaperDrawingAction` → `deletePaperDrawing` | `asset.delete` on the original: the family's parent, or whoever uploaded it. Both pictures, any raw upload left and their R2 objects go in one batch. Refused on legal hold. Pages it was put on keep it |
+| Remove | `removePaperDrawingAction` → `deletePaperDrawing` | `asset.delete` on the original: the family's parent, or whoever uploaded it. Both pictures, any raw upload left and their R2 objects go in one batch, the files looked up in SQL when it runs. Refused on legal hold, and while a picture has an open moderation flag (it stays for the reviewer, as in `setPageDrawing`; deleting the child or the account still deletes it). Pages it was put on keep it |
 
 ## The processor
 
@@ -22,12 +22,12 @@
 
 | File | What |
 |---|---|
-| `processor.ts` | `createPaperDrawingProcessor(images)`. **Cloudflare Images** (the Workers `IMAGES` binding) decodes the photo and scales it down to at most 2,400 px, then encodes the results as JPEG. The colour boost is Images' `saturation` (1.35) and `contrast` (1.1). Only `width`, `height`, `fit`, `saturation` and `contrast` are ever sent; never `segment` (machine-learning background removal) or `gravity: "face"` (face cropping) |
+| `processor.ts` | `createPaperDrawingProcessor(images)`. **Cloudflare Images** (the Workers `IMAGES` binding) decodes the photo and scales it down to at most 2,000 px (about 3 MP, so the few RGBA copies alive at once stay well inside a Worker's 128 MB; the background clean-up works in place), then encodes the results as JPEG. The colour boost is Images' `saturation` (1.35) and `contrast` (1.1). Only `width`, `height`, `fit`, `saturation` and `contrast` are ever sent; never `segment` (machine-learning background removal) or `gravity: "face"` (face cropping) |
 | `cleanup.ts` | The steps Images can't do. **Upright**: the EXIF orientation. **De-skew and crop**: the sheet is the bright region (Otsu's threshold) on a small copy; its outline's smallest rectangle gives the tilt (up to 20°) and the crop. Images only rotates by 90°, so the de-skew is ours. **Background clean-up**: the paper's brightness per 32 px block (a high percentile, so the drawing doesn't count) is divided out, so shadows and grey light turn white and the marks keep their colour. A scan (paper filling the frame) isn't cropped or turned |
 | `png.ts` | A small PNG reader and writer on the runtime's (De)CompressionStream. The writer emits IHDR, IDAT and IEND only |
 | `server.ts` | `paperDrawingProcessorFor(familyId)`: null unless the binding and the flag are both there |
 
-Not AI. No model is called, nothing leaves Cloudflare, and nothing looks for, detects or recognizes faces. **Interim:** clean-up still follows the child's AI level, because the parent's AI level labels list "paper-drawing clean-up" under Light: at Off only the original is kept. It isn't logged in the AI-use log or labelled as AI.
+Not AI. No model is called, nothing leaves Cloudflare, and nothing looks for, detects or recognizes faces. **Interim:** clean-up still follows the AI level, because the parent's AI level labels list "paper-drawing clean-up" under Light. As in `getAiLevelForPage`, the lowest level counts: the acting child, the drawing's child and every child on the book. If any is Off, only the original is kept. It isn't logged in the AI-use log or labelled as AI.
 
 ## Data and retention
 
@@ -49,6 +49,7 @@ Not AI. No model is called, nothing leaves Cloudflare, and nothing looks for, de
 - **[ATTORNEY] Keeping the original.** SS-115's schedule says raw uploads are deleted after processing. This keeps the photo, without its metadata, as the child's drawing (the ticket's "with the original kept"). The direct notice says so (interim-16), and the raw upload is still deleted.
 - **Cloudflare Images.** Not named as a processor in the SS-53 data map. It is Cloudflare (already a service provider for hosting); confirm the Cloudflare DPA covers Images, and add it to the vendor registry and a DPIA (SS-118).
 - **Clean-up and the AI level.** Interim, as above. If clean-up isn't an AI helper, the Light label should change instead.
+- **[ATTORNEY] Removing a flagged photo.** Interim: a paper drawing with an open moderation flag can't be removed from the tray until a reviewer decides, so the staff review (and SS-108's evidence) isn't deleted with it. Deleting the child or the whole account still deletes it, unless the family is on legal hold.
 - **To switch it on in an environment:** SS-108 live first; then add `"images": { "binding": "IMAGES" }` to that environment in `apps/web/wrangler.jsonc` (no resource ID; billed as Images unique transformations) and run `npm run cf-typegen`; then turn on `paper-drawing-upload` in its Flagship app. Image moderation (SS-107) must be on too, or every photo stays "Being checked".
 
 ## Tests

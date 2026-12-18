@@ -39,6 +39,23 @@ import { importSigningKey } from "./media/tokens";
 //    lets through. `deletePaperDrawing` (`asset.delete` on the original): the
 //    family's parent or whoever uploaded it; refused on legal hold.
 
+/**
+ * Photo upload is off for the book's family (no clean-up service bound, or
+ * the `paper-drawing-upload` flag off). The boundary says "not open yet".
+ */
+export class PaperDrawingUploadsOffError extends Error {
+  constructor() {
+    super("paper_drawing_uploads_off");
+    this.name = "PaperDrawingUploadsOffError";
+  }
+}
+
+/** Whether photo upload is open for a family: the boundary's flag and binding check. */
+export type PaperDrawingUploadGate = (familyId: string) => Promise<boolean>;
+
+/** The processor for a family, or null while photo upload is off for it. */
+export type PaperDrawingProcessorFor = (familyId: string) => Promise<PaperDrawingProcessor | null>;
+
 /** Most paper drawings one book keeps (each up to two kept files). */
 export const maxPaperDrawingsPerBook = 30;
 
@@ -120,6 +137,7 @@ export async function createPaperDrawingUpload(
   media: MediaContext,
   pageId: string,
   input: { readonly contentType: string; readonly byteSize: number },
+  uploadsOpen: PaperDrawingUploadGate,
 ): Promise<PaperDrawingUploadTicket> {
   validId(pageId, "pageId");
   const pageResource = await loadPageResource(ctx.db, pageId);
@@ -131,6 +149,9 @@ export async function createPaperDrawingUpload(
 
   if (!(uploadContentTypes as readonly string[]).includes(input.contentType)) throw new InvalidInputError("contentType");
   if (!Number.isInteger(input.byteSize) || input.byteSize <= 0 || input.byteSize > maxPaperDrawingBytes) throw new InvalidInputError("byteSize");
+  // The flag is the book's family's (code-review, PR #88): an invited co-author from a family where
+  // upload is on can't upload into a family where it is off.
+  if (!(await uploadsOpen(bookResource.family.familyId))) throw new PaperDrawingUploadsOffError();
 
   const creator =
     ctx.actor.kind === "parent"
@@ -182,18 +203,40 @@ export async function createPaperDrawingUpload(
   return { paperDrawingId, url: signed.url, expiresAt: signed.expiresAt };
 }
 
+/**
+ * Whether this person may upload a photo on this page now: `page.illustrate`
+ * and `asset.upload` on its book (VPC), and photo upload open for the
+ * book's family. For the editor's "Photo of paper" button; the upload
+ * checks it all again.
+ */
+export async function paperDrawingUploadOpen(ctx: AccessContext, pageId: string, uploadsOpen: PaperDrawingUploadGate): Promise<boolean> {
+  validId(pageId, "pageId");
+  const pageResource = await loadPageResource(ctx.db, pageId);
+  await authorize(ctx, "page.illustrate", pageResource, { type: "page", id: pageId });
+  if (pageResource === null) throw new Error("authorize() lets a missing page through");
+  if (!can(ctx.actor, "asset.upload", pageResource.book)) return false;
+  return uploadsOpen(pageResource.book.family.familyId);
+}
+
 const levelRank = { off: 0, light: 1, full: 2 } as const;
 
 /**
- * Whether clean-up runs: the drawing's child and the acting child are both at
- * Light or Full (the parent's AI level labels list "paper-drawing clean-up"
- * under Light). A child we can't find counts as Off. A grown-up's upload with
- * no child to it is cleaned up.
+ * Whether clean-up runs: every child it concerns is at Light or Full (the
+ * parent's AI level labels list "paper-drawing clean-up" under Light). As in
+ * `getAiLevelForPage`, the lowest level counts, of the acting child, the
+ * drawing's child and the book's child contributors (code-review, PR #88). A
+ * child we can't find counts as Off. A book with no child on it is cleaned up.
  */
-async function cleanUpAllowed(ctx: AccessContext, familyId: string, drawingChild: string | null): Promise<boolean> {
+async function cleanUpAllowed(
+  ctx: AccessContext,
+  familyId: string,
+  drawingChild: string | null,
+  bookContributors: readonly PersonRef[],
+): Promise<boolean> {
   const ids = new Set<string>();
   if (drawingChild !== null) ids.add(drawingChild);
   if (ctx.actor.kind === "child") ids.add(ctx.actor.childProfileId);
+  for (const person of bookContributors) if (person.kind === "child") ids.add(person.childProfileId);
   if (ids.size === 0) return true;
   const rows = await ctx.db
     .select({ aiLevel: childProfile.aiLevel })
@@ -213,7 +256,7 @@ async function cleanUpAllowed(ctx: AccessContext, familyId: string, drawingChild
 export async function processPaperDrawing(
   ctx: AccessContext,
   media: MediaContext,
-  processor: PaperDrawingProcessor,
+  processorFor: PaperDrawingProcessorFor,
   paperDrawingId: string,
 ): Promise<ProcessedPaperDrawing> {
   validId(paperDrawingId, "paperDrawingId");
@@ -250,6 +293,10 @@ export async function processPaperDrawing(
   }
   if (!sameUploader) throw new InvalidInputError("paperDrawing");
   if (raw.status !== "ready") throw new InvalidInputError("notUploaded");
+  // The book's family's flag and binding (code-review, PR #88). Off: the upload waits, and the
+  // nightly raw-uploads rule deletes it within 24 hours.
+  const processor = await processorFor(row.familyId);
+  if (processor === null) throw new PaperDrawingUploadsOffError();
   const rawAssetId = row.rawAssetId;
 
   const now = clock(media);
@@ -267,7 +314,7 @@ export async function processPaperDrawing(
     const bytes = new Uint8Array(await new Response(object.body).arrayBuffer());
     // Metadata goes first, before the processor (or anyone) sees the photo.
     const photo = stripImageMetadata(bytes, raw.contentType);
-    const cleanUp = await cleanUpAllowed(ctx, row.familyId, row.childProfileId);
+    const cleanUp = await cleanUpAllowed(ctx, row.familyId, row.childProfileId, bookResource.contributors);
     const output = await processor.process(photo, { cleanUp });
     const original = checkedOutput(output.original);
     const cleaned = cleanUp && output.cleaned !== null ? checkedOutput(output.cleaned) : null;
@@ -473,7 +520,9 @@ export async function listPaperDrawings(ctx: AccessContext, media: MediaContext,
  * family's parent, or whoever uploaded it. Its files (original, cleaned-up
  * picture, any raw upload left) and their R2 objects go in one batch; the
  * row cascades. Pages it was placed on keep it: it is part of their pictures.
- * Refused while the family is on legal hold (`DeletionOnHoldError`).
+ * Refused while the family is on legal hold (`DeletionOnHoldError`), and
+ * while one of its pictures has an open moderation flag
+ * (`InvalidInputError("underReview")`): it stays until a reviewer decides.
  */
 export async function deletePaperDrawing(ctx: AccessContext, bucket: MediaBucket, paperDrawingId: string): Promise<void> {
   validId(paperDrawingId, "paperDrawingId");
@@ -498,12 +547,20 @@ export async function deletePaperDrawing(ctx: AccessContext, bucket: MediaBucket
   const current = sql`SELECT original_asset_id FROM paper_drawing WHERE id = ${paperDrawingId} AND original_asset_id IS NOT NULL
     UNION SELECT cleaned_asset_id FROM paper_drawing WHERE id = ${paperDrawingId} AND cleaned_asset_id IS NOT NULL
     UNION SELECT raw_asset_id FROM paper_drawing WHERE id = ${paperDrawingId} AND raw_asset_id IS NOT NULL`;
-  const condition = sql`asset.family_id = ${row.familyId} AND (${inArray(asset.id, ids)} OR asset.id IN (${current})) AND ${notOnLegalHold(row.familyId)}`;
+  const files = sql`(${inArray(asset.id, ids)} OR asset.id IN (${current}))`;
+  // A picture with an open moderation flag stays until a reviewer decides (code-review, PR #88), as
+  // in setPageDrawing: deleting it would delete the flag, and with it the staff review (SS-107, SS-108).
+  const underReview = sql`EXISTS (SELECT 1 FROM moderation_flag f WHERE f.status = 'open' AND f.family_id = ${row.familyId} AND (f.asset_id IN (${current}) OR ${inArray(sql`f.asset_id`, ids)}))`;
+  const condition = sql`asset.family_id = ${row.familyId} AND ${files} AND NOT ${underReview} AND ${notOnLegalHold(row.familyId)}`;
   const [, removed] = await ctx.db.batch([
     queueAssetMedia(ctx.db, requestId, condition),
     ctx.db.delete(asset).where(condition).returning({ id: asset.id }),
-    ctx.db.delete(paperDrawing).where(and(eq(paperDrawing.id, paperDrawingId), notOnLegalHold(row.familyId))),
+    ctx.db.delete(paperDrawing).where(and(eq(paperDrawing.id, paperDrawingId), sql`NOT ${underReview}`, notOnLegalHold(row.familyId))),
   ]);
   if (removed.length === 0 && (await isOnLegalHold(ctx.db, row.familyId))) throw new DeletionOnHoldError();
+  if (removed.length === 0 && ids.length > 0) {
+    const [held] = await ctx.db.select({ id: paperDrawing.id }).from(paperDrawing).where(eq(paperDrawing.id, paperDrawingId));
+    if (held) throw new InvalidInputError("underReview");
+  }
   await purgeQueuedMedia(ctx.db, bucket, requestId);
 }

@@ -10,7 +10,12 @@ import { createPaperDrawingProcessor } from "./processor";
 // off until upload-time hash matching (SS-108) is live: the interim legal
 // positions say photo upload doesn't launch before it.
 
-/** The paper-drawing processor for this family, or null while upload is off for it. */
+/** Whether photo upload is open for this family (the book's family, never the actor's). */
+export async function paperDrawingUploadsOpen(familyId: string): Promise<boolean> {
+  return (await paperDrawingProcessorFor(familyId)) !== null;
+}
+
+/** The paper-drawing processor for this family (the book's), or null while upload is off for it. */
 export async function paperDrawingProcessorFor(familyId: string): Promise<PaperDrawingProcessor | null> {
   const { images, flagSettings } = await getBindings();
   if (images === undefined) return null;

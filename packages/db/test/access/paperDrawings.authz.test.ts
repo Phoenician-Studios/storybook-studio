@@ -12,6 +12,8 @@ import {
   listPaperDrawings,
   maxPaperDrawingBytes,
   maxPaperDrawingsPerBook,
+  PaperDrawingUploadsOffError,
+  paperDrawingUploadOpen,
   processPaperDrawing,
   purgeRawUploads,
   readSignedMedia,
@@ -24,7 +26,7 @@ import {
   type MediaContext,
   type PaperDrawingProcessor,
 } from "../../src/access";
-import { asset, auditLog, book, childProfile, family, mediaDeletion, page, paperDrawing } from "../../src/schema";
+import { asset, auditLog, book, childProfile, family, mediaDeletion, moderationFlag, page, paperDrawing } from "../../src/schema";
 import { contains, markers, syntheticJpeg, syntheticPng } from "../imageFixtures";
 import { localD1 } from "./d1";
 import { actors, ids, parent, seed } from "./seed";
@@ -46,6 +48,10 @@ const media = (): MediaContext => ({ bucket, signingSecret: secret, now: () => n
 const as = (actor: Actor): AccessContext => ({ db, actor });
 const retentionJob: SystemActor = { kind: "system", job: "retention" };
 const hour = 3_600_000;
+/** Photo upload open for every family (the boundary's flag and binding check). */
+const open = async () => true;
+/** The same processor for every family. */
+const fixed = (processor: PaperDrawingProcessor) => async () => processor;
 const photo = syntheticJpeg(6);
 const jpeg = { contentType: "image/jpeg", byteSize: photo.byteLength };
 
@@ -97,7 +103,7 @@ async function expectDenied(run: () => Promise<unknown>, reason?: string) {
 
 /** Register and upload a photo as `actor`, and return the paper drawing's ID. */
 async function uploaded(actor: Actor, bytes: Uint8Array = photo, pageId: string = ids.childPage): Promise<string> {
-  const ticket = await createPaperDrawingUpload(as(actor), media(), pageId, { contentType: "image/jpeg", byteSize: bytes.byteLength });
+  const ticket = await createPaperDrawingUpload(as(actor), media(), pageId, { contentType: "image/jpeg", byteSize: bytes.byteLength }, open);
   const stored = await writeSignedMedia(db, media(), tokenOf(ticket.url), { contentType: "image/jpeg", contentLength: bytes.byteLength, body: bodyOf(bytes) });
   expect(stored.ok).toBe(true);
   return ticket.paperDrawingId;
@@ -139,7 +145,7 @@ beforeEach(async () => {
 
 describe("createPaperDrawingUpload (page.illustrate and asset.upload)", () => {
   it("registers a raw upload: kind upload under raw/, held, deleted within a day", async () => {
-    const ticket = await createPaperDrawingUpload(as(actors.childA), media(), ids.childPage, jpeg);
+    const ticket = await createPaperDrawingUpload(as(actors.childA), media(), ids.childPage, jpeg, open);
     expect(ticket.expiresAt.getTime() - now).toBeLessThanOrEqual(5 * 60_000);
     const row = await rowOf(ticket.paperDrawingId);
     expect(row).toMatchObject({ familyId: ids.famA, bookId: ids.bookA, childProfileId: ids.childA, originalAssetId: null, cleanedAssetId: null });
@@ -153,27 +159,27 @@ describe("createPaperDrawingUpload (page.illustrate and asset.upload)", () => {
 
   it("files a grown-up's upload under the child credited with the page's picture", async () => {
     await db.update(page).set({ illustratorContributorId: "contrib-child-a-illustrator" }).where(eq(page.id, ids.childPage));
-    const ticket = await createPaperDrawingUpload(as(actors.parentA), media(), ids.childPage, jpeg);
+    const ticket = await createPaperDrawingUpload(as(actors.parentA), media(), ids.childPage, jpeg, open);
     expect(await rowOf(ticket.paperDrawingId)).toMatchObject({ childProfileId: ids.childA });
   });
 
   it("refuses before verifiable parental consent", async () => {
-    await expectDenied(() => createPaperDrawingUpload(as(actors.parentN), media(), pageN, jpeg), "consent_required");
+    await expectDenied(() => createPaperDrawingUpload(as(actors.parentN), media(), pageN, jpeg, open), "consent_required");
     expect(await db.select().from(paperDrawing)).toEqual([]);
   });
 
   it("refuses another family, a child without the illustrator role, a co-author on someone else's page, and a missing page", async () => {
-    await expectDenied(() => createPaperDrawingUpload(as(actors.parentC), media(), ids.childPage, jpeg), "outside_family");
-    await expectDenied(() => createPaperDrawingUpload(as(actors.childB), media(), ids.childPage, jpeg), "outside_family");
-    await expectDenied(() => createPaperDrawingUpload(as(actors.siblingA), media(), ids.childPage, jpeg));
-    await expectDenied(() => createPaperDrawingUpload(as(actors.coAuthorB), media(), ids.childPage, jpeg));
-    await expectDenied(() => createPaperDrawingUpload(as(actors.parentA), media(), "page-missing", jpeg));
+    await expectDenied(() => createPaperDrawingUpload(as(actors.parentC), media(), ids.childPage, jpeg, open), "outside_family");
+    await expectDenied(() => createPaperDrawingUpload(as(actors.childB), media(), ids.childPage, jpeg, open), "outside_family");
+    await expectDenied(() => createPaperDrawingUpload(as(actors.siblingA), media(), ids.childPage, jpeg, open));
+    await expectDenied(() => createPaperDrawingUpload(as(actors.coAuthorB), media(), ids.childPage, jpeg, open));
+    await expectDenied(() => createPaperDrawingUpload(as(actors.parentA), media(), "page-missing", jpeg, open));
     expect(await db.select().from(asset)).toEqual([]);
   });
 
   it("refuses staff and system actors", async () => {
-    await expectDenied(() => createPaperDrawingUpload(as({ kind: "admin", staffId: "staff-1" }), media(), ids.childPage, jpeg));
-    await expectDenied(() => createPaperDrawingUpload(as(retentionJob), media(), ids.childPage, jpeg), "system_not_allowed");
+    await expectDenied(() => createPaperDrawingUpload(as({ kind: "admin", staffId: "staff-1" }), media(), ids.childPage, jpeg, open));
+    await expectDenied(() => createPaperDrawingUpload(as(retentionJob), media(), ids.childPage, jpeg, open), "system_not_allowed");
   });
 
   it("takes PNG, JPEG or WebP within the size limit, never SVG", async () => {
@@ -183,7 +189,7 @@ describe("createPaperDrawingUpload (page.illustrate and asset.upload)", () => {
       { contentType: "image/jpeg", byteSize: 0 },
       { contentType: "image/jpeg", byteSize: maxPaperDrawingBytes + 1 },
     ]) {
-      await expect(createPaperDrawingUpload(as(actors.childA), media(), ids.childPage, bad)).rejects.toBeInstanceOf(InvalidInputError);
+      await expect(createPaperDrawingUpload(as(actors.childA), media(), ids.childPage, bad, open)).rejects.toBeInstanceOf(InvalidInputError);
     }
     expect(await db.select().from(asset)).toEqual([]);
   });
@@ -192,7 +198,7 @@ describe("createPaperDrawingUpload (page.illustrate and asset.upload)", () => {
     for (let i = 0; i < maxPaperDrawingsPerBook; i++) {
       await db.insert(paperDrawing).values({ id: crypto.randomUUID(), familyId: ids.famA, bookId: ids.bookA });
     }
-    await expect(createPaperDrawingUpload(as(actors.childA), media(), ids.childPage, jpeg)).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(createPaperDrawingUpload(as(actors.childA), media(), ids.childPage, jpeg, open)).rejects.toBeInstanceOf(InvalidInputError);
     expect(await db.select().from(asset)).toEqual([]);
     expect(await db.select().from(paperDrawing)).toHaveLength(maxPaperDrawingsPerBook);
   });
@@ -204,7 +210,7 @@ describe("processPaperDrawing (the uploader, asset.upload)", () => {
     const rawKey = (await assetOf((await rowOf(id))?.rawAssetId))!.r2Key;
     const { processor, calls } = fakeProcessor();
 
-    const result = await processPaperDrawing(as(actors.childA), media(), processor, id);
+    const result = await processPaperDrawing(as(actors.childA), media(), fixed(processor), id);
 
     // The processor got the photo without EXIF (GPS, camera), XMP or comments, and the orientation to turn it upright.
     expect(calls).toHaveLength(1);
@@ -236,7 +242,7 @@ describe("processPaperDrawing (the uploader, asset.upload)", () => {
     await db.update(childProfile).set({ aiLevel: "off" }).where(eq(childProfile.id, ids.childA));
     const id = await uploaded(actors.childA);
     const { processor, calls } = fakeProcessor();
-    const result = await processPaperDrawing(as(actors.childA), media(), processor, id);
+    const result = await processPaperDrawing(as(actors.childA), media(), fixed(processor), id);
     expect(calls[0]?.cleanUp).toBe(false);
     expect(result.view.cleaned).toBeNull();
     expect((await rowOf(id))?.cleanedAssetId).toBeNull();
@@ -248,14 +254,23 @@ describe("processPaperDrawing (the uploader, asset.upload)", () => {
     await db.update(childProfile).set({ aiLevel: "off" }).where(eq(childProfile.id, ids.childA));
     const id = await uploaded(actors.parentA);
     const { processor, calls } = fakeProcessor();
-    await processPaperDrawing(as(actors.parentA), media(), processor, id);
+    await processPaperDrawing(as(actors.parentA), media(), fixed(processor), id);
+    expect(calls[0]?.cleanUp).toBe(false);
+  });
+
+  it("follows the lowest AI level of the book's children too: a grown-up's upload with no child credited still isn't cleaned up when a child on the book is Off (code-review, PR #88)", async () => {
+    await db.update(childProfile).set({ aiLevel: "off" }).where(eq(childProfile.id, ids.childA));
+    const id = await uploaded(actors.parentA, photo, ids.coAuthorPage);
+    expect((await rowOf(id))?.childProfileId).toBeNull();
+    const { processor, calls } = fakeProcessor();
+    await processPaperDrawing(as(actors.parentA), media(), fixed(processor), id);
     expect(calls[0]?.cleanUp).toBe(false);
   });
 
   it("removes metadata from what the processor returns, too", async () => {
     const id = await uploaded(actors.childA);
     const { processor } = fakeProcessor({ bytes: syntheticJpeg(1), contentType: "image/jpeg" });
-    await processPaperDrawing(as(actors.childA), media(), processor, id);
+    await processPaperDrawing(as(actors.childA), media(), fixed(processor), id);
     const cleaned = await assetOf((await rowOf(id))?.cleanedAssetId);
     const stored = await objectBytes(cleaned!.r2Key);
     for (const m of Object.values(markers)) expect(contains(stored!, m)).toBe(false);
@@ -264,19 +279,19 @@ describe("processPaperDrawing (the uploader, asset.upload)", () => {
   it("is only for whoever uploaded it, and only once", async () => {
     const id = await uploaded(actors.childA);
     const { processor, calls } = fakeProcessor();
-    await expect(processPaperDrawing(as(actors.parentA), media(), processor, id)).rejects.toBeInstanceOf(InvalidInputError);
-    const first = await processPaperDrawing(as(actors.childA), media(), processor, id);
+    await expect(processPaperDrawing(as(actors.parentA), media(), fixed(processor), id)).rejects.toBeInstanceOf(InvalidInputError);
+    const first = await processPaperDrawing(as(actors.childA), media(), fixed(processor), id);
     // A repeat processes nothing again, and hands back the pictures still held so moderation can be retried (Codex, PR #88).
-    const again = await processPaperDrawing(as(actors.childA), media(), processor, id);
+    const again = await processPaperDrawing(as(actors.childA), media(), fixed(processor), id);
     expect(again.storedAssetIds).toEqual(first.storedAssetIds);
     expect(calls).toHaveLength(1);
     await db.update(asset).set({ moderationStatus: "passed" }).where(eq(asset.id, first.storedAssetIds[0]!));
-    expect((await processPaperDrawing(as(actors.childA), media(), processor, id)).storedAssetIds).toEqual([first.storedAssetIds[1]]);
+    expect((await processPaperDrawing(as(actors.childA), media(), fixed(processor), id)).storedAssetIds).toEqual([first.storedAssetIds[1]]);
   });
 
   it("lists the held pictures awaiting moderation only to those who may send them (the uploader, the parent)", async () => {
     const id = await uploaded(actors.childA);
-    const { storedAssetIds } = await processPaperDrawing(as(actors.childA), media(), fakeProcessor().processor, id);
+    const { storedAssetIds } = await processPaperDrawing(as(actors.childA), media(), fixed(fakeProcessor().processor), id);
     expect((await listPaperDrawings(as(actors.parentA), media(), ids.bookA))[0]?.awaitingModeration).toEqual(storedAssetIds);
     expect((await listPaperDrawings(as(actors.childA), media(), ids.bookA))[0]?.awaitingModeration).toEqual(storedAssetIds);
     expect((await listPaperDrawings(as(actors.siblingA), media(), ids.bookA))[0]?.awaitingModeration).toEqual([]);
@@ -300,7 +315,7 @@ describe("processPaperDrawing (the uploader, asset.upload)", () => {
         return bucket.put(k, v, o);
       },
     };
-    await expect(processPaperDrawing(as(actors.childA), { ...media(), bucket: watched }, racing, id)).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(processPaperDrawing(as(actors.childA), { ...media(), bucket: watched }, fixed(racing), id)).rejects.toBeInstanceOf(InvalidInputError);
     expect(await rowOf(id)).toBeUndefined();
     expect(await db.select().from(asset)).toEqual([]);
     expect(written).toHaveLength(2);
@@ -310,10 +325,10 @@ describe("processPaperDrawing (the uploader, asset.upload)", () => {
   it("refuses another family, a missing drawing and system actors", async () => {
     const id = await uploaded(actors.childA);
     const { processor } = fakeProcessor();
-    await expectDenied(() => processPaperDrawing(as(actors.parentC), media(), processor, id), "outside_family");
-    await expectDenied(() => processPaperDrawing(as(actors.childB), media(), processor, id), "outside_family");
-    await expectDenied(() => processPaperDrawing(as(actors.parentA), media(), processor, "paper-missing"));
-    await expectDenied(() => processPaperDrawing(as(retentionJob), media(), processor, id), "system_not_allowed");
+    await expectDenied(() => processPaperDrawing(as(actors.parentC), media(), fixed(processor), id), "outside_family");
+    await expectDenied(() => processPaperDrawing(as(actors.childB), media(), fixed(processor), id), "outside_family");
+    await expectDenied(() => processPaperDrawing(as(actors.parentA), media(), fixed(processor), "paper-missing"));
+    await expectDenied(() => processPaperDrawing(as(retentionJob), media(), fixed(processor), id), "system_not_allowed");
   });
 
   it("refuses after consent is withdrawn", async () => {
@@ -322,7 +337,7 @@ describe("processPaperDrawing (the uploader, asset.upload)", () => {
     const { revoke } = await import("./seed");
     await revoke(db, ids.famA, "vpc", ids.parentA);
     try {
-      await expectDenied(() => processPaperDrawing(as(actors.childA), media(), processor, id), "consent_required");
+      await expectDenied(() => processPaperDrawing(as(actors.childA), media(), fixed(processor), id), "consent_required");
     } finally {
       const { grant } = await import("./seed");
       await grant(db, ids.famA, ["vpc"], ids.parentA);
@@ -330,22 +345,61 @@ describe("processPaperDrawing (the uploader, asset.upload)", () => {
   });
 
   it("waits for the bytes", async () => {
-    const ticket = await createPaperDrawingUpload(as(actors.childA), media(), ids.childPage, jpeg);
+    const ticket = await createPaperDrawingUpload(as(actors.childA), media(), ids.childPage, jpeg, open);
     const { processor } = fakeProcessor();
-    await expect(processPaperDrawing(as(actors.childA), media(), processor, ticket.paperDrawingId)).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(processPaperDrawing(as(actors.childA), media(), fixed(processor), ticket.paperDrawingId)).rejects.toBeInstanceOf(InvalidInputError);
   });
 
   it("deletes a photo it can't read, and one the processor fails on", async () => {
     const notJpeg = await uploaded(actors.childA, syntheticPng());
     const { processor, calls } = fakeProcessor();
-    await expect(processPaperDrawing(as(actors.childA), media(), processor, notJpeg)).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(processPaperDrawing(as(actors.childA), media(), fixed(processor), notJpeg)).rejects.toBeInstanceOf(InvalidInputError);
     expect(calls).toEqual([]);
     expect(await rowOf(notJpeg)).toBeUndefined();
 
     const failing = await uploaded(actors.childA);
-    await expect(processPaperDrawing(as(actors.childA), media(), failingProcessor, failing)).rejects.toThrow("clean-up failed");
+    await expect(processPaperDrawing(as(actors.childA), media(), fixed(failingProcessor), failing)).rejects.toThrow("clean-up failed");
     expect(await rowOf(failing)).toBeUndefined();
     expect(await db.select().from(asset)).toEqual([]);
+  });
+});
+
+describe("the upload gate is the book's family's (code-review, PR #88)", () => {
+  it("asks for the book's family, and refuses when upload is off there", async () => {
+    const asked: string[] = [];
+    const offForA = async (familyId: string) => {
+      asked.push(familyId);
+      return familyId !== ids.famA;
+    };
+    await expect(createPaperDrawingUpload(as(actors.parentA), media(), ids.coAuthorPage, jpeg, offForA)).rejects.toBeInstanceOf(PaperDrawingUploadsOffError);
+    expect(asked).toEqual([ids.famA]);
+    expect(await db.select().from(paperDrawing)).toEqual([]);
+  });
+
+  it("processing asks for the book's family's processor, and leaves the upload while it is off", async () => {
+    const id = await uploaded(actors.childA);
+    const asked: string[] = [];
+    const off = async (familyId: string) => {
+      asked.push(familyId);
+      return null;
+    };
+    await expect(processPaperDrawing(as(actors.childA), media(), off, id)).rejects.toBeInstanceOf(PaperDrawingUploadsOffError);
+    expect(asked).toEqual([ids.famA]);
+    expect((await rowOf(id))?.rawAssetId).not.toBeNull();
+  });
+
+  it("paperDrawingUploadOpen: open only for someone who may draw and upload here, and only while the book's family has it on", async () => {
+    expect(await paperDrawingUploadOpen(as(actors.childA), ids.childPage, open)).toBe(true);
+    expect(await paperDrawingUploadOpen(as(actors.childA), ids.childPage, async () => false)).toBe(false);
+    const asked: string[] = [];
+    await paperDrawingUploadOpen(as(actors.parentA), ids.childPage, async (f) => {
+      asked.push(f);
+      return true;
+    });
+    expect(asked).toEqual([ids.famA]);
+    await expectDenied(() => paperDrawingUploadOpen(as(actors.parentC), ids.childPage, open), "outside_family");
+    await expectDenied(() => paperDrawingUploadOpen(as(actors.siblingA), ids.childPage, open));
+    await expectDenied(() => paperDrawingUploadOpen(as(actors.parentN), pageN, open), "consent_required");
   });
 });
 
@@ -364,7 +418,7 @@ describe("processing failures and races (Codex, PR #88)", () => {
         return bucket.put(k, v, o);
       },
     };
-    await expect(processPaperDrawing(as(actors.childA), { ...media(), bucket: flaky }, fakeProcessor().processor, id)).rejects.toThrow("R2 write failed");
+    await expect(processPaperDrawing(as(actors.childA), { ...media(), bucket: flaky }, fixed(fakeProcessor().processor), id)).rejects.toThrow("R2 write failed");
     expect(written).toHaveLength(1);
     expect(await bucket.get(written[0]!)).toBeNull();
     expect(await db.select().from(asset).where(eq(asset.kind, "drawing"))).toEqual([]);
@@ -405,7 +459,7 @@ describe("listPaperDrawings (book.read)", () => {
   it("gives a URL only once image moderation passed the picture", async () => {
     const id = await uploaded(actors.childA);
     const { processor } = fakeProcessor();
-    await processPaperDrawing(as(actors.childA), media(), processor, id);
+    await processPaperDrawing(as(actors.childA), media(), fixed(processor), id);
     const row = await rowOf(id);
 
     let [view] = await listPaperDrawings(as(actors.parentA), media(), ids.bookA);
@@ -426,7 +480,7 @@ describe("listPaperDrawings (book.read)", () => {
 
   it("lets only the parent and the uploader remove one", async () => {
     const id = await uploaded(actors.childA);
-    await processPaperDrawing(as(actors.childA), media(), fakeProcessor().processor, id);
+    await processPaperDrawing(as(actors.childA), media(), fixed(fakeProcessor().processor), id);
     expect((await listPaperDrawings(as(actors.siblingA), media(), ids.bookA)).map((v) => v.canRemove)).toEqual([false]);
     expect((await listPaperDrawings(as(actors.coAuthorB), media(), ids.bookA)).map((v) => v.canRemove)).toEqual([false]);
   });
@@ -441,7 +495,7 @@ describe("listPaperDrawings (book.read)", () => {
 describe("a paper drawing's files never become a page's picture directly", () => {
   it("setPageDrawing refuses them, even once passed", async () => {
     const id = await uploaded(actors.childA);
-    await processPaperDrawing(as(actors.childA), media(), fakeProcessor().processor, id);
+    await processPaperDrawing(as(actors.childA), media(), fixed(fakeProcessor().processor), id);
     const row = await rowOf(id);
     await db.update(asset).set({ moderationStatus: "passed" });
     for (const assetId of [row!.originalAssetId!, row!.cleanedAssetId!]) {
@@ -453,7 +507,7 @@ describe("a paper drawing's files never become a page's picture directly", () =>
 describe("deletePaperDrawing (asset.delete on the original)", () => {
   async function processed(actor: Actor = actors.childA): Promise<string> {
     const id = await uploaded(actor);
-    await processPaperDrawing(as(actor), media(), fakeProcessor().processor, id);
+    await processPaperDrawing(as(actor), media(), fixed(fakeProcessor().processor), id);
     return id;
   }
 
@@ -484,6 +538,21 @@ describe("deletePaperDrawing (asset.delete on the original)", () => {
     expect(await rowOf(id)).toBeDefined();
   });
 
+  it("keeps a drawing with an open moderation flag until a reviewer decides, so the flag isn't deleted with it (code-review, PR #88)", async () => {
+    const id = await processed();
+    const row = await rowOf(id);
+    await db.update(asset).set({ moderationStatus: "blocked" }).where(eq(asset.id, row!.cleanedAssetId!));
+    await db.insert(moderationFlag).values({ id: "flag-paper", familyId: ids.famA, bookId: ids.bookA, assetId: row!.cleanedAssetId!, source: "image_moderation", category: "other", status: "open" });
+    await expect(deletePaperDrawing(as(actors.parentA), bucket, id)).rejects.toBeInstanceOf(InvalidInputError);
+    expect(await rowOf(id)).toBeDefined();
+    expect(await db.select().from(asset)).toHaveLength(2);
+    expect(await db.select().from(moderationFlag).where(eq(moderationFlag.id, "flag-paper"))).toHaveLength(1);
+    // Once a reviewer has decided, it can go.
+    await db.update(moderationFlag).set({ status: "resolved", resolvedAt: new Date() }).where(eq(moderationFlag.id, "flag-paper"));
+    await deletePaperDrawing(as(actors.parentA), bucket, id);
+    expect(await rowOf(id)).toBeUndefined();
+  });
+
   it("is refused on legal hold, and nothing is deleted", async () => {
     const id = await processed();
     await db.update(family).set({ legalHold: true }).where(eq(family.id, ids.famA));
@@ -504,7 +573,7 @@ describe("retention", () => {
     await db.update(paperDrawing).set({ originalAssetId: "asset-filed" }).where(eq(paperDrawing.id, "paper-filed"));
     // Another drawing of the family, not the child's, stays.
     const other = await uploaded(actors.childA);
-    await processPaperDrawing(as(actors.childA), media(), fakeProcessor().processor, other);
+    await processPaperDrawing(as(actors.childA), media(), fixed(fakeProcessor().processor), other);
 
     await deleteChildProfile(as(parent(ids.parentA, ids.famA, true)), { bucket }, kid);
     expect(await rowOf("paper-filed")).toBeUndefined();
@@ -516,7 +585,7 @@ describe("retention", () => {
   it("a grown-up's upload filed under the child goes in that child's download, unless moderation blocked it (Codex, PR #88)", async () => {
     await db.update(page).set({ illustratorContributorId: "contrib-child-a-illustrator" }).where(eq(page.id, ids.childPage));
     const id = await uploaded(actors.parentA);
-    const { storedAssetIds } = await processPaperDrawing(as(actors.parentA), media(), fakeProcessor().processor, id);
+    const { storedAssetIds } = await processPaperDrawing(as(actors.parentA), media(), fixed(fakeProcessor().processor), id);
     const grownUp = parent(ids.parentA, ids.famA, true);
     expect((await createChildDataArchive(as(grownUp), media(), ids.famA)).files).toBe(2);
     await db.update(asset).set({ moderationStatus: "blocked" }).where(eq(asset.id, storedAssetIds[1]!));
@@ -541,7 +610,7 @@ describe("retention", () => {
     const id = await uploaded(actors.childA);
     const rawId = (await rowOf(id))!.rawAssetId!;
     await db.update(family).set({ legalHold: true }).where(eq(family.id, ids.famA));
-    await processPaperDrawing(as(actors.childA), media(), fakeProcessor().processor, id);
+    await processPaperDrawing(as(actors.childA), media(), fixed(fakeProcessor().processor), id);
     expect(await assetOf(rawId)).toMatchObject({ kind: "upload" });
     expect((await rowOf(id))?.rawAssetId).toBeNull();
     await db.update(family).set({ legalHold: false }).where(eq(family.id, ids.famA));
