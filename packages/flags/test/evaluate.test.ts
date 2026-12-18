@@ -41,6 +41,11 @@ describe("the flag registry", () => {
     expect(flagKeys).toEqual(expect.arrayContaining(["ai-story-coach", "ai-word-helper", "ai-read-aloud", "ai-magic-polish", "ai-parent-writing-help"]));
   });
 
+  it("has the paper-drawing-upload flag (SS-74), a rollout that is off unless turned on", () => {
+    expect(flagDefinitions["paper-drawing-upload"].purpose).toBe("rollout");
+    expect(flagKeys).toContain("paper-drawing-upload");
+  });
+
   it("has the image-moderation flag (SS-107), off being the safe value like every flag", () => {
     expect(flagDefinitions["image-moderation"].purpose).toBe("rollout");
     expect(flagKeys).toContain("image-moderation");

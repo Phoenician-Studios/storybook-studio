@@ -44,7 +44,7 @@ Keys are a prefix and a random UUID, nothing else: no family, child or book IDs,
 
 | Prefix | What |
 |---|---|
-| `raw/` | Raw uploads (photos or scans of paper drawings, kind `upload`). Deleted after processing (SS-74). The asset row gets `delete_after` = 1 day, and the bucket's lifecycle rule deletes anything under `raw/` after 1 day as a backstop |
+| `raw/` | Raw uploads (photos or scans of paper drawings, kind `upload`). Deleted when processed (SS-74, [paper-drawings.md](paper-drawings.md): the kept original, without its metadata, and the cleaned-up picture go under `media/`). The asset row gets `delete_after` = 1 day, and the bucket's lifecycle rule deletes anything under `raw/` after 1 day as a backstop |
 | `media/` | Everything else: drawings, processed images, narration, snapshots, print PDFs, and the family's saved characters (SS-75: family-level `drawing` assets with no book, uploaded through `createCharacterUpload` after `character.create`, PNG only, at most 4 MB; [character-library.md](character-library.md)) |
 | `export/` | A parent's PDF of an approved book (SS-104), one `book_pdf` row each: only a `book_pdf` token can name one, and the download needs the parent's session and PIN too; deleted within 24 hours ([book-pdf.md](book-pdf.md)). A parent's download ZIP (SS-166), one `data_export` row each. Only an `export` token can name one (an asset token can't), and the download needs the parent's session and PIN too. Deleted after the download, and by the nightly `data-exports` rule within 24 hours ([privacy-dashboard.md](privacy-dashboard.md#with-the-drawings-and-recordings-the-zip-ss-166)). A bucket lifecycle rule deleting `export/` after 1 day is the recommended backstop, like `raw/`; it is not set by this repo |
 

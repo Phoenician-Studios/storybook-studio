@@ -147,6 +147,10 @@ async function childFiles(ctx: AccessContext, familyId: string, childProfileId: 
         // (SS-86 stores it as a `drawing` asset, credited to the child who asked for it).
         sql`${asset.kind} IN ('drawing', 'narration')`,
         sql`${asset.id} NOT IN (SELECT asset_id FROM ai_version)`,
+        // SS-74: a paper-drawing photo that image moderation blocked is never handed back (SS-107, SS-108).
+        sql`NOT (${asset.moderationStatus} = 'blocked' AND ${asset.id} IN (
+          SELECT original_asset_id FROM paper_drawing WHERE original_asset_id IS NOT NULL
+          UNION SELECT cleaned_asset_id FROM paper_drawing WHERE cleaned_asset_id IS NOT NULL))`,
         sql`(${asset.createdByChildProfileId} = ${childProfileId}
           OR ${asset.id} IN (SELECT asset_id FROM character WHERE family_id = ${familyId} AND child_profile_id = ${childProfileId})
           OR ${asset.id} IN (SELECT drawing_asset_id FROM page WHERE id IN ${pages} AND drawing_asset_id IS NOT NULL)

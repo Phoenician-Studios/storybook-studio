@@ -1,6 +1,7 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { createDatabase, type D1Client, type Database, type MediaBucket, type MediaContext } from "@storybook-studio/db/access";
 import type { AnalyticsDataset } from "@storybook-studio/observability";
+import type { ImagesBinding } from "@/lib/paperDrawing/processor";
 
 // The one place in the app that reads Cloudflare bindings (ESLint allows
 // getCloudflareContext here only). It hands the D1 database and the media
@@ -27,6 +28,11 @@ export interface Bindings {
    * parent's screen PDF (SS-104). Undefined where it isn't bound.
    */
   readonly printRenderQueue: QueueProducer | undefined;
+  /**
+   * IMAGES (SS-74): the Cloudflare Images binding, for the paper-drawing
+   * clean-up. Undefined where it isn't bound: then photo upload is off.
+   */
+  readonly images: ImagesBinding | undefined;
   /** APP_ENV: local, dev, staging or production. */
   readonly appEnv: string;
   /**
@@ -77,6 +83,10 @@ function isProducer(value: unknown): value is QueueProducer {
   return isObject(value) && typeof value.send === "function";
 }
 
+function isImages(value: unknown): value is ImagesBinding {
+  return isObject(value) && typeof value.input === "function";
+}
+
 function isBucket(value: unknown): value is MediaBucket {
   return isObject(value) && typeof value.get === "function" && typeof value.put === "function";
 }
@@ -101,6 +111,7 @@ export async function getBindings(): Promise<Bindings> {
     analytics: isDataset(raw.ANALYTICS) ? raw.ANALYTICS : undefined,
     safetyMetrics: isDataset(raw.SAFETY_METRICS) ? raw.SAFETY_METRICS : undefined,
     printRenderQueue: isProducer(raw.PRINT_RENDER_QUEUE) ? raw.PRINT_RENDER_QUEUE : undefined,
+    images: isImages(raw.IMAGES) ? raw.IMAGES : undefined,
     appEnv: typeof raw.APP_ENV === "string" ? raw.APP_ENV : "local",
     authSettings: {
       APP_ENV: raw.APP_ENV,

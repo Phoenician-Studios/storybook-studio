@@ -1,5 +1,5 @@
 import { and, asc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
-import { asset, auditLog, book, childProfile, family, mediaDeletion, moderationFlag, retentionWarning } from "../../schema";
+import { asset, auditLog, book, childProfile, family, mediaDeletion, moderationFlag, paperDrawing, retentionWarning } from "../../schema";
 import { authorize } from "../authorize";
 import { childDeletionStatements, notOnLegalHold } from "../childDeletion";
 import { isGranted } from "../consent/writes";
@@ -62,7 +62,14 @@ export async function purgeRawUploads(ctx: AccessContext, bucket: MediaBucket, n
     await authorizePurge(ctx, familyId, "asset", null);
     const condition = sql`asset.family_id = ${familyId} AND ${due} AND ${notOnLegalHold(familyId)}`;
     const requestId = crypto.randomUUID();
-    const [, removed] = await ctx.db.batch([queueAssetMedia(ctx.db, requestId, condition), ctx.db.delete(asset).where(condition).returning({ id: asset.id })]);
+    const [, removed] = await ctx.db.batch([
+      queueAssetMedia(ctx.db, requestId, condition),
+      ctx.db.delete(asset).where(condition).returning({ id: asset.id }),
+      // SS-74: a paper drawing whose photo never got processed has nothing left once its raw upload goes.
+      ctx.db.delete(paperDrawing).where(
+        sql`${paperDrawing.familyId} = ${familyId} AND ${paperDrawing.rawAssetId} IS NULL AND ${paperDrawing.originalAssetId} IS NULL AND ${notOnLegalHold(familyId)}`,
+      ),
+    ]);
     deleted += removed.length;
     filesPending += await purgeQueuedMedia(ctx.db, bucket, requestId);
   }

@@ -55,6 +55,7 @@ const coreTables = [
   "book_room_deletion",
   "email_contact",
   "character",
+  "paper_drawing",
 ];
 
 describe("migrations", () => {

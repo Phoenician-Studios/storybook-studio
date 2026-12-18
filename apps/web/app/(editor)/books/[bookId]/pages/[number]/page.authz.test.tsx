@@ -20,6 +20,8 @@ const getTurn = vi.fn();
 const listTurnCandidates = vi.fn();
 const loadPageHistory = vi.fn();
 const listCharacters = vi.fn();
+const listPaperDrawings = vi.fn();
+const paperDrawingProcessorFor = vi.fn();
 const getAiLevelForPage = vi.fn();
 const getParentWritingHelpSource = vi.fn();
 const db = { synthetic: true };
@@ -36,9 +38,12 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   getTurn: (...args: unknown[]) => getTurn(...args),
   listTurnCandidates: (...args: unknown[]) => listTurnCandidates(...args),
   listCharacters: (...args: unknown[]) => listCharacters(...args),
+  listPaperDrawings: (...args: unknown[]) => listPaperDrawings(...args),
   getAiLevelForPage: (...args: unknown[]) => getAiLevelForPage(...args),
   getParentWritingHelpSource: (...args: unknown[]) => getParentWritingHelpSource(...args),
 }));
+// Whether photo upload is on for the family (SS-74): the Images binding and the flag.
+vi.mock("@/lib/paperDrawing/server", () => ({ paperDrawingProcessorFor: (...args: unknown[]) => paperDrawingProcessorFor(...args) }));
 // The picture state (SS-86): AI versions and signed URLs, each authorized by
 // its data-access function (tested in packages/db and lib/aiVersions).
 vi.mock("@/lib/aiVersions/view", () => ({ loadPagePictureView: (...args: unknown[]) => loadPagePictureView(...args) }));
@@ -96,10 +101,12 @@ function propsOf(html: string) {
 }
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, loadPageHistory, listCharacters, getAiLevelForPage, getParentWritingHelpSource]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, loadPageHistory, listCharacters, listPaperDrawings, paperDrawingProcessorFor, getAiLevelForPage, getParentWritingHelpSource]) fn.mockReset();
   // Not a parent-mode book unless a test says so.
   getParentWritingHelpSource.mockRejectedValue(new InvalidInputError("bookMode"));
   listCharacters.mockResolvedValue([]);
+  listPaperDrawings.mockResolvedValue([]);
+  paperDrawingProcessorFor.mockResolvedValue(null);
   getAiLevelForPage.mockResolvedValue({ aiLevel: "off", scope: { familyId: "fam-a", bookId: "book-a", childProfileId: null } });
   getPageAbilities.mockResolvedValue({ write: true, illustrate: true, suggest: false, decideSuggestions: true, passTurn: true });
   getTurn.mockResolvedValue(null);
@@ -219,6 +226,39 @@ describe("/books/[bookId]/pages/[number]", () => {
     currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c" });
     getPageAbilities.mockResolvedValue({ write: true, illustrate: true, characters: true });
     listCharacters.mockRejectedValue(new AccessDeniedError("outside_family"));
+    await expect(Page({ params: params("book-a", "1") })).rejects.toBeTruthy();
+  });
+
+  it("allowed: the book's paper drawings (SS-74) for whoever draws here, read as the session's child, with no URL until moderation passes", async () => {
+    currentChild.mockResolvedValue(childA);
+    currentParent.mockResolvedValue(parentA);
+    getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "5-8" });
+    getPageAbilities.mockResolvedValue({ write: true, illustrate: true });
+    listPaperDrawings.mockResolvedValue([
+      { id: "paper-1", original: { url: null, hidden: true }, cleaned: { url: "/media/p", hidden: false }, canRemove: true, uploadedAt: new Date(0) },
+    ]);
+    let props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(listPaperDrawings).toHaveBeenCalledWith({ db, actor: childA }, media, "book-a");
+    expect(paperDrawingProcessorFor).toHaveBeenCalledWith("fam-a");
+    // Off until the Images binding and the flag (SS-108 first): the tray shows, new uploads don't.
+    expect(props.page.paperDrawings).toEqual({
+      initial: [{ id: "paper-1", original: { url: null }, cleaned: { url: "/media/p" }, canRemove: true }],
+      enabled: false,
+    });
+    paperDrawingProcessorFor.mockResolvedValue({ process: vi.fn() });
+    props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(props.page.paperDrawings.enabled).toBe(true);
+  });
+
+  it("denied: no paper drawings for someone who can't draw here, and they aren't read; another family's book stays closed", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getPageAbilities.mockResolvedValue({ write: true, illustrate: false });
+    const props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(props.page.paperDrawings).toBeUndefined();
+    expect(listPaperDrawings).not.toHaveBeenCalled();
+    currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c" });
+    getPageAbilities.mockResolvedValue({ write: true, illustrate: true });
+    listPaperDrawings.mockRejectedValue(new AccessDeniedError("outside_family"));
     await expect(Page({ params: params("book-a", "1") })).rejects.toBeTruthy();
   });
 

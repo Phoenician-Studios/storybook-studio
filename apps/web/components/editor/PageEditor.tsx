@@ -25,6 +25,8 @@ import { browserSpeller } from "@/lib/editor/worker-speller";
 import { CharacterPanel } from "./CharacterPanel";
 import { DrawingCanvas } from "./DrawingCanvas";
 import type { CharacterLibrary } from "./useCharacterLibrary";
+import { PaperDrawingPanel } from "./PaperDrawingPanel";
+import type { PaperDrawingTray } from "./usePaperDrawings";
 import { loadSavedPicture, useDrawingAutosave, type SaveDrawing } from "./useDrawingAutosave";
 import { textToContent } from "@/lib/editor/plainText";
 import { LayersPanel } from "./LayersPanel";
@@ -102,6 +104,7 @@ export function PageEditor({
   pageId = "",
   aiPicture,
   characters,
+  paperDrawings,
   cutOut = cutOutCharacter,
   loadImage = loadCharacterImage,
   loadBase = loadSavedPicture,
@@ -152,6 +155,12 @@ export function PageEditor({
    * (a co-author, the preview) the panel doesn't show.
    */
   characters?: CharacterLibrary;
+  /**
+   * Photos of paper drawings (SS-74): "Photo of paper" in the tool rail opens
+   * the panel to take or choose a photo and put a checked one on the page.
+   * Without it (the preview) the button doesn't show.
+   */
+  paperDrawings?: PaperDrawingTray;
   /** Tests pass fakes: jsdom has no canvas or image decoding. */
   cutOut?: typeof cutOutCharacter;
   loadImage?: (src: string) => Promise<{ image: CanvasImageSource; aspect: number }>;
@@ -392,6 +401,50 @@ export function PageEditor({
     setTool("characters");
     setCharacterNotice(null);
   };
+  // Photos of paper drawings (SS-74): the panel's open state and what just happened.
+  const [paperOpen, setPaperOpen] = useState(false);
+  const [paperNotice, setPaperNotice] = useState<string | null>(null);
+  const uploadPaper = async (file: File) => {
+    if (!paperDrawings) return;
+    setPaperNotice(null);
+    const outcome = await paperDrawings.upload(file);
+    setPaperNotice(
+      outcome === "sent"
+        ? "Got it! We’ll check it, then you can put it on your page."
+        : outcome === "wrong_type"
+          ? "That isn’t a photo we can use. Try a photo."
+          : outcome === "too_big"
+            ? "That photo is too big. Try another one."
+            : outcome === "off"
+              ? "Photos of paper drawings aren’t open yet."
+              : "That didn’t work. Try again.",
+    );
+  };
+  // A checked paper drawing goes on the page like a character: a picture to move and resize, saved into the page's drawing.
+  const placePaper = async (paperDrawingId: string, src: string) => {
+    if (!picture || layerHidden) return;
+    let loaded: { image: CanvasImageSource; aspect: number };
+    try {
+      loaded = await loadImage(src);
+    } catch {
+      setPaperNotice("That picture didn’t load. Try again.");
+      return;
+    }
+    const id = crypto.randomUUID();
+    const at = centerOf(picture);
+    const size = initialCharacterSize(loaded.aspect, picture);
+    change((d) =>
+      addItem(d, layerId, { kind: "character", source: "paper", id, characterId: paperDrawingId, image: loaded.image, aspect: loaded.aspect, flipped: false, x: at.x, y: at.y, size }),
+    );
+    setSelectedId(id);
+    setTool("characters");
+    setPaperNotice(null);
+  };
+  const removePaper = async (paperDrawingId: string) => {
+    if (!paperDrawings) return;
+    const ok = await paperDrawings.remove(paperDrawingId);
+    setPaperNotice(ok ? "Removed. Pages you put it on keep it." : "That didn’t work. Try again.");
+  };
   const saveCharacter = async (area: Box) => {
     if (!characters || !picture || libraryBusy) return;
     setLibraryBusy(true);
@@ -470,6 +523,7 @@ export function PageEditor({
             if (t !== "shapes" && t !== "stickers") setSelectedId(null);
           }}
           onColorChange={setColor}
+          photoOfPaper={paperDrawings ? { open: paperOpen, onToggle: () => setPaperOpen((v) => !v) } : undefined}
         />
       ) : null}
       <div className="flex flex-col items-center gap-3 pb-40">
@@ -663,7 +717,7 @@ export function PageEditor({
             busy={libraryBusy}
             cutting={tool === "cutout"}
             notice={characterNotice}
-            selectedIsCharacter={selected?.kind === "character"}
+            selectedIsCharacter={selected?.kind === "character" && selected.source !== "paper"}
             onPlace={(id) => void placeCharacter(id)}
             onSaveWhole={() => void saveCharacter(picture)}
             onStartCutout={() => {
@@ -678,6 +732,26 @@ export function PageEditor({
             onFlip={() => {
               if (selected) change((d) => flipCharacter(d, selected.id));
             }}
+            onRemoveSelected={() => {
+              if (!selected) return;
+              change((d) => removeItem(d, selected.id));
+              setSelectedId(null);
+            }}
+            onDone={() => setSelectedId(null)}
+          />
+        ) : null}
+        {picture && !drawingLocked && paperDrawings && paperOpen ? (
+          <PaperDrawingPanel
+            tiles={paperDrawings.tiles}
+            enabled={paperDrawings.enabled}
+            step={paperDrawings.step}
+            notice={paperNotice}
+            selectedIsPaper={selected?.kind === "character" && selected.source === "paper"}
+            onUpload={(file) => void uploadPaper(file)}
+            onPlace={(id, src) => void placePaper(id, src)}
+            onRemove={(id) => void removePaper(id)}
+            onNudge={nudge}
+            onResize={resize}
             onRemoveSelected={() => {
               if (!selected) return;
               change((d) => removeItem(d, selected.id));

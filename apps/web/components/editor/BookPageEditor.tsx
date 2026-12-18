@@ -7,6 +7,8 @@ import type { AiLabelView } from "@/components/ai/types";
 import { keepOriginalDrawingAction } from "@/lib/aiVersions/actions";
 import { listCharactersAction, removeCharacterAction, startCharacterSaveAction } from "@/lib/editor/characterActions";
 import type { CharacterTile } from "@/lib/editor/characterTypes";
+import { listPaperDrawingsAction, processPaperDrawingAction, removePaperDrawingAction, startPaperDrawingUploadAction } from "@/lib/editor/paperDrawingActions";
+import type { PaperDrawingTile } from "@/lib/editor/paperDrawingTypes";
 import { setPageDrawingAction, startDrawingUploadAction } from "@/lib/editor/drawingActions";
 import { savePageLayoutAction, savePageTextAction } from "@/lib/editor/pageActions";
 import { askParentWritingHelpAction } from "@/lib/parentWritingHelp/actions";
@@ -17,6 +19,7 @@ import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
 import { ParentWritingHelpPanel } from "./ParentWritingHelpPanel";
 import { StoryCoachPanel } from "./StoryCoachPanel";
 import { loadAsObjectUrl, useCharacterLibrary, type LibraryActions } from "./useCharacterLibrary";
+import { putPhoto, usePaperDrawings, type PaperActions } from "./usePaperDrawings";
 
 const focus = "focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold";
 
@@ -42,6 +45,12 @@ export interface BookPageView {
    */
   readonly characters?: { readonly initial: readonly CharacterTile[]; readonly limit: number };
   /**
+   * Photos of paper drawings (SS-74), when this person may change the
+   * page's picture: the book's uploads, and whether new ones are open
+   * (display only: the server actions check again).
+   */
+  readonly paperDrawings?: { readonly initial: readonly PaperDrawingTile[]; readonly enabled: boolean };
+  /**
    * Story Coach (SS-77), when this person writes here and the page's AI
    * level is Light or Full. Display only: the server action checks again.
    */
@@ -62,6 +71,15 @@ const libraryActions: LibraryActions = {
   load: loadAsObjectUrl,
 };
 
+const paperActions: PaperActions = {
+  startUpload: startPaperDrawingUploadAction,
+  process: processPaperDrawingAction,
+  list: listPaperDrawingsAction,
+  remove: removePaperDrawingAction,
+  put: putPhoto,
+  load: loadAsObjectUrl,
+};
+
 /**
  * One page of a saved book (SS-70): the page editor wired to the server
  * actions that save its words, layout and drawing, with the outline's note
@@ -75,6 +93,13 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
     initial: page.characters?.initial ?? [],
     limit: page.characters?.limit ?? 0,
     actions: libraryActions,
+  });
+  const paper = usePaperDrawings({
+    bookId: page.bookId,
+    pageId: page.pageId,
+    initial: page.paperDrawings?.initial ?? [],
+    enabled: page.paperDrawings?.enabled ?? false,
+    actions: paperActions,
   });
   const [keeping, setKeeping] = useState(false);
   const keepMine = async () => {
@@ -170,6 +195,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
         canWrite={page.canWrite ?? true}
         canDraw={page.canDraw ?? true}
         characters={page.characters ? library : undefined}
+        paperDrawings={page.paperDrawings ? paper : undefined}
       />
       {page.storyCoach ? <StoryCoachPanel pageId={page.pageId} label={page.storyCoach.label} ask={askStoryCoachAction} /> : null}
       {page.writingHelp ? <ParentWritingHelpPanel pageId={page.pageId} label={page.writingHelp.label} ask={askParentWritingHelpAction} /> : null}

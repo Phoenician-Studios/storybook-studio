@@ -218,6 +218,13 @@
       "when": 1797541203019,
       "tag": "0030_add_asset_moderation",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1797562998552,
+      "tag": "0031_add_paper_drawing",
+      "breakpoints": true
     }
   ]
 }
