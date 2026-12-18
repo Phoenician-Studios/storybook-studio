@@ -349,6 +349,58 @@ describe("processPaperDrawing (the uploader, asset.upload)", () => {
   });
 });
 
+describe("processing failures and races (Codex, PR #88)", () => {
+  it("deletes the pictures already written when a later write fails", async () => {
+    const id = await uploaded(actors.childA);
+    const written: string[] = [];
+    let puts = 0;
+    const flaky: MediaBucket = {
+      get: (k, o) => bucket.get(k, o),
+      delete: (k) => bucket.delete(k),
+      put: async (k, v, o) => {
+        puts += 1;
+        if (puts === 2) throw new Error("R2 write failed");
+        written.push(k);
+        return bucket.put(k, v, o);
+      },
+    };
+    await expect(processPaperDrawing(as(actors.childA), { ...media(), bucket: flaky }, fakeProcessor().processor, id)).rejects.toThrow("R2 write failed");
+    expect(written).toHaveLength(1);
+    expect(await bucket.get(written[0]!)).toBeNull();
+    expect(await db.select().from(asset).where(eq(asset.kind, "drawing"))).toEqual([]);
+  });
+
+  it("a deletion still takes the pictures processing stored after the deletion read the row", async () => {
+    const id = await uploaded(actors.childA);
+    // Processing commits between deletePaperDrawing's read and its batch.
+    const keys = [`media/${crypto.randomUUID()}`, `media/${crypto.randomUUID()}`];
+    let committed = false;
+    const racingDb = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === "batch") {
+          return async (statements: Parameters<Database["batch"]>[0]) => {
+            if (!committed) {
+              committed = true;
+              for (const [i, key] of keys.entries()) {
+                await bucket.put(key, new Uint8Array([i]).buffer, { httpMetadata: { contentType: "image/png" }, onlyIf: { etagDoesNotMatch: "*" } });
+                await db.insert(asset).values({ id: `asset-race-${i}`, familyId: ids.famA, bookId: ids.bookA, kind: "drawing", status: "ready", r2Key: key, contentType: "image/png", moderationStatus: "held" });
+              }
+              await db.update(paperDrawing).set({ originalAssetId: "asset-race-0", cleanedAssetId: "asset-race-1" }).where(eq(paperDrawing.id, id));
+            }
+            return target.batch(statements);
+          };
+        }
+        const value: unknown = Reflect.get(target, prop, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    await deletePaperDrawing({ db: racingDb, actor: actors.childA }, bucket, id);
+    expect(await rowOf(id)).toBeUndefined();
+    expect(await db.select().from(asset)).toEqual([]);
+    for (const key of keys) expect(await bucket.get(key)).toBeNull();
+  });
+});
+
 describe("listPaperDrawings (book.read)", () => {
   it("gives a URL only once image moderation passed the picture", async () => {
     const id = await uploaded(actors.childA);

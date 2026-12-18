@@ -325,12 +325,14 @@ async function storeProcessed(
   const [originalFile, cleanedFile] = files;
   if (!originalFile) throw new Error("No original to store");
 
-  for (const f of files) {
-    await media.bucket.put(f.key, toArrayBuffer(f.image.bytes), { httpMetadata: { contentType: f.image.contentType }, onlyIf: { etagDoesNotMatch: "*" } });
-  }
   const requestId = crypto.randomUUID();
   const rawCondition = sql`asset.id = ${rawAssetId} AND asset.family_id = ${familyId} AND ${notOnLegalHold(familyId)}`;
+  // Every write is inside the cleanup path (Codex, PR #88): if a later write or the batch fails,
+  // the objects already written are deleted, so no untracked photo stays in R2.
   try {
+    for (const f of files) {
+      await media.bucket.put(f.key, toArrayBuffer(f.image.bytes), { httpMetadata: { contentType: f.image.contentType }, onlyIf: { etagDoesNotMatch: "*" } });
+    }
     // Both kept files are the child's drawings, `held` until image moderation passes them (SS-107).
     // Only while the drawing is still there and unprocessed (Codex, PR #88): a deletion that
     // ran while the photo was being processed must not leave its pictures behind.
@@ -491,7 +493,12 @@ export async function deletePaperDrawing(ctx: AccessContext, bucket: MediaBucket
 
   const ids = [row.originalAssetId, row.cleanedAssetId, row.rawAssetId].filter((v): v is string => v !== null);
   const requestId = crypto.randomUUID();
-  const condition = sql`asset.family_id = ${row.familyId} AND ${inArray(asset.id, ids)} AND ${notOnLegalHold(row.familyId)}`;
+  // The drawing's files as they are when the batch runs (Codex, PR #88): processing may have stored
+  // its pictures since the row was read; the IDs read above cover a raw upload it has let go of.
+  const current = sql`SELECT original_asset_id FROM paper_drawing WHERE id = ${paperDrawingId} AND original_asset_id IS NOT NULL
+    UNION SELECT cleaned_asset_id FROM paper_drawing WHERE id = ${paperDrawingId} AND cleaned_asset_id IS NOT NULL
+    UNION SELECT raw_asset_id FROM paper_drawing WHERE id = ${paperDrawingId} AND raw_asset_id IS NOT NULL`;
+  const condition = sql`asset.family_id = ${row.familyId} AND (${inArray(asset.id, ids)} OR asset.id IN (${current})) AND ${notOnLegalHold(row.familyId)}`;
   const [, removed] = await ctx.db.batch([
     queueAssetMedia(ctx.db, requestId, condition),
     ctx.db.delete(asset).where(condition).returning({ id: asset.id }),
