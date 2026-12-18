@@ -29,7 +29,8 @@ import { paperPhotoTypes, type PaperDrawingTile, type PaperListResult, type Pape
 // family (`paperDrawingProcessorFor`: the Cloudflare Images binding and the
 // `paper-drawing-upload` flag, which stays off until SS-108). Listing and
 // removing work whatever the flag, so a family can always see and delete
-// what it uploaded. The actor is the verified session (the kid-mode child
+// what it uploaded; listing also retries image moderation on pictures still
+// held. The actor is the verified session (the kid-mode child
 // first, else the parent), never the request. Refusals come back as one
 // generic outcome; only the error name is logged.
 
@@ -121,8 +122,20 @@ export async function listPaperDrawingsAction(input: unknown): Promise<PaperList
   const actor = await sessionActor();
   if (!actor) return { ok: false, reason: "signed_out" };
   const { db, media } = await getBindings();
+  const access = { db, actor };
   try {
-    const drawings = await listPaperDrawings({ db, actor }, media, parsed.data.bookId);
+    let drawings = await listPaperDrawings(access, media, parsed.data.bookId);
+    // A picture still held is checked again here (Codex, PR #88), so one whose check couldn't run at
+    // upload (the vendor down, moderation off then) isn't "Being checked" forever. Only the uploader's
+    // or the parent's: `awaitingModeration` lists what this actor may send. Switched off, nothing runs.
+    let changed = false;
+    for (const drawing of drawings) {
+      for (const assetId of drawing.awaitingModeration) {
+        const status = await moderateStoredImage(access, assetId);
+        if (status !== null && status !== "held") changed = true;
+      }
+    }
+    if (changed) drawings = await listPaperDrawings(access, media, parsed.data.bookId);
     return { ok: true, drawings: drawings.map(tile) };
   } catch (error) {
     return refused("paper_drawing.list_refused", error);

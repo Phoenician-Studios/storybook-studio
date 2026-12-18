@@ -95,6 +95,13 @@ export interface PaperDrawingView {
   readonly cleaned: PaperDrawingPicture | null;
   readonly canRemove: boolean;
   readonly uploadedAt: Date;
+  /**
+   * Its pictures still `held` that this actor may send to image moderation
+   * (`asset.moderate`: the uploader or the family's parent), so a check that
+   * couldn't run before can run again. Asset IDs: for the server only, never
+   * sent to the client.
+   */
+  readonly awaitingModeration: readonly string[];
 }
 
 function validId(value: unknown, field: string): string {
@@ -237,7 +244,8 @@ export async function processPaperDrawing(
   if (!raw || !row.rawAssetId) {
     const views = await viewsFor(ctx, media, bookResource, [paperDrawingId]);
     const done = views[0];
-    if (done) return { view: done, storedAssetIds: [] };
+    // Already processed: hand back the pictures still waiting for moderation, so the boundary can retry the check.
+    if (done) return { view: done, storedAssetIds: done.awaitingModeration };
     throw new InvalidInputError("paperDrawing");
   }
   if (!sameUploader) throw new InvalidInputError("paperDrawing");
@@ -324,23 +332,16 @@ async function storeProcessed(
   const rawCondition = sql`asset.id = ${rawAssetId} AND asset.family_id = ${familyId} AND ${notOnLegalHold(familyId)}`;
   try {
     // Both kept files are the child's drawings, `held` until image moderation passes them (SS-107).
+    // Only while the drawing is still there and unprocessed (Codex, PR #88): a deletion that
+    // ran while the photo was being processed must not leave its pictures behind.
+    const stillClaimed = sql`EXISTS (SELECT 1 FROM paper_drawing WHERE id = ${paperDrawingId} AND original_asset_id IS NULL)`;
+    // insert().select() lists every column in schema order (schema/book.ts).
     const insertFile = (f: (typeof files)[number]) =>
-      ctx.db.insert(asset).values({
-        id: f.id,
-        familyId,
-        bookId,
-        kind: "drawing",
-        status: "ready",
-        r2Key: f.key,
-        contentType: f.image.contentType,
-        byteSize: f.image.bytes.length,
-        createdByParentUserId: input.uploader.parent,
-        createdByChildProfileId: input.uploader.child,
-        deleteAfter: null,
-        createdAt: new Date(now),
-        moderationStatus: "held",
-        moderatedAt: null,
-      });
+      ctx.db.insert(asset).select(
+        sql`SELECT ${f.id}, ${familyId}, ${bookId}, 'drawing', 'ready', ${f.key}, ${f.image.contentType}, ${f.image.bytes.length},
+          ${input.uploader.parent}, ${input.uploader.child}, NULL, ${now}, 'held', NULL
+          WHERE ${stillClaimed}`,
+      );
     await ctx.db.batch([
       insertFile(originalFile),
       ...(cleanedFile ? [insertFile(cleanedFile)] : []),
@@ -358,6 +359,12 @@ async function storeProcessed(
     throw error;
   }
   await purgeQueuedMedia(ctx.db, media.bucket, requestId);
+  const [stored] = await ctx.db.select({ original: paperDrawing.originalAssetId }).from(paperDrawing).where(eq(paperDrawing.id, paperDrawingId));
+  if (stored?.original !== originalFile.id) {
+    // Deleted while it was being processed: nothing was inserted, so the new files go too.
+    await media.bucket.delete(files.map((f) => f.key)).catch(() => undefined);
+    throw new InvalidInputError("paperDrawing");
+  }
   const [view] = await viewsFor(ctx, media, bookResource, [paperDrawingId]);
   if (!view) throw new Error("Paper drawing disappeared after processing");
   return { view, storedAssetIds: files.map((f) => f.id) };
@@ -430,12 +437,17 @@ async function viewsFor(
     const file = row.originalAssetId ? byId.get(row.originalAssetId) : undefined;
     const createdBy: PersonRef | null =
       file?.parent != null ? { kind: "parent", parentUserId: file.parent } : file?.child != null ? { kind: "child", childProfileId: file.child } : null;
+    const mayModerate = can(ctx.actor, "asset.moderate", { type: "asset", family: bookResource.family, assetId: row.originalAssetId ?? "", book: bookResource, createdBy });
+    const awaitingModeration = mayModerate
+      ? [row.originalAssetId, row.cleanedAssetId].filter((id): id is string => id !== null && byId.get(id)?.moderation === "held")
+      : [];
     views.push({
       id: row.id,
       original,
       cleaned: await picture(row.cleanedAssetId),
       canRemove: can(ctx.actor, "asset.delete", { type: "asset", family: bookResource.family, assetId: row.originalAssetId ?? "", book: bookResource, createdBy }),
       uploadedAt: row.createdAt,
+      awaitingModeration,
     });
   }
   return views;

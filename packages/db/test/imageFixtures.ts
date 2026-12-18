@@ -85,6 +85,19 @@ export function syntheticJpeg(orientation = 6): Uint8Array {
   );
 }
 
+/**
+ * A JPEG whose JFIF segment carries a thumbnail and which has a JFXX APP0
+ * segment holding a whole thumbnail JPEG, EXIF and GPS marker included.
+ */
+export function jpegWithJfxxThumbnail(): Uint8Array {
+  const base = syntheticJpeg(1);
+  const thumbnail = syntheticJpeg(6);
+  const jfifWithThumb = jpegSegment(0xe0, bytes("JFIF\0", [1, 1, 0, 0, 1, 0, 1, 1, 1], [9, 9, 9]));
+  const jfxx = jpegSegment(0xe0, bytes("JFXX\0", [0x10], thumbnail));
+  // Replace the plain JFIF (bytes 2..20) with the thumbnail-carrying one, then the JFXX segment.
+  return bytes(base.subarray(0, 2), jfifWithThumb, jfxx, base.subarray(20));
+}
+
 function crc32(data: Uint8Array): number {
   let c = 0xffffffff;
   for (const b of data) {

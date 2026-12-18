@@ -3,6 +3,7 @@ import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   AccessDeniedError,
+  createChildDataArchive,
   createPaperDrawingUpload,
   deleteChildProfile,
   deletePaperDrawing,
@@ -264,11 +265,46 @@ describe("processPaperDrawing (the uploader, asset.upload)", () => {
     const id = await uploaded(actors.childA);
     const { processor, calls } = fakeProcessor();
     await expect(processPaperDrawing(as(actors.parentA), media(), processor, id)).rejects.toBeInstanceOf(InvalidInputError);
-    await processPaperDrawing(as(actors.childA), media(), processor, id);
-    // A repeat returns it as it is.
+    const first = await processPaperDrawing(as(actors.childA), media(), processor, id);
+    // A repeat processes nothing again, and hands back the pictures still held so moderation can be retried (Codex, PR #88).
     const again = await processPaperDrawing(as(actors.childA), media(), processor, id);
-    expect(again.storedAssetIds).toEqual([]);
+    expect(again.storedAssetIds).toEqual(first.storedAssetIds);
     expect(calls).toHaveLength(1);
+    await db.update(asset).set({ moderationStatus: "passed" }).where(eq(asset.id, first.storedAssetIds[0]!));
+    expect((await processPaperDrawing(as(actors.childA), media(), processor, id)).storedAssetIds).toEqual([first.storedAssetIds[1]]);
+  });
+
+  it("lists the held pictures awaiting moderation only to those who may send them (the uploader, the parent)", async () => {
+    const id = await uploaded(actors.childA);
+    const { storedAssetIds } = await processPaperDrawing(as(actors.childA), media(), fakeProcessor().processor, id);
+    expect((await listPaperDrawings(as(actors.parentA), media(), ids.bookA))[0]?.awaitingModeration).toEqual(storedAssetIds);
+    expect((await listPaperDrawings(as(actors.childA), media(), ids.bookA))[0]?.awaitingModeration).toEqual(storedAssetIds);
+    expect((await listPaperDrawings(as(actors.siblingA), media(), ids.bookA))[0]?.awaitingModeration).toEqual([]);
+    expect((await listPaperDrawings(as(actors.coAuthorB), media(), ids.bookA))[0]?.awaitingModeration).toEqual([]);
+  });
+
+  it("leaves nothing behind when the drawing is deleted while it is being processed (Codex, PR #88)", async () => {
+    const id = await uploaded(actors.childA);
+    const written: string[] = [];
+    const racing: PaperDrawingProcessor = {
+      async process(input) {
+        await deletePaperDrawing(as(actors.parentA), bucket, id);
+        return { original: { bytes: input.bytes, contentType: input.contentType }, cleaned: { bytes: syntheticPng(), contentType: "image/png" } };
+      },
+    };
+    const watched: MediaBucket = {
+      get: (k, o) => bucket.get(k, o),
+      delete: (k) => bucket.delete(k),
+      put: async (k, v, o) => {
+        written.push(k);
+        return bucket.put(k, v, o);
+      },
+    };
+    await expect(processPaperDrawing(as(actors.childA), { ...media(), bucket: watched }, racing, id)).rejects.toBeInstanceOf(InvalidInputError);
+    expect(await rowOf(id)).toBeUndefined();
+    expect(await db.select().from(asset)).toEqual([]);
+    expect(written).toHaveLength(2);
+    for (const key of written) expect(await bucket.get(key)).toBeNull();
   });
 
   it("refuses another family, a missing drawing and system actors", async () => {
@@ -423,6 +459,16 @@ describe("retention", () => {
     expect(await assetOf("asset-filed")).toBeUndefined();
     expect(await rowOf(other)).toBeDefined();
     await db.delete(page).where(eq(page.id, "page-paper"));
+  });
+
+  it("a grown-up's upload filed under the child goes in that child's download, unless moderation blocked it (Codex, PR #88)", async () => {
+    await db.update(page).set({ illustratorContributorId: "contrib-child-a-illustrator" }).where(eq(page.id, ids.childPage));
+    const id = await uploaded(actors.parentA);
+    const { storedAssetIds } = await processPaperDrawing(as(actors.parentA), media(), fakeProcessor().processor, id);
+    const grownUp = parent(ids.parentA, ids.famA, true);
+    expect((await createChildDataArchive(as(grownUp), media(), ids.famA)).files).toBe(2);
+    await db.update(asset).set({ moderationStatus: "blocked" }).where(eq(asset.id, storedAssetIds[1]!));
+    expect((await createChildDataArchive(as(grownUp), media(), ids.famA)).files).toBe(1);
   });
 
   it("the nightly raw-upload rule deletes an upload never processed, with its row, and skips a family on legal hold", async () => {

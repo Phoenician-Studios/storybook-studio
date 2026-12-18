@@ -115,6 +115,15 @@ export function usePaperDrawings({
     if (result.ok) setDrawings(result.drawings);
   }, [bookId]);
 
+  // Ask again once on opening while something is being checked: listing retries the check (SS-107).
+  const anyChecking = drawings.some((d) => !d.original.url && !d.cleaned?.url);
+  const askedAgain = useRef(false);
+  useEffect(() => {
+    if (!anyChecking || askedAgain.current) return;
+    askedAgain.current = true;
+    void reload();
+  }, [anyChecking, reload]);
+
   const upload = useCallback(
     async (file: File): Promise<PaperUploadOutcome> => {
       if (!isPhotoType(file.type)) return "wrong_type";

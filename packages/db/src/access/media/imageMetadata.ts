@@ -118,13 +118,15 @@ function stripPng(bytes: Uint8Array): Uint8Array {
 // ---- JPEG ------------------------------------------------------------------
 
 /**
- * Markers kept: the frame, tables, scans and restart interval, JFIF (APP0:
- * pixel density only) and Adobe (APP14: how to read the colours). Dropped:
- * APP1 (EXIF with GPS, XMP), APP2 (ICC, MPF thumbnails), APP3 to APP13
- * (APP13 holds IPTC: names, places), APP15 and comments (COM).
+ * Markers kept: the frame, tables, scans and restart interval, JFIF (APP0,
+ * rewritten to its pixel density only, see `cleanJfif`) and Adobe (APP14:
+ * how to read the colours). Dropped: any other APP0 (JFXX thumbnails can
+ * hold a whole JPEG with its own EXIF), APP1 (EXIF with GPS, XMP), APP2
+ * (ICC, MPF thumbnails), APP3 to APP13 (APP13 holds IPTC: names, places),
+ * APP15 and comments (COM).
  */
 function keptJpegMarker(marker: number): boolean {
-  if (marker === 0xe0 || marker === 0xee) return true;
+  if (marker === 0xee) return true;
   if (marker >= 0xe1 && marker <= 0xef) return false;
   if (marker === 0xfe) return false;
   return true;
@@ -152,7 +154,10 @@ function stripJpeg(bytes: Uint8Array): StrippedImage {
     const segmentEnd = at + 2 + length;
     if ((marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc)) sawFrame = true;
     if (marker === 0xe1 && ascii(bytes, at + 4, 6) === "Exif\0\0") orientation = exifOrientation(bytes.subarray(at + 10, segmentEnd));
-    if (keptJpegMarker(marker)) parts.push(bytes.subarray(at, segmentEnd));
+    if (marker === 0xe0) {
+      const jfif = cleanJfif(bytes.subarray(at, segmentEnd));
+      if (jfif) parts.push(jfif);
+    } else if (keptJpegMarker(marker)) parts.push(bytes.subarray(at, segmentEnd));
     at = segmentEnd;
     if (marker === 0xda) {
       // Entropy-coded data runs to the next marker that isn't a stuffed byte or a restart.
@@ -170,6 +175,22 @@ function stripJpeg(bytes: Uint8Array): StrippedImage {
   }
   if (!sawFrame || !sawEnd) throw new UnreadableImageError("jpeg_truncated");
   return { bytes: concat(parts), contentType: "image/jpeg", orientation };
+}
+
+/**
+ * A JFIF APP0 segment cut down to its fixed header (version, units, pixel
+ * density) with no thumbnail: 0 × 0 and no thumbnail bytes. Any other APP0
+ * (JFXX extension thumbnails, anything unknown) gives null and is dropped.
+ */
+function cleanJfif(segment: Uint8Array): Uint8Array | null {
+  if (segment.length < 18 || ascii(segment, 4, 5) !== "JFIF\0") return null;
+  const out = new Uint8Array(18);
+  out.set(segment.subarray(0, 16), 0);
+  out[2] = 0;
+  out[3] = 16;
+  out[16] = 0;
+  out[17] = 0;
+  return out;
 }
 
 /** The orientation tag (0x0112) of IFD0 in a TIFF-structured EXIF block, or 1. */

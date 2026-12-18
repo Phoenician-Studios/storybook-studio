@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exifOrientation, sniffImageType, stripImageMetadata, UnreadableImageError } from "../src/access/media/imageMetadata";
-import { contains, exifTiff, markers, pngChunk, syntheticJpeg, syntheticPng, syntheticWebp } from "./imageFixtures";
+import { contains, exifTiff, jpegWithJfxxThumbnail, markers, pngChunk, syntheticJpeg, syntheticPng, syntheticWebp } from "./imageFixtures";
 
 // Metadata removal (SS-74: "EXIF/location metadata stripped on upload").
 // Synthetic files only.
@@ -23,6 +23,20 @@ describe("stripImageMetadata", () => {
     expect(out.bytes.length).toBeLessThan(input.length);
     // Stripping again changes nothing.
     expect(stripImageMetadata(out.bytes, "image/jpeg").bytes).toEqual(out.bytes);
+  });
+
+  it("drops a JFXX thumbnail (a whole JPEG with its own EXIF) and cuts JFIF down to its header (Codex, PR #88)", () => {
+    const input = jpegWithJfxxThumbnail();
+    expect(contains(input, markers.gps)).toBe(true);
+    expect(contains(input, "JFXX")).toBe(true);
+    const out = stripImageMetadata(input, "image/jpeg");
+    for (const m of everyMarker) expect(contains(out.bytes, m)).toBe(false);
+    expect(contains(out.bytes, "Exif")).toBe(false);
+    expect(contains(out.bytes, "JFXX")).toBe(false);
+    // The JFIF segment stays, 16 bytes long with no thumbnail.
+    const at = out.bytes.indexOf(0xe0) - 1;
+    expect([out.bytes[at], out.bytes[at + 1], out.bytes[at + 2], out.bytes[at + 3]]).toEqual([0xff, 0xe0, 0, 16]);
+    expect([out.bytes[at + 16], out.bytes[at + 17]]).toEqual([0, 0]);
   });
 
   it("drops text, EXIF and time chunks from a PNG", () => {

@@ -42,7 +42,7 @@ const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", pa
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
 const parentC = { kind: "parent", parentUserId: "parent-c", familyId: "fam-c", grownUpPinVerified: false } as const;
 const upload = { pageId: "page-1", contentType: "image/jpeg", byteSize: 1234 };
-const view = { id: "paper-1", original: { url: null, hidden: true }, cleaned: { url: null, hidden: true }, canRemove: true, uploadedAt: new Date(0) };
+const view = { id: "paper-1", original: { url: null, hidden: true }, cleaned: { url: null, hidden: true }, canRemove: true, uploadedAt: new Date(0), awaitingModeration: [] as string[] };
 
 beforeEach(() => {
   for (const fn of [currentChild, currentParent, createPaperDrawingUpload, processPaperDrawing, listPaperDrawings, deletePaperDrawing, processorFor, moderate, log]) fn.mockReset();
@@ -144,6 +144,29 @@ describe("listPaperDrawingsAction", () => {
       drawings: [{ id: "paper-1", original: { url: "/media/t" }, cleaned: null, canRemove: true }],
     });
     expect(listPaperDrawings).toHaveBeenCalledWith({ db, actor: parentA }, media, "book-1");
+  });
+
+  it("retries image moderation on pictures still held that this actor may send, then lists again when one changed", async () => {
+    currentParent.mockResolvedValue(parentA);
+    listPaperDrawings
+      .mockResolvedValueOnce([{ ...view, awaitingModeration: ["asset-o", "asset-c"] }])
+      .mockResolvedValueOnce([{ ...view, original: { url: "/media/o", hidden: false } }]);
+    moderate.mockResolvedValueOnce("passed").mockResolvedValueOnce("held");
+    const result = await listPaperDrawingsAction({ bookId: "book-1" });
+    expect(moderate.mock.calls).toEqual([
+      [{ db, actor: parentA }, "asset-o"],
+      [{ db, actor: parentA }, "asset-c"],
+    ]);
+    expect(listPaperDrawings).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ ok: true, drawings: [{ original: { url: "/media/o" } }] });
+  });
+
+  it("lists once when moderation is off (no check ran)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    listPaperDrawings.mockResolvedValue([{ ...view, awaitingModeration: ["asset-o"] }]);
+    moderate.mockResolvedValue(null);
+    await listPaperDrawingsAction({ bookId: "book-1" });
+    expect(listPaperDrawings).toHaveBeenCalledTimes(1);
   });
 
   it("denied: signed out, and another family's book comes back generic", async () => {

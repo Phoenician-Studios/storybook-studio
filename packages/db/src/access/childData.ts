@@ -107,11 +107,15 @@ async function childView(ctx: AccessContext, profile: ChildProfileView): Promise
   const uploads = await ctx.db
     .select({ id: asset.id, kind: asset.kind, status: asset.status, createdAt: asset.createdAt, byteSize: asset.byteSize })
     .from(asset)
-    // What the child made, and the characters saved from their drawings by someone else (SS-75).
+    // What the child made, the characters saved from their drawings by someone else (SS-75), and
+    // the paper drawings a grown-up uploaded for them (SS-74).
     .where(
       and(
         eq(asset.familyId, familyId),
-        sql`(${asset.createdByChildProfileId} = ${id} OR ${asset.id} IN (SELECT asset_id FROM character WHERE family_id = ${familyId} AND child_profile_id = ${id}))`,
+        sql`(${asset.createdByChildProfileId} = ${id}
+          OR ${asset.id} IN (SELECT asset_id FROM character WHERE family_id = ${familyId} AND child_profile_id = ${id})
+          OR ${asset.id} IN (SELECT original_asset_id FROM paper_drawing WHERE family_id = ${familyId} AND child_profile_id = ${id} AND original_asset_id IS NOT NULL)
+          OR ${asset.id} IN (SELECT cleaned_asset_id FROM paper_drawing WHERE family_id = ${familyId} AND child_profile_id = ${id} AND cleaned_asset_id IS NOT NULL))`,
       ),
     )
     .orderBy(desc(asset.createdAt));
