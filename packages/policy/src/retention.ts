@@ -297,10 +297,28 @@ export interface RetentionRow {
 
 export const retentionSchedule: readonly RetentionRow[] = [
   {
+    // SS-74: the photo exactly as it arrived (with any location or camera
+    // details it carried). Processing keeps a copy without those details
+    // (the `paper_drawings` row) and deletes this one at once; the nightly
+    // `raw_uploads` rule deletes any left after 24 hours.
     id: "raw_uploads",
-    data: "Photos of paper drawings you upload",
+    data: "Photos of paper drawings you upload, as they arrived (with any location or camera details the photo carried)",
     keptFor: "Until the drawing is cleaned up",
     deletion: "Deleted within 24 hours of processing, or of processing failing",
+  },
+  {
+    // SS-74: what processing keeps of a photo of a paper drawing: the photo
+    // itself, upright and with every metadata block removed (EXIF, GPS
+    // location, XMP, comments), and the cleaned-up picture. Book `drawing`
+    // assets in R2, held until image moderation passes them. They go with
+    // the book, the child (`childAssets`) or the account, or when the parent
+    // or the uploader deletes them. INTERIM, pending attorney review.
+    id: "paper_drawings",
+    data: "Your child’s paper drawings from those photos: the photo without its location or camera details, and the tidied-up picture",
+    keptFor: "As long as the book, until your child or you remove it",
+    deletion: "Deleted with the book, with the child whose drawing it is, or with your account (also after 24 months with no grown-up sign-in). Pages it was put on keep it as part of their picture",
+    notEnforcedByJob:
+      "No period of its own: kept as long as the book. The rows and files go with the book (cascade), the child (childAssets in childDeletion.ts) and the family, or through deletePaperDrawing; leftover R2 objects go through the deleted-media rule.",
   },
   {
     id: "untouched_drafts",

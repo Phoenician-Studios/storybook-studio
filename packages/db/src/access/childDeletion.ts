@@ -79,6 +79,9 @@ export function childAssets(familyId: string, childProfileId: string): SQL {
   return sql`asset.family_id = ${familyId} AND (
     asset.created_by_child_profile_id = ${childProfileId}
     OR asset.id IN (SELECT asset_id FROM character WHERE family_id = ${familyId} AND child_profile_id = ${childProfileId})
+    OR asset.id IN (SELECT original_asset_id FROM paper_drawing WHERE family_id = ${familyId} AND child_profile_id = ${childProfileId} AND original_asset_id IS NOT NULL)
+    OR asset.id IN (SELECT cleaned_asset_id FROM paper_drawing WHERE family_id = ${familyId} AND child_profile_id = ${childProfileId} AND cleaned_asset_id IS NOT NULL)
+    OR asset.id IN (SELECT raw_asset_id FROM paper_drawing WHERE family_id = ${familyId} AND child_profile_id = ${childProfileId} AND raw_asset_id IS NOT NULL)
     OR asset.book_id IN ${childOnlyBooks(familyId, childProfileId)}
     OR asset.id IN (SELECT drawing_asset_id FROM page WHERE id IN ${pages} AND drawing_asset_id IS NOT NULL)
     OR asset.id IN (SELECT narration_asset_id FROM page WHERE id IN ${pages} AND narration_asset_id IS NOT NULL)

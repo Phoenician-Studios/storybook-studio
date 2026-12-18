@@ -58,6 +58,14 @@ export const flagDefinitions = {
       "Image moderation (Azure AI Content Safety) of uploads, drawings and AI images. Off sends no image to the vendor; images that must pass moderation stay hidden.",
     purpose: "rollout",
   },
+  // SS-74. Photo upload of paper drawings. Off by default and must stay off
+  // until upload-time hash matching (SS-108) is live: the interim legal
+  // positions say photo upload doesn't launch before it. Not an AI helper.
+  "paper-drawing-upload": {
+    description:
+      "Uploading photos or scans of paper drawings. Off hides \"Photo of paper\" and refuses new uploads; drawings already uploaded stay as they are.",
+    purpose: "rollout",
+  },
 } as const satisfies Readonly<Record<string, FlagDefinition>>;
 
 export type FlagKey = keyof typeof flagDefinitions;

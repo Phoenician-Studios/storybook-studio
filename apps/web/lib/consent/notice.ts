@@ -58,6 +58,11 @@ import { disclosures, retentionSchedule, type RetentionRow } from "@storybook-st
 // (characters saved to reuse across the family's books, kept until removed,
 // deleted with the child whose drawing it is or with the account).
 //
+// interim-16 (SS-74): photos of paper drawings. The photo as it arrived is
+// still deleted once processed; a copy without its location or camera
+// details, and the tidied-up picture, are now kept with the book (the
+// `paper_drawings` row).
+//
 // INTERIM, pending attorney review. The content follows the interim legal
 // positions (Confluence, "Interim legal positions (pre-attorney)", SS-112 and
 // SS-53) and the elements §312.4(c)(1) lists. It is still draft copy: counsel
@@ -97,7 +102,7 @@ const optionalRecipients = disclosures.filter((row) => row.class === "separate")
 const neverAllowed = disclosures.filter((row) => row.class === "prohibited").map((row) => row.notice);
 
 export const directNotice: DirectNotice = {
-  version: "direct-notice-2026-12-interim-15",
+  version: "direct-notice-2026-12-interim-16",
   draft: true,
   title: "Notice to parents: what we collect about your child, and why",
   intro:
@@ -108,7 +113,7 @@ export const directNotice: DirectNotice = {
       items: [
         "A nickname or first name, an age band (5–8 or 9–12) and a preset avatar. Never an email, surname, school, photo of your child or location.",
         "A picture password or PIN, stored only as a scrambled code we can’t read back.",
-        "The books your child makes: their words, drawings and any photos of paper drawings you upload. Uploaded photos are deleted once the drawing is cleaned up.",
+        "The books your child makes: their words, drawings and any photos of paper drawings you upload. We remove a photo’s hidden details (such as where it was taken) and keep the photo and a tidied-up copy with the book; the photo as it arrived is deleted once it is processed.",
         "Voice recordings only if you turn on narration, which you are asked about separately.",
       ],
     },

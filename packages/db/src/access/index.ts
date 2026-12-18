@@ -426,3 +426,22 @@ export {
   type CharacterUploadTicket,
   type CharacterView,
 } from "./characters";
+export {
+  createPaperDrawingUpload,
+  deletePaperDrawing,
+  listPaperDrawings,
+  maxPaperDrawingBytes,
+  maxPaperDrawingsPerBook,
+  PaperDrawingUploadsOffError,
+  paperDrawingUploadOpen,
+  processPaperDrawing,
+  type PaperDrawingProcessorFor,
+  type PaperDrawingUploadGate,
+  type ImageBytes,
+  type PaperDrawingPicture,
+  type PaperDrawingProcessor,
+  type PaperDrawingUploadTicket,
+  type PaperDrawingView,
+  type ProcessedPaperDrawing,
+} from "./paperDrawings";
+export { exifOrientation, sniffImageType, stripImageMetadata, UnreadableImageError, type Orientation, type StrippedImage } from "./media/imageMetadata";

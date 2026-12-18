@@ -1,5 +1,5 @@
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
-import { aiVersion, asset, book, page } from "../schema";
+import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { aiVersion, asset, book, page, paperDrawing } from "../schema";
 import { authorize } from "./authorize";
 import { creditFor } from "./credits";
 import { notOnLegalHold } from "./childDeletion";
@@ -53,6 +53,13 @@ export async function setPageDrawing(ctx: AccessContext, bucket: MediaBucket, pa
   // only through chooseAiVersion, next to the original (SS-86).
   const [aiOutput] = await ctx.db.select({ id: aiVersion.id }).from(aiVersion).where(eq(aiVersion.assetId, assetId));
   if (aiOutput) throw new InvalidInputError("assetId");
+  // SS-74: a paper drawing's files reach a page only by being drawn into its picture in the
+  // editor, once image moderation passed them; never as the page's picture directly.
+  const [paper] = await ctx.db
+    .select({ id: paperDrawing.id })
+    .from(paperDrawing)
+    .where(or(eq(paperDrawing.originalAssetId, assetId), eq(paperDrawing.cleanedAssetId, assetId), eq(paperDrawing.rawAssetId, assetId)));
+  if (paper) throw new InvalidInputError("assetId");
 
   const [current] = await ctx.db.select({ drawing: page.drawingAssetId }).from(page).where(eq(page.id, pageId));
   if (!current) throw new Error("Page disappeared after authorization");

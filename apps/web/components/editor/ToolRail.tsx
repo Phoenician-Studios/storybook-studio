@@ -81,11 +81,14 @@ export function ToolRail({
   color,
   onToolChange,
   onColorChange,
+  photoOfPaper,
 }: {
   tool: Tool;
   color: string;
   onToolChange: (tool: Tool) => void;
   onColorChange: (color: string) => void;
+  /** "Photo of paper" (SS-74): opens and closes the paper-drawing panel. Hidden without it. */
+  photoOfPaper?: { readonly open: boolean; readonly onToggle: () => void };
 }) {
   return (
     <nav aria-label="Drawing tools" className="flex w-[120px] flex-none flex-col gap-2 rounded-[20px] bg-white p-2.5">
@@ -106,6 +109,25 @@ export function ToolRail({
           </button>
         );
       })}
+      {photoOfPaper ? (
+        <button
+          type="button"
+          aria-expanded={photoOfPaper.open}
+          onClick={photoOfPaper.onToggle}
+          className={`flex h-[74px] flex-col items-center justify-center gap-1 rounded-[18px] text-[14px] font-bold text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+            photoOfPaper.open ? "border-[3px] border-teal bg-teal-soft text-teal" : "border-2 border-transparent bg-white"
+          }`}
+        >
+          {icon(
+            <>
+              <rect x="3" y="6" width="18" height="14" rx="3" />
+              <circle cx="12" cy="13" r="3.5" />
+              <path d="M9 6l1.5-2h3L15 6" />
+            </>,
+          )}
+          Photo of paper
+        </button>
+      ) : null}
       <div className="my-1 h-px bg-line" />
       <div role="radiogroup" aria-label="Color" className="grid grid-cols-2 justify-items-center gap-2">
         {crayonColors.map((c) => {

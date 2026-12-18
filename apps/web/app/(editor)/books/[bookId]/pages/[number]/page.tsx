@@ -6,6 +6,8 @@ import {
   getStoryPlan,
   getTurn,
   listCharacters,
+  listPaperDrawings,
+  paperDrawingUploadOpen,
   listPages,
   maxCharactersPerFamily,
   listTurnCandidates,
@@ -27,6 +29,7 @@ import { loadPageHistory } from "@/lib/editor/versionView";
 import { planToOutline } from "@/lib/planner/outline";
 import { plannerPlanFrom } from "@/lib/planner/plans";
 import { loadParentWritingHelpView } from "@/lib/parentWritingHelp/view";
+import { paperDrawingUploadsOpen } from "@/lib/paperDrawing/server";
 import { loadStoryCoachView } from "@/lib/storyCoach/view";
 
 export const metadata: Metadata = { title: "My book" };
@@ -94,6 +97,20 @@ export default async function BookPage({
     abilities.characters && abilities.illustrate
       ? (await listCharacters(ctx, media, bookId)).map(({ id, imageUrl, canRemove }) => ({ id, imageUrl, canRemove }))
       : null;
+  // Photos of paper drawings (SS-74), for whoever may change the picture: the book's uploads (no URL
+  // until image moderation passes a picture), and whether new ones are open for this family.
+  const paperDrawings = abilities.illustrate
+    ? {
+        initial: (await listPaperDrawings(ctx, media, bookId)).map((d) => ({
+          id: d.id,
+          original: { url: d.original.url },
+          cleaned: d.cleaned ? { url: d.cleaned.url } : null,
+          canRemove: d.canRemove,
+        })),
+        // The book's family decides, never a co-author's own (code-review, PR #88).
+        enabled: await paperDrawingUploadOpen(ctx, page.id, paperDrawingUploadsOpen),
+      }
+    : null;
   // Story Coach (SS-77): only for someone who writes here, at AI level Light or Full.
   const storyCoach = await loadStoryCoachView(ctx, page.id, abilities.write);
   // Parent-mode writing help (SS-80): only the family's parent, in a parent session, on a parent-mode book.
@@ -142,6 +159,7 @@ export default async function BookPage({
           canWrite: abilities.write,
           canDraw: abilities.illustrate,
           characters: characters ? { initial: characters, limit: maxCharactersPerFamily } : undefined,
+          paperDrawings: paperDrawings ?? undefined,
           aiPicture: shownVersion ? { imageUrl: shownVersion.imageUrl, label: shownVersion.label } : undefined,
           note,
           storyCoach,

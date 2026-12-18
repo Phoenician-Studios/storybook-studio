@@ -75,6 +75,12 @@ export interface Fill {
  */
 export interface CharacterItem extends Placed {
   readonly kind: "character";
+  /**
+   * Where the picture came from: the character library (the default), or a
+   * photo of a paper drawing (SS-74; then `characterId` is the paper
+   * drawing's ID). Either way it is baked into the page's PNG when saved.
+   */
+  readonly source?: "paper";
   readonly characterId: string;
   readonly image: CanvasImageSource;
   /** Height over width of the picture. */
