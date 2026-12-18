@@ -67,7 +67,20 @@ export function PageTextBox({
   const ignored = useRef(new Set<string>());
   const spellerRef = useRef(speller);
   const onChangeRef = useRef(onChange);
-  const [full, setFull] = useState(false);
+  // Two reasons for "This page is full", kept apart so one can't clear the other (SS-183):
+  // an edit was refused (the words that stayed fit, so a re-measure would hide it), or
+  // the text overflows after a layout change. A refusal lasts until the next accepted
+  // edit or until the layout really changes.
+  const [refused, setRefused] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const full = refused || overflowing;
+  const layout = `${box.width}x${box.height}@${pxPerIn}`;
+  const [refusalLayout, setRefusalLayout] = useState(layout);
+  if (layout !== refusalLayout) {
+    // Cleared in the render that changes the layout, so a refusal made after it stays.
+    setRefusalLayout(layout);
+    setRefused(false);
+  }
   const [flaggedCount, setFlaggedCount] = useState(0);
   const [hint, setHint] = useState<Hint | null>(null);
 
@@ -103,7 +116,7 @@ export function PageTextBox({
       FitToBox.configure({
         heightOf: (doc) => measurer.heightOf(doc),
         boxHeight: () => measurer.boxHeight(),
-        onRefused: () => setFull(true),
+        onRefused: () => setRefused(true),
       }),
     ],
     content: content ?? "",
@@ -112,7 +125,8 @@ export function PageTextBox({
       // Any edit can move or remove the word a hint points at: close it.
       setHint(null);
       setTapped(null);
-      setFull(!measurer.fits(e.state.doc));
+      setRefused(false);
+      setOverflowing(!measurer.fits(e.state.doc));
       onChangeRef.current(e.getJSON());
     },
   });
@@ -139,9 +153,10 @@ export function PageTextBox({
   // Switching to a smaller layout can leave text overflowing: say so, but keep every word.
   useEffect(() => {
     if (!editor) return;
-    const id = requestAnimationFrame(() => setFull(!measurer.fits(editor.state.doc)));
+    // Only the overflow state: a refusal stays shown, whenever this frame runs.
+    const id = requestAnimationFrame(() => setOverflowing(!measurer.fits(editor.state.doc)));
     return () => cancelAnimationFrame(id);
-  }, [editor, measurer, box.width, box.height, pxPerIn]);
+  }, [editor, measurer, layout]);
 
   const closeHint = () => {
     setHint(null);

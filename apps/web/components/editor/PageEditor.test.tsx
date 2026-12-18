@@ -184,18 +184,126 @@ describe("text stays inside the safe area", () => {
     });
   }
 
+  /**
+   * Holds animation frames until the test runs them, so the editor's re-measure
+   * runs exactly when the test says (SS-183), not whenever jsdom's timer fires.
+   */
+  function holdAnimationFrames(): { run: () => void } {
+    let next = 1;
+    const queued = new Map<number, FrameRequestCallback>();
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      const id = next++;
+      queued.set(id, callback);
+      return id;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+      queued.delete(id);
+    });
+    return {
+      run: () =>
+        act(() => {
+          const callbacks = [...queued.values()];
+          queued.clear();
+          for (const callback of callbacks) callback(performance.now());
+        }),
+    };
+  }
+
+  const FULL_NOTICE = /This page is full/;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("refuses an edit that would overflow, keeping the text and cursor as they were", async () => {
+    holdAnimationFrames();
     render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
     const editor = await editorOf();
     pretendBoxHolds(20);
 
-    editor.commands.insertContent("Pip peeked out.");
+    act(() => {
+      editor.commands.insertContent("Pip peeked out.");
+    });
     const cursor = editor.state.selection.from;
-    editor.commands.insertContent(" The night was dark.");
+    act(() => {
+      editor.commands.insertContent(" The night was dark.");
+    });
 
     expect(editor.getText()).toBe("Pip peeked out.");
     expect(editor.state.selection.from).toBe(cursor);
-    expect(await screen.findByText(/This page is full/)).toBeTruthy();
+    expect(screen.getByText(FULL_NOTICE)).toBeTruthy();
+    // The notice is in a live region, so screen readers announce it.
+    expect(screen.getByText(FULL_NOTICE).getAttribute("aria-live")).toBe("polite");
+  });
+
+  it("keeps the notice for a refused edit when the re-measure runs after it (SS-183)", async () => {
+    const frames = holdAnimationFrames();
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    const editor = await editorOf();
+    pretendBoxHolds(20);
+    act(() => {
+      editor.commands.insertContent("Pip peeked out.");
+    });
+
+    // The mount re-measure is still waiting for its frame when the edit is refused.
+    act(() => {
+      editor.commands.insertContent(" The night was dark.");
+    });
+    expect(screen.getByText(FULL_NOTICE)).toBeTruthy();
+
+    // The late frame measures the words that stayed, which fit: the notice must stay.
+    frames.run();
+    expect(editor.getText()).toBe("Pip peeked out.");
+    expect(screen.getByText(FULL_NOTICE)).toBeTruthy();
+  });
+
+  it("clears a refusal's notice on the next accepted edit", async () => {
+    const frames = holdAnimationFrames();
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    const editor = await editorOf();
+    frames.run();
+    pretendBoxHolds(20);
+    act(() => {
+      editor.commands.insertContent("Pip peeked out.");
+    });
+    act(() => {
+      editor.commands.insertContent(" The night was dark.");
+    });
+    expect(screen.getByText(FULL_NOTICE)).toBeTruthy();
+
+    act(() => {
+      editor.commands.deleteRange({ from: 1, to: 5 });
+    });
+    expect(editor.getText()).toBe("peeked out.");
+    expect(screen.queryByText(FULL_NOTICE)).toBeNull();
+  });
+
+  it("clears a refusal's notice when a new layout gives the words room, and shows it when they really overflow", async () => {
+    const frames = holdAnimationFrames();
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    const editor = await editorOf();
+    frames.run();
+    pretendBoxHolds(20);
+    act(() => {
+      editor.commands.insertContent("Pip peeked out.");
+    });
+    act(() => {
+      editor.commands.insertContent(" The night was dark.");
+    });
+    expect(screen.getByText(FULL_NOTICE)).toBeTruthy();
+
+    // A bigger text box: the refusal is stale and the words fit.
+    fireEvent.click(layoutButton("Words only"));
+    pretendBoxHolds(20);
+    frames.run();
+    expect(screen.queryByText(FULL_NOTICE)).toBeNull();
+
+    // A layout where the words don't fit: the overflow notice shows, every word kept.
+    fireEvent.click(layoutButton("Picture on top, words below"));
+    pretendBoxHolds(5);
+    frames.run();
+    expect(screen.getByText(FULL_NOTICE)).toBeTruthy();
+    expect(editor.getText()).toBe("Pip peeked out.");
   });
 
   it("refuses typing in the middle too, without moving anything", async () => {
