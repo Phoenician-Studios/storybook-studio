@@ -17,7 +17,7 @@
     "db:migrate:production": "wrangler d1 migrations apply DB --remote --env production",
     "smoke:staging": "node scripts/smoke-staging.mjs",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "lint": "eslint .",
+    "lint": "eslint . && node scripts/check-child-third-party.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
