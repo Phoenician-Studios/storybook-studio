@@ -79,7 +79,11 @@ describe("Turnstile pages", () => {
 
 describe("securityHeaderRules", () => {
   const childPaths = [
-    "/",
+    // The rest of the marketing group stays strict: only "/" has the waitlist form (SS-45).
+    "/privacy",
+    "/waitlist/confirm",
+    "/waitlist/leave",
+    "/account-deleted",
     "/kids",
     "/kids/home",
     "/kids/grown-up",

@@ -225,6 +225,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "retention.purgeDataExports": database,
   "retention.purgeBookPdfs": database,
   "retention.deleteEmailContacts": database,
+  "retention.purgeWaitlist": database,
 };
 
 export interface Retarget {

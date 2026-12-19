@@ -4,7 +4,7 @@ import { handleCron } from "../src/handlers/retention-cron";
 import { aiGatewayLogsEnforces } from "../src/handlers/ai-gateway-logs-cron";
 import { backupEnforces } from "../src/handlers/backup-cron";
 import { retentionJob } from "../src/messages";
-import { parentRecordSchedule, retentionSchedule, staffRetentionSchedule } from "@storybook-studio/policy";
+import { parentRecordSchedule, retentionSchedule, staffRetentionSchedule, waitlistRetentionSchedule } from "@storybook-studio/policy";
 import { env, fakeQueue, memoryLogger, retentionBody } from "./helpers";
 
 const job = retentionJob.parse(retentionBody());
@@ -49,6 +49,7 @@ describe("retention sweep", () => {
       "characters",
       "sign-in-records",
       "staff-auth-records",
+      "waitlist",
       "ai-quota-windows",
       "closed-accounts",
       "book-rooms",
@@ -123,8 +124,8 @@ describe("retention sweep", () => {
 describe("every retention row is enforced or says why (SS-115)", () => {
   const enforced = new Set([...retentionRules.flatMap((r) => r.enforces), ...backupEnforces, ...aiGatewayLogsEnforces]);
   // SS-171: the internal staff schedule's rows are held to the same rule,
-  // and SS-180 the parent record schedule's.
-  const rows = [...retentionSchedule, ...staffRetentionSchedule, ...parentRecordSchedule];
+  // SS-180 the parent record schedule's and SS-45 the waitlist's.
+  const rows = [...retentionSchedule, ...staffRetentionSchedule, ...parentRecordSchedule, ...waitlistRetentionSchedule];
   const rowIds = new Set(rows.map((row) => row.id));
 
   it.each(rows.map((row) => [row.id, row] as const))("%s", (_id, row) => {

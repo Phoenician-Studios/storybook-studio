@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+<defs><filter id="w" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="7"></feDisplacementMap></filter></defs>
+<rect width="400" height="400" fill="#FFFDF7"></rect>
+<g filter="url(#w)" stroke-linecap="round" stroke-linejoin="round">
+<g stroke="#27407A" stroke-width="9" opacity=".8" fill="none"><path d="M20 30 L380 26 M24 56 L150 52 M26 84 L120 82"></path><path d="M250 150 L380 148 M28 112 L96 110"></path></g>
+<circle cx="292" cy="96" r="50" fill="#F4B23E" stroke="#1E2740" stroke-width="5"></circle>
+<path d="M276 88 v8 M306 86 v8 M274 112 q18 14 36 -2" fill="none" stroke="#1E2740" stroke-width="5"></path>
+<g fill="#F4B23E" stroke="#1E2740" stroke-width="3"><path d="M70 150 l6 14 14 2 -10 10 3 15 -13 -8 -13 8 3 -15 -10 -10 14 -2z"></path><path d="M170 96 l4 10 10 1 -7 7 2 11 -9 -6 -9 6 2 -11 -7 -7 10 -1z"></path></g>
+<path d="M-10 336 Q200 232 410 330 V410 H-10Z" fill="#3E9C8F" stroke="#1E2740" stroke-width="5"></path>
+<path d="M40 372 l10 -22 M80 380 l8 -24 M320 372 l8 -22 M360 384 l6 -20 M250 380 l8 -20" stroke="#0B6E6A" stroke-width="6" fill="none"></path>
+<path d="M112 286 q-52 -8 -50 -58 q30 6 44 40" fill="#E8613C" stroke="#1E2740" stroke-width="5"></path>
+<path d="M64 232 q10 16 24 18" fill="none" stroke="#FFFDF7" stroke-width="9"></path>
+<ellipse cx="160" cy="278" rx="54" ry="32" fill="#E8613C" stroke="#1E2740" stroke-width="5"></ellipse>
+<path d="M132 304 v30 M158 308 v30 M188 302 v30" stroke="#1E2740" stroke-width="7" fill="none"></path>
+<path d="M190 208 l10 -34 22 26 M228 198 l26 -22 4 36" fill="#E8613C" stroke="#1E2740" stroke-width="5"></path>
+<path d="M186 236 q4 -36 40 -36 q34 0 62 40 q-36 26 -64 26 q-36 -2 -38 -30z" fill="#E8613C" stroke="#1E2740" stroke-width="5"></path>
+<circle cx="234" cy="226" r="5" fill="#1E2740"></circle><circle cx="286" cy="240" r="7" fill="#1E2740"></circle>
+<path d="M270 262 q30 -50 22 -114" fill="none" stroke="#1E2740" stroke-width="4" stroke-dasharray="2 9"></path>
+</g>
+</svg>

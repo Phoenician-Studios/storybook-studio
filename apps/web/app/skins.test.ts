@@ -80,3 +80,32 @@ describe("skins", () => {
     expect(contrast(grownUp.get("--color-focus") ?? "", ground)).toBeGreaterThanOrEqual(3);
   });
 });
+
+// SS-45: design B's marketing tokens (a serif and the sample-shelf colours)
+// are variables scoped to the marketing route group, on top of the grown-up
+// skin: not a third skin, and nothing a child-facing group can pick up.
+describe("the marketing tokens", () => {
+  const rules = [...css.matchAll(/^((?:\[data-[a-z-]+="[a-z-]+"\],?\s*)+)\{([^}]*)\}/gm)];
+  const marketing = rules.filter((rule) => (rule[2] ?? "").includes("--font-display"));
+
+  it("are set in one rule, for the marketing group only", () => {
+    expect(marketing).toHaveLength(1);
+    expect((marketing[0]?.[1] ?? "").trim()).toBe('[data-route-group="marketing"]');
+    const names = declarations(marketing[0]?.[2] ?? "").map(([name]) => name);
+    expect(names).toEqual(["--font-display", "--marketing-book-page", "--marketing-book-edge", "--marketing-book-spine"]);
+  });
+
+  it("change none of the skin variables: marketing pages keep the grown-up values", () => {
+    const names = declarations(marketing[0]?.[2] ?? "").map(([name]) => name);
+    for (const name of kid.keys()) expect(names).not.toContain(name);
+    expect(selectors).toContain("marketing");
+  });
+
+  it("use a self-hosted serif with system fallbacks, and the utility falls back to the inherited font elsewhere", () => {
+    const display = new Map(declarations(marketing[0]?.[2] ?? "")).get("--font-display") ?? "";
+    expect(display).toBe('"Newsreader Variable", Georgia, "Times New Roman", serif');
+    expect(css).toContain("font-family: var(--font-display, inherit);");
+    // No font service: globals.css names no other origin.
+    expect(css).not.toMatch(/https?:\/\//);
+  });
+});

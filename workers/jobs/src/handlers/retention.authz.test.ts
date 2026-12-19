@@ -21,6 +21,7 @@ import {
   retentionWarningsRule,
   signInRecordsRule,
   staffAuthRecordsRule,
+  waitlistRule,
   untouchedDraftsRule,
   createWithdrawalReminderRule,
   dataExportsRule,
@@ -534,6 +535,48 @@ describe("retention sweep: the SS-115 schedule rules", () => {
     const events = (await db.prepare("SELECT id FROM staff_auth_event WHERE id IN ('sev-old', 'sev-new')").bind().all()).results;
     expect(events).toEqual([{ id: "sev-new" }]);
     expect(staffAuthRecordsRule.enforces).toEqual(["staff_accounts", "staff_sessions", "staff_sign_in_audit", "staff_view_trail"]);
+  });
+
+  // SS-45: the waitlist rule, in the sweep, as the retention job. Synthetic addresses.
+  it("the waitlist rule deletes unconfirmed addresses after 7 days and confirmed ones after 24 months, and logs counts only", async () => {
+    const now = Date.now();
+    const entry = (id: string, createdAgoDays: number, confirmedAgoDays: number | null) =>
+      exec(
+        "INSERT INTO waitlist_entry (id, email, adult_attested_at, created_at, confirmed_at, confirm_token_hash, confirm_expires_at, email_window_started_at) VALUES (?, ?, ?, ?, ?, 'synthetic-hash', ?, ?)",
+        id, `${id}@example.test`, now - createdAgoDays * day, now - createdAgoDays * day, confirmedAgoDays === null ? null : now - confirmedAgoDays * day, now - createdAgoDays * day + day, now - createdAgoDays * day,
+      );
+    await entry("wl-new", 0, null);
+    await entry("wl-unconfirmed-old", 8, null);
+    await entry("wl-confirmed", 100, 99);
+    await entry("wl-confirmed-old", 732, 731);
+    const log = memoryLogger();
+    await createRetentionHandler([waitlistRule])(job, { env: env(), log, attempt: 1 });
+    expect((await db.prepare("SELECT id, confirm_token_hash FROM waitlist_entry ORDER BY id").bind().all()).results).toEqual([
+      { id: "wl-confirmed", confirm_token_hash: null },
+      { id: "wl-new", confirm_token_hash: "synthetic-hash" },
+    ]);
+    expect(log.entries.find((e) => e.event === "retention.waitlist")).toMatchObject({ level: "info", fields: { unconfirmed: 1, expired: 1, linksCleared: 1 } });
+    expect(JSON.stringify(log.entries)).not.toContain("example.test");
+    expect(waitlistRule.enforces).toEqual(["waitlist"]);
+    await exec("DELETE FROM waitlist_entry");
+  });
+
+  it("denied: the waitlist purge run as the backup job, the print job or a parent deletes nothing", async () => {
+    const now = Date.now();
+    await exec(
+      "INSERT INTO waitlist_entry (id, email, adult_attested_at, created_at, email_window_started_at) VALUES ('wl-denied', 'wl-denied@example.test', ?, ?, ?)",
+      now - 30 * day, now - 30 * day, now - 30 * day,
+    );
+    // The denial's audit row is filed under the parent's family, so it has to exist.
+    await exec("INSERT INTO family (id, legal_hold, created_at, updated_at) VALUES ('fam-wl', 0, 0, 0)");
+    const { createDatabase, purgeWaitlist } = await import("@storybook-studio/db/access");
+    const d1 = createDatabase(db as never);
+    await expect(purgeWaitlist({ db: d1, actor: { kind: "system", job: "backup" } })).rejects.toMatchObject({ reason: "system_not_allowed" });
+    await expect(purgeWaitlist({ db: d1, actor: { kind: "system", job: "print" } })).rejects.toMatchObject({ reason: "system_not_allowed" });
+    await expect(purgeWaitlist({ db: d1, actor: { kind: "parent", parentUserId: "parent-wl", familyId: "fam-wl", grownUpPinVerified: true } })).rejects.toMatchObject({ reason: "system_only" });
+    expect((await db.prepare("SELECT id FROM waitlist_entry").bind().all()).results).toEqual([{ id: "wl-denied" }]);
+    await createRetentionHandler([waitlistRule])(job, { env: env(), log: memoryLogger(), attempt: 1 });
+    expect((await db.prepare("SELECT id FROM waitlist_entry").bind().all()).results).toEqual([]);
   });
 
   // SS-190: the god view trail, in the same rule: views whose staff session

@@ -859,6 +859,15 @@ const expected: { readonly [A in Action]: Row } = {
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
     staffView: "view_only", staffViewChild: "view_only",
   },
+  // The waitlist (SS-45): the retention job only. No action reads the list.
+  "retention.purgeWaitlist": {
+    parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
+    child: "system_only", sibling: "system_only", childNoVpc: "system_only",
+    coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
+    otherParent: "system_only", otherChild: "system_only",
+    staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
+  },
 };
 
 describe("exhaustive authorization matrix: every action × subject", () => {

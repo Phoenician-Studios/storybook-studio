@@ -449,6 +449,8 @@ export const rules: Rules = {
   "retention.purgeBookPdfs": retentionJobOnly,
   // Parents' contacts at the email provider (SS-180): only the nightly retention job deletes them.
   "retention.deleteEmailContacts": retentionJobOnly,
+  // The waitlist (SS-45): only the nightly retention job deletes addresses past their period.
+  "retention.purgeWaitlist": retentionJobOnly,
 
   // The live editing room (SS-121). Joining follows reading the book (the
   // family bookshelf, invited co-authors), editing follows working on it.

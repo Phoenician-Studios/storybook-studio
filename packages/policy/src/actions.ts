@@ -422,6 +422,13 @@ export interface ActionResourceMap {
    * retention job only.
    */
   "retention.deleteEmailContacts": DatabaseResource;
+  /**
+   * Delete waitlist addresses past their period (SS-45): never confirmed
+   * after 7 days, confirmed 24 months ago, and confirmation links that ran
+   * out. Parents' addresses only, no family data. The retention job only.
+   * Nobody, staff included, has an action that reads the list.
+   */
+  "retention.purgeWaitlist": DatabaseResource;
 }
 
 export type Action = keyof ActionResourceMap;
@@ -529,6 +536,7 @@ const actionList = {
   "retention.purgeDataExports": true,
   "retention.purgeBookPdfs": true,
   "retention.deleteEmailContacts": true,
+  "retention.purgeWaitlist": true,
 } satisfies Record<Action, true>;
 
 /** All actions, for tests and audit metadata. */

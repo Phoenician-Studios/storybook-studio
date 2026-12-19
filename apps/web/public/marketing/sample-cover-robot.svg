@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+<defs><filter id="w" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="23"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="7"></feDisplacementMap></filter></defs>
+<rect width="400" height="400" fill="#FFFDF7"></rect>
+<g filter="url(#w)" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-10 350 H410 V410 H-10Z" fill="#F4B23E" stroke="#1E2740" stroke-width="5"></path>
+<path d="M200 70 v-36" stroke="#1E2740" stroke-width="6" fill="none"></path><circle cx="200" cy="28" r="12" fill="#E8613C" stroke="#1E2740" stroke-width="5"></circle>
+<rect x="134" y="70" width="132" height="96" rx="10" fill="#9AD0E8" stroke="#1E2740" stroke-width="6"></rect>
+<circle cx="172" cy="108" r="14" fill="#FFFDF7" stroke="#1E2740" stroke-width="5"></circle><circle cx="228" cy="108" r="14" fill="#FFFDF7" stroke="#1E2740" stroke-width="5"></circle>
+<circle cx="174" cy="110" r="5" fill="#1E2740"></circle><circle cx="230" cy="110" r="5" fill="#1E2740"></circle>
+<path d="M168 140 h64 M184 134 v12 M200 134 v12 M216 134 v12" stroke="#1E2740" stroke-width="5" fill="none"></path>
+<rect x="112" y="180" width="176" height="128" rx="8" fill="#B79CE8" stroke="#1E2740" stroke-width="6"></rect>
+<rect x="150" y="206" width="100" height="56" fill="#FFFDF7" stroke="#1E2740" stroke-width="5"></rect>
+<circle cx="172" cy="286" r="8" fill="#E8613C" stroke="#1E2740" stroke-width="4"></circle><circle cx="200" cy="286" r="8" fill="#F4B23E" stroke="#1E2740" stroke-width="4"></circle><circle cx="228" cy="286" r="8" fill="#3E9C8F" stroke="#1E2740" stroke-width="4"></circle>
+<path d="M112 210 l-56 30 M288 210 l60 -40" stroke="#1E2740" stroke-width="8" fill="none"></path>
+<path d="M150 308 v44 M250 308 v44 M128 354 h44 M228 354 h44" stroke="#1E2740" stroke-width="8" fill="none"></path>
+<path d="M338 132 h30 v52 q18 4 18 20 q0 14 -18 14 h-30z" fill="#FFFDF7" stroke="#1E2740" stroke-width="5"></path>
+<path d="M338 148 h30 M338 166 h30" stroke="#E8613C" stroke-width="8" fill="none"></path>
+<path d="M170 224 l12 20 M190 222 l10 24 M214 224 l-4 22 M232 222 l-8 22" stroke="#E8613C" stroke-width="5" fill="none"></path>
+</g>
+</svg>

@@ -582,6 +582,12 @@ const cases: Case[] = [
   c("retention.deleteEmailContacts", admin, database, "system_only", "staff"),
   c("retention.deleteEmailContacts", backupJob, database, "system_not_allowed", "the backup job"),
   c("retention.deleteEmailContacts", printJob, database, "system_not_allowed", "the print job"),
+  // The waitlist (SS-45): only the retention job deletes addresses, and no action reads the list.
+  c("retention.purgeWaitlist", retentionJob, database, true, "the retention job"),
+  c("retention.purgeWaitlist", parentAWithPin, database, "system_only", "a parent, even with the PIN"),
+  c("retention.purgeWaitlist", admin, database, "system_only", "staff"),
+  c("retention.purgeWaitlist", backupJob, database, "system_not_allowed", "the backup job"),
+  c("retention.purgeWaitlist", printJob, database, "system_not_allowed", "the print job"),
 
   // Print rendering (SS-97): the print job only, and only while the family has VPC.
   c("printJob.render", printJob, bookA, true, "the print job, family with VPC"),
@@ -652,7 +658,7 @@ describe("authorization matrix", () => {
   ];
   // Legal holds (SS-167): family-scoped but staff-only, so other families get staff_only too.
   const staffOnly: readonly Action[] = ["legalHold.read", "legalHold.set", "legalHold.clear", "staffView.start"];
-  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions", "retention.purgeStaffAuth", "staffArea.enter", "legalHold.list", "legalHold.purgeRecords", "retention.purgeDataExports", "retention.purgeBookPdfs", "retention.deleteEmailContacts", "bookRoom.purge"];
+  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions", "retention.purgeStaffAuth", "staffArea.enter", "legalHold.list", "legalHold.purgeRecords", "retention.purgeDataExports", "retention.purgeBookPdfs", "retention.deleteEmailContacts", "retention.purgeWaitlist", "bookRoom.purge"];
   const familyScoped = actions.filter((a) => !notFamilyScoped.includes(a) && !jobOnly.includes(a) && !staffOnly.includes(a));
 
   // The god view (SS-190): every action outside staffViewActions is denied

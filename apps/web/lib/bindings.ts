@@ -69,6 +69,12 @@ export interface Bindings {
    * (secrets). Never log these.
    */
   readonly emailSettings: Readonly<Record<string, unknown>>;
+  /**
+   * Raw settings for the waitlist (SS-45), validated by parseWaitlistConfig:
+   * APP_ENV, APP_URL and WAITLIST_OPEN (vars) and TURNSTILE_SECRET_KEY
+   * (secret). Never log these.
+   */
+  readonly waitlistSettings: Readonly<Record<string, unknown>>;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -143,6 +149,12 @@ export async function getBindings(): Promise<Bindings> {
       APP_ENV: raw.APP_ENV,
       PLUNK_SECRET_KEY: raw.PLUNK_SECRET_KEY,
       EMAIL_FROM: raw.EMAIL_FROM,
+    },
+    waitlistSettings: {
+      APP_ENV: raw.APP_ENV,
+      APP_URL: raw.APP_URL,
+      TURNSTILE_SECRET_KEY: raw.TURNSTILE_SECRET_KEY,
+      WAITLIST_OPEN: raw.WAITLIST_OPEN,
     },
     turnstileSiteKey: typeof raw.TURNSTILE_SITE_KEY === "string" && raw.TURNSTILE_SITE_KEY !== "" ? raw.TURNSTILE_SITE_KEY : undefined,
   };
