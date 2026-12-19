@@ -1,3 +1,4 @@
+import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { aiUseFeatures, aiUseLog } from "../schema";
 import { authorize } from "./authorize";
@@ -61,6 +62,8 @@ export async function recordAiUse(ctx: AccessContext, input: NewAiUse): Promise<
   const child = ctx.actor.kind === "child" ? ctx.actor.childProfileId : null;
   // Parent-mode writing help (SS-80) is never a child's: a row claiming it for one is refused.
   if (feature === "parent_writing_help" && child !== null) throw new InvalidInputError("feature");
+  // An accepted suggestion (SS-78) is only ever written by `recordWordHelperAccepted`, which checks there was one to accept.
+  if (feature === "word_helper_accepted") throw new InvalidInputError("feature");
   await ctx.db.insert(aiUseLog).values({
     familyId: resource.book.family.familyId,
     bookId: resource.book.bookId,
@@ -70,6 +73,88 @@ export async function recordAiUse(ctx: AccessContext, input: NewAiUse): Promise<
     feature,
     provider,
     model,
+    occurredAt,
+  });
+}
+
+/**
+ * How long after a word helper call its suggestions can still be accepted
+ * (SS-78). The suggestions live only on the open editor's screen; half an
+ * hour is longer than a child looks at three words.
+ */
+export const wordHelperAcceptWindowMs = 30 * 60 * 1000;
+
+/** Suggestions one word helper call can offer at most (packages/ai `maxWordSuggestions`; a test in apps/web keeps the two in step). */
+export const wordHelperSuggestionsPerCall = 3;
+
+const acceptedSchema = z
+  .object({
+    pageId: opaqueId,
+    occurredAt: z.date().refine((d) => !Number.isNaN(d.getTime())),
+  })
+  .strict();
+
+export interface NewWordHelperAccept {
+  readonly pageId: string;
+  readonly occurredAt: Date;
+}
+
+/**
+ * Log that the actor tapped "Use" on a word helper suggestion on `pageId`
+ * (SS-78: accepted suggestions are logged in the per-book AI-use log):
+ * feature `word_helper_accepted`, the page, the provider and model that made
+ * the suggestion, the time and who. Never the words.
+ *
+ * Authorized as `aiUse.record` on the page, like every AI-use row (may
+ * change the page, VPC, the family's `ai_features` consent). The row can
+ * only follow a real suggestion: the same person (the same child, or a
+ * grown-up) must have a `word_helper` call logged on this page within
+ * `wordHelperAcceptWindowMs`, and no more acceptances than those calls could
+ * have offered. Otherwise `InvalidInputError("suggestion")` and nothing is
+ * written. The provider and model are copied from that call, never taken
+ * from the caller.
+ */
+export async function recordWordHelperAccepted(ctx: AccessContext, input: NewWordHelperAccept): Promise<void> {
+  const parsed = acceptedSchema.safeParse(input);
+  if (!parsed.success) throw new InvalidInputError(String(parsed.error.issues[0]?.path[0] ?? "input"));
+  const { pageId, occurredAt } = parsed.data;
+
+  const resource = await loadPageResource(ctx.db, pageId);
+  await authorize(ctx, "aiUse.record", resource, { type: "page", id: pageId });
+  if (resource === null) throw new Error("authorize() lets a missing page through");
+
+  const child = ctx.actor.kind === "child" ? ctx.actor.childProfileId : null;
+  const since = new Date(occurredAt.getTime() - wordHelperAcceptWindowMs);
+  const sameActorHere = and(
+    eq(aiUseLog.pageId, pageId),
+    eq(aiUseLog.actorType, child === null ? "parent" : "child"),
+    child === null ? isNull(aiUseLog.childProfileId) : eq(aiUseLog.childProfileId, child),
+    gte(aiUseLog.occurredAt, since),
+    lte(aiUseLog.occurredAt, occurredAt),
+  );
+  const calls = await ctx.db
+    .select({ provider: aiUseLog.provider, model: aiUseLog.model })
+    .from(aiUseLog)
+    .where(and(sameActorHere, eq(aiUseLog.feature, "word_helper")))
+    .orderBy(desc(aiUseLog.occurredAt))
+    .limit(50);
+  const latest = calls[0];
+  if (latest === undefined) throw new InvalidInputError("suggestion");
+  const [accepted] = await ctx.db
+    .select({ count: sql<number>`count(*)` })
+    .from(aiUseLog)
+    .where(and(sameActorHere, eq(aiUseLog.feature, "word_helper_accepted")));
+  if ((accepted?.count ?? 0) >= calls.length * wordHelperSuggestionsPerCall) throw new InvalidInputError("suggestion");
+
+  await ctx.db.insert(aiUseLog).values({
+    familyId: resource.book.family.familyId,
+    bookId: resource.book.bookId,
+    pageId,
+    actorType: child === null ? "parent" : "child",
+    childProfileId: child,
+    feature: "word_helper_accepted",
+    provider: latest.provider,
+    model: latest.model,
     occurredAt,
   });
 }

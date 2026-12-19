@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { Editor } from "@tiptap/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadTestSpeller } from "@/lib/editor/test-speller";
-import { appendPageWords, flushPendingSaves, lockPageWords, replacePageWords } from "@/lib/editor/pendingSaves";
+import { appendPageWords, flushPendingSaves, lockPageWords, replacePageWords, swapPageWord } from "@/lib/editor/pendingSaves";
 import { PageEditor } from "./PageEditor";
 import { editorAttributes } from "./PageTextBox";
 
@@ -258,6 +258,22 @@ describe("text stays inside the safe area", () => {
     });
     expect(taken).toBe(true);
     expect(editor.getText()).toBe("Pip peeked out. Hi.");
+  });
+
+  it("refuses a word-helper swap that wouldn't fit the page, and leaves the words as they were", async () => {
+    holdAnimationFrames();
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" />);
+    const editor = await editorOf();
+    pretendBoxHolds(20);
+    act(() => {
+      editor.commands.insertContent("Pip was big.");
+    });
+    let changed = true;
+    act(() => {
+      changed = swapPageWord("page-1", "big", "extraordinary");
+    });
+    expect(changed).toBe(false);
+    expect(editor.getText()).toBe("Pip was big.");
   });
 
   it("keeps the notice for a refused edit when the re-measure runs after it (SS-183)", async () => {
@@ -657,6 +673,48 @@ describe("finishing saves before a suggestion replaces the words (SS-90)", () =>
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(onSaveText).not.toHaveBeenCalled();
+  });
+
+  it("swaps one word for the word helper (SS-78) as the child's own edit: only the first whole word, saved by the autosave, undone with undo", async () => {
+    const onSaveText = vi.fn(async () => ({ personalInfo: false }));
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" initialText="The nite was dark. A dark nite." onSaveText={onSaveText} saveDelayMs={10} />);
+    const editor = await editorOf();
+    let changed = false;
+    await act(async () => {
+      changed = swapPageWord("page-1", "nite", "night");
+    });
+    expect(changed).toBe(true);
+    expect(editor.getText()).toBe("The night was dark. A dark nite.");
+    await waitFor(() => expect(onSaveText).toHaveBeenCalledWith("The night was dark. A dark nite."));
+    act(() => {
+      editor.commands.undo();
+    });
+    expect(editor.getText()).toBe("The nite was dark. A dark nite.");
+  });
+
+  it("changes nothing for the word helper when the word isn't on the page, is only part of a longer word, or the page isn't this person's", async () => {
+    const onSaveText = vi.fn(async () => ({ personalInfo: false }));
+    const first = render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" initialText="The bigger dragon." onSaveText={onSaveText} saveDelayMs={10} />);
+    const editor = await editorOf();
+    let changed = true;
+    await act(async () => {
+      changed = swapPageWord("page-1", "big", "huge") || swapPageWord("page-1", "castle", "fortress") || swapPageWord("page-2", "bigger", "huger");
+    });
+    expect(changed).toBe(false);
+    expect(editor.getText()).toBe("The bigger dragon.");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(onSaveText).not.toHaveBeenCalled();
+    first.unmount();
+
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" initialText="The bigger dragon." canWrite={false} />);
+    await editorOf();
+    await act(async () => {
+      changed = swapPageWord("page-1", "bigger", "huger");
+    });
+    expect(changed).toBe(false);
+    expect((await textbox()).textContent).toBe("The bigger dragon.");
   });
 
   it("refuses dictated words on a page this person can't write", async () => {

@@ -18,6 +18,9 @@ import { WordHelper } from "./WordHelper";
 /** Adds words after the text box's words as an edit; false when it can't (read only, too long, or they don't fit the box). */
 export type AppendToTextBox = (words: string) => boolean;
 
+/** Swaps the first whole-word `from` for `to` as an edit; false when nothing changed (read only, the word is gone, or it doesn't fit). */
+export type SwapInTextBox = (from: string, to: string) => boolean;
+
 const SPELLCHECK_DELAY_MS = 400;
 
 /**
@@ -55,6 +58,7 @@ export function PageTextBox({
   speller,
   readOnly = false,
   appendRef,
+  swapRef,
 }: {
   /** The layout's text box, in inches from the page's bleed edge. */
   box: Box;
@@ -70,6 +74,12 @@ export function PageTextBox({
    * it refuses typing that wouldn't fit (Codex, PR #92).
    */
   appendRef?: RefObject<AppendToTextBox | null>;
+  /**
+   * Filled with this box's word swapper (the word helper, SS-78). Called
+   * only from the child's tap on "Use": the swap is an ordinary edit, so the
+   * fit-to-box guard can refuse it and undo takes it back.
+   */
+  swapRef?: RefObject<SwapInTextBox | null>;
 }) {
   const [measurer] = useState(() => new TextMeasurer());
   const frame = useRef<HTMLDivElement>(null);
@@ -179,6 +189,23 @@ export function PageTextBox({
       appendRef.current = null;
     };
   }, [appendRef, editor, readOnly]);
+
+  useEffect(() => {
+    if (!swapRef) return;
+    swapRef.current = (from, to) => {
+      if (!editor || editor.isDestroyed || readOnly) return false;
+      const before = editor.state.doc;
+      const target = misspellingsInDoc(before, new Set([from]))[0];
+      if (target === undefined) return false;
+      if (before.textBetween(0, before.content.size, "\n").length - from.length + to.length > maxPageTextLength) return false;
+      editor.chain().insertContentAt({ from: target.from, to: target.to }, to).run();
+      // The fit-to-box guard drops an edit that wouldn't fit: then nothing changed.
+      return !editor.state.doc.eq(before);
+    };
+    return () => {
+      swapRef.current = null;
+    };
+  }, [swapRef, editor, readOnly]);
 
   // Switching to a smaller layout can leave text overflowing: say so, but keep every word.
   useEffect(() => {

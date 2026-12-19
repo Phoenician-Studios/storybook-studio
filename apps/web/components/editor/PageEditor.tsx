@@ -16,9 +16,10 @@ import {
   type StickerKind,
   type Tool,
 } from "@/lib/drawing/types";
-import { registerPendingSave, registerWordsAppender, registerWordsLock, registerWordsReplacer } from "@/lib/editor/pendingSaves";
+import { registerPendingSave, registerWordSwapper, registerWordsAppender, registerWordsLock, registerWordsReplacer } from "@/lib/editor/pendingSaves";
 import { appendWords, maxPageTextLength } from "@/lib/voice/wav";
 import { plainText } from "@/lib/editor/plainText";
+import { swapFirstWord } from "@/lib/editor/spelling";
 import type { Speller } from "@/lib/editor/speller";
 import { AiPictureOverlay } from "@/components/ai/AiPictureOverlay";
 import type { AiLabelView } from "@/components/ai/types";
@@ -32,7 +33,7 @@ import { loadSavedPicture, useDrawingAutosave, type SaveDrawing } from "./useDra
 import { textToContent } from "@/lib/editor/plainText";
 import { LayersPanel } from "./LayersPanel";
 import { LayoutPicker } from "./LayoutPicker";
-import { PageTextBox, type AppendToTextBox } from "./PageTextBox";
+import { PageTextBox, type AppendToTextBox, type SwapInTextBox } from "./PageTextBox";
 import { PersonalInfoPrompt } from "./PersonalInfoPrompt";
 import { PlacePanel } from "./PlacePanel";
 import { crayonColors, ToolRail } from "./ToolRail";
@@ -176,6 +177,7 @@ export function PageEditor({
   const wordsLockedRef = useRef(wordsLocked);
   // The open text box's appender (SS-72), filled by PageTextBox.
   const textBoxAppend = useRef<AppendToTextBox | null>(null);
+  const textBoxSwap = useRef<SwapInTextBox | null>(null);
   // The words now, for voice typing's appender, which must answer at once (SS-72).
   const contentRef = useRef(content);
   useEffect(() => {
@@ -326,11 +328,30 @@ export function PageEditor({
       setTextVersion((v) => v + 1);
       return true;
     });
+    // The word helper (SS-78): one word swapped for another, only when the
+    // child taps "Use". It joins the page as a change the child made, so the
+    // usual autosave sends it.
+    const unregisterSwap = registerWordSwapper(pageId, (from, to) => {
+      if (!canWriteRef.current || wordsLockedRef.current) return false;
+      // The text box takes it as an edit, through its fit-to-box guard.
+      const box = textBoxSwap.current;
+      if (box) return box(from, to);
+      // A layout with no words on show: the swap is kept for a layout with words, as typed words are.
+      const was = contentRef.current;
+      const swapped = was === undefined ? null : swapFirstWord(plainText(was), from, to);
+      if (swapped === null || swapped.length > maxPageTextLength) return false;
+      const next = textToContent(swapped);
+      contentRef.current = next;
+      setContent(next);
+      setTextVersion((v) => v + 1);
+      return true;
+    });
     return () => {
       unregister();
       unregisterWords();
       unregisterLock();
       unregisterAppend();
+      unregisterSwap();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", sendWaiting);
       sendWaiting();
@@ -695,6 +716,7 @@ export function PageEditor({
                   speller={speller}
                   readOnly={!canWrite || wordsLocked}
                   appendRef={textBoxAppend}
+                  swapRef={textBoxSwap}
                 />
               </div>
             </div>

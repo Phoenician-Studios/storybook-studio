@@ -17,7 +17,7 @@
 // in BYOK-only mode, so keys are stored in AI Gateway itself once terms are
 // signed (docs/ai-gateway.md).
 
-export const aiProviderIds = ["anthropic", "openai", "google-vertex-ai", "elevenlabs", "azure-content-safety", "azure-speech"] as const;
+export const aiProviderIds = ["anthropic", "openai", "google-vertex-ai", "elevenlabs", "azure-content-safety", "azure-speech", "azure-speech-tts"] as const;
 export type AiProviderId = (typeof aiProviderIds)[number];
 
 export interface VendorTerms {
@@ -113,6 +113,31 @@ export const vendorTerms: Readonly<Record<AiProviderId, VendorTerms>> = {
     gatewaySegment: "custom-azure-speech",
     requestHeaders: {},
     use: "Voice typing: real-time speech-to-text of a child's dictation (Azure AI Speech), never batch transcription",
+    noTraining: false,
+    minimalRetention: false,
+    minorsPermitted: false,
+    signedOn: null,
+  },
+  // SS-78: read-back ("Hear my page"), Azure AI Speech's real-time
+  // text-to-speech only (the user's choice, 2026-12-18, Jira SS-78): the same
+  // Microsoft resource and agreement as voice typing above. It has its own
+  // entry because it is a different use (the page's words go out and audio
+  // comes back) reached at a different address: the resource's text-to-speech
+  // endpoint is a second AI Gateway custom provider, with the base URL and
+  // the key (BYOK) in the gateway. So each use is recorded and switched on
+  // by itself. Only the real-time synthesis path with a stock neural voice
+  // is ever called (readAloud/azure.ts): never batch synthesis, long audio or
+  // a custom voice, which keep text or audio at the vendor. Still open, so
+  // it stays unsigned and off: the Speech resource in a US region with
+  // Microsoft's data agreement confirmed to cover it, the terms confirmed to
+  // rule out training on and keeping the text and to allow use with children
+  // (Legal Workplan §2.4, §2.8), and this entry recorded as signed.
+  "azure-speech-tts": {
+    gatewaySegment: "custom-azure-speech-tts",
+    // What the synthesis API needs besides the body: the audio format and a
+    // client name. Never a key.
+    requestHeaders: { "x-microsoft-outputformat": "audio-24khz-48kbitrate-mono-mp3", "user-agent": "storybook-studio" },
+    use: "Read-back: real-time text-to-speech of a page's own words (Azure AI Speech), never batch synthesis or a custom voice",
     noTraining: false,
     minimalRetention: false,
     minorsPermitted: false,

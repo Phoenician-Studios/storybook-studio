@@ -73,9 +73,16 @@ export type ModerationVerdict =
   /** The output couldn't be checked (no moderator for it, too long...): withheld. A fixed category name, safe to log. */
   | { readonly decision: "block"; readonly category: string };
 
-/** Checks AI output before anyone sees it (product plan §6). */
+/** The child's own input a call started from, as the client validated it. */
+export type AiSourceInput = { readonly kind: "text"; readonly text: string } | { readonly kind: "drawing"; readonly assetId: string };
+
+/**
+ * Checks AI output before anyone sees it (product plan §6). `source` is the
+ * child's own input the call started from: read-back's audio (SS-78) says
+ * exactly those words, so they are what its moderator checks.
+ */
 export interface AiModerator {
-  moderate(output: AiOutputContent, context: AiCallContext): Promise<ModerationVerdict>;
+  moderate(output: AiOutputContent, context: AiCallContext, source?: AiSourceInput): Promise<ModerationVerdict>;
 }
 
 /** One moderation flag for the admin review queue (SS-110): the category, feature, page and time. Never content. */

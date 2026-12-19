@@ -1,7 +1,17 @@
 import type { Actor, SystemActor } from "@storybook-studio/policy";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { AccessDeniedError, InvalidInputError, recordAiUse, type AccessContext, type Database, type NewAiUse } from "../../src/access";
+import {
+  AccessDeniedError,
+  InvalidInputError,
+  recordAiUse,
+  recordWordHelperAccepted,
+  wordHelperAcceptWindowMs,
+  wordHelperSuggestionsPerCall,
+  type AccessContext,
+  type Database,
+  type NewAiUse,
+} from "../../src/access";
 import { aiUseLog, auditLog, book, childProfile, contributor, family, page } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, ids, revoke, seed } from "./seed";
@@ -167,5 +177,111 @@ describe("recordAiUse: deletion (retention row ai_use_log)", () => {
     expect(await left()).toEqual(["p-u3"]);
     await db.delete(family).where(eq(family.id, "fam-u"));
     expect(await left()).toEqual([]);
+  });
+});
+
+describe("recordWordHelperAccepted (SS-78): an accepted suggestion in the per-book AI-use log", () => {
+  const callAt = new Date(at.getTime() - 60_000);
+  const helperCall = (overrides: Partial<NewAiUse> = {}) => use(ids.childPage, { feature: "word_helper", model: "synthetic-word-model", occurredAt: callAt, ...overrides });
+  const acceptedRows = async (pageId: string) => (await rowsFor(pageId)).filter((r) => r.feature === "word_helper_accepted");
+
+  it("logs the child's tap after their own word helper call: feature, page, the call's provider and model, time, which child; never words", async () => {
+    await recordAiUse(as(actors.childA), helperCall());
+    await recordWordHelperAccepted(as(actors.childA), { pageId: ids.childPage, occurredAt: at });
+    const rows = await acceptedRows(ids.childPage);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      familyId: ids.famA,
+      bookId: ids.bookA,
+      pageId: ids.childPage,
+      actorType: "child",
+      childProfileId: ids.childA,
+      feature: "word_helper_accepted",
+      provider: "anthropic",
+      model: "synthetic-word-model",
+      occurredAt: at,
+    });
+    expect(JSON.stringify(rows)).not.toContain("Synthetic child text");
+  });
+
+  it("logs a parent's tap after the parent's call, and an invited co-author's on their own page", async () => {
+    await recordAiUse(as(actors.parentA), helperCall());
+    await recordWordHelperAccepted(as(actors.parentA), { pageId: ids.childPage, occurredAt: at });
+    expect(await acceptedRows(ids.childPage)).toMatchObject([{ actorType: "parent", childProfileId: null }]);
+    await recordAiUse(as(actors.coAuthorB), helperCall({ pageId: ids.coAuthorPage }));
+    await recordWordHelperAccepted(as(actors.coAuthorB), { pageId: ids.coAuthorPage, occurredAt: at });
+    expect(await acceptedRows(ids.coAuthorPage)).toMatchObject([{ familyId: ids.famA, actorType: "parent" }]);
+  });
+
+  it("refuses a tap with no suggestion behind it: no call, another helper's call, someone else's call, another page's, or one too old", async () => {
+    const refuse = () => expect(recordWordHelperAccepted(as(actors.childA), { pageId: ids.childPage, occurredAt: at })).rejects.toMatchObject({ name: "InvalidInputError", field: "suggestion" });
+    await refuse();
+    await recordAiUse(as(actors.childA), use(ids.childPage, { feature: "story_coach", occurredAt: callAt }));
+    await refuse();
+    await recordAiUse(as(actors.parentA), helperCall());
+    await refuse();
+    await recordAiUse(as(actors.coAuthorB), helperCall({ pageId: ids.coAuthorPage }));
+    await refuse();
+    await recordAiUse(as(actors.childA), helperCall({ occurredAt: new Date(at.getTime() - wordHelperAcceptWindowMs - 1000) }));
+    await refuse();
+    // A call "after" the tap doesn't count either.
+    await recordAiUse(as(actors.childA), helperCall({ occurredAt: new Date(at.getTime() + 1000) }));
+    await refuse();
+    expect(await acceptedRows(ids.childPage)).toHaveLength(0);
+  });
+
+  it("logs no more taps than the calls could have offered", async () => {
+    await recordAiUse(as(actors.childA), helperCall());
+    for (let i = 0; i < wordHelperSuggestionsPerCall; i++) await recordWordHelperAccepted(as(actors.childA), { pageId: ids.childPage, occurredAt: at });
+    await expect(recordWordHelperAccepted(as(actors.childA), { pageId: ids.childPage, occurredAt: at })).rejects.toBeInstanceOf(InvalidInputError);
+    expect(await acceptedRows(ids.childPage)).toHaveLength(wordHelperSuggestionsPerCall);
+    await recordAiUse(as(actors.childA), helperCall());
+    await recordWordHelperAccepted(as(actors.childA), { pageId: ids.childPage, occurredAt: at });
+    expect(await acceptedRows(ids.childPage)).toHaveLength(wordHelperSuggestionsPerCall + 1);
+  });
+
+  it("recordAiUse can't write an accepted row: only this function can, after its checks", async () => {
+    await expect(recordAiUse(as(actors.childA), use(ids.childPage, { feature: "word_helper_accepted" }))).rejects.toBeInstanceOf(InvalidInputError);
+    expect(await rowsFor(ids.childPage)).toHaveLength(0);
+  });
+
+  it("denies a sibling, another family (cross-family), staff, a staff view and jobs, and writes nothing", async () => {
+    await recordAiUse(as(actors.childA), helperCall());
+    await recordAiUse(as(actors.parentA), helperCall());
+    const input = { pageId: ids.childPage, occurredAt: at };
+    await expect(recordWordHelperAccepted(as(actors.siblingA), input)).rejects.toMatchObject({ reason: "not_a_contributor" });
+    await expect(recordWordHelperAccepted(as(actors.childB), input)).rejects.toMatchObject({ reason: "outside_family" });
+    await expect(recordWordHelperAccepted(as(actors.parentC), input)).rejects.toMatchObject({ reason: "outside_family" });
+    await expect(recordWordHelperAccepted(as(admin), input)).rejects.toMatchObject({ reason: "staff_not_allowed" });
+    await expect(recordWordHelperAccepted(as(retentionJob), input)).rejects.toBeInstanceOf(AccessDeniedError);
+    // SS-190: staff viewing the app as the child or the parent can look, never act.
+    const viewing = { staffId: "staff-1", viewId: "view-1" };
+    await expect(recordWordHelperAccepted(as({ ...actors.childA, staffView: viewing }), input)).rejects.toMatchObject({ reason: "view_only" });
+    await expect(recordWordHelperAccepted(as({ ...actors.parentA, staffView: viewing }), input)).rejects.toMatchObject({ reason: "view_only" });
+    await expect(recordWordHelperAccepted(as(actors.childA), { pageId: "no-such-page", occurredAt: at })).rejects.toMatchObject({ reason: "not_found" });
+    expect(await acceptedRows(ids.childPage)).toHaveLength(0);
+  });
+
+  it("denies once the family withdraws ai_features consent, and without VPC", async () => {
+    await recordAiUse(as(actors.childA), helperCall());
+    await revoke(db, ids.famA, "ai_features", ids.parentA);
+    try {
+      await expect(recordWordHelperAccepted(as(actors.childA), { pageId: ids.childPage, occurredAt: at })).rejects.toMatchObject({ reason: "consent_required" });
+    } finally {
+      await grant(db, ids.famA, ["ai_features"], ids.parentA);
+    }
+    await revoke(db, ids.famA, "vpc", ids.parentA);
+    try {
+      await expect(recordWordHelperAccepted(as(actors.childA), { pageId: ids.childPage, occurredAt: at })).rejects.toMatchObject({ reason: "consent_required" });
+    } finally {
+      await grant(db, ids.famA, ["vpc"], ids.parentA);
+    }
+    expect(await acceptedRows(ids.childPage)).toHaveLength(0);
+  });
+
+  it("rejects malformed input before touching D1", async () => {
+    await expect(recordWordHelperAccepted(as(actors.childA), { pageId: "", occurredAt: at })).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(recordWordHelperAccepted(as(actors.childA), { pageId: ids.childPage, occurredAt: new Date("nope") })).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(recordWordHelperAccepted(as(actors.childA), { pageId: ids.childPage, occurredAt: at, word: "Synthetic" } as never)).rejects.toBeInstanceOf(InvalidInputError);
   });
 });

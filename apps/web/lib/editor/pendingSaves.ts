@@ -78,6 +78,32 @@ export function appendPageWords(pageId: string, words: string): boolean {
   return taken;
 }
 
+type SwapWord = (from: string, to: string) => boolean;
+
+const swappers = new Map<string, Set<SwapWord>>();
+
+/**
+ * Register how the open editor of `pageId` swaps one of its words for
+ * another (the word helper, SS-78): the first place `from` stands as a whole
+ * word becomes `to`, as an ordinary edit the editor's own autosave sends.
+ * Only ever called from the child's tap on "Use". The swapper returns false
+ * when nothing changed (the word is gone, the words are locked or someone
+ * else's, or the new word doesn't fit). Returns the function that
+ * unregisters it.
+ */
+export function registerWordSwapper(pageId: string, swap: SwapWord): () => void {
+  return add(swappers, pageId, swap);
+}
+
+/** Swap `from` for `to` in `pageId`'s open editor. False when no editor changed anything. */
+export function swapPageWord(pageId: string, from: string, to: string): boolean {
+  for (const swap of swappers.get(pageId) ?? []) {
+    // One page has one editor; stop at the first that changed its words.
+    if (swap(from, to)) return true;
+  }
+  return false;
+}
+
 type Lock = (locked: boolean) => void;
 
 const locks = new Map<string, Set<Lock>>();

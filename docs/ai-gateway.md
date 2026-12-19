@@ -39,13 +39,13 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 
 `createAiClient(deps).run(request)` in `packages/ai/src/client.ts`, in order. Any failure refuses the call or withholds the output.
 
-1. Validates the request: a known feature, the child's own input (their words or their drawing), a provider path (never a full URL).
+1. Validates the request: a known feature, the child's own input (their words or their drawing), a provider path (never a full URL). Read-back (SS-78) is the one call whose body isn't JSON: it must be exactly our SSML around the child's own words, on the real-time synthesis path.
 2. Refuses if the Worker has no gateway config (`APP_ENV` local, or the secrets aren't set).
 3. Refuses a provider that isn't both on the environment's `AI_ENABLED_PROVIDERS` list **and** recorded with signed terms in `packages/ai/src/providers.ts`.
 4. Asks the access check (SS-82: the family's `ai_features` consent and the AI level, from D1 through the policy layer, held to the lowest level of every child on the page and in the book; it also refuses a call whose context names another family, book or child than D1 gives the page), then checks the level against the feature itself. Off allows nothing; Light allows Story Coach, word help and read-aloud; Full adds Magic Polish.
 5. Checks the per-child (20 units a minute) and per-family (60 units a minute) rate limits, counted in D1 (`consumeAiQuota`, below). Magic Polish costs 5 units, read-aloud 2, the rest 1.
 6. Calls the gateway with payload logging off and the cache skipped.
-7. Moderates the output ([below](#moderation-of-ai-text-ss-159)). A flagged output is dropped: the flag is recorded for the admin review queue and a text feature gets its safe fallback instead. If the moderator can't check the output, throws or is missing, or the flag can't be recorded, the output is held back.
+7. Moderates the output ([below](#moderation-of-ai-text-ss-159)). A flagged output is dropped: the flag is recorded for the admin review queue and a text feature gets its safe fallback instead. If the moderator can't check the output, throws or is missing, or the flag can't be recorded, the output is held back. Read-back's audio is checked by its words: the words the call started from go through the text moderator, and the audio is withheld unless they pass ([word-helper-read-back.md](word-helper-read-back.md#read-back-hear-my-page)).
 8. Writes the per-book AI-use log (feature, page, model, time; no content), for a replaced output too, since the model was called. If that fails, the output is held back.
 9. Returns `{ outcome: "released" }` with the output, its label ("AI helper", kid text "A computer helped with this."; "Computer voice" for read-aloud) and provenance (feature, provider, model, time), or `{ outcome: "replaced" }` with the fallback text and the label (no provenance: no model wrote it).
 
@@ -58,13 +58,14 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 | AI-use log table | Done (SS-82): `ai_use_log`, written by `recordAiUse` (`aiUse.record` on the page) through `d1UseRecorder`. Shown and exported on the privacy dashboard; deleted with the book, the page, the child or the family |
 | Wiring | Done (SS-82): every AI endpoint gets its client from `aiClientFor(actor)` (`apps/web/lib/ai/server.ts`), which calls `createServerAiClient` (`packages/ai/src/wiring.ts`) with the data-access functions bound to the verified session |
 | AI versions, labels, undo, credit | Done (SS-86): see [below](#ai-versions-labels-undo-and-the-credit-ss-86) |
-| Moderation | Done for text (SS-159): `createTextModerator`, wired by `createServerAiClient`. Local checks only; the classifier step stays off until a vendor is signed. Images (SS-107): `createOutputModerator` sends AI image output to the image moderator (Azure AI Content Safety, unsigned, so every AI image is withheld; [image-moderation.md](image-moderation.md)). Audio output is withheld |
+| Moderation | Done for text (SS-159): `createTextModerator`, wired by `createServerAiClient`. Local checks only; the classifier step stays off until a vendor is signed. Images (SS-107): `createOutputModerator` sends AI image output to the image moderator (Azure AI Content Safety, unsigned, so every AI image is withheld; [image-moderation.md](image-moderation.md)). Audio (SS-78): only read-back's, released when the words it speaks pass the text moderator; any other audio is withheld |
 | Moderation flags | Done (SS-159): `moderation_flag` rows (source `ai_output`), written by `recordAiModerationFlag` (`aiModeration.flag` on the page) through `d1FlagRecorder`. Read by the admin review queue (SS-110) |
 | Rate limits | Done: `consumeAiQuota` in `@storybook-studio/db/access`, wired as the client's `AiRateLimiter` by `createServerAiClient` (`d1RateLimiter`, SS-82), so SS-77 and every later endpoint get it without wiring their own |
 | Nightly log deletion | Done (SS-168): the jobs Worker, 10:17 UTC. Needs the `AI_GATEWAY_LOGS_TOKEN` secret, not set yet: until then it alerts nightly |
 | `AI_GATEWAY_ACCOUNT_ID`, `AI_GATEWAY_TOKEN` secrets | Not set. Set them with `wrangler secret put <NAME> --env <env>` when the first provider is enabled |
 | Story Coach | Built (SS-77): see [below](#story-coach-the-question-coach-ss-77). Refused until a provider is enabled |
-| Providers | None enabled. Each needs signed terms (SS-116). Azure AI Content Safety (image moderation, SS-107) is recorded unsigned, reached through a gateway custom provider (`custom-azure-content-safety`) once signed |
+| Word helper and read-back | Built (SS-78): see [word-helper-read-back.md](word-helper-read-back.md). Refused, and hidden in the editor, until Anthropic (word helper) and Azure AI Speech text-to-speech (read-back) are signed and enabled |
+| Providers | None enabled. Each needs signed terms (SS-116). Azure AI Content Safety (image moderation, SS-107) is recorded unsigned, reached through a gateway custom provider (`custom-azure-content-safety`) once signed. Azure AI Speech is recorded unsigned twice, one entry per use: `azure-speech` (voice typing, SS-72) and `azure-speech-tts` (read-back, SS-78), each its own gateway custom provider |
 
 ## Rate limits (D1)
 
