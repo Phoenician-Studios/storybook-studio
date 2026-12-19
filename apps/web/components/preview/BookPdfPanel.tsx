@@ -1,5 +1,7 @@
 import type { BookPdfState } from "@storybook-studio/db/access";
 import { RefreshWhilePreparing } from "./RefreshWhilePreparing";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 
 // "Download a PDF" on the parent's print checks (SS-104; product plan §5
 // Digital). Shown only to the family's parent with the grown-up PIN open,
@@ -31,17 +33,17 @@ function DownloadIcon() {
 function MakeForm({ bookId, label }: { readonly bookId: string; readonly label: string }) {
   return (
     <form method="post" action={`/books/${bookId}/pdf`}>
-      <button type="submit" className="inline-flex min-h-control items-center gap-2 rounded-control border-card border-ink px-5 font-strong">
+      <Button type="submit" variant="secondary">
         <DownloadIcon />
         {label}
-      </button>
+      </Button>
     </form>
   );
 }
 
 export function BookPdfPanel({ bookId, state, error }: { readonly bookId: string; readonly state: BookPdfState; readonly error: string | null }) {
   return (
-    <section id="book-pdf" aria-labelledby="book-pdf-h" className="flex flex-col gap-3 rounded-card border border-line bg-white p-6">
+    <Card id="book-pdf" aria-labelledby="book-pdf-h">
       <h2 id="book-pdf-h" className="text-[22px] font-semibold">
         Download a PDF
       </h2>
@@ -53,7 +55,7 @@ export function BookPdfPanel({ bookId, state, error }: { readonly bookId: string
         {error ?? ""}
       </p>
       <Body bookId={bookId} state={state} />
-    </section>
+    </Card>
   );
 }
 
@@ -80,10 +82,10 @@ function Body({ bookId, state }: { readonly bookId: string; readonly state: Book
     case "ready":
       return (
         <div className="flex flex-col gap-2">
-          <a href={`/books/${bookId}/pdf`} className="inline-flex min-h-control items-center gap-2 self-start rounded-control bg-teal px-5 font-strong text-white">
+          <ButtonLink href={`/books/${bookId}/pdf`} className="self-start">
             <DownloadIcon />
             Download PDF ({megabytes(state.byteSize)})
-          </a>
+          </ButtonLink>
           <p className="text-sm text-ink-muted">
             Ready until{" "}
             {state.expiresAt.toLocaleString("en-US", {

@@ -12,7 +12,6 @@ import {
   type ReleasePictureOptions,
 } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ApprovalPanel, approveErrors, sendErrors, type BookStatus } from "@/components/preview/ApprovalPanel";
 import { BookPdfPanel, pdfErrors } from "@/components/preview/BookPdfPanel";
@@ -23,6 +22,9 @@ import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { bookPreviewPathFor } from "@/lib/grownUp/paths";
 import { releasePictureOptions } from "@/lib/moderation/server";
+import { Card } from "@/components/ui/Card";
+import { Notice } from "@/components/ui/Notice";
+import { TextLink } from "@/components/ui/TextLink";
 
 export const metadata: Metadata = { title: "Print checks" };
 
@@ -126,27 +128,27 @@ export default async function BookPreviewPage({
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
       <div className="flex flex-col gap-1.5">
-        <Link href="/family" className="self-start font-strong text-teal">
+        <TextLink href="/family" className="self-start">
           Back to your family
-        </Link>
+        </TextLink>
         <h1 className="text-[32px] font-semibold">Print checks</h1>
         <p className="leading-relaxed text-ink-muted">{title}</p>
       </div>
 
       {query.approved ? (
-        <p role="status" className="rounded-card border border-line bg-white p-4 leading-relaxed">
+        <Notice role="status">
           Approved for print.
-        </p>
+        </Notice>
       ) : null}
       {query.sent ? (
-        <p role="status" className="rounded-card border border-line bg-white p-4 leading-relaxed">
+        <Notice role="status">
           Sent for approval.
-        </p>
+        </Notice>
       ) : null}
       {kept ? (
-        <p role="status" className="rounded-card border border-line bg-white p-4 leading-relaxed">
+        <Notice role="status">
           Kept for your printed copy.
-        </p>
+        </Notice>
       ) : null}
       <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
         {message ?? ""}
@@ -157,7 +159,7 @@ export default async function BookPreviewPage({
       {check === null ? (
         <GrownUpPinGate status={pin} next={here} purpose="see this book’s print checks" error={pinError} id="preview-pin" />
       ) : (
-        <section aria-labelledby="checks-h" className="flex flex-col gap-4 rounded-card border border-line bg-white p-6">
+        <Card aria-labelledby="checks-h" gap={4}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="checks-h" className="text-[22px] font-semibold">
               Things to look at
@@ -174,7 +176,7 @@ export default async function BookPreviewPage({
             <p className="leading-relaxed">Our team asked for a change in this book. Have a look at the pages they named.</p>
           ) : null}
           {check.otherReview ? <p className="leading-relaxed">Part of this book is being checked by our team. We’ll let you know when it’s ready.</p> : null}
-        </section>
+        </Card>
       )}
 
       {check !== null && preflight !== null ? (

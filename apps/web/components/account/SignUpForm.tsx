@@ -1,10 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { postAuth } from "./authApi";
 import { Field, FormError, PrimaryButton } from "./fields";
 import { Turnstile } from "./Turnstile";
+import { Card } from "@/components/ui/Card";
+import { TextLink } from "@/components/ui/TextLink";
 
 // Parent sign-up (SS-60). Asks only for the parent's own name, email and a
 // password: no child fields here (acceptance criterion). The account is
@@ -40,7 +41,7 @@ export function SignUpForm({ siteKey }: { readonly siteKey: string }) {
 
   if (sentTo) {
     return (
-      <section aria-labelledby="check-h" className="flex flex-col gap-3 rounded-card border-card border-line bg-white p-6">
+      <Card aria-labelledby="check-h">
         <h2 id="check-h" className="text-2xl font-semibold">
           Check your email
         </h2>
@@ -49,9 +50,9 @@ export function SignUpForm({ siteKey }: { readonly siteKey: string }) {
           account. The link works once and expires in 1 hour.
         </p>
         <p className="text-sm text-ink-muted">
-          Didn’t get it? <Link href="/sign-in" className="font-strong text-teal underline">Sign in</Link> and we’ll send a fresh link.
+          Didn’t get it? <TextLink href="/sign-in" className="underline">Sign in</TextLink> and we’ll send a fresh link.
         </p>
-      </section>
+      </Card>
     );
   }
 
@@ -80,7 +81,7 @@ export function SignUpForm({ siteKey }: { readonly siteKey: string }) {
       <FormError message={error} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink-muted">
-          Already have an account? <Link href="/sign-in" className="font-strong text-teal underline">Sign in</Link>
+          Already have an account? <TextLink href="/sign-in" className="underline">Sign in</TextLink>
         </p>
         <PrimaryButton disabled={busy}>{busy ? "Creating your account…" : "Create my account"}</PrimaryButton>
       </div>

@@ -1,6 +1,5 @@
 import { getGrownUpPinStatus } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Field, PrimaryButton } from "@/components/account/fields";
 import { PinInput } from "@/components/grownUp/PinInput";
@@ -8,6 +7,10 @@ import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { lockGrownUpAction, setGrownUpPinAction } from "@/lib/grownUp/actions";
 import { safeNext } from "@/lib/grownUp/paths";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Notice } from "@/components/ui/Notice";
+import { TextLink } from "@/components/ui/TextLink";
 
 export const metadata: Metadata = { title: "Grown-up PIN" };
 
@@ -44,19 +47,19 @@ export default async function GrownUpPinPage({
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
       <div className="flex flex-col gap-1.5">
-        <Link href="/family" className="self-start font-strong text-teal">
+        <TextLink href="/family" className="self-start">
           Back to your family
-        </Link>
+        </TextLink>
         <h1 className="text-[32px] font-semibold">{status.isSet ? "Change your grown-up PIN" : "Set your grown-up PIN"}</h1>
       </div>
 
       {saved ? (
-        <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
+        <Notice role="status" strong>
           Your grown-up PIN is saved.
-        </p>
+        </Notice>
       ) : null}
 
-      <section aria-labelledby="pin-h" className="flex flex-col gap-4 rounded-card border border-line bg-white p-6">
+      <Card aria-labelledby="pin-h" gap={4}>
         <div className="flex flex-col gap-1.5">
           <h2 id="pin-h" className="text-[22px] font-semibold">
             Grown-up PIN
@@ -90,23 +93,20 @@ export default async function GrownUpPinPage({
             <PrimaryButton>Save PIN</PrimaryButton>
           </div>
         </form>
-      </section>
+      </Card>
 
       {status.unlocked ? (
-        <section aria-labelledby="lock-h" className="flex flex-col gap-2 rounded-card border border-line bg-white p-6">
+        <Card aria-labelledby="lock-h" gap={2}>
           <h2 id="lock-h" className="text-lg font-semibold">
             Unlocked on this device
           </h2>
           <p className="leading-relaxed text-ink-muted">Grown-up choices stay unlocked here for up to 10 minutes after you enter your PIN.</p>
           <form action={lockGrownUpAction}>
-            <button
-              type="submit"
-              className="min-h-control rounded-control border-card border-ink bg-white px-4 font-strong text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
-            >
+            <Button type="submit" variant="quiet" className="-ml-3">
               Lock now
-            </button>
+            </Button>
           </form>
-        </section>
+        </Card>
       ) : null}
     </main>
   );

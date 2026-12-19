@@ -1,7 +1,6 @@
 import { getConsentStatus, getGrownUpPinStatus, listChildProfiles, listFamilyBooks, listFamilyTurns, listRetentionNotices } from "@storybook-studio/db/access";
 import { turnSentence } from "@/components/editor/TurnPanel";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SignOutButton } from "@/components/account/SignOutButton";
 import { currentParent } from "@/lib/auth";
@@ -9,6 +8,10 @@ import { getBindings } from "@/lib/bindings";
 import { startKidModeAction } from "@/lib/kids/actions";
 import { startStoryAction } from "@/lib/planner/actions";
 import { keepDraftAction } from "@/lib/retention/actions";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Notice } from "@/components/ui/Notice";
+import { TextLink } from "@/components/ui/TextLink";
 
 export const metadata: Metadata = { title: "Family" };
 
@@ -55,22 +58,22 @@ export default async function FamilyPage({
     <main className="mx-auto flex max-w-2xl flex-col gap-5 p-8 text-ink">
       <h1 className="text-2xl font-semibold">Family</h1>
       {locked ? (
-        <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
+        <Notice role="status" strong>
           Grown-up choices are locked on this device.
-        </p>
+        </Notice>
       ) : null}
       {draft === "kept" ? (
-        <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
+        <Notice role="status" strong>
           Kept. We won’t delete that draft.
-        </p>
+        </Notice>
       ) : draft === "failed" ? (
-        <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
+        <Notice role="status" tone="danger" strong>
           We couldn’t keep that draft. Please try again.
-        </p>
+        </Notice>
       ) : null}
       {notices.length > 0 ? (
         // SS-115: drafts nobody has edited for 11 months are deleted at 12, after this warning.
-        <section aria-labelledby="retention-h" className="flex flex-col gap-3 rounded-card border-card border-line bg-white p-5">
+        <Card aria-labelledby="retention-h" padding="md">
           <h2 id="retention-h" className="text-lg font-semibold">
             Drafts we’ll delete soon
           </h2>
@@ -87,21 +90,18 @@ export default async function FamilyPage({
                 </span>
                 <form action={keepDraftAction}>
                   <input type="hidden" name="bookId" value={n.bookId} />
-                  <button
-                    type="submit"
-                    className="min-h-control rounded-control bg-teal px-5 font-strong text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
-                  >
+                  <Button type="submit" variant="secondary">
                     Keep this draft
-                  </button>
+                  </Button>
                 </form>
               </li>
             ))}
           </ul>
-        </section>
+        </Card>
       ) : null}
       {!pin.isSet ? (
         // Set-up step 2 (SS-65), and the path for parents who signed up before the grown-up PIN existed.
-        <section aria-labelledby="pin-h" className="flex flex-col gap-2 rounded-card border-card border-line bg-white p-5">
+        <Card aria-labelledby="pin-h" gap={2} padding="md">
           <h2 id="pin-h" className="text-lg font-semibold">
             Next: set your grown-up PIN
           </h2>
@@ -109,19 +109,19 @@ export default async function FamilyPage({
             A 4-digit PIN, separate from your password. You’ll need it to give or change consent, change AI levels,
             approve books and leave kid mode.
           </p>
-          <Link href="/settings/grown-up-pin" className="self-start font-strong text-teal">
+          <TextLink href="/settings/grown-up-pin" className="self-start">
             Set your grown-up PIN
-          </Link>
-        </section>
+          </TextLink>
+        </Card>
       ) : null}
       {status.vpc ? (
         <>
           {consent === "recorded" ? (
-            <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
+            <Notice role="status" strong>
               Thank you. Your consent is recorded.
-            </p>
+            </Notice>
           ) : null}
-          <section aria-labelledby="books-h" className="flex flex-col gap-2 rounded-card border border-line bg-white p-5">
+          <Card aria-labelledby="books-h" gap={2} padding="md">
             <h2 id="books-h" className="text-lg font-semibold">
               Your family’s books
             </h2>
@@ -137,19 +137,19 @@ export default async function FamilyPage({
                         {whose(turnOf.get(b.id)!)}: {turnSentence(turnOf.get(b.id)!, "theirs")}
                       </span>
                     ) : null}
-                    <Link href={`/books/${encodeURIComponent(b.id)}/people`} className="font-strong text-teal">
+                    <TextLink href={`/books/${encodeURIComponent(b.id)}/people`}>
                       Who’s making it
-                    </Link>
+                    </TextLink>
                     {b.mode === "parent" ? (
-                      <Link href={`/books/${encodeURIComponent(b.id)}/plan`} className="font-strong text-teal">
+                      <TextLink href={`/books/${encodeURIComponent(b.id)}/plan`}>
                         Plan it
-                      </Link>
+                      </TextLink>
                     ) : null}
                     {b.status === "approved" || b.status === "printed" ? (
                       // The web flipbook viewer (SS-102): approved books only.
-                      <Link href={`/books/${encodeURIComponent(b.id)}/read`} className="font-strong text-teal">
+                      <TextLink href={`/books/${encodeURIComponent(b.id)}/read`}>
                         Read it
-                      </Link>
+                      </TextLink>
                     ) : null}
                   </li>
                 ))}
@@ -157,15 +157,15 @@ export default async function FamilyPage({
             )}
             {/* Parent-authored books (SS-69): the parent board with its templates. */}
             <form action={startStoryAction} className="pt-2">
-              <button type="submit" className="min-h-control rounded-control bg-teal px-5 font-strong text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus">
+              <Button type="submit">
                 Write a book for your child
-              </button>
+              </Button>
             </form>
-          </section>
-          <Link href="/family/children" className="self-start font-strong text-teal">
+          </Card>
+          <TextLink href="/family/children" className="self-start">
             Your children and their AI help
-          </Link>
-          <section aria-labelledby="kid-mode-h" className="flex flex-col gap-2 rounded-card border border-line bg-white p-5">
+          </TextLink>
+          <Card aria-labelledby="kid-mode-h" gap={2} padding="md">
             <h2 id="kid-mode-h" className="text-lg font-semibold">
               Hand this device to your child
             </h2>
@@ -175,42 +175,39 @@ export default async function FamilyPage({
             </p>
             {pin.isSet ? (
               <form action={startKidModeAction}>
-                <button
-                  type="submit"
-                  className="min-h-control rounded-control bg-teal px-5 font-strong text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
-                >
+                <Button type="submit">
                   Start kid mode
-                </button>
+                </Button>
               </form>
             ) : (
               // You leave kid mode with the grown-up PIN (SS-65), so set one first.
               <p className="font-strong">Set your grown-up PIN first, so you can get back to your settings.</p>
             )}
-          </section>
+          </Card>
         </>
       ) : pin.isSet ? (
-        <section aria-labelledby="consent-h" className="flex flex-col gap-2 rounded-card border-card border-line bg-white p-5">
+        <Card aria-labelledby="consent-h" gap={2} padding="md">
           <h2 id="consent-h" className="text-lg font-semibold">
             Next: verify you’re a parent
           </h2>
           <p className="leading-relaxed text-ink-muted">
             Before your child can use Storybook Studio, read our notice to parents and give your consent.
           </p>
-          <Link href="/consent" className="self-start font-strong text-teal">
+          <TextLink href="/consent" className="self-start">
             Read the notice
-          </Link>
-        </section>
+          </TextLink>
+        </Card>
       ) : null}
-      <Link href="/settings/consent" className="self-start font-strong text-teal">
+      <TextLink href="/settings/consent" className="self-start">
         Your consent record
-      </Link>
-      <Link href="/settings/privacy" className="self-start font-strong text-teal">
+      </TextLink>
+      <TextLink href="/settings/privacy" className="self-start">
         Your children’s data
-      </Link>
+      </TextLink>
       {pin.isSet ? (
-        <Link href="/settings/grown-up-pin" className="self-start font-strong text-teal">
+        <TextLink href="/settings/grown-up-pin" className="self-start">
           Your grown-up PIN
-        </Link>
+        </TextLink>
       ) : null}
       <div>
         <SignOutButton />

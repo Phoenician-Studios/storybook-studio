@@ -37,3 +37,6 @@ apps/web/public/dictionaries/
 # Playwright E2E output (apps/web/e2e)
 test-results/
 playwright-report/
+
+# Written by `next dev` on each start; not ours to keep
+apps/web/AGENTS.md

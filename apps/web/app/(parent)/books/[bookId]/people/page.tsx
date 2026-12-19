@@ -9,11 +9,14 @@ import {
 } from "@storybook-studio/db/access";
 import type { PersonRef } from "@storybook-studio/policy";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { reassignPageCreditAction, setBookModeAction, setContributorRolesAction } from "@/lib/books/contributorActions";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Notice } from "@/components/ui/Notice";
+import { TextLink } from "@/components/ui/TextLink";
 
 export const metadata: Metadata = { title: "Who’s making this book" };
 
@@ -80,17 +83,17 @@ export default async function BookPeoplePage({
 
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-5 p-8 text-ink">
-      <Link href="/family" className="self-start font-strong text-teal">
+      <TextLink href="/family" className="self-start">
         Back to family
-      </Link>
+      </TextLink>
       <h1 className="text-2xl font-semibold">Who’s making “{book.title || "Untitled story"}”</h1>
       {message ? (
-        <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
+        <Notice role="status" strong>
           {message}
-        </p>
+        </Notice>
       ) : null}
 
-      <section aria-labelledby="mode-h" className="flex flex-col gap-3 rounded-card border border-line bg-white p-5">
+      <Card aria-labelledby="mode-h" padding="md">
         <h2 id="mode-h" className="text-lg font-semibold">
           What kind of book is it?
         </h2>
@@ -98,15 +101,15 @@ export default async function BookPeoplePage({
           <input type="hidden" name="bookId" value={bookId} />
           {(Object.keys(modeNames) as (keyof typeof modeNames)[]).map((mode) => (
             <label key={mode} className="flex min-h-control items-center gap-3">
-              <input type="radio" name="mode" value={mode} defaultChecked={book.mode === mode} className="h-5 w-5" />
+              <input type="radio" name="mode" value={mode} defaultChecked={book.mode === mode} className="h-5 w-5 accent-teal" />
               {modeNames[mode]}
             </label>
           ))}
-          <button type="submit" className="min-h-control self-start rounded-control bg-teal px-5 font-strong text-white">
+          <Button type="submit" className="self-start">
             Save the kind of book
-          </button>
+          </Button>
         </form>
-      </section>
+      </Card>
 
       <section aria-labelledby="people-h" className="flex flex-col gap-3">
         <h2 id="people-h" className="text-lg font-semibold">
@@ -116,12 +119,8 @@ export default async function BookPeoplePage({
         {family.map((member) => {
           const current = rolesFor(member.kind, member.id);
           return (
-            <form
-              key={`${member.kind}-${member.id}`}
-              action={setContributorRolesAction}
-              aria-label={member.name}
-              className="flex flex-col gap-2 rounded-card border border-line bg-white p-5"
-            >
+            <Card as="div" key={`${member.kind}-${member.id}`} padding="md">
+            <form action={setContributorRolesAction} aria-label={member.name} className="flex flex-col gap-2">
               <input type="hidden" name="bookId" value={bookId} />
               <input type="hidden" name="personKind" value={member.kind} />
               <input type="hidden" name="personId" value={member.id} />
@@ -129,15 +128,16 @@ export default async function BookPeoplePage({
                 <legend className="mb-1 font-strong">{member.name}</legend>
                 {(Object.keys(roleNames) as (keyof typeof roleNames)[]).map((role) => (
                   <label key={role} className="flex min-h-control items-center gap-3">
-                    <input type="checkbox" name="role" value={role} defaultChecked={current.includes(role)} className="h-5 w-5" />
+                    <input type="checkbox" name="role" value={role} defaultChecked={current.includes(role)} className="h-5 w-5 accent-teal" />
                     {roleNames[role]}
                   </label>
                 ))}
               </fieldset>
-              <button type="submit" className="min-h-control self-start rounded-control border-card border-line px-5 font-strong">
+              <Button type="submit" variant="secondary" className="self-start">
                 Save for {member.name}
-              </button>
+              </Button>
             </form>
+            </Card>
           );
         })}
         {guests.length > 0 ? (
@@ -157,7 +157,7 @@ export default async function BookPeoplePage({
           </p>
           <ol className="flex flex-col gap-3">
             {credits.map((c) => (
-              <li key={c.pageId} className="flex flex-col gap-3 rounded-card border border-line bg-white p-5">
+              <Card as="li" key={c.pageId} padding="md">
                 <h3 className="font-strong">Page {c.position + 1}</h3>
                 {(["writer", "illustrator"] as const).map((part) => {
                   const current = c[part];
@@ -175,7 +175,7 @@ export default async function BookPeoplePage({
                           name="person"
                           defaultValue={current ? keyOf(current) : ""}
                           aria-label={`${partNames[part]} on page ${c.position + 1}`}
-                          className="min-h-control rounded-control border-card border-line px-3"
+                          className="min-h-control rounded-field border-card border-field bg-white px-3 text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
                         >
                           {current ? null : <option value="">Choose someone</option>}
                           {options.map((p) => (
@@ -185,13 +185,13 @@ export default async function BookPeoplePage({
                           ))}
                         </select>
                       </label>
-                      <button type="submit" className="min-h-control rounded-control border-card border-line px-4 font-strong">
+                      <Button type="submit" variant="secondary">
                         Save {part === "writer" ? "words" : "pictures"} on page {c.position + 1}
-                      </button>
+                      </Button>
                     </form>
                   );
                 })}
-              </li>
+              </Card>
             ))}
           </ol>
         </section>

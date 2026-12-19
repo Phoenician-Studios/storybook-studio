@@ -1,4 +1,5 @@
 import type { InputHTMLAttributes } from "react";
+import { Button } from "@/components/ui/Button";
 
 // Labelled form field and buttons for the parent account screens. Parent
 // density on the grown-up skin (SS-185, docs/skins.md): 44 px targets, 16–17 px text.
@@ -30,13 +31,9 @@ export function Field({ label, hint, id, ...input }: FieldProps) {
 
 export function PrimaryButton({ children, disabled }: { readonly children: string; readonly disabled?: boolean }) {
   return (
-    <button
-      type="submit"
-      disabled={disabled}
-      className="min-h-control rounded-control bg-teal px-6 py-2 font-strong text-white hover:bg-teal-dark focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60"
-    >
+    <Button type="submit" disabled={disabled}>
       {children}
-    </button>
+    </Button>
   );
 }
 

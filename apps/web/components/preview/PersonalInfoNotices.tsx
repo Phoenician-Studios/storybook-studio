@@ -1,4 +1,6 @@
 import type { PersonalInfoSpot } from "@storybook-studio/db/access";
+import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
 import { keepForPrivatePrintAction } from "@/lib/preview/actions";
 
 // The personal-info notices in the print checks (SS-173; Preview board 9,
@@ -36,12 +38,9 @@ export const keepErrors: Record<string, string> = {
   failed: "We couldn’t save that. Please try again.",
 };
 
-const buttonClass =
-  "min-h-control rounded-control border-card border-ink bg-white px-4 font-strong text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus";
-
 function WarningIcon() {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6B4300" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true" className="mt-0.5 flex-none">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true" className="mt-0.5 flex-none text-warning">
       <path d="M12 3l10 18H2z" />
       <path d="M12 10v5M12 18v.5" />
     </svg>
@@ -50,7 +49,7 @@ function WarningIcon() {
 
 function CheckIcon() {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B6E6A" strokeWidth="3" strokeLinecap="round" aria-hidden="true" className="mt-0.5 flex-none">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true" className="mt-0.5 flex-none text-teal">
       <path d="M5 12l5 5 9-10" />
     </svg>
   );
@@ -74,16 +73,16 @@ export function PersonalInfoNotices({
         const key = `${spot.field}:${spot.pageId ?? ""}`;
         if (spot.keptForPrivatePrint) {
           return (
-            <li key={key} className="flex gap-2 rounded-card bg-teal-soft p-3 leading-snug">
+            <Notice as="li" key={key} tone="info" className="flex gap-2">
               <CheckIcon />
               <span>
                 <b>{where}:</b> kept for your printed copy. {keepSharingText}
               </span>
-            </li>
+            </Notice>
           );
         }
         return (
-          <li key={key} className="flex flex-col gap-2 rounded-card bg-marigold-soft p-3">
+          <Notice as="li" key={key} tone="warning" className="flex flex-col gap-2">
             <p className="flex gap-2 leading-snug">
               <WarningIcon />
               <span>
@@ -97,15 +96,15 @@ export function PersonalInfoNotices({
                 <input type="hidden" name="field" value={spot.field} />
                 <input type="hidden" name="pageId" value={spot.pageId ?? ""} />
                 <input type="hidden" name="revision" value={String(spot.revision)} />
-                <button type="submit" className={buttonClass} aria-label={`Keep it: ${where}`}>
+                <Button type="submit" variant="secondary" aria-label={`Keep it: ${where}`}>
                   Keep it
-                </button>
+                </Button>
                 <span className="text-sm text-ink-muted">{keepSharingText}</span>
               </form>
             ) : (
               <p className="text-sm text-ink-muted">Our team will check this before the book is printed.</p>
             )}
-          </li>
+          </Notice>
         );
       })}
     </ul>

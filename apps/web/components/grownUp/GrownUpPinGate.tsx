@@ -1,8 +1,10 @@
 import type { GrownUpPinStatus } from "@storybook-studio/db/access";
-import Link from "next/link";
 import { unlockGrownUpAction } from "@/lib/grownUp/actions";
 import type { GatedPath } from "@/lib/grownUp/paths";
 import { PinInput } from "./PinInput";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { TextLink } from "@/components/ui/TextLink";
 
 // The parent approval gate (SS-65, product plan §3.5): shown in place of a
 // control that needs the grown-up PIN (changing consent or an AI level now;
@@ -34,7 +36,7 @@ export function GrownUpPinGate({ status, next, purpose, error, id = "grown-up-pi
   const headingId = `${id}-h`;
   if (!status.isSet) {
     return (
-      <section aria-labelledby={headingId} className="flex flex-col gap-2 rounded-card border-card border-line bg-white p-5">
+      <Card aria-labelledby={headingId} gap={2} padding="md">
         <h3 id={headingId} className="text-lg font-semibold">
           Set your grown-up PIN first
         </h3>
@@ -42,15 +44,15 @@ export function GrownUpPinGate({ status, next, purpose, error, id = "grown-up-pi
           You need a grown-up PIN to {purpose}. It’s a 4-digit PIN, separate from your password, that keeps these
           choices away from the children.
         </p>
-        <Link href={`/settings/grown-up-pin?next=${encodeURIComponent(next)}`} className="self-start font-strong text-teal">
+        <TextLink href={`/settings/grown-up-pin?next=${encodeURIComponent(next)}`} className="self-start">
           Set your grown-up PIN
-        </Link>
-      </section>
+        </TextLink>
+      </Card>
     );
   }
   const message = error ? (pinErrors[error] ?? pinErrors.failed) : null;
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-card border-card border-line bg-white p-5">
+    <Card aria-labelledby={headingId} padding="md">
       <h3 id={headingId} className="text-lg font-semibold">
         Enter your grown-up PIN
       </h3>
@@ -58,19 +60,16 @@ export function GrownUpPinGate({ status, next, purpose, error, id = "grown-up-pi
       <form action={unlockGrownUpAction} className="flex flex-wrap items-end gap-3">
         <input type="hidden" name="next" value={next} />
         <PinInput id={`${id}-input`} label="Grown-up PIN" />
-        <button
-          type="submit"
-          className="min-h-control rounded-control bg-teal px-5 font-strong text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
-        >
+        <Button type="submit">
           Unlock
-        </button>
+        </Button>
       </form>
       <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
         {message ?? ""}
       </p>
-      <Link href={`/settings/grown-up-pin?next=${encodeURIComponent(next)}`} className="self-start text-sm font-strong text-teal">
+      <TextLink href={`/settings/grown-up-pin?next=${encodeURIComponent(next)}`} className="self-start text-sm">
         Forgot your PIN? Set a new one with your password
-      </Link>
-    </section>
+      </TextLink>
+    </Card>
   );
 }
