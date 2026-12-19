@@ -40,9 +40,9 @@ interface ApprovalPanelProps {
 
 export function ApprovalPanel({ bookId, status, trim, explicitTrim, ready, printedPages, error }: ApprovalPanelProps) {
   return (
-    <section aria-labelledby="approval-h" className="flex flex-col gap-3 rounded-[20px] bg-ink p-6 text-paper">
+    <section aria-labelledby="approval-h" className="flex flex-col gap-3 rounded-card border-card border-line bg-white p-6">
       <div className="flex items-center gap-2.5">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="text-marigold" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="text-teal" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
           <path d="M8.5 12l2.5 2.5 4.5-5" />
         </svg>
@@ -50,10 +50,10 @@ export function ApprovalPanel({ bookId, status, trim, explicitTrim, ready, print
           Grown-up approval
         </h2>
       </div>
-      <p className="leading-relaxed text-[#D5D9E6]">
+      <p className="leading-relaxed text-ink-muted">
         Nothing is printed or shared until a parent approves. Everyone on the book can keep editing after you approve; any change asks again.
       </p>
-      <p role="alert" aria-live="assertive" className="font-bold text-[#FFD7C9] empty:hidden">
+      <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
         {error ?? ""}
       </p>
       <StatusBody bookId={bookId} status={status} trim={trim} explicitTrim={explicitTrim} ready={ready} printedPages={printedPages} />
@@ -77,7 +77,7 @@ function StatusBody({ bookId, status, trim, explicitTrim, ready, printedPages }:
         <input type="hidden" name="bookId" value={bookId} />
         <input type="hidden" name="from" value="preview" />
         {explicitTrim ? <input type="hidden" name="trim" value={explicitTrim} /> : null}
-        <button type="submit" className="min-h-12 self-start rounded-[14px] border-2 border-[#8C95B0] px-5 font-bold">
+        <button type="submit" className="min-h-control self-start rounded-control border-card border-ink bg-white px-5 font-strong text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus">
           Send for approval
         </button>
       </form>
@@ -91,10 +91,10 @@ function StatusBody({ bookId, status, trim, explicitTrim, ready, printedPages }:
       <input type="hidden" name="bookId" value={bookId} />
       <input type="hidden" name="trim" value={trim} />
       <label className="flex cursor-pointer items-start gap-2.5 leading-relaxed">
-        <input type="checkbox" name="looked" value="yes" required className="mt-0.5 size-5 flex-none accent-marigold" />
+        <input type="checkbox" name="looked" value="yes" required className="mt-0.5 size-5 flex-none accent-teal" />
         I’ve looked through all {printedPages} pages
       </label>
-      <button type="submit" className="min-h-12 rounded-[14px] bg-marigold px-5 text-[17px] font-bold text-ink">
+      <button type="submit" className="min-h-control self-start rounded-control bg-teal px-5 font-strong text-white hover:bg-teal-dark focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus">
         Approve for print
       </button>
     </form>

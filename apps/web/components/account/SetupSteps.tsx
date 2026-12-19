@@ -17,11 +17,11 @@ export function SetupSteps({ current }: { readonly current: number }) {
             <li
               key={label}
               aria-current={isCurrent ? "step" : undefined}
-              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 ${isCurrent ? "bg-teal-soft font-bold" : "text-ink-muted"}`}
+              className={`flex items-center gap-3 rounded-card px-3 py-2.5 ${isCurrent ? "bg-teal-soft font-strong" : "text-ink-muted"}`}
             >
               <span
                 aria-hidden="true"
-                className={`grid h-[30px] w-[30px] flex-none place-items-center rounded-full border-2 ${isCurrent ? "border-teal text-teal" : "border-field"}`}
+                className={`grid h-[30px] w-[30px] flex-none place-items-center rounded-full border-card ${isCurrent ? "border-teal text-teal" : "border-field"}`}
               >
                 {step}
               </span>
@@ -30,7 +30,7 @@ export function SetupSteps({ current }: { readonly current: number }) {
           );
         })}
       </ol>
-      <p className="mt-4 rounded-2xl border border-line bg-white p-3.5 text-sm leading-relaxed text-ink-muted">
+      <p className="mt-4 rounded-card border border-line bg-white p-3.5 text-sm leading-relaxed text-ink-muted">
         Nothing about your child is collected until step 5, after your consent is recorded.
       </p>
     </nav>

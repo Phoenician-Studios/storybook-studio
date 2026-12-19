@@ -6,7 +6,7 @@ import { keepForPrivatePrintAction } from "@/lib/preview/actions";
 // information (field and page, never the words: the flag doesn't store them)
 // and, behind the grown-up PIN, offers "Keep it": the words stay in the copy
 // printed and shipped to the family. Share links and the gallery never use
-// that choice. Parent screen: 44–48 px targets, icon plus words.
+// that choice. Parent screen: 44 px targets (the grown-up skin), icon plus words.
 
 const fieldLabels: Record<PersonalInfoSpot["field"], string> = {
   page_text: "A page",
@@ -37,7 +37,7 @@ export const keepErrors: Record<string, string> = {
 };
 
 const buttonClass =
-  "min-h-12 rounded-xl border-2 border-marigold bg-white px-4 font-bold text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal";
+  "min-h-control rounded-control border-card border-ink bg-white px-4 font-strong text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 function WarningIcon() {
   return (
@@ -74,7 +74,7 @@ export function PersonalInfoNotices({
         const key = `${spot.field}:${spot.pageId ?? ""}`;
         if (spot.keptForPrivatePrint) {
           return (
-            <li key={key} className="flex gap-2 rounded-xl bg-teal-soft p-3 leading-snug">
+            <li key={key} className="flex gap-2 rounded-card bg-teal-soft p-3 leading-snug">
               <CheckIcon />
               <span>
                 <b>{where}:</b> kept for your printed copy. {keepSharingText}
@@ -83,7 +83,7 @@ export function PersonalInfoNotices({
           );
         }
         return (
-          <li key={key} className="flex flex-col gap-2 rounded-xl bg-marigold-soft p-3">
+          <li key={key} className="flex flex-col gap-2 rounded-card bg-marigold-soft p-3">
             <p className="flex gap-2 leading-snug">
               <WarningIcon />
               <span>

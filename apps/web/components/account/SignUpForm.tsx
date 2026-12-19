@@ -40,7 +40,7 @@ export function SignUpForm({ siteKey }: { readonly siteKey: string }) {
 
   if (sentTo) {
     return (
-      <section aria-labelledby="check-h" className="flex flex-col gap-3 rounded-[20px] border-2 border-teal bg-white p-6">
+      <section aria-labelledby="check-h" className="flex flex-col gap-3 rounded-card border-card border-line bg-white p-6">
         <h2 id="check-h" className="text-2xl font-semibold">
           Check your email
         </h2>
@@ -49,14 +49,14 @@ export function SignUpForm({ siteKey }: { readonly siteKey: string }) {
           account. The link works once and expires in 1 hour.
         </p>
         <p className="text-sm text-ink-muted">
-          Didn’t get it? <Link href="/sign-in" className="font-bold text-teal underline">Sign in</Link> and we’ll send a fresh link.
+          Didn’t get it? <Link href="/sign-in" className="font-strong text-teal underline">Sign in</Link> and we’ll send a fresh link.
         </p>
       </section>
     );
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate={false} className="flex flex-col gap-5 rounded-[20px] border-2 border-teal bg-white p-6">
+    <form onSubmit={onSubmit} noValidate={false} className="flex flex-col gap-5 rounded-card border-card border-line bg-white p-6">
       <div className="flex flex-col gap-1.5">
         <h2 className="text-2xl font-semibold">1 · Your parent account</h2>
         <p className="leading-relaxed text-ink-muted">
@@ -80,7 +80,7 @@ export function SignUpForm({ siteKey }: { readonly siteKey: string }) {
       <FormError message={error} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink-muted">
-          Already have an account? <Link href="/sign-in" className="font-bold text-teal underline">Sign in</Link>
+          Already have an account? <Link href="/sign-in" className="font-strong text-teal underline">Sign in</Link>
         </p>
         <PrimaryButton disabled={busy}>{busy ? "Creating your account…" : "Create my account"}</PrimaryButton>
       </div>

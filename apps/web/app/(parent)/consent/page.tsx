@@ -58,16 +58,16 @@ export default async function ConsentPage({
         </div>
 
         {current && status.vpc ? (
-          <section role="status" className="flex flex-col gap-2 rounded-[18px] border border-line bg-white p-5">
-            <p className="font-bold">Consent recorded</p>
+          <section role="status" className="flex flex-col gap-2 rounded-card border border-line bg-white p-5">
+            <p className="font-strong">Consent recorded</p>
             <p className="text-ink-muted">
               {methodLabels[status.vpc.method]} · {status.vpc.recordedAt.toLocaleDateString("en-US", { dateStyle: "medium" })}
             </p>
             <div className="flex flex-wrap gap-4">
-              <Link href="/family" className="font-bold text-teal">
+              <Link href="/family" className="font-strong text-teal">
                 Go to your family
               </Link>
-              <Link href="/settings/consent" className="font-bold text-teal">
+              <Link href="/settings/consent" className="font-strong text-teal">
                 View consent record
               </Link>
             </div>
@@ -75,7 +75,7 @@ export default async function ConsentPage({
         ) : (
           <>
             {status.vpc ? (
-              <p role="status" className="rounded-2xl border border-line bg-white p-4 leading-relaxed">
+              <p role="status" className="rounded-card border border-line bg-white p-4 leading-relaxed">
                 Our notice has changed since you last agreed. Please read it and confirm again.
               </p>
             ) : null}
@@ -83,15 +83,15 @@ export default async function ConsentPage({
             {verifier && !pin.unlocked ? (
               <GrownUpPinGate status={pin} next="/consent" purpose="give your consent" error={pinError} />
             ) : verifier ? (
-              <form action={grantParentalConsent} className="flex flex-col gap-4 rounded-[20px] border-2 border-teal bg-white p-6">
+              <form action={grantParentalConsent} className="flex flex-col gap-4 rounded-card border-card border-line bg-white p-6">
                 <input type="hidden" name="noticeVersion" value={directNotice.version} />
                 <VerifyFields method={verifier.method} />
-                <label className="flex min-h-12 items-start gap-3 font-bold">
+                <label className="flex min-h-control items-start gap-3 font-strong">
                   <input type="checkbox" name="confirmParent" value="yes" required className={checkboxClass} />
                   I have read the notice above. I am this child’s parent or legal guardian, and I agree to Storybook
                   Studio collecting and using my child’s information as it describes.
                 </label>
-                <p role="alert" aria-live="assertive" className="min-h-6 font-bold text-error">
+                <p role="alert" aria-live="assertive" className="min-h-6 font-strong text-error">
                   {message ?? ""}
                 </p>
                 <div>
@@ -99,7 +99,7 @@ export default async function ConsentPage({
                 </div>
               </form>
             ) : (
-              <p role="status" className="rounded-2xl border border-line bg-white p-5 leading-relaxed text-ink-muted">
+              <p role="status" className="rounded-card border border-line bg-white p-5 leading-relaxed text-ink-muted">
                 Parent verification isn’t available yet, so we can’t set up your child’s space. Your own account is ready,
                 and nothing about your child has been collected.
               </p>

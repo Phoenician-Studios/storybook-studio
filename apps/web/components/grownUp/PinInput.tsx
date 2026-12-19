@@ -14,7 +14,7 @@ interface PinInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "typ
 export function PinInput({ id, label, size = "parent", name = "pin", ...input }: PinInputProps) {
   const kid = size === "kid";
   return (
-    <label htmlFor={id} className={`flex flex-col gap-1.5 font-bold ${kid ? "text-lg" : ""}`}>
+    <label htmlFor={id} className={`flex flex-col gap-1.5 font-strong ${kid ? "text-lg" : ""}`}>
       {label}
       <input
         id={id}
@@ -26,7 +26,7 @@ export function PinInput({ id, label, size = "parent", name = "pin", ...input }:
         maxLength={4}
         autoComplete="off"
         required
-        className={`${kid ? "min-h-14 w-44 text-3xl" : "min-h-12 w-36 text-2xl"} rounded-xl border-2 border-field bg-white px-3.5 text-center font-normal tracking-[0.5em] text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold`}
+        className={`${kid ? "min-h-14 w-44 text-3xl" : "min-h-control w-36 text-2xl"} rounded-field border-card border-field bg-white px-3.5 text-center font-normal tracking-[0.5em] text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus`}
         {...input}
       />
     </label>

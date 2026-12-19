@@ -87,8 +87,8 @@ describe("/family/children", () => {
     expect(ai).toContain("No AI calls at all.");
     expect(ai).toContain("the lower level applies");
     expect(ai).toContain('href="/settings/privacy"');
-    // 48 px targets: each level is a min-h-12 segment.
-    expect(ai.match(/min-h-12 min-w-24/g)?.length).toBe(3);
+    // 44 px targets on the grown-up skin: each level is a min-h-control segment.
+    expect(ai.match(/min-h-control min-w-24/g)?.length).toBe(3);
   });
 
   it("denied: without the grown-up PIN, the AI levels are behind the PIN gate, with no way to change them", async () => {

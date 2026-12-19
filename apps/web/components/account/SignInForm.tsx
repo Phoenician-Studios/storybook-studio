@@ -42,7 +42,7 @@ export function SignInForm({ siteKey }: { readonly siteKey: string }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-5 rounded-[20px] border-2 border-teal bg-white p-6">
+    <form onSubmit={onSubmit} className="flex flex-col gap-5 rounded-card border-card border-line bg-white p-6">
       <h2 className="text-2xl font-semibold">Sign in</h2>
       <Field id="email" name="email" type="email" label="Your email" autoComplete="email" required maxLength={254} />
       <Field id="password" name="password" type="password" label="Password" autoComplete="current-password" required maxLength={128} />
@@ -50,7 +50,7 @@ export function SignInForm({ siteKey }: { readonly siteKey: string }) {
       <FormError message={error} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink-muted">
-          New here? <Link href="/sign-up" className="font-bold text-teal underline">Set up your family</Link>
+          New here? <Link href="/sign-up" className="font-strong text-teal underline">Set up your family</Link>
         </p>
         <PrimaryButton disabled={busy}>{busy ? "Signing in…" : "Sign in"}</PrimaryButton>
       </div>

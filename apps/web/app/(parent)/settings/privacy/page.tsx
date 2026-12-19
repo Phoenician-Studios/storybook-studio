@@ -72,7 +72,7 @@ function ChildData({ data, unlocked }: { readonly data: ChildDataView; readonly 
   const headingId = `child-${profile.id}-h`;
   const ownBooks = books.filter((b) => b.onlyThisChild).length;
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-4 rounded-[20px] border border-line bg-white p-6">
+    <section aria-labelledby={headingId} className="flex flex-col gap-4 rounded-card border border-line bg-white p-6">
       <div className="flex items-center gap-3">
         <ChildAvatar avatar={profile.avatar} />
         <div>
@@ -88,15 +88,15 @@ function ChildData({ data, unlocked }: { readonly data: ChildDataView; readonly 
       <div className="flex flex-col gap-2">
         <h3 className="text-lg font-semibold">Profile</h3>
         <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1">
-          <dt className="font-bold">Nickname</dt>
+          <dt className="font-strong">Nickname</dt>
           <dd>{profile.nickname}</dd>
-          <dt className="font-bold">Age band</dt>
+          <dt className="font-strong">Age band</dt>
           <dd>{band.ages}</dd>
-          <dt className="font-bold">Avatar</dt>
+          <dt className="font-strong">Avatar</dt>
           <dd>A picture you picked from our set (never a photo)</dd>
-          <dt className="font-bold">PIN</dt>
+          <dt className="font-strong">PIN</dt>
           <dd>Stored only as a scrambled code we can’t read back</dd>
-          <dt className="font-bold">AI help</dt>
+          <dt className="font-strong">AI help</dt>
           <dd>{aiLevelLabels[profile.aiLevel].name} (your setting)</dd>
         </dl>
       </div>
@@ -109,7 +109,7 @@ function ChildData({ data, unlocked }: { readonly data: ChildDataView; readonly 
           <ul className="flex flex-col gap-1">
             {books.map((b) => (
               <li key={b.id} className="flex flex-wrap gap-x-3">
-                <span className="font-bold">{b.title || "Untitled book"}</span>
+                <span className="font-strong">{b.title || "Untitled book"}</span>
                 <span className="text-ink-muted">{bookStatuses[b.status] ?? b.status}</span>
                 <span className="text-ink-muted">
                   {b.pagesByChild} {b.pagesByChild === 1 ? "page" : "pages"} by {profile.nickname}
@@ -129,7 +129,7 @@ function ChildData({ data, unlocked }: { readonly data: ChildDataView; readonly 
           <ul className="flex flex-col gap-1">
             {uploads.map((u) => (
               <li key={u.id} className="flex flex-wrap gap-x-3">
-                <span className="font-bold">{fileKinds[u.kind] ?? u.kind}</span>
+                <span className="font-strong">{fileKinds[u.kind] ?? u.kind}</span>
                 <span className="text-ink-muted">{day(u.createdAt)}</span>
                 {u.status === "pending" ? <span className="text-ink-muted">Upload not finished</span> : null}
               </li>
@@ -147,7 +147,7 @@ function ChildData({ data, unlocked }: { readonly data: ChildDataView; readonly 
             <ul className="flex flex-col gap-1">
               {aiUse.entries.map((e, i) => (
                 <li key={i} className="flex flex-wrap gap-x-3">
-                  <span className="font-bold">{aiFeatureLabels[e.feature] ?? e.feature}</span>
+                  <span className="font-strong">{aiFeatureLabels[e.feature] ?? e.feature}</span>
                   <span className="text-ink-muted">{e.madeBy === "child"
                       ? `used by ${profile.nickname}`
                       : e.madeBy === "another_child"
@@ -167,7 +167,7 @@ function ChildData({ data, unlocked }: { readonly data: ChildDataView; readonly 
         )}
       </div>
 
-      <div id={`delete-${profile.id}`} className="flex flex-col gap-3 rounded-2xl border-2 border-[#F2C9C5] p-4">
+      <div id={`delete-${profile.id}`} className="flex flex-col gap-3 rounded-card border-card border-line p-4">
         <h3 className="text-lg font-semibold text-[#8C1D18]">Delete {profile.nickname}’s profile</h3>
         <p className="leading-relaxed text-ink-muted">
           Deletes {profile.nickname}’s profile, the pages they made, their drawings and files
@@ -178,19 +178,19 @@ function ChildData({ data, unlocked }: { readonly data: ChildDataView; readonly 
         {unlocked ? (
           <form action={deleteChildProfileAction} className="flex flex-col gap-3">
             <input type="hidden" name="childProfileId" value={profile.id} />
-            <label className="flex min-h-12 items-start gap-3 font-bold">
+            <label className="flex min-h-control items-start gap-3 font-strong">
               <input type="checkbox" name="confirmDelete" value="yes" required className={checkboxClass} />
               I want to delete {profile.nickname}’s profile and everything they made
             </label>
             <button
               type="submit"
-              className="min-h-12 self-start rounded-2xl bg-[#B3261E] px-5 font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+              className="min-h-control self-start rounded-control bg-[#B3261E] px-5 font-strong text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
               Delete {profile.nickname}’s profile
             </button>
           </form>
         ) : (
-          <p className="font-bold">Enter your grown-up PIN above to delete.</p>
+          <p className="font-strong">Enter your grown-up PIN above to delete.</p>
         )}
       </div>
     </section>
@@ -233,7 +233,7 @@ export default async function PrivacyPage({
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
       <div className="flex flex-col gap-1.5">
-        <Link href="/family" className="self-start font-bold text-teal">
+        <Link href="/family" className="self-start font-strong text-teal">
           Back to your family
         </Link>
         <h1 className="text-[32px] font-semibold">Your children’s data</h1>
@@ -244,7 +244,7 @@ export default async function PrivacyPage({
       </div>
 
       {overview.scheduledDeletion ? (
-        <section aria-labelledby="pending-h" className="flex flex-col gap-2 rounded-2xl border-2 border-[#F2C9C5] bg-white p-5">
+        <section aria-labelledby="pending-h" className="flex flex-col gap-2 rounded-card border-card border-line bg-white p-5">
           <h2 id="pending-h" className="text-lg font-semibold text-[#8C1D18]">
             Everything here will be deleted on {day(overview.scheduledDeletion)}
           </h2>
@@ -252,19 +252,19 @@ export default async function PrivacyPage({
             You withdrew your consent, so we’ve stopped collecting and using your children’s information. Download it
             before then if you want to keep a copy. To keep it here instead, give your consent again before that date.
           </p>
-          <Link href="/consent" className="self-start font-bold text-teal">
+          <Link href="/consent" className="self-start font-strong text-teal">
             Give consent again
           </Link>
         </section>
       ) : null}
 
       {deleted ? (
-        <p role="status" className="rounded-2xl border border-line bg-white p-4 leading-relaxed">
+        <p role="status" className="rounded-card border border-line bg-white p-4 leading-relaxed">
           Deleted. It’s gone from our app straight away. Copies in our backups are removed within 30 days.
         </p>
       ) : null}
 
-      <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
+      <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
         {message ?? ""}
       </p>
 
@@ -273,24 +273,24 @@ export default async function PrivacyPage({
       ) : null}
 
       {overview.children.length === 0 ? (
-        <section className="rounded-[20px] border border-line bg-white p-6">
+        <section className="rounded-card border border-line bg-white p-6">
           <p className="text-ink-muted">You haven’t added any children, so we hold no information about a child.</p>
         </section>
       ) : (
         overview.children.map((data) => <ChildData key={data.profile.id} data={data} unlocked={pin.unlocked} />)
       )}
 
-      <section id="privacy" aria-labelledby="privacy-h" className="flex flex-col gap-1 rounded-[20px] border border-line bg-white p-6">
+      <section id="privacy" aria-labelledby="privacy-h" className="flex flex-col gap-1 rounded-card border border-line bg-white p-6">
         <h2 id="privacy-h" className="text-[22px] font-semibold">
           Privacy and sharing
         </h2>
         <p className="mb-2 leading-relaxed text-ink-muted">
           Turn any of these off and it stops straight away, on our servers as well as in the app.
         </p>
-        <p role="status" aria-live="polite" className="min-h-6 font-bold text-success">
+        <p role="status" aria-live="polite" className="min-h-6 font-strong text-success">
           {saved && !toggleMessage ? "Saved." : ""}
         </p>
-        <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
+        <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
           {toggleMessage ?? ""}
         </p>
         <SeparateConsentToggles
@@ -300,12 +300,12 @@ export default async function PrivacyPage({
           action={setSeparateConsentAction}
           returnTo="/settings/privacy"
         />
-        <Link href="/settings/consent" className="mt-2 self-start font-bold text-teal">
+        <Link href="/settings/consent" className="mt-2 self-start font-strong text-teal">
           Your consent record, and withdrawing consent
         </Link>
       </section>
 
-      <section id="download" aria-labelledby="download-h" className="flex flex-col gap-3 rounded-[20px] border border-line bg-white p-6">
+      <section id="download" aria-labelledby="download-h" className="flex flex-col gap-3 rounded-card border border-line bg-white p-6">
         <h2 id="download-h" className="text-[22px] font-semibold">
           Download everything
         </h2>
@@ -314,7 +314,7 @@ export default async function PrivacyPage({
           Keep it, or take it elsewhere. We delete our copy as soon as your download finishes, and always within 24
           hours.
         </p>
-        <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
+        <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
           {exportMessage ?? ""}
         </p>
         {pin.unlocked ? (
@@ -323,7 +323,7 @@ export default async function PrivacyPage({
             <form action="/settings/privacy/export/archive" method="post">
               <button
                 type="submit"
-                className="inline-flex min-h-12 items-center gap-2 rounded-2xl border-2 border-ink px-4 font-bold text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+                className="inline-flex min-h-control items-center gap-2 rounded-control border-card border-ink px-4 font-strong text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
                   <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
@@ -333,21 +333,21 @@ export default async function PrivacyPage({
             </form>
             <p className="text-sm leading-relaxed text-ink-muted">
               It can take a minute to put together. Only the words and lists?{" "}
-              <a href="/settings/privacy/export" download className="font-bold text-teal">
+              <a href="/settings/privacy/export" download className="font-strong text-teal">
                 Download a smaller file without the drawings
               </a>
               .
             </p>
           </div>
         ) : (
-          <p className="font-bold">Enter your grown-up PIN above to download.</p>
+          <p className="font-strong">Enter your grown-up PIN above to download.</p>
         )}
       </section>
 
       <section
         id="delete-account"
         aria-labelledby="delete-account-h"
-        className="flex flex-col gap-3 rounded-[20px] border-2 border-[#F2C9C5] bg-white p-6"
+        className="flex flex-col gap-3 rounded-card border-card border-line bg-white p-6"
       >
         <h2 id="delete-account-h" className="text-[22px] font-semibold text-[#8C1D18]">
           Delete the whole account
@@ -363,17 +363,17 @@ export default async function PrivacyPage({
           <ul className="flex list-disc flex-col gap-1 pl-5 leading-relaxed">
             {accountDeletionKeeps.map((k) => (
               <li key={k.id}>
-                <span className="font-bold">{k.data}</span>: {k.keptFor.toLowerCase()}. {k.why}.
+                <span className="font-strong">{k.data}</span>: {k.keptFor.toLowerCase()}. {k.why}.
               </li>
             ))}
           </ul>
         </div>
-        <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
+        <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
           {accountMessage ?? ""}
         </p>
         {pin.unlocked ? (
           <form action={deleteAccountAction} className="flex flex-col gap-3">
-            <label htmlFor="delete-account-password" className="font-bold">
+            <label htmlFor="delete-account-password" className="font-strong">
               Your account password
             </label>
             <input
@@ -383,25 +383,25 @@ export default async function PrivacyPage({
               autoComplete="current-password"
               required
               maxLength={128}
-              className="min-h-12 max-w-sm rounded-xl border-2 border-[#8C95B0] bg-white px-3 text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+              className="min-h-control max-w-sm rounded-field border-card border-field bg-white px-3 text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
             />
-            <label className="flex min-h-12 items-start gap-3 font-bold">
+            <label className="flex min-h-control items-start gap-3 font-strong">
               <input type="checkbox" name="confirmDeleteAccount" value="yes" required className={checkboxClass} />
               I want to delete the whole account, my children’s profiles and everything they made
             </label>
             <button
               type="submit"
-              className="min-h-12 self-start rounded-2xl bg-[#B3261E] px-5 font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+              className="min-h-control self-start rounded-control bg-[#B3261E] px-5 font-strong text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
               Delete the whole account
             </button>
           </form>
         ) : (
-          <p className="font-bold">Enter your grown-up PIN above to delete the account.</p>
+          <p className="font-strong">Enter your grown-up PIN above to delete the account.</p>
         )}
       </section>
 
-      <section aria-labelledby="keep-h" className="flex flex-col gap-2 rounded-[20px] border border-line bg-white p-6">
+      <section aria-labelledby="keep-h" className="flex flex-col gap-2 rounded-card border border-line bg-white p-6">
         <h2 id="keep-h" className="text-[22px] font-semibold">
           How long we keep things
         </h2>
@@ -410,7 +410,7 @@ export default async function PrivacyPage({
           goes wrong, the next night. Our backups keep a copy for up to 30 days, then it’s gone. If we ever have to
           restore a backup, we delete again what you had deleted.
         </p>
-        <Link href="/consent" className="self-start font-bold text-teal">
+        <Link href="/consent" className="self-start font-strong text-teal">
           Read the full notice, with our retention schedule
         </Link>
       </section>

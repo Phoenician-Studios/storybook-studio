@@ -60,7 +60,7 @@ export function StaffSignInForm({ siteKey }: { readonly siteKey: string }) {
 
   if (step === "code") {
     return (
-      <form onSubmit={onCode} className="flex flex-col gap-5 rounded-[20px] border-2 border-teal bg-white p-6">
+      <form onSubmit={onCode} className="flex flex-col gap-5 rounded-card border-card border-line bg-white p-6">
         <h2 className="text-2xl font-semibold">{useRecovery ? "Recovery code" : "Code from your authenticator app"}</h2>
         {useRecovery ? (
           <Field id="code" name="code" label="Recovery code" autoComplete="off" required maxLength={24} hint="Each recovery code works once." />
@@ -69,7 +69,7 @@ export function StaffSignInForm({ siteKey }: { readonly siteKey: string }) {
         )}
         <FormError message={error} />
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <button type="button" className="min-h-12 font-bold text-teal underline" onClick={() => setUseRecovery((v) => !v)}>
+          <button type="button" className="min-h-control font-strong text-teal underline" onClick={() => setUseRecovery((v) => !v)}>
             {useRecovery ? "Use the authenticator app" : "Use a recovery code"}
           </button>
           <PrimaryButton disabled={busy}>{busy ? "Checking…" : "Sign in"}</PrimaryButton>
@@ -79,7 +79,7 @@ export function StaffSignInForm({ siteKey }: { readonly siteKey: string }) {
   }
 
   return (
-    <form onSubmit={onPassword} className="flex flex-col gap-5 rounded-[20px] border-2 border-teal bg-white p-6">
+    <form onSubmit={onPassword} className="flex flex-col gap-5 rounded-card border-card border-line bg-white p-6">
       <h2 className="text-2xl font-semibold">Staff sign-in</h2>
       <Field id="email" name="email" type="email" label="Work email" autoComplete="username" required maxLength={254} />
       <Field id="password" name="password" type="password" label="Password" autoComplete="current-password" required maxLength={128} />

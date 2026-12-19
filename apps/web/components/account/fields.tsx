@@ -1,7 +1,7 @@
 import type { InputHTMLAttributes } from "react";
 
 // Labelled form field and buttons for the parent account screens. Parent
-// density from the mockup foundations: 44–48 px targets, 16–17 px text.
+// density on the grown-up skin (SS-185, docs/skins.md): 44 px targets, 16–17 px text.
 
 interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
   readonly label: string;
@@ -11,12 +11,12 @@ interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
 export function Field({ label, hint, id, ...input }: FieldProps) {
   const hintId = hint ? `${id}-hint` : undefined;
   return (
-    <label htmlFor={id} className="flex flex-col gap-1.5 font-bold">
+    <label htmlFor={id} className="flex flex-col gap-1.5 font-strong">
       {label}
       <input
         id={id}
         aria-describedby={hintId}
-        className="min-h-12 rounded-xl border-2 border-field bg-white px-3.5 py-3 text-[17px] font-normal text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+        className="min-h-control rounded-field border-card border-field bg-white px-3.5 py-2 text-[17px] font-normal text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
         {...input}
       />
       {hint ? (
@@ -33,7 +33,7 @@ export function PrimaryButton({ children, disabled }: { readonly children: strin
     <button
       type="submit"
       disabled={disabled}
-      className="min-h-12 rounded-2xl bg-teal px-6 py-3 font-bold text-white hover:bg-teal-dark focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold disabled:opacity-60"
+      className="min-h-control rounded-control bg-teal px-6 py-2 font-strong text-white hover:bg-teal-dark focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60"
     >
       {children}
     </button>
@@ -42,7 +42,7 @@ export function PrimaryButton({ children, disabled }: { readonly children: strin
 
 export function FormError({ message }: { readonly message: string | null }) {
   return (
-    <p role="alert" aria-live="assertive" className="min-h-6 font-bold text-error">
+    <p role="alert" aria-live="assertive" className="min-h-6 font-strong text-error">
       {message ?? ""}
     </p>
   );

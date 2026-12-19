@@ -38,9 +38,9 @@ const query = z.object({
   error: z.string().max(40).optional(),
 });
 
-const buttonClass = "min-h-[44px] rounded-[14px] bg-teal px-4 font-bold text-white";
-const linkClass = "inline-flex min-h-[44px] items-center rounded-[14px] border-2 border-ink bg-white px-4 font-bold";
-const selectClass = "min-h-[44px] rounded-[12px] border-2 border-field bg-white px-3";
+const buttonClass = "min-h-control rounded-control bg-teal px-4 font-strong text-white";
+const linkClass = "inline-flex min-h-control items-center rounded-control border-card border-ink bg-white px-4 font-strong";
+const selectClass = "min-h-control rounded-field border-card border-field bg-white px-3";
 
 type Shown = { readonly kind: "text"; readonly texts: readonly ReviewText[] } | { readonly kind: "page"; readonly page: ReviewPage } | { readonly kind: "picture"; readonly url: string };
 
@@ -58,13 +58,13 @@ function DecisionForm({
   const id = item.kind === "flag" ? item.flagId : item.bookId;
   const selectId = `reason-${decision}`;
   return (
-    <form action={decideReviewAction} className="flex flex-wrap items-end gap-3 rounded-[16px] border border-line bg-white p-4">
+    <form action={decideReviewAction} className="flex flex-wrap items-end gap-3 rounded-card border border-line bg-white p-4">
       <input type="hidden" name="kind" value={item.kind} />
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="decision" value={decision} />
       {revision !== undefined ? <input type="hidden" name="revision" value={String(revision)} /> : null}
       {revisions !== undefined ? <input type="hidden" name="revisions" value={revisions} /> : null}
-      <label htmlFor={selectId} className="flex flex-col gap-1 font-bold">
+      <label htmlFor={selectId} className="flex flex-col gap-1 font-strong">
         {decisionLabels[decision]}: reason
         <select id={selectId} name="reasonCode" required className={selectClass} defaultValue="">
           <option value="" disabled>
@@ -163,37 +163,37 @@ export default async function ReviewItemPage({
 
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-6 p-8">
-      <Link href="/admin/review" className="font-bold underline">
+      <Link href="/admin/review" className="font-strong underline">
         Back to the queue
       </Link>
       <h1 className="text-2xl font-semibold">{item.kind === "flag" ? "Flag" : "Held book"}</h1>
       {q.data.decided === "1" ? (
-        <p role="status" className="rounded-2xl border border-line bg-white p-4 font-bold">
+        <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
           Decision saved.
         </p>
       ) : null}
       {q.data.error !== undefined ? (
-        <p role="alert" className="rounded-2xl border border-error bg-white p-4 font-bold text-error">
+        <p role="alert" className="rounded-card border border-error bg-white p-4 font-strong text-error">
           {refusalLabels[q.data.error] ?? refusalLabels.failed}
         </p>
       ) : null}
 
       {flag !== undefined ? (
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 rounded-[16px] border border-line bg-white p-4">
-          <dt className="font-bold">Category</dt>
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 rounded-card border border-line bg-white p-4">
+          <dt className="font-strong">Category</dt>
           <dd>{categoryLabels[flag.category] ?? flag.category}</dd>
-          <dt className="font-bold">Source</dt>
+          <dt className="font-strong">Source</dt>
           <dd>{sourceLabels[flag.source] ?? flag.source}</dd>
-          <dt className="font-bold">Where</dt>
+          <dt className="font-strong">Where</dt>
           <dd>
             {flag.field !== null ? (fieldLabels[flag.field] ?? flag.field) : "No text field"}
             {flag.pagePosition !== null ? `, page ${flag.pagePosition + 1}` : ""}
           </dd>
-          <dt className="font-bold">Flagged</dt>
+          <dt className="font-strong">Flagged</dt>
           <dd>{when(flag.flaggedAt)}</dd>
           {flag.decision !== null ? (
             <>
-              <dt className="font-bold">Status</dt>
+              <dt className="font-strong">Status</dt>
               <dd>
                 {openDecisionLabels[flag.decision] ?? flag.decision}
                 {flag.escalatedByMe ? " by you: someone else must close it" : ""}
@@ -202,14 +202,14 @@ export default async function ReviewItemPage({
           ) : null}
           {flag.keptForPrivatePrint ? (
             <>
-              <dt className="font-bold">Parent</dt>
+              <dt className="font-strong">Parent</dt>
               <dd>Kept it for a private print. Share links and the gallery still need your decision</dd>
             </>
           ) : null}
         </dl>
       ) : null}
       {held !== undefined ? (
-        <p className="rounded-[16px] border border-line bg-white p-4">
+        <p className="rounded-card border border-line bg-white p-4">
           {holdLabels[held.hold] ?? held.hold}, since {when(held.heldSince)}
           {held.twoReviewers ? " · two reviewers needed" : ""}
         </p>
@@ -217,7 +217,7 @@ export default async function ReviewItemPage({
       {printJobs.length > 0 ? (
         <ul className="flex flex-col gap-2">
           {printJobs.map((j) => (
-            <li key={j.printJobId} className="rounded-[16px] border border-line bg-white p-4">
+            <li key={j.printJobId} className="rounded-card border border-line bg-white p-4">
               {j.reason === "preflight_failed" ? "Print file failed its checks" : "Print job on a book with an open flag or a hold"} · status {j.status} · queued{" "}
               {when(j.queuedAt)}
             </li>
@@ -225,12 +225,12 @@ export default async function ReviewItemPage({
         </ul>
       ) : null}
       {printOnly ? (
-        <p className="rounded-[16px] border border-line bg-white p-4">
+        <p className="rounded-card border border-line bg-white p-4">
           Block the book if it shouldn’t print. Fixing and re-queueing the print file happens in the print pipeline.
         </p>
       ) : null}
       {flag === undefined && held === undefined && !printOnly ? (
-        <p className="rounded-[16px] border border-line bg-white p-4">This item isn’t waiting for a decision right now.</p>
+        <p className="rounded-card border border-line bg-white p-4">This item isn’t waiting for a decision right now.</p>
       ) : null}
 
       <section aria-labelledby="context-h" className="flex flex-col gap-3">
@@ -258,14 +258,14 @@ export default async function ReviewItemPage({
         {shown?.kind === "text" ? (
           <ul className="flex flex-col gap-2">
             {shown.texts.map((t) => (
-              <li key={`${t.field}-${t.pageId ?? "book"}`} className="rounded-[16px] border border-line bg-white p-4">
-                <span className="block text-sm font-bold">
+              <li key={`${t.field}-${t.pageId ?? "book"}`} className="rounded-card border border-line bg-white p-4">
+                <span className="block text-sm font-strong">
                   {fieldLabels[t.field] ?? t.field}
                   {t.pagePosition !== null ? `, page ${t.pagePosition + 1}` : ""}
                 </span>
                 <span className="whitespace-pre-wrap">{t.text ?? "Not stored yet: suggestions are saved by their own feature."}</span>
                 {item.kind === "book" && t.pageId !== null ? (
-                  <Link className="mt-2 block font-bold underline" href={`${base}?show=page&pageId=${encodeURIComponent(t.pageId)}`}>
+                  <Link className="mt-2 block font-strong underline" href={`${base}?show=page&pageId=${encodeURIComponent(t.pageId)}`}>
                     Show this page
                   </Link>
                 ) : null}
@@ -274,21 +274,21 @@ export default async function ReviewItemPage({
           </ul>
         ) : null}
         {shown?.kind === "page" ? (
-          <div className="flex flex-col gap-2 rounded-[16px] border border-line bg-white p-4">
-            <span className="text-sm font-bold">
+          <div className="flex flex-col gap-2 rounded-card border border-line bg-white p-4">
+            <span className="text-sm font-strong">
               Page {shown.page.position + 1} · layout {shown.page.layout}
               {shown.page.writerAgeBand !== null ? ` · writer aged ${shown.page.writerAgeBand}` : ""}
             </span>
             <span className="whitespace-pre-wrap">{shown.page.text}</span>
             {shown.page.shownAssetId !== null ? (
-              <Link className="font-bold underline" href={`${base}?show=picture&assetId=${encodeURIComponent(shown.page.shownAssetId)}`}>
+              <Link className="font-strong underline" href={`${base}?show=picture&assetId=${encodeURIComponent(shown.page.shownAssetId)}`}>
                 {shown.page.shownIsAiVersion ? "Show the picture in the book (an AI version)" : "Show the drawing in the book"}
               </Link>
             ) : (
               <span className="text-sm text-ink-muted">No drawing on this page.</span>
             )}
             {shown.page.shownIsAiVersion && shown.page.drawingAssetId !== null ? (
-              <Link className="font-bold underline" href={`${base}?show=picture&assetId=${encodeURIComponent(shown.page.drawingAssetId)}`}>
+              <Link className="font-strong underline" href={`${base}?show=picture&assetId=${encodeURIComponent(shown.page.drawingAssetId)}`}>
                 Show the child’s original drawing
               </Link>
             ) : null}
@@ -297,7 +297,7 @@ export default async function ReviewItemPage({
         {shown?.kind === "picture" ? (
           // A signed, short-lived URL for this one drawing (SS-32); plain <img>, no optimiser.
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={shown.url} alt="The picture under review" className="max-w-full rounded-[16px] border border-line bg-white" />
+          <img src={shown.url} alt="The picture under review" className="max-w-full rounded-card border border-line bg-white" />
         ) : null}
       </section>
 
@@ -306,7 +306,7 @@ export default async function ReviewItemPage({
           <h2 id="decide-h" className="text-xl font-semibold">
             Decide
           </h2>
-          {approveNote !== null ? <p className="rounded-[16px] border border-line bg-white p-4 font-bold">{approveNote}</p> : null}
+          {approveNote !== null ? <p className="rounded-card border border-line bg-white p-4 font-strong">{approveNote}</p> : null}
           {decisions.map((d) => (
             <DecisionForm
               key={d}

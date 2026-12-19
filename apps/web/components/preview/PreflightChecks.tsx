@@ -27,12 +27,12 @@ export function PreflightChecks({ result, product }: { readonly result: Prefligh
   const blocking = result.issues.filter((i) => i.severity === "blocking");
   const warnings = result.issues.filter((i) => i.severity === "warning");
   return (
-    <section aria-labelledby="preflight-h" className="flex flex-col gap-3 rounded-[20px] border border-line bg-white p-6">
+    <section aria-labelledby="preflight-h" className="flex flex-col gap-3 rounded-card border border-line bg-white p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="preflight-h" className="text-[22px] font-semibold">
           Ready to print?
         </h2>
-        <span className="text-sm font-bold text-ink-muted">
+        <span className="text-sm font-strong text-ink-muted">
           {result.passed.length} passed · {result.issues.length} to look at
         </span>
       </div>
@@ -47,8 +47,8 @@ export function PreflightChecks({ result, product }: { readonly result: Prefligh
         </ul>
       ) : null}
       {blocking.length > 0 ? (
-        <div className="flex flex-col gap-2 rounded-xl border-2 border-error p-3">
-          <p className="font-bold">Fix before approving</p>
+        <div className="flex flex-col gap-2 rounded-card border-card border-error p-3">
+          <p className="font-strong">Fix before approving</p>
           <ul aria-label="Must be fixed before approving" className="flex flex-col gap-2 leading-snug">
             {blocking.map((issue, i) => (
               <li key={`b-${i}`} className="flex gap-2">
@@ -60,8 +60,8 @@ export function PreflightChecks({ result, product }: { readonly result: Prefligh
         </div>
       ) : null}
       {warnings.length > 0 ? (
-        <div className="flex flex-col gap-2 rounded-xl bg-[#FFF1D6] p-3">
-          <p className="font-bold">Worth a look</p>
+        <div className="flex flex-col gap-2 rounded-card bg-[#FFF1D6] p-3">
+          <p className="font-strong">Worth a look</p>
           <ul aria-label="Warnings you can accept when approving" className="flex flex-col gap-2 leading-snug">
             {warnings.map((issue, i) => (
               <li key={`w-${i}`} className="flex gap-2">

@@ -80,29 +80,29 @@ export default async function BookPeoplePage({
 
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-5 p-8 text-ink">
-      <Link href="/family" className="self-start font-bold text-teal">
+      <Link href="/family" className="self-start font-strong text-teal">
         Back to family
       </Link>
       <h1 className="text-2xl font-semibold">Who’s making “{book.title || "Untitled story"}”</h1>
       {message ? (
-        <p role="status" className="rounded-2xl border border-line bg-white p-4 font-bold">
+        <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
           {message}
         </p>
       ) : null}
 
-      <section aria-labelledby="mode-h" className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-5">
+      <section aria-labelledby="mode-h" className="flex flex-col gap-3 rounded-card border border-line bg-white p-5">
         <h2 id="mode-h" className="text-lg font-semibold">
           What kind of book is it?
         </h2>
         <form action={setBookModeAction} className="flex flex-col gap-2">
           <input type="hidden" name="bookId" value={bookId} />
           {(Object.keys(modeNames) as (keyof typeof modeNames)[]).map((mode) => (
-            <label key={mode} className="flex min-h-12 items-center gap-3">
+            <label key={mode} className="flex min-h-control items-center gap-3">
               <input type="radio" name="mode" value={mode} defaultChecked={book.mode === mode} className="h-5 w-5" />
               {modeNames[mode]}
             </label>
           ))}
-          <button type="submit" className="min-h-12 self-start rounded-xl bg-ink px-5 font-bold text-white">
+          <button type="submit" className="min-h-control self-start rounded-control bg-teal px-5 font-strong text-white">
             Save the kind of book
           </button>
         </form>
@@ -120,21 +120,21 @@ export default async function BookPeoplePage({
               key={`${member.kind}-${member.id}`}
               action={setContributorRolesAction}
               aria-label={member.name}
-              className="flex flex-col gap-2 rounded-2xl border border-line bg-white p-5"
+              className="flex flex-col gap-2 rounded-card border border-line bg-white p-5"
             >
               <input type="hidden" name="bookId" value={bookId} />
               <input type="hidden" name="personKind" value={member.kind} />
               <input type="hidden" name="personId" value={member.id} />
               <fieldset className="flex flex-col gap-2">
-                <legend className="mb-1 font-bold">{member.name}</legend>
+                <legend className="mb-1 font-strong">{member.name}</legend>
                 {(Object.keys(roleNames) as (keyof typeof roleNames)[]).map((role) => (
-                  <label key={role} className="flex min-h-12 items-center gap-3">
+                  <label key={role} className="flex min-h-control items-center gap-3">
                     <input type="checkbox" name="role" value={role} defaultChecked={current.includes(role)} className="h-5 w-5" />
                     {roleNames[role]}
                   </label>
                 ))}
               </fieldset>
-              <button type="submit" className="min-h-12 self-start rounded-xl border-2 border-line px-5 font-bold">
+              <button type="submit" className="min-h-control self-start rounded-control border-card border-line px-5 font-strong">
                 Save for {member.name}
               </button>
             </form>
@@ -157,8 +157,8 @@ export default async function BookPeoplePage({
           </p>
           <ol className="flex flex-col gap-3">
             {credits.map((c) => (
-              <li key={c.pageId} className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-5">
-                <h3 className="font-bold">Page {c.position + 1}</h3>
+              <li key={c.pageId} className="flex flex-col gap-3 rounded-card border border-line bg-white p-5">
+                <h3 className="font-strong">Page {c.position + 1}</h3>
                 {(["writer", "illustrator"] as const).map((part) => {
                   const current = c[part];
                   const options = takers(part);
@@ -175,7 +175,7 @@ export default async function BookPeoplePage({
                           name="person"
                           defaultValue={current ? keyOf(current) : ""}
                           aria-label={`${partNames[part]} on page ${c.position + 1}`}
-                          className="min-h-12 rounded-xl border-2 border-line px-3"
+                          className="min-h-control rounded-control border-card border-line px-3"
                         >
                           {current ? null : <option value="">Choose someone</option>}
                           {options.map((p) => (
@@ -185,7 +185,7 @@ export default async function BookPeoplePage({
                           ))}
                         </select>
                       </label>
-                      <button type="submit" className="min-h-12 rounded-xl border-2 border-line px-4 font-bold">
+                      <button type="submit" className="min-h-control rounded-control border-card border-line px-4 font-strong">
                         Save {part === "writer" ? "words" : "pictures"} on page {c.position + 1}
                       </button>
                     </form>

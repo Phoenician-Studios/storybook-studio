@@ -2,11 +2,11 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 // Page frame for the parent account screens, after the mockup: a white header
-// with the wordmark and a "secure set-up" note, on the paper background.
+// with the wordmark and a "secure set-up" note, on the grown-up skin’s white ground (SS-185).
 
 export function AccountShell({ children }: { readonly children: ReactNode }) {
   return (
-    <div className="min-h-screen bg-paper text-ink">
+    <div className="min-h-screen bg-ground text-ink">
       <header className="border-b border-line bg-white">
         <div className="mx-auto flex max-w-[1160px] flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5 sm:px-8">
           <Link href="/" className="mr-auto flex items-center gap-2.5 text-xl font-semibold text-ink no-underline">
@@ -33,7 +33,7 @@ export function AccountShell({ children }: { readonly children: ReactNode }) {
 
 export function Unavailable() {
   return (
-    <p role="status" className="rounded-2xl border border-line bg-white p-5 leading-relaxed text-ink-muted">
+    <p role="status" className="rounded-card border border-line bg-white p-5 leading-relaxed text-ink-muted">
       Sign-up and sign-in aren’t available right now. Please try again later.
     </p>
   );
