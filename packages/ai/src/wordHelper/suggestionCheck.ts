@@ -64,17 +64,30 @@ function commonLetters(a: string, b: string): number {
  * True when `to` reads as another spelling of `from` ("nite" and "night",
  * "becuz" and "because"), not another word ("cat" and "dog"): most of the
  * child's letters are still there, in order, and the length is close.
+ *
+ * Very short words can't share two letters ("iz" and "is", "ov" and "of",
+ * "u" and "you"), so for those one shared letter is enough when the words
+ * start alike or the shorter one sits whole inside the longer.
  */
 export function looksLikeRespelling(from: string, to: string): boolean {
   const a = fold(from);
   const b = fold(to);
   if (Math.abs(a.length - b.length) > 4) return false;
-  return commonLetters(a, b) >= Math.max(2, Math.ceil(Math.min(a.length, b.length) * 0.6));
+  const shorter = Math.min(a.length, b.length);
+  const shared = commonLetters(a, b);
+  if (shorter <= 2) return shared >= 1 && (a[0] === b[0] || shared === shorter);
+  return shared >= Math.max(2, Math.ceil(shorter * 0.6));
 }
 
 /**
  * Check one model answer against the page's words. `NONE` (no suggestion)
  * passes with an empty list. A repeated word keeps its first suggestion.
+ *
+ * A spelling pair that isn't a respelling is dropped by itself: it is never
+ * shown, and the other offers in the answer stay. Only when every pair was
+ * dropped is the answer rejected (`not_a_spelling`), so it is asked for
+ * again. Every other fault means the answer isn't the list we asked for, and
+ * the whole answer goes.
  */
 export function checkWordSuggestions(output: string, childText: string, kind: WordHelperKind): WordSuggestionCheck {
   const answer = output.trim();
@@ -87,6 +100,7 @@ export function checkWordSuggestions(output: string, childText: string, kind: Wo
   const onPage = pageWords(childText);
   const suggestions: WordSuggestion[] = [];
   const seen = new Set<string>();
+  let dropped = 0;
   for (const line of lines) {
     const parts = line.split("=>");
     if (parts.length !== 2) return { ok: false, reason: "not_a_pair" };
@@ -95,10 +109,14 @@ export function checkWordSuggestions(output: string, childText: string, kind: Wo
     if (!isWord(from) || !isWord(to)) return { ok: false, reason: "not_a_word" };
     if (!onPage.has(from)) return { ok: false, reason: "not_on_page" };
     if (fold(from) === fold(to)) return { ok: false, reason: "same_word" };
-    if (kind === "spelling" && !looksLikeRespelling(from, to)) return { ok: false, reason: "not_a_spelling" };
+    if (kind === "spelling" && !looksLikeRespelling(from, to)) {
+      dropped += 1;
+      continue;
+    }
     if (seen.has(from)) continue;
     seen.add(from);
     suggestions.push({ from, to });
   }
+  if (suggestions.length === 0 && dropped > 0) return { ok: false, reason: "not_a_spelling" };
   return { ok: true, suggestions };
 }

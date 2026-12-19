@@ -80,9 +80,34 @@ describe("checkWordSuggestions: only single words for the child's own words pass
     for (const [from, to] of [["nite", "night"], ["becuz", "because"], ["enuf", "enough"], ["fone", "phone"], ["skool", "school"], ["frend", "friend"], ["dont", "don't"]] as const) {
       expect(looksLikeRespelling(from, to)).toBe(true);
     }
-    for (const [from, to] of [["cat", "dog"], ["big", "enormous"], ["nite", "evening"], ["said", "whispered"]] as const) {
+    for (const [from, to] of [["cat", "dog"], ["big", "enormous"], ["nite", "evening"], ["said", "whispered"], ["cat", "cow"]] as const) {
       expect(looksLikeRespelling(from, to)).toBe(false);
     }
+  });
+
+  it("takes respellings of very short words, which can't share two letters (Codex, PR #93)", () => {
+    for (const [from, to] of [["iz", "is"], ["ov", "of"], ["mi", "my"], ["u", "you"], ["r", "are"], ["tu", "to"]] as const) {
+      expect(looksLikeRespelling(from, to)).toBe(true);
+    }
+    for (const [from, to] of [["iz", "of"], ["u", "me"], ["go", "ran"], ["a", "banana"]] as const) {
+      expect(looksLikeRespelling(from, to)).toBe(false);
+    }
+    const page = "The dragon iz big and ov corse mi nite was dark";
+    expect(checkWordSuggestions("iz => is\nov => of\nmi => my", page, "spelling")).toEqual({
+      ok: true,
+      suggestions: [
+        { from: "iz", to: "is" },
+        { from: "ov", to: "of" },
+        { from: "mi", to: "my" },
+      ],
+    });
+  });
+
+  it("drops only the spelling pair that isn't a respelling and keeps the rest; all dropped is a rejection (Codex, PR #93)", () => {
+    expect(checkWordSuggestions("nite => night\ndark => light", words, "spelling")).toEqual({ ok: true, suggestions: [{ from: "nite", to: "night" }] });
+    expect(checkWordSuggestions("dark => light\nnite => evening", words, "spelling")).toEqual({ ok: false, reason: "not_a_spelling" });
+    // Any other fault still throws the whole answer away.
+    expect(checkWordSuggestions("nite => night\ncastle => fortress", words, "spelling")).toEqual({ ok: false, reason: "not_on_page" });
   });
 
   it("stays fast on a hostile answer", () => {
