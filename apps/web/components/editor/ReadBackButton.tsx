@@ -26,6 +26,21 @@ function browserPlayer(url: string): ClipPlayer {
   return player;
 }
 
+/** The button's words. The editor's are the default; the web flipbook viewer (SS-102) passes its own. */
+export interface ReadBackWords {
+  readonly hear: string;
+  readonly reading: string;
+  readonly needsWords: string;
+  readonly unavailable: string;
+}
+
+const editorWords: ReadBackWords = {
+  hear: "Hear my page",
+  reading: "Reading your page…",
+  needsWords: "Write a few words on your page first. Then you can hear them.",
+  unavailable: "The voice isn’t available right now. You can read your page out loud!",
+};
+
 /**
  * "Hear my page" (SS-78; editor board, top bar): the page's own saved words
  * read aloud by a computer voice, so the child hears their story. One tap
@@ -42,6 +57,8 @@ export function ReadBackButton({
   label,
   fetchAudio,
   createPlayer = browserPlayer,
+  words = editorWords,
+  flushFirst = true,
 }: {
   pageId: string;
   /** The "Computer voice" label (packages/ai `aiOutputLabel("read_aloud")`), passed in by the server. */
@@ -49,6 +66,9 @@ export function ReadBackButton({
   fetchAudio: (pageId: string) => Promise<ReadBackResult>;
   /** Tests pass a fake player. */
   createPlayer?: (url: string) => ClipPlayer;
+  words?: ReadBackWords;
+  /** Send the editor's unsaved words first. False where nothing is edited (the flipbook viewer). */
+  flushFirst?: boolean;
 }) {
   const [state, setState] = useState<State>("idle");
   const playing = useRef<{ player: ClipPlayer; url: string } | null>(null);
@@ -76,7 +96,7 @@ export function ReadBackButton({
     setState("loading");
     try {
       // The voice reads the page's saved words: send any the editor hasn't yet.
-      if (!(await flushPendingSaves())) {
+      if (flushFirst && !(await flushPendingSaves())) {
         if (turn.current === mine) setState("unavailable");
         return;
       }
@@ -121,14 +141,14 @@ export function ReadBackButton({
         className={`inline-flex min-h-14 min-w-14 items-center justify-center gap-2 rounded-2xl bg-teal-soft px-5 text-[18px] font-bold text-teal-dark disabled:opacity-60 ${focus}`}
       >
         {isPlaying ? <StopIcon /> : <SpeakerIcon />}
-        {isPlaying ? "Stop" : "Hear my page"}
+        {isPlaying ? "Stop" : words.hear}
       </button>
       <AiHelperLabel label={label} kid={isPlaying} />
       <p aria-live="polite" className="text-[16px] font-bold text-ink">
         {state === "loading" ? "Getting the voice ready…" : null}
-        {state === "playing" ? "Reading your page…" : null}
-        {state === "needs_words" ? "Write a few words on your page first. Then you can hear them." : null}
-        {state === "unavailable" ? "The voice isn’t available right now. You can read your page out loud!" : null}
+        {state === "playing" ? words.reading : null}
+        {state === "needs_words" ? words.needsWords : null}
+        {state === "unavailable" ? words.unavailable : null}
       </p>
     </div>
   );

@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 const { RefreshingFlipbook, REFRESH_MARGIN_MS } = await import("./RefreshingFlipbook");
 
 const pages: FlipbookPageView[] = [
-  { number: 1, kind: "story", layout: "full_bleed", part: "whole", text: "", imageUrl: "/media/synthetic", aiLabel: null },
+  { number: 1, kind: "story", pageId: "page-1", layout: "full_bleed", part: "whole", text: "", imageUrl: "/media/synthetic", aiLabel: null },
   { number: 2, kind: "blank" },
 ];
 

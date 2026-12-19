@@ -50,6 +50,8 @@ A save that changes nothing (the same words again), an AI version nobody chose, 
 
 The server actions are in `apps/web/lib/preview/approvalActions.ts` (`sendForApprovalAction`, `approveBookAction`). The actor comes from the session, never the form. `approveBookAction` refuses an unticked box before calling `approveBook`, and turns each refusal into a plain message. The E2E test is `apps/web/e2e/approval.spec.ts`.
 
+Once approved (or printed), the book opens in the web flipbook viewer (`/books/<id>/read`, SS-102, [flipbook-viewer.md](flipbook-viewer.md)): **Read the book** under the flipbook and **Read it** on the family page. A change to the book takes it out of the viewer until it is approved again.
+
 Once approved (or printed), the same page offers the parent a PDF of the book to download (SS-104, [book-pdf.md](book-pdf.md)). Any change to the book stops the old PDF downloading.
 
 ## Not covered yet

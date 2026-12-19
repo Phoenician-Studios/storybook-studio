@@ -145,6 +145,12 @@ export default async function FamilyPage({
                         Plan it
                       </Link>
                     ) : null}
+                    {b.status === "approved" || b.status === "printed" ? (
+                      // The web flipbook viewer (SS-102): approved books only.
+                      <Link href={`/books/${encodeURIComponent(b.id)}/read`} className="font-bold text-teal">
+                        Read it
+                      </Link>
+                    ) : null}
                   </li>
                 ))}
               </ul>

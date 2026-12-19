@@ -107,6 +107,19 @@ describe("/books/[bookId]/flipbook", () => {
     expect(renderToStaticMarkup(await Page({ params: params("book-a"), searchParams: noQuery }))).toContain("A grown-up approved your book.");
   });
 
+  it("links to the web flipbook viewer only once the book is approved or printed (SS-102)", async () => {
+    currentChild.mockResolvedValue(childA);
+    const link = 'href="/books/book-a/read"';
+    for (const status of ["draft", "review"] as const) {
+      getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Dragon Story", mode: "kid", status, lastEditedAt: new Date(0) });
+      expect(renderToStaticMarkup(await Page({ params: params("book-a"), searchParams: noQuery }))).not.toContain(link);
+    }
+    for (const status of ["approved", "printed"] as const) {
+      getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Dragon Story", mode: "kid", status, lastEditedAt: new Date(0) });
+      expect(renderToStaticMarkup(await Page({ params: params("book-a"), searchParams: noQuery }))).toContain(link);
+    }
+  });
+
   it("no Send for approval before the book has pages", async () => {
     currentChild.mockResolvedValue(childA);
     listPages.mockResolvedValue([]);

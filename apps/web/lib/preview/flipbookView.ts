@@ -57,6 +57,7 @@ export async function loadFlipbookView(access: AccessContext, media: MediaContex
     return {
       number,
       kind: "story",
+      pageId: page.id,
       layout: page.layout,
       part: p.half ?? "whole",
       text: page.text,

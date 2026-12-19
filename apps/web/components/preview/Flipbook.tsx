@@ -1,10 +1,10 @@
 "use client";
 
 import { BLEED_IN, trimSizes, type TrimId } from "@storybook-studio/book-layout";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import type { FlipbookPageView } from "./flipbookTypes";
 import { FlipbookPage } from "./FlipbookPage";
-import { openings } from "./openings";
+import { openings, singles } from "./openings";
 
 /** How long a page turn takes. */
 export const TURN_MS = 600;
@@ -19,13 +19,21 @@ type Turn = { readonly direction: "next" | "previous"; readonly to: number };
  * the device asks for reduced motion. Arrow keys, Home and End move through
  * the book; Previous and Next are 52 px buttons. `preflight` shows the trim
  * line, the bleed and the safe area; they are hidden otherwise.
+ *
+ * With `singlePageBelowPx` (the web flipbook viewer, SS-102), a space
+ * narrower than that shows one page at a time, so a phone gets a page big
+ * enough to read; each page keeps its own side of the book, and pages change
+ * at once (no 3D turn). `onShownPagesChange` tells the viewer which pages
+ * are open.
  */
 export function Flipbook({
   trim,
   pages,
   preflight = false,
   pageWidthPx = 290,
+  singlePageBelowPx,
   onPictureError,
+  onShownPagesChange,
 }: {
   trim: TrimId;
   /** Every printed page, in print order and numbered from 1. */
@@ -33,11 +41,20 @@ export function Flipbook({
   preflight?: boolean;
   /** The widest one page may be at its trim, in CSS pixels. Narrower screens scale the book down to fit. */
   pageWidthPx?: number;
+  /** Show one page at a time when the book has less room than this, in CSS pixels. Never in preflight mode. */
+  singlePageBelowPx?: number;
   /** A picture failed to load, for example because its signed URL expired. */
   onPictureError?: () => void;
+  /** The page numbers now open (one or two), whenever they change. */
+  onShownPagesChange?: (numbers: readonly number[]) => void;
 }) {
-  const spreads = openings(pages.length);
-  const [opening, setOpening] = useState(0);
+  const frame = useRef<HTMLDivElement | null>(null);
+  const available = useAvailableWidth(frame);
+  const single = !preflight && singlePageBelowPx !== undefined && available !== null && available < singlePageBelowPx;
+  const spreads = single ? singles(pages.length) : openings(pages.length);
+  // The reader's place is a page number, so it survives a change between one page and two (a phone turned on its side).
+  const [place, setPlace] = useState(1);
+  const opening = Math.max(0, spreads.findIndex(([l, r]) => l === place || r === place));
   const [turn, setTurn] = useState<Turn | null>(null);
   const reducedMotion = usePrefersReducedMotion();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -45,30 +62,33 @@ export function Flipbook({
     if (timer.current) clearTimeout(timer.current);
   }, []);
 
-  const frame = useRef<HTMLDivElement | null>(null);
-  const available = useAvailableWidth(frame);
-  // Two pages side by side (plus the outside bleed in preflight mode) must fit the space the book has.
-  const pagesWidthIn = 2 * (trimSizes[trim].widthIn + (preflight ? BLEED_IN : 0));
+  // The pages side by side (plus the outside bleed in preflight mode) must fit the space the book has.
+  const pagesWidthIn = (single ? 1 : 2) * (trimSizes[trim].widthIn + (preflight ? BLEED_IN : 0));
   const pxPerIn = Math.min(pageWidthPx / trimSizes[trim].widthIn, available === null ? Infinity : available / pagesWidthIn);
   const byNumber = (n: number | null) => (n === null ? null : (pages[n - 1] ?? null));
   const last = spreads.length - 1;
 
-  const go = useCallback(
-    (to: number) => {
-      if (turn !== null || to === opening || to < 0 || to > last) return;
-      if (reducedMotion || Math.abs(to - opening) !== 1) {
-        setOpening(to);
-        return;
-      }
-      setTurn({ direction: to > opening ? "next" : "previous", to });
-      timer.current = setTimeout(() => {
-        setOpening(to);
-        setTurn(null);
-        timer.current = null;
-      }, TURN_MS);
-    },
-    [turn, opening, last, reducedMotion],
-  );
+  const go = (to: number) => {
+    if (turn !== null || to === opening || to < 0 || to > last) return;
+    const [toLeft, toRight] = spreads[to] ?? [null, null];
+    const toPlace = toLeft ?? toRight ?? 1;
+    if (reducedMotion || single || Math.abs(to - opening) !== 1) {
+      setPlace(toPlace);
+      return;
+    }
+    setTurn({ direction: to > opening ? "next" : "previous", to });
+    timer.current = setTimeout(() => {
+      setPlace(toPlace);
+      setTurn(null);
+      timer.current = null;
+    }, TURN_MS);
+  };
+
+  const [shownLeft, shownRight] = spreads[opening] ?? [null, null];
+  const shownKey = [shownLeft, shownRight].filter((n) => n !== null).join(",");
+  useEffect(() => {
+    onShownPagesChange?.(shownKey === "" ? [] : shownKey.split(",").map(Number));
+  }, [shownKey, onShownPagesChange]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const to = { ArrowRight: opening + 1, ArrowLeft: opening - 1, Home: 0, End: last }[event.key];
@@ -130,17 +150,23 @@ export function Flipbook({
         className="rounded-md outline-none focus-visible:ring-4 focus-visible:ring-teal"
       >
         <div className="relative flex" style={{ perspective: 4 * size.width + 400 }}>
-          <div style={{ width: size.width, height: size.height }} className={underLeft !== null ? "shadow-[inset_-16px_0_18px_-14px_rgba(0,0,0,.25)]" : ""}>
-            {slot(underLeft, "left")}
-          </div>
-          <div style={{ width: size.width, height: size.height }}>{slot(underRight, "right")}</div>
+          {single ? (
+            <div style={{ width: size.width, height: size.height }}>{underLeft !== null ? slot(underLeft, "left") : slot(underRight, "right")}</div>
+          ) : (
+            <>
+              <div style={{ width: size.width, height: size.height }} className={underLeft !== null ? "shadow-[inset_-16px_0_18px_-14px_rgba(0,0,0,.25)]" : ""}>
+                {slot(underLeft, "left")}
+              </div>
+              <div style={{ width: size.width, height: size.height }}>{slot(underRight, "right")}</div>
+            </>
+          )}
           {leaf}
         </div>
       </div>
       <div className="flex items-center gap-4">
         <button
           type="button"
-          aria-label="Previous pages"
+          aria-label={single ? "Previous page" : "Previous pages"}
           onClick={() => go(opening - 1)}
           disabled={opening === 0}
           className="grid h-[52px] w-[52px] place-items-center rounded-full bg-white disabled:opacity-40"
@@ -152,7 +178,7 @@ export function Flipbook({
         </span>
         <button
           type="button"
-          aria-label="Next pages"
+          aria-label={single ? "Next page" : "Next pages"}
           onClick={() => go(opening + 1)}
           disabled={opening === last}
           className="grid h-[52px] w-[52px] place-items-center rounded-full bg-white disabled:opacity-40"

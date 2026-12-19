@@ -22,11 +22,18 @@ export function RefreshingFlipbook({
   pages,
   preflight,
   picturesExpireInMs,
+  pageWidthPx,
+  singlePageBelowPx,
+  onShownPagesChange,
 }: {
   trim: TrimId;
   pages: readonly FlipbookPageView[];
   preflight: boolean;
   picturesExpireInMs: number | null;
+  /** Passed to the flipbook (the web flipbook viewer, SS-102, shows bigger pages, one at a time on a phone). */
+  pageWidthPx?: number;
+  singlePageBelowPx?: number;
+  onShownPagesChange?: (numbers: readonly number[]) => void;
 }) {
   const router = useRouter();
   const lastErrorRefresh = useRef(0);
@@ -45,5 +52,15 @@ export function RefreshingFlipbook({
     router.refresh();
   }, [router]);
 
-  return <Flipbook trim={trim} pages={pages} preflight={preflight} onPictureError={onPictureError} />;
+  return (
+    <Flipbook
+      trim={trim}
+      pages={pages}
+      preflight={preflight}
+      onPictureError={onPictureError}
+      {...(pageWidthPx === undefined ? {} : { pageWidthPx })}
+      {...(singlePageBelowPx === undefined ? {} : { singlePageBelowPx })}
+      {...(onShownPagesChange === undefined ? {} : { onShownPagesChange })}
+    />
+  );
 }

@@ -48,6 +48,8 @@ The editor's own spelling hints (SS-71: the on-device dictionary, underlines and
 6. The client logs the call in the book's AI-use log (feature `read_aloud`, provider, model, time, who). If that write is refused, the audio is withheld.
 7. The audio comes back as `audio/mpeg` with `no-store`. The button plays it once from a `blob:` URL in the tab's memory and throws it away when it ends or the child taps **Stop**.
 
+The web flipbook viewer (SS-102) uses this same endpoint for "Hear page N" on an approved book, with the same checks and nothing stored ([flipbook-viewer.md](flipbook-viewer.md#read-aloud-hear-page-n)).
+
 Every refusal gives the child one friendly "The voice isn't available right now. You can read your page out loud!"
 
 ### Retention: none

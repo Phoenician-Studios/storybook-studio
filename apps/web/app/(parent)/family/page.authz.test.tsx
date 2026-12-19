@@ -88,6 +88,23 @@ describe("/family", () => {
     expect(html).not.toContain('href="/books/book-k/plan"');
   });
 
+  it("links an approved or printed book to the web flipbook viewer, and no other book (SS-102)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "n", recordedAt: new Date(0) }, granted: ["vpc"] });
+    const book = { familyId: "fam-a", title: "Synthetic", mode: "kid", lastEditedAt: new Date(0) };
+    listFamilyBooks.mockResolvedValue([
+      { ...book, id: "book-d", status: "draft" },
+      { ...book, id: "book-r", status: "review" },
+      { ...book, id: "book-a", status: "approved" },
+      { ...book, id: "book-p", status: "printed" },
+    ]);
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html).toContain('href="/books/book-a/read"');
+    expect(html).toContain('href="/books/book-p/read"');
+    expect(html).not.toContain('href="/books/book-d/read"');
+    expect(html).not.toContain('href="/books/book-r/read"');
+  });
+
   it("shows whose turn it is on each book, read as the parent (SS-89)", async () => {
     currentParent.mockResolvedValue(parentA);
     getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "n", recordedAt: new Date(0) }, granted: ["vpc"] });

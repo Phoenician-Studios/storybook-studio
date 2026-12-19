@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Request, type Response } from "@playwright/test";
 import { childRouteApprovedOrigins, contentSecurityPolicy } from "../lib/security/csp";
-import { giveConsent, password, signUpAndVerify } from "./helpers";
+import { giveConsent, grownUpPin, password, signUpAndVerify, unlockGate } from "./helpers";
 
 // E2E network audit of every child-facing screen (SS-119, docs/network-audit.md).
 // A parent sets up a child and turns kid mode on; from then on every request
@@ -197,10 +197,84 @@ test("child screens make first-party requests only, under a strict CSP", async (
   await visit(page, audit, `/books/${bookId}/cover`);
   await visit(page, audit, `/books/${bookId}/flipbook`);
   await visit(page, audit, `/books/${bookId}/flipbook?preflight=1`);
+  // The web flipbook viewer (SS-102) before approval: it shows no pages yet.
+  await visit(page, audit, `/books/${bookId}/read`);
+  await expect(page.getByText("This book isn’t finished yet.")).toBeVisible();
   await visit(page, audit, "/editor");
   await visit(page, audit, "/planner");
   await visit(page, audit, "/kids/home");
   await visit(page, audit, "/kids/grown-up");
+
+  // The viewer shows approved books only, so a grown-up approves this one:
+  // the child sends it, the parent leaves kid mode with the grown-up PIN and
+  // approves it on the print checks (parent screens: not part of the audit),
+  // then kid mode starts again.
+  audit.screen = "/books/[bookId]/flipbook (send for approval)";
+  await page.goto(`/books/${bookId}/flipbook`);
+  await page.getByRole("button", { name: "Send for approval" }).click();
+  await page.waitForURL(new RegExp(`/books/${bookId}/flipbook\\?sent=1$`));
+  await settle(page, audit);
+  audit.recording = false;
+  await page.goto("/kids/home");
+  await page.getByRole("button", { name: "All done" }).click();
+  await page.waitForURL("**/kids");
+  await page.getByRole("link", { name: "I’m a grown-up" }).click();
+  await page.waitForURL("**/kids/grown-up");
+  await page.getByLabel("Grown-up PIN", { exact: true }).fill(grownUpPin);
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await page.waitForURL("**/family");
+  await page.goto(`/books/${bookId}/preview`);
+  if ((await page.getByRole("heading", { name: "Enter your grown-up PIN" }).count()) > 0) {
+    await unlockGate(page);
+    await page.waitForURL(`**/books/${bookId}/preview`);
+  }
+  const approval = page.getByRole("region", { name: "Grown-up approval" });
+  await approval.getByRole("checkbox").check();
+  await approval.getByRole("button", { name: "Approve for print" }).click();
+  await expect(approval.getByText("Approved for print.")).toBeVisible();
+  await page.goto("/family");
+  await expect(page.getByRole("link", { name: "Read it" })).toBeVisible();
+  await settle(page, audit);
+
+  // Kid mode again: the approved book in the viewer, page by page, on a wide
+  // screen (two pages) and a phone-sized one (one page at a time).
+  audit.recording = true;
+  audit.screen = "/kids (start kid mode again)";
+  await page.getByRole("button", { name: "Start kid mode" }).click();
+  await page.waitForURL("**/kids");
+  for (const name of ["Tree", "Fish", "Star", "Apple"]) await page.getByRole("button", { name, exact: true }).click();
+  await page.getByRole("button", { name: "Open my books" }).click();
+  await page.waitForURL("**/kids/home");
+  await settle(page, audit);
+  await visit(page, audit, `/books/${bookId}/flipbook`);
+  audit.screen = "/books/[bookId]/read (from the flipbook's link)";
+  await page.getByRole("link", { name: "Read the book" }).click();
+  await page.waitForURL(`**/books/${bookId}/read`);
+  await settle(page, audit);
+  await visit(page, audit, `/books/${bookId}/read`);
+  const flipbook = page.getByRole("region", { name: /^Flipbook\. / });
+  await expect(flipbook).toBeVisible();
+  await expect(page.getByText("The dragon flys home.")).toBeVisible();
+  await page.getByRole("button", { name: "Next pages" }).click();
+  await expect(page.getByRole("status")).toHaveText(/^Pages 2–3 of \d+$/);
+  // Without a pointer: the arrow keys turn the pages.
+  await flipbook.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("status")).toHaveText(/^Pages 4–5 of \d+$/);
+  await page.keyboard.press("Home");
+  await expect(page.getByRole("status")).toHaveText(/^Page 1 of \d+$/);
+  // Read-aloud is switched off (no signed speech vendor), so it isn't offered.
+  await expect(page.getByRole("button", { name: /^Hear/ })).toHaveCount(0);
+  await settle(page, audit);
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 780 });
+  await visit(page, audit, `/books/${bookId}/read`);
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText(/^Page 2 of \d+$/);
+  // Nothing wider than the phone's screen.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await settle(page, audit);
+  if (desktop) await page.setViewportSize(desktop);
 
   // 1. Only first-party requests.
   expect(audit.requests.length).toBeGreaterThan(20);
