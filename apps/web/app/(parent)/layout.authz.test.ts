@@ -8,7 +8,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const currentParent = vi.fn();
 const currentKidMode = vi.fn();
+const currentStaffView = vi.fn();
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent(), currentKidMode: () => currentKidMode() }));
+vi.mock("@/lib/staffView/session", () => ({ currentStaffView: () => currentStaffView() }));
+vi.mock("@/components/staffView/StaffViewBanner", () => ({ MaybeStaffViewBanner: () => null }));
 
 class Redirected extends Error {
   constructor(readonly to: string) {
@@ -27,6 +30,8 @@ beforeEach(() => {
   currentParent.mockReset();
   currentKidMode.mockReset();
   currentKidMode.mockResolvedValue({ state: "signed_out" });
+  currentStaffView.mockReset();
+  currentStaffView.mockResolvedValue(null);
 });
 
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
@@ -58,5 +63,16 @@ describe("(parent) layout", () => {
     expect(element.props["data-route-group"]).toBe("parent");
     expect(Object.keys(element.props).sort()).toEqual(["children", "data-route-group"]);
     expect(JSON.stringify(element.props.children)).not.toContain("fam-");
+  });
+
+  // SS-190: a staff member's god view shows the viewed parent under the banner, with no session keep-alive.
+  it("allowed: a staff view of the parent renders the area with the banner and no session keep-alive", async () => {
+    const view = { viewing: "parent", staffHandle: "staff-1" };
+    currentParent.mockResolvedValue({ ...parentA, staffView: { staffId: "staff-1", viewId: "view-1" } });
+    currentStaffView.mockResolvedValue(view);
+    const element = await ParentLayout({ children: "family content" });
+    const [banner, keepAlive] = element.props.children as [{ props: { view: unknown } }, unknown];
+    expect(banner.props.view).toBe(view);
+    expect(keepAlive).toBeNull();
   });
 });

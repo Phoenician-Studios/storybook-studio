@@ -379,6 +379,10 @@ export const rules: Rules = {
   // The staff admin surface (SS-171): a verified staff session only. Parents,
   // children and jobs never reach it.
   "staffArea.enter": staffOnly,
+  // The god view (SS-190): only a verified staff member starts one. What the
+  // view may then do is decided in decide (staffViewActions), as the viewed
+  // parent or child, view-only.
+  "staffView.start": staffOnly,
 
   // Print rendering (SS-97), and the parent's screen PDF (SS-104): only the print job, on a book of any family.
   // VPC is checked in decide (childDataActions); the approval, flags and

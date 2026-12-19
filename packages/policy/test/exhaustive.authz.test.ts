@@ -24,6 +24,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: "child_not_allowed",
   },
   "family.update": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -31,6 +32,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "family.delete": {
     parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: Y,
@@ -38,6 +40,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "consent.read": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -45,6 +48,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: "child_not_allowed",
   },
   "consent.record": {
     parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: Y,
@@ -52,6 +56,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "consent.grantSeparate": {
     parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
@@ -59,6 +64,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "address.read": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -66,6 +72,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: "child_not_allowed",
   },
   "address.manage": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -73,6 +80,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "grownUpPin.set": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -80,6 +88,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "grownUpPin.unlock": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -87,6 +96,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "auditLog.read": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -94,6 +104,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: Y, staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: "child_not_allowed",
   },
   // The privacy dashboard (SS-66): the family's parents, PIN or not, VPC or not.
   "childData.review": {
@@ -102,6 +113,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: "child_not_allowed",
   },
   // Downloading every child's data (SS-66): the parent with the PIN, also without VPC.
   "childData.export": {
@@ -110,6 +122,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // The withdrawal deletion (SS-66): the retention job, only once the family has no VPC (family A has it).
   "childData.remindWithdrawn": {
@@ -118,6 +131,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: "consent_granted", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // The withdrawal deletion (SS-66): the retention job, only once the family has no VPC (family A has it).
   "childData.purgeWithdrawn": {
@@ -126,6 +140,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: "consent_granted", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "childProfile.list": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -133,6 +148,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: "child_not_allowed",
   },
   "childProfile.create": {
     parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
@@ -140,6 +156,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "childProfile.read": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -147,6 +164,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: Y,
   },
   "childProfile.update": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -154,6 +172,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "childProfile.delete": {
     parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: Y,
@@ -161,6 +180,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "childProfile.signIn": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -168,6 +188,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "childProfile.setAiLevel": {
     parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: Y,
@@ -175,6 +196,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "book.list": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -182,6 +204,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: Y,
   },
   "book.create": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -189,6 +212,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "book.read": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -196,6 +220,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: Y,
   },
   "book.update": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -203,6 +228,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "book.delete": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -210,6 +236,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "book.submitForReview": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -217,6 +244,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "book.passTurn": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -224,6 +252,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "book.approve": {
     parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
@@ -231,6 +260,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // SS-104: the parent's PDF of an approved book, as book.approve: the family's parent with the grown-up PIN and VPC.
   "book.downloadPdf": {
@@ -239,6 +269,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "book.createShareLink": {
     parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
@@ -246,6 +277,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "book.publishToGallery": {
     parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
@@ -253,6 +285,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "book.inviteCoAuthor": {
     parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
@@ -260,6 +293,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "book.removeContributor": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -267,6 +301,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "book.addContributor": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -274,6 +309,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "book.setMode": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -281,6 +317,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "book.useParentPlanner": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -288,6 +325,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // SS-80: the family's parent only (parent mode is checked in packages/db), with VPC and ai_features.
   "page.useParentWritingHelp": {
@@ -296,6 +334,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "page.read": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -303,6 +342,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: Y,
   },
   "page.create": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -310,6 +350,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "page.update": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -317,6 +358,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // SS-87: as page.update, and a child needs a role covering words or pictures (child-a writes and draws).
   "page.write": {
@@ -325,6 +367,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "page.illustrate": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -332,6 +375,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // AI quota (SS-34): as page.update; VPC and ai_features are checked too.
   "aiQuota.consume": {
@@ -340,6 +384,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "aiAccess.read": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -347,6 +392,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // The AI-use log row (SS-82): as aiAccess.read.
   "aiUse.record": {
@@ -355,6 +401,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // The moderation flag on AI output (SS-159): as aiUse.record, written in the same AI call.
   "aiModeration.flag": {
@@ -363,6 +410,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // A flag on the book's own story text (SS-106): as page.create, whoever works on the book's content.
   "storyText.flag": {
@@ -371,6 +419,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // Keeping a personal-info flag for a private print (SS-173): as book.approve,
   // the family's parent behind the grown-up PIN, never a child or staff.
@@ -380,6 +429,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // AI versions of the page's picture (SS-86). Saving and choosing: as
   // aiUse.record (VPC and ai_features). Undo: as page.update (VPC only, never
@@ -390,6 +440,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "aiVersion.choose": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -397,6 +448,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "aiVersion.keepOriginal": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -404,6 +456,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "aiVersion.read": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -411,6 +464,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: Y,
   },
   "page.delete": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -418,6 +472,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "page.reassignCredit": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -425,6 +480,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "suggestion.create": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -432,6 +488,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "suggestion.read": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -439,6 +496,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: Y,
   },
   "suggestion.decide": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -446,6 +504,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "asset.read": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -453,6 +512,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: Y,
   },
   "asset.upload": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -460,6 +520,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "asset.delete": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -467,6 +528,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "asset.moderate": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -474,6 +536,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "character.list": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -481,6 +544,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: Y,
   },
   "character.create": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -488,6 +552,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "order.list": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -495,6 +560,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: "child_not_allowed",
   },
   "order.create": {
     parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: "consent_required",
@@ -502,6 +568,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "order.read": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -509,6 +576,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: "child_not_allowed",
   },
   "message.send": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
@@ -516,6 +584,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "messaging_not_allowed", coAuthorUninvited: "messaging_not_allowed", coAuthorRevoked: "messaging_not_allowed",
     otherParent: "messaging_not_allowed", otherChild: "messaging_not_allowed",
     staff: "messaging_not_allowed", staffReview: "messaging_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "staffQueue.review": {
     parent: "staff_not_allowed", parentPin: "staff_not_allowed", parentNoVpc: "staff_not_allowed",
@@ -523,6 +592,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "staff_not_allowed", coAuthorUninvited: "staff_not_allowed", coAuthorRevoked: "staff_not_allowed",
     otherParent: "staff_not_allowed", otherChild: "staff_not_allowed",
     staff: Y, staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // SS-110: the review queue's context and decisions, staff only and only
   // while the book is in the queue. Children and co-authors are stopped by
@@ -533,6 +603,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "staffReview.decide": {
     parent: "staff_not_allowed", parentPin: "staff_not_allowed", parentNoVpc: "staff_not_allowed",
@@ -540,6 +611,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // SS-171: the staff admin surface. Staff only; every parent, child and job is denied.
   "staffArea.enter": {
@@ -548,6 +620,16 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "staff_only", coAuthorUninvited: "staff_only", coAuthorRevoked: "staff_only",
     otherParent: "staff_only", otherChild: "staff_only",
     staff: Y, staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
+  },
+  // SS-190: only staff start the god view; a view can't start another.
+  "staffView.start": {
+    parent: "staff_only", parentPin: "staff_only", parentNoVpc: "staff_only",
+    child: "staff_only", sibling: "staff_only", childNoVpc: "consent_required",
+    coAuthor: "staff_only", coAuthorUninvited: "staff_only", coAuthorRevoked: "staff_only",
+    otherParent: "staff_only", otherChild: "staff_only",
+    staff: Y, staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // SS-97: only the print job renders print files, and only with VPC (childDataActions).
   "printJob.render": {
@@ -556,6 +638,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "consent_required",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: "system_not_allowed", print: Y,
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // SS-35: only the backup job may export the database. No person, staff included.
   "database.backup": {
@@ -564,6 +647,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: Y, retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // The media deletion queue (SS-66): the retention job only.
   "media.purge": {
@@ -572,6 +656,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // Expired AI rate-limit windows (SS-34): the retention job only.
   "aiQuota.purgeExpired": {
@@ -580,6 +665,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // The retention schedule (SS-115): the retention job only, on any family, whatever its consents.
   "retention.purgeFamilyData": {
@@ -588,6 +674,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "retention.warnFamily": {
     parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
@@ -595,6 +682,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // Narration recordings once narration is off: family A still has narration on.
   "retention.purgeNarration": {
@@ -603,6 +691,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: "consent_granted", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // Expired sign-in records: IDs and times only, not family-scoped.
   "retention.purgeSessions": {
@@ -611,6 +700,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // SS-171: expired staff sign-in records. No family data; the retention job only.
   // SS-165: finishing a held or failed account deletion, and deleting what a closed account kept. The retention job only.
@@ -620,6 +710,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "retention.purgeClosedAccount": {
     parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
@@ -627,6 +718,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "retention.purgeStaffAuth": {
     parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
@@ -634,6 +726,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // The dashboard notice of a coming retention deletion: like family.read.
   "retentionNotice.read": {
@@ -642,6 +735,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: Y, staffViewChild: "child_not_allowed",
   },
   // Legal holds (SS-167): staff only. The family's own parents get staff_only
   // too, so no one in the family can set, clear or see a hold. (A child with
@@ -652,6 +746,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "staff_only", coAuthorUninvited: "staff_only", coAuthorRevoked: "staff_only",
     otherParent: "staff_only", otherChild: "staff_only",
     staff: Y, staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "legalHold.list": {
     parent: "staff_only", parentPin: "staff_only", parentNoVpc: "staff_only",
@@ -659,6 +754,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "staff_only", coAuthorUninvited: "staff_only", coAuthorRevoked: "staff_only",
     otherParent: "staff_only", otherChild: "staff_only",
     staff: Y, staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "legalHold.set": {
     parent: "staff_only", parentPin: "staff_only", parentNoVpc: "staff_only",
@@ -666,6 +762,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "staff_only", coAuthorUninvited: "staff_only", coAuthorRevoked: "staff_only",
     otherParent: "staff_only", otherChild: "staff_only",
     staff: Y, staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "legalHold.clear": {
     parent: "staff_only", parentPin: "staff_only", parentNoVpc: "staff_only",
@@ -673,6 +770,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "staff_only", coAuthorUninvited: "staff_only", coAuthorRevoked: "staff_only",
     otherParent: "staff_only", otherChild: "staff_only",
     staff: Y, staffReview: Y, system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // Expired holds and old hold records: the retention job only.
   "legalHold.expire": {
@@ -681,6 +779,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "legalHold.purgeRecords": {
     parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
@@ -688,6 +787,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   // SS-166: new row. Only the retention job deletes leftover download ZIPs.
   // SS-121: the live editing room. Joining follows book.read, without staff
@@ -699,6 +799,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "bookRoom.edit": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
@@ -706,6 +807,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "bookRoom.purge": {
     parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
@@ -713,6 +815,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "retention.purgeDataExports": {
     parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
@@ -720,6 +823,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "retention.purgeBookPdfs": {
     parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
@@ -727,6 +831,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
   "retention.deleteEmailContacts": {
     parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
@@ -734,6 +839,7 @@ const expected: { readonly [A in Action]: Row } = {
     coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "system_only",
     otherParent: "system_only", otherChild: "system_only",
     staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: Y, print: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only",
   },
 };
 

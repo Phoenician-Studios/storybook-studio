@@ -4,11 +4,14 @@ import { staffAuthEvent, staffAuthSession, staffAuthVerification, staffEnrollmen
 import { authorize } from "../authorize";
 import type { AccessContext } from "../context";
 import { staffAuthEventInsert } from "../staffAuth/events";
+import { sweepStaffViews } from "../staffView";
 import { retentionJobActorId } from "./shared";
 
 // The nightly sweep of staff sign-in records (SS-171), enforcing the staff
 // retention schedule (packages/policy staffRetention.ts). The retention job
-// only (`retention.purgeStaffAuth`). No family data is touched.
+// only (`retention.purgeStaffAuth`). No family data is touched. Also the god
+// view trail (SS-190): open views whose staff session ended are closed, and
+// views that ended over a year ago are deleted with their pages.
 
 export interface StaffAuthPurgeResult {
   /** Staff sessions past their expiry (staff_sessions). */
@@ -21,6 +24,10 @@ export interface StaffAuthPurgeResult {
   readonly accounts: number;
   /** Audit events older than a year (staff_sign_in_audit). */
   readonly auditEvents: number;
+  /** God views (SS-190) closed because their staff session ended without Exit (staff_view_trail). */
+  readonly viewsClosed: number;
+  /** God views, with their pages, that ended more than a year ago (staff_view_trail). */
+  readonly views: number;
 }
 
 /** Most accounts one night removes; the rest wait for the next night. */
@@ -73,5 +80,6 @@ export async function purgeStaffAuthRecords(ctx: AccessContext, now: number = Da
       .where(lte(staffAuthEvent.occurredAt, new Date(now - daysToMs(staffAuthPeriods.auditEventDays))))
       .returning({ id: staffAuthEvent.id }),
   );
-  return { sessions, challenges, enrollmentLinks, accounts: due.length, auditEvents };
+  const trail = await sweepStaffViews(db, now);
+  return { sessions, challenges, enrollmentLinks, accounts: due.length, auditEvents, viewsClosed: trail.closed, views: trail.deleted };
 }

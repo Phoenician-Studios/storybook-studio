@@ -328,3 +328,11 @@ export const turnTasks = ["write", "draw", "any"] as const;
  * restore, so going back can be undone too.
  */
 export const pageVersionReasons = ["edit", "before_ai", "before_restore"] as const;
+
+/**
+ * How a staff view (SS-190, the god view) ended: the staff member pressed
+ * Exit, started another view, or their staff session ended first (signed
+ * out, expired, or the account was disabled), found when the view was next
+ * used or by the nightly sweep.
+ */
+export const staffViewEndReasons = ["exit", "replaced", "staff_session_ended"] as const;

@@ -225,6 +225,13 @@
       "when": 1797562998552,
       "tag": "0031_add_paper_drawing",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1797689860660,
+      "tag": "0032_add_staff_view",
+      "breakpoints": true
     }
   ]
 }

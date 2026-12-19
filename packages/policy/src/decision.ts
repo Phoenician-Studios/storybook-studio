@@ -16,6 +16,11 @@ export const denyReasons = [
   "staff_not_allowed",
   /** Only staff may do this (legal holds, SS-167). */
   "staff_only",
+  /**
+   * A staff member viewing the app as a parent or child (SS-190) asked for
+   * something other than reading: the god view is view-only.
+   */
+  "view_only",
   /** A background job asked for something outside its one job. */
   "system_not_allowed",
   /** Only the backup job may do this. */
