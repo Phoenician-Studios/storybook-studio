@@ -11,7 +11,7 @@ const target = `min-h-14 min-w-14 rounded-[14px] px-5 text-[18px] font-bold ${fo
 type Step =
   | { readonly kind: "ready" }
   | { readonly kind: "working" }
-  | { readonly kind: "heard"; readonly text: string }
+  | { readonly kind: "heard"; readonly text: string; readonly refused?: boolean }
   | { readonly kind: "message"; readonly text: string };
 
 const messages = {
@@ -21,7 +21,7 @@ const messages = {
   signed_out: "Voice typing isn’t available right now. You can type your words.",
   denied: "The microphone is turned off for this page. A grown-up can turn it on, or you can type your words.",
   no_mic: "This device has no microphone we can use. You can type your words.",
-  not_added: "Those words couldn’t go on this page. You can type them instead.",
+  not_added: "Those words don’t fit on this page. Try saying less, or type them.",
 } as const;
 
 const intro = "Tap Say my words and talk. Tap Stop when you’re done. Then check the words and add them to your page.";
@@ -72,7 +72,8 @@ export function VoiceTypingPanel({
 
   const add = () => {
     if (step.kind !== "heard") return;
-    setStep(onAdd(step.text) ? { kind: "ready" } : { kind: "message", text: messages.not_added });
+    // Words the page can't take stay here, so nothing the child said is lost unsaved.
+    setStep(onAdd(step.text) ? { kind: "ready" } : { kind: "heard", text: step.text, refused: true });
   };
 
   return (
@@ -105,6 +106,7 @@ export function VoiceTypingPanel({
             <p className="rounded-2xl border-2 border-line bg-paper p-3 font-story text-[22px] leading-snug" data-testid="voice-heard">
               {step.text}
             </p>
+            {step.refused ? <p className="text-[17px] font-bold text-[#B8432A]">{messages.not_added}</p> : null}
           </div>
         ) : null}
         {step.kind === "message" ? <p className="text-[17px]">{step.text}</p> : null}

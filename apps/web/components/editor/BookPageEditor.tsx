@@ -17,6 +17,7 @@ import { appendPageWords, registerPendingSave } from "@/lib/editor/pendingSaves"
 import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
 import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
 import { ParentWritingHelpPanel } from "./ParentWritingHelpPanel";
+import { creditAfterSave, scribeChoices, type ScribeCredit } from "@/lib/voice/scribe";
 import { ScribePanel, type ScribeChoice } from "./ScribePanel";
 import { StoryCoachPanel } from "./StoryCoachPanel";
 import { postVoiceClip, VoiceTypingPanel } from "./VoiceTypingPanel";
@@ -125,20 +126,26 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
     }
   };
   // Scribe mode (SS-72): who the parent is writing for, read when each save goes.
-  const [scribeFor, setScribeFor] = useState<string | null>(page.scribe?.creditedChild ?? null);
-  const scribeRef = useRef(scribeFor);
+  // Off until the parent picks a child: their own words are never credited to a child by default.
+  const [scribeFor, setScribeFor] = useState<string | null>(null);
+  const scribeRef = useRef<string | null>(null);
+  // The page's credit as each save leaves it, so the choices match what the server allows (Codex, PR #92).
+  const [credit, setCredit] = useState<ScribeCredit>(() => ({
+    hasWords: page.text.trim() !== "",
+    creditedChild: page.scribe?.creditedChild ?? null,
+    lockedToOther: page.scribe?.lockedToOther ?? false,
+  }));
+  const choices = page.scribe ? scribeChoices(page.scribe.children, credit) : [];
+  // A child the page can no longer be written for is no longer chosen.
+  const scribing = choices.some((c) => c.childProfileId === scribeFor) ? scribeFor : null;
   useEffect(() => {
-    scribeRef.current = scribeFor;
-  }, [scribeFor]);
-  const scribeChoices = page.scribe
-    ? page.scribe.creditedChild !== null && page.text.trim() !== ""
-      ? page.scribe.children.filter((c) => c.childProfileId === page.scribe?.creditedChild)
-      : page.scribe.children
-    : [];
-  const scribeName = scribeChoices.find((c) => c.childProfileId === scribeFor)?.nickname;
+    scribeRef.current = scribing;
+  }, [scribing]);
+  const scribeName = choices.find((c) => c.childProfileId === scribing)?.nickname;
   const saveText = async (text: string): Promise<SaveTextResult> => {
-    const scribing = scribeRef.current;
-    const result = await savePageTextAction(scribing === null ? { pageId: page.pageId, text } : { pageId: page.pageId, text, scribeFor: scribing });
+    const forChild = scribeRef.current;
+    const result = await savePageTextAction(forChild === null ? { pageId: page.pageId, text } : { pageId: page.pageId, text, scribeFor: forChild });
+    if (result.ok) setCredit((was) => creditAfterSave(was, text, forChild));
     // A refused save leaves the words on screen; the next change tries again.
     if (!result.ok) throw new Error("Page text not saved");
     return { personalInfo: result.personalInfo };
@@ -200,7 +207,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
           </Link>
         ) : null}
       </nav>
-      {page.scribe ? <ScribePanel choices={scribeChoices} selected={scribeFor} onSelect={setScribeFor} lockedToOther={page.scribe.lockedToOther} /> : null}
+      {page.scribe ? <ScribePanel choices={choices} selected={scribing} onSelect={setScribeFor} lockedToOther={credit.lockedToOther} /> : null}
       {page.note ? (
         <p className="rounded-[18px] bg-white p-4 font-story text-[20px]">
           <span className="block text-[14px] font-bold text-teal">Your plan says</span>
@@ -224,7 +231,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
         characters={page.characters ? library : undefined}
         paperDrawings={page.paperDrawings ? paper : undefined}
       />
-      {page.voiceTyping && (page.canWrite ?? true) && !page.scribe?.lockedToOther ? (
+      {page.voiceTyping && (page.canWrite ?? true) ? (
         <VoiceTypingPanel pageId={page.pageId} transcribe={postVoiceClip} onAdd={(words) => appendPageWords(page.pageId, words)} scribingFor={scribeName} />
       ) : null}
       {page.storyCoach ? <StoryCoachPanel pageId={page.pageId} label={page.storyCoach.label} ask={askStoryCoachAction} /> : null}

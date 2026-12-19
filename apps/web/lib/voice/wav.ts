@@ -68,6 +68,9 @@ export function encodeWav(samples: Float32Array, rate: number = clipSampleRate):
   return bytes;
 }
 
+/** The longest page text the server saves (`savePageTextAction`, packages/db `updatePageText`). */
+export const maxPageTextLength = 2000;
+
 /** Put dictated words after the page's words: a space between them, or a new line after a finished line. */
 export function appendWords(existing: string, words: string): string {
   const add = words.trim();

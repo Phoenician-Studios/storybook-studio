@@ -62,6 +62,16 @@ describe("VoiceTypingPanel (SS-72)", () => {
     expect(screen.queryByTestId("voice-heard")).toBeNull();
   });
 
+  it("keeps words the page can't take on screen, with a notice, instead of losing them (Codex, PR #92)", async () => {
+    const onAdd = vi.fn().mockReturnValue(false);
+    render(<VoiceTypingPanel pageId="page-1" transcribe={vi.fn().mockResolvedValue({ ok: true, text: "Synthetic words" })} onAdd={onAdd} />);
+    act(() => deliver?.(clip));
+    await waitFor(() => screen.getByRole("button", { name: "Add my words" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add my words" }));
+    expect(screen.getByTestId("voice-heard").textContent).toBe("Synthetic words");
+    expect(screen.getByText(/don’t fit on this page/)).toBeTruthy();
+  });
+
   it("'Try again' drops the words without adding them", async () => {
     const onAdd = vi.fn();
     render(<VoiceTypingPanel pageId="page-1" transcribe={vi.fn().mockResolvedValue({ ok: true, text: "Synthetic words" })} onAdd={onAdd} />);

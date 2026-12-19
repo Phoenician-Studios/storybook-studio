@@ -26,6 +26,9 @@ export function useVoiceRecorder(onClip: (wav: Uint8Array<ArrayBuffer>) => void)
   const [state, setState] = useState<RecorderState>("idle");
   const [seconds, setSeconds] = useState(0);
   const live = useRef<Live | null>(null);
+  // Bumped by every start and cancel: a start whose mic arrives after a
+  // cancel (the child left while the permission prompt was open) drops it.
+  const attempt = useRef(0);
   const ticker = useRef<ReturnType<typeof setInterval> | null>(null);
   const onClipRef = useRef(onClip);
   useEffect(() => {
@@ -58,6 +61,7 @@ export function useVoiceRecorder(onClip: (wav: Uint8Array<ArrayBuffer>) => void)
   }, [release]);
 
   const cancel = useCallback(() => {
+    attempt.current += 1;
     const done = release();
     if (done !== null) done.chunks.length = 0;
     setState("idle");
@@ -70,12 +74,18 @@ export function useVoiceRecorder(onClip: (wav: Uint8Array<ArrayBuffer>) => void)
       setState("no_mic");
       return;
     }
+    const mine = ++attempt.current;
     setState("starting");
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
     } catch (error) {
-      setState(error instanceof DOMException && error.name === "NotAllowedError" ? "denied" : "no_mic");
+      if (mine === attempt.current) setState(error instanceof DOMException && error.name === "NotAllowedError" ? "denied" : "no_mic");
+      return;
+    }
+    if (mine !== attempt.current || live.current !== null) {
+      // Cancelled (or unmounted) while the permission prompt was open: free the mic, record nothing.
+      for (const track of stream.getTracks()) track.stop();
       return;
     }
     const context = new AudioContext();

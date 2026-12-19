@@ -17,7 +17,7 @@ import {
   type Tool,
 } from "@/lib/drawing/types";
 import { registerPendingSave, registerWordsAppender, registerWordsLock, registerWordsReplacer } from "@/lib/editor/pendingSaves";
-import { appendWords } from "@/lib/voice/wav";
+import { appendWords, maxPageTextLength } from "@/lib/voice/wav";
 import { plainText } from "@/lib/editor/plainText";
 import type { Speller } from "@/lib/editor/speller";
 import { AiPictureOverlay } from "@/components/ai/AiPictureOverlay";
@@ -174,6 +174,11 @@ export function PageEditor({
   // Locked while a suggestion's words are being put in (SS-90).
   const [wordsLocked, setWordsLocked] = useState(false);
   const wordsLockedRef = useRef(wordsLocked);
+  // The words now, for voice typing's appender, which must answer at once (SS-72).
+  const contentRef = useRef(content);
+  useEffect(() => {
+    contentRef.current = content;
+  }, [content]);
   const canWriteRef = useRef(canWrite);
   useEffect(() => {
     wordsLockedRef.current = wordsLocked;
@@ -302,9 +307,16 @@ export function PageEditor({
     const unregisterLock = registerWordsLock(pageId, setWordsLocked);
     // Voice typing (SS-72): dictated words go after the page's words, as a
     // change the child made, so the usual autosave sends them.
+    // Words that would take the page past what the server saves are refused,
+    // so the panel keeps them instead of losing them unsaved (Codex, PR #92).
     const unregisterAppend = registerWordsAppender(pageId, (words) => {
       if (!canWriteRef.current || wordsLockedRef.current) return false;
-      setContent((was) => textToContent(appendWords(was === undefined ? "" : plainText(was), words)));
+      const was = contentRef.current;
+      const combined = appendWords(was === undefined ? "" : plainText(was), words);
+      if (combined.length > maxPageTextLength) return false;
+      const next = textToContent(combined);
+      contentRef.current = next;
+      setContent(next);
       setTextVersion((v) => v + 1);
       return true;
     });
