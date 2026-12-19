@@ -8,12 +8,32 @@ The app has one set of design tokens (`apps/web/app/globals.css`) and two looks.
 
 | Route group (`data-route-group`) | Skin |
 |---|---|
-| `kids` (`app/(kids)`), `editor` (`app/(editor)`) | Kid |
+| `kids` (`app/(kids)`), `editor` (`app/(editor)`) | Kid, except the parent-facing screens below |
 | `parent` (`app/(parent)`), `account` (`app/(account)`), `marketing` (`app/(marketing)`) | Grown-up |
 | `staff` (`app/(staff)`), `admin` (`app/(admin)`) | Grown-up |
 | Anything outside a group (the root 404) | Kid values, the default |
 
-Parent-facing screens that live inside the kids group (the device handoff, "Grown-ups only") keep the kid skin for now; SS-187 covers them.
+Parent-facing screens that live inside the kids group get the grown-up skin one screen at a time, with `data-skin="grown-up"`; see the next section.
+
+## Parent-facing screens in the kids group (SS-187)
+
+Some screens in `app/(kids)` are the parent's own steps, not the child's. They wear the grown-up skin inside the kid layout, and the look changes to the kid one when the child is choosing their profile. That change of look is what tells both of them the device has changed hands.
+
+**The rule.** A screen in the kids group is parent-facing when the parent is the one acting on it: they are the signed-in person taking a step before kid mode starts, or they are typing the grown-up PIN. Everything a child reads or taps is kid-facing, including a screen that tells the child to fetch a grown-up. If a screen is read by both, it keeps the kid look until someone decides otherwise; don't guess.
+
+| Screen | Who it is for | Skin |
+|---|---|---|
+| `/kids`, parent signed in, kid mode off: "Hand this device to your child" | Parent | Grown-up |
+| `/kids/grown-up`: "Grown-ups only", the grown-up PIN that leaves kid mode | Parent | Grown-up |
+| `/kids`, signed out: "Ask a grown-up to sign in" | Child | Kid |
+| `/kids`, kid mode on: the profile picker and the picture pad, with its "I’m a grown-up" link | Child | Kid |
+| `/kids/home`: the child's home, and its "Ask a grown-up to help" fallback | Child | Kid |
+
+**How.** Wrap the screen in `GrownUpScreen` (`apps/web/components/grownUp/GrownUpScreen.tsx`). It renders `<div data-skin="grown-up">` with the grown-up header (the wordmark only: no links out of kid mode) and the system font. `[data-skin="grown-up"]` is one more selector on the grown-up rule in `globals.css`, so a scoped screen gets exactly the variables, white ground and ink text the grown-up route groups get. The group's layout doesn't change and still carries `data-route-group="kids"` with the kid values, so kid screens render exactly as before. Build the screen from `components/ui` like any grown-up screen.
+
+**Target sizes.** The parent's controls on these screens use the grown-up control height (44 px). Anything a child may need to tap stays 48 × 48 px or more: on "Grown-ups only" that is **Back**, the way out for a child who tapped "I’m a grown-up" by mistake. Use `childReachableClass` from `GrownUpScreen.tsx` for it (the secondary button's look at 48 px).
+
+Don't put `data-skin` on a layout, on a screen a child reads, or anywhere in the editor group.
 
 ## What each skin looks like
 
@@ -84,11 +104,12 @@ Warning has its own amber so that marigold stays the mark of the child's own wor
 
 **No hex colours** in `app/(parent)`, `app/(account)`, `components/grownUp`, `components/ui`, `components/account`, `components/consent` or `components/privacy`. A new colour is a token in `globals.css` first.
 
-Not migrated yet: staff and admin screens, the marketing page (SS-45, SS-188), and the grown-up screens inside the kids group (SS-187). `SignOutButton` and `PinInput` keep their own classes because kid screens show them too.
+Not migrated yet: staff and admin screens and the marketing page (SS-45, SS-188). `SignOutButton` and `PinInput` keep their own classes because kid screens show them too.
 
 ## Checks
 
-- `apps/web/app/skins.test.ts` reads `globals.css`: which groups get the grown-up skin, the kid defaults, the 40–44 px control height and 3:1 contrast for field borders and the focus outline.
-- `apps/web/e2e/skins.spec.ts` checks the computed values in a browser on a grown-up screen and a kid screen.
+- `apps/web/app/skins.test.ts` reads `globals.css`: which groups get the grown-up skin, that `data-skin="grown-up"` is the only scoped skin and shares their rule, the kid defaults, the 40–44 px control height and 3:1 contrast for field borders and the focus outline.
+- `apps/web/e2e/skins.spec.ts` checks the computed values in a browser on a grown-up screen and a kid screen, and in the kids group: the handoff and the grown-up PIN screen get the grown-up values while the layout and the picker keep the kid ones, and Back stays 48 px.
+- `app/(kids)/kids/page.authz.test.tsx` and `app/(kids)/kids/grown-up/page.authz.test.tsx` check which states render inside `data-skin="grown-up"` and that the child's screens never do.
 - `apps/web/app/semanticColours.test.ts` checks the contrast of every pairing a `Button` or `Notice` variant draws (4.5:1 for text, 3:1 for icons and edges), and fails if a hex colour appears in the grown-up directories listed above.
 - `apps/web/components/ui/ui.test.tsx` checks that the shared components stay real buttons, links and regions with their names, the skin utilities and a focus outline.

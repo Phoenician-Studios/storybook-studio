@@ -77,6 +77,32 @@ describe("/kids", () => {
     expect(kidModeProfiles).not.toHaveBeenCalled();
   });
 
+  // SS-187: the hand-over step is the parent's, so it wears the grown-up skin
+  // inside the kid layout; every screen a child reads keeps the kid look.
+  it("skin: the hand-over step is in the grown-up look, with nothing of the kid look", async () => {
+    currentKidMode.mockResolvedValue({ state: "parent" });
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html.match(/data-skin="grown-up"/g)).toHaveLength(1);
+    expect(html).toContain("Hand this device to your child");
+    expect(html).toMatch(/<button type="submit" class="[^"]*min-h-control[^"]*rounded-control[^"]*">Start kid mode<\/button>/);
+    expect(html).toContain('href="/family"');
+    expect(html).not.toMatch(/font-story|rounded-2xl|font-bold|min-h-14|outline-marigold|border-2/);
+  });
+
+  it("skin: the screens a child reads never get the grown-up skin", async () => {
+    currentKidMode.mockResolvedValue({ state: "signed_out" });
+    const signedOut = renderToStaticMarkup(await Page(params()));
+    expect(signedOut).not.toContain("data-skin");
+    expect(signedOut).toContain("font-story");
+    expect(signedOut).toContain("min-h-14");
+    currentKidMode.mockResolvedValue({ state: "kid_mode", child: null });
+    for (const q of [{}, { child: "child-a" }, { child: "child-a", error: "wrong_pin" }]) {
+      const picker = renderToStaticMarkup(await Page(params(q)));
+      expect(picker).not.toContain("data-skin");
+      expect(picker).toContain("font-story");
+    }
+  });
+
   it("cross-family: a child ID from another family in the URL shows no picture pad", async () => {
     currentKidMode.mockResolvedValue({ state: "kid_mode", child: null });
     const html = renderToStaticMarkup(await Page(params({ child: "child-b" })));

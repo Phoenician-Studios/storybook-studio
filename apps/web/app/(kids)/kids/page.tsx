@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChildAvatar } from "@/components/children/ChildAvatar";
+import { GrownUpScreen } from "@/components/grownUp/GrownUpScreen";
 import { KidHeader as Header, lockIcon } from "@/components/kids/KidHeader";
 import { PicturePad } from "@/components/kids/PicturePad";
+import { Button } from "@/components/ui/Button";
+import { TextLink } from "@/components/ui/TextLink";
 import { currentKidMode, kidModeProfiles } from "@/lib/auth";
 import { startKidModeAction } from "@/lib/kids/actions";
 
@@ -50,26 +53,21 @@ export default async function KidsPage({
     );
   }
 
+  // The parent's own step, before kid mode starts: the grown-up look (SS-187).
+  // The picker below switches to the kid look, which signals the handoff.
   if (session.state === "parent") {
     return (
-      <>
-        <Header />
-        <main className="mx-auto flex max-w-xl flex-col items-start gap-5 px-4 py-8">
-          <h1 className="font-story text-[32px] font-semibold">Hand this device to your child</h1>
-          <p className="leading-relaxed">
-            Your child picks their avatar and taps their 4 secret pictures (their PIN). While kid mode is on, your settings,
-            orders and sharing are locked on this device. To get back to them, tap “I’m a grown-up” and enter your grown-up PIN.
-          </p>
-          <form action={startKidModeAction}>
-            <button type="submit" className={`min-h-14 rounded-2xl bg-teal px-5 text-lg font-bold text-white ${focus}`}>
-              Start kid mode
-            </button>
-          </form>
-          <Link href="/family" className="font-bold text-teal">
-            Back to your family
-          </Link>
-        </main>
-      </>
+      <GrownUpScreen>
+        <h1 className="text-[32px] font-semibold">Hand this device to your child</h1>
+        <p className="leading-relaxed">
+          Your child picks their avatar and taps their 4 secret pictures (their PIN). While kid mode is on, your settings,
+          orders and sharing are locked on this device. To get back to them, tap “I’m a grown-up” and enter your grown-up PIN.
+        </p>
+        <form action={startKidModeAction}>
+          <Button type="submit">Start kid mode</Button>
+        </form>
+        <TextLink href="/family">Back to your family</TextLink>
+      </GrownUpScreen>
     );
   }
 

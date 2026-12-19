@@ -56,6 +56,20 @@ describe("/kids/grown-up", () => {
     expect(locked).toContain("Too many tries");
   });
 
+  // SS-187: the parent types a secret here, so the screen wears the grown-up
+  // skin. Back keeps the kid target size: a child who got here by mistake taps it.
+  it("skin: the grown-up look, with Back still a 48 px target", async () => {
+    currentKidMode.mockResolvedValue({ state: "kid_mode", child: null });
+    const html = renderToStaticMarkup(await Page(params("wrong_pin")));
+    expect(html.match(/data-skin="grown-up"/g)).toHaveLength(1);
+    expect(html).toContain("That isn’t the grown-up PIN.");
+    expect(html).toMatch(/<input[^>]*id="exit-pin"[^>]*class="[^"]*min-h-control[^"]*"/);
+    expect(html).toMatch(/<button type="submit" class="[^"]*min-h-control[^"]*">Unlock<\/button>/);
+    const back = html.match(/<a[^>]*href="\/kids"[^>]*>Back<\/a>/)?.[0] ?? "";
+    for (const name of ["min-h-12", "min-w-12", "focus-visible:outline-focus"]) expect(back, name).toContain(name);
+    expect(html).not.toMatch(/font-story|rounded-2xl|font-bold|min-h-14|outline-marigold|border-2/);
+  });
+
   it("denied: without kid mode there is nothing to unlock", async () => {
     currentKidMode.mockResolvedValue({ state: "signed_out" });
     await expect(Page(params())).rejects.toEqual(new Redirected("/kids"));

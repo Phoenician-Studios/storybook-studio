@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SignOutButton } from "@/components/account/SignOutButton";
+import { childReachableClass, GrownUpScreen } from "@/components/grownUp/GrownUpScreen";
 import { PinInput } from "@/components/grownUp/PinInput";
-import { KidHeader } from "@/components/kids/KidHeader";
+import { Button } from "@/components/ui/Button";
 import { currentKidMode } from "@/lib/auth";
 import { exitKidModeAction } from "@/lib/grownUp/actions";
 
@@ -11,8 +12,6 @@ export const metadata: Metadata = { title: "Grown-ups only" };
 
 // Per request: it depends on the session.
 export const dynamic = "force-dynamic";
-
-const focus = "focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold";
 
 const errors: Record<string, string> = {
   wrong_pin: "That isn’t the grown-up PIN.",
@@ -34,29 +33,28 @@ export default async function KidsGrownUpPage({ searchParams }: { readonly searc
   const { error } = await searchParams;
   const message = error ? (errors[error] ?? errors.failed) : null;
 
+  // Parent-facing, so the grown-up look inside the kid layout (SS-187). Back
+  // stays a 48 px target: a child who tapped "I'm a grown-up" needs it.
   return (
-    <>
-      <KidHeader />
-      <main className="mx-auto flex max-w-xl flex-col items-start gap-5 px-4 py-8">
-        <h1 className="font-story text-[32px] font-semibold">Grown-ups only</h1>
-        <p className="text-lg leading-relaxed">Enter your grown-up PIN to leave kid mode on this device.</p>
-        <form action={exitKidModeAction} className="flex flex-col gap-4">
-          <PinInput id="exit-pin" label="Grown-up PIN" size="kid" />
-          <p role="alert" aria-live="assertive" className="text-lg font-bold text-error empty:hidden">
-            {message ?? ""}
-          </p>
-          <button type="submit" className={`min-h-14 self-start rounded-2xl bg-teal px-5 text-lg font-bold text-white ${focus}`}>
-            Unlock
-          </button>
-        </form>
-        <Link href={session.child ? "/kids/home" : "/kids"} className={`inline-flex min-h-12 items-center font-bold text-teal ${focus}`}>
-          Back
-        </Link>
-        <div className="flex flex-col gap-1">
-          <p className="text-sm text-ink-muted">Forgot your PIN? Sign out, sign in with your password, then set a new PIN.</p>
-          <SignOutButton label="Sign out" />
-        </div>
-      </main>
-    </>
+    <GrownUpScreen>
+      <h1 className="text-[32px] font-semibold">Grown-ups only</h1>
+      <p className="leading-relaxed">Enter your grown-up PIN to leave kid mode on this device.</p>
+      <form action={exitKidModeAction} className="flex flex-col gap-4">
+        <PinInput id="exit-pin" label="Grown-up PIN" />
+        <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
+          {message ?? ""}
+        </p>
+        <Button type="submit" className="self-start">
+          Unlock
+        </Button>
+      </form>
+      <Link href={session.child ? "/kids/home" : "/kids"} className={childReachableClass}>
+        Back
+      </Link>
+      <div className="flex flex-col gap-1">
+        <p className="text-sm text-ink-muted">Forgot your PIN? Sign out, sign in with your password, then set a new PIN.</p>
+        <SignOutButton label="Sign out" />
+      </div>
+    </GrownUpScreen>
   );
 }

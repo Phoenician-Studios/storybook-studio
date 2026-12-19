@@ -78,12 +78,16 @@
    ground, 8px corners, 1px `line` borders, semibold instead of bold, 44px
    controls (WCAG 2.2 target size asks for 24px), and an ink focus outline so
    marigold stays the mark of the child's own work. Field borders are darker
-   here: 3.8:1 on white (WCAG 1.4.11), where the kid ground carries 2px ones. */
+   here: 3.8:1 on white (WCAG 1.4.11), where the kid ground carries 2px ones.
+   `data-skin="grown-up"` gives the same skin to one screen inside a kid route
+   group (SS-187): the parent's own steps in app/(kids), through GrownUpScreen.
+   The group's layout and every screen a child reads keep the kid values. */
 [data-route-group="parent"],
 [data-route-group="account"],
 [data-route-group="marketing"],
 [data-route-group="staff"],
-[data-route-group="admin"] {
+[data-route-group="admin"],
+[data-skin="grown-up"] {
   --radius-card: 0.5rem;
   --radius-control: 0.5rem;
   --radius-field: 0.5rem;
