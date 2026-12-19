@@ -28,6 +28,10 @@
   --color-danger-soft: #fbe9e7;
   --color-warning: #8a5a00;
   --color-warning-soft: #fff1d6;
+  /* The staff view (SS-190): the ground of its banner on every page of a
+     view, and of the "a view is open" notice on /admin/view-as. A signal
+     yellow no family screen uses, the same in both skins; ink on it is 10:1. */
+  --color-staff-view: #ffd400;
 
   /* Editor: kid ground, art colors, and fonts self-hosted from npm
      (@fontsource), loaded by app/(editor)/layout.tsx. */

@@ -4,6 +4,7 @@ import { AccountShell } from "@/components/account/AccountShell";
 import { StaffSignInForm } from "@/components/staff/StaffSignInForm";
 import { turnstileSiteKey } from "@/lib/auth";
 import { currentStaff } from "@/lib/staff/session";
+import { Notice } from "@/components/ui/Notice";
 
 export const metadata: Metadata = { title: "Staff sign-in" };
 
@@ -22,9 +23,7 @@ export default async function StaffSignInPage() {
         {siteKey ? (
           <StaffSignInForm siteKey={siteKey} />
         ) : (
-          <p role="status" className="rounded-card border border-line bg-white p-5 text-ink-muted">
-            Staff sign-in isn’t available right now.
-          </p>
+          <Notice role="status">Staff sign-in isn’t available right now.</Notice>
         )}
       </div>
     </AccountShell>

@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { AccountShell } from "@/components/account/AccountShell";
 import { StaffSignOutButton } from "@/components/staff/StaffSignOutButton";
 import { currentStaffSession } from "@/lib/staff/session";
+import { Card } from "@/components/ui/Card";
 
 export const metadata: Metadata = { title: "Staff account" };
 
@@ -22,7 +23,8 @@ export default async function StaffAccountPage() {
     <AccountShell>
       <div className="mx-auto flex w-full max-w-[560px] flex-col gap-5">
         <h1 className="text-[34px] font-semibold">Staff account</h1>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-card border border-line bg-white p-5">
+        <Card as="div" padding="md">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
           <dt className="font-strong">Signed in as</dt>
           <dd>{session.handle}</dd>
           <dt className="font-strong">Role</dt>
@@ -31,7 +33,8 @@ export default async function StaffAccountPage() {
           <dd>
             <time dateTime={session.expiresAt.toISOString()}>{session.expiresAt.toISOString().slice(0, 16).replace("T", " ")} UTC</time>
           </dd>
-        </dl>
+          </dl>
+        </Card>
         <StaffSignOutButton />
       </div>
     </AccountShell>

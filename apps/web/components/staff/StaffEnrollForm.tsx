@@ -3,6 +3,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Field, FormError, PrimaryButton } from "../account/fields";
 import { postStaff } from "./staffAuthApi";
+import { ButtonLink } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { textLinkClass } from "@/components/ui/TextLink";
 
 // Staff enrollment (SS-171). The one-time token is in the link's fragment
 // (#...), which browsers never send to the server or put in logs; this page
@@ -62,7 +65,7 @@ export function StaffEnrollForm() {
 
   if (codes) {
     return (
-      <section className="flex flex-col gap-4 rounded-card border-card border-line bg-white p-6" aria-labelledby="codes-heading">
+      <Card aria-labelledby="codes-heading" gap={4}>
         <h2 id="codes-heading" className="text-2xl font-semibold">
           Save your recovery codes
         </h2>
@@ -72,10 +75,10 @@ export function StaffEnrollForm() {
             <li key={code}>{code}</li>
           ))}
         </ul>
-        <a href="/admin/sign-in" className="inline-flex min-h-control items-center self-start rounded-control bg-teal px-6 py-2 font-strong text-white">
+        <ButtonLink href="/admin/sign-in" className="self-start">
           I&apos;ve saved them: sign in
-        </a>
-      </section>
+        </ButtonLink>
+      </Card>
     );
   }
 
@@ -89,7 +92,7 @@ export function StaffEnrollForm() {
       <ol className="flex list-decimal flex-col gap-2 pl-5">
         <li>
           Add this account to your authenticator app: on a phone,{" "}
-          <a href={setup.totpUri} className="font-strong text-teal underline">
+          <a href={setup.totpUri} className={`${textLinkClass} underline`}>
             open it in the app
           </a>
           , or type this setup key:

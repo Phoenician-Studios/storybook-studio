@@ -5,13 +5,17 @@ import { getBindings } from "@/lib/bindings";
 import { currentStaff } from "@/lib/staff/session";
 import { endStaffViewAction, findStaffViewTargetAction, startStaffViewAction } from "@/lib/staffView/actions";
 import { currentStaffView } from "@/lib/staffView/session";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Notice } from "@/components/ui/Notice";
 
 export const metadata: Metadata = { title: "View as a family" };
 
 // Per request: it depends on the staff session.
 export const dynamic = "force-dynamic";
 
-const buttonClass = "min-h-control rounded-control border-card border-ink bg-white px-4 font-strong";
+const fieldClass =
+  "rounded-field border-card border-field bg-white font-normal text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 const errors: Readonly<Record<string, string>> = {
   not_found: "No parent account matches that email.",
@@ -53,38 +57,38 @@ export default async function ViewAsPage({ searchParams }: { searchParams: Promi
       </p>
 
       {ended === "1" ? (
-        <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
+        <Notice role="status" strong>
           Staff view ended.
-        </p>
+        </Notice>
       ) : null}
       {active !== null ? (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-card border-card border-ink bg-[#ffd400] p-4">
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-card border-card border-ink bg-staff-view p-4 text-ink">
           <p className="font-strong">A staff view is open in this browser. Starting another ends it.</p>
           <form action={endStaffViewAction}>
-            <button type="submit" className={buttonClass}>
+            <Button type="submit" variant="secondary">
               Exit staff view
-            </button>
+            </Button>
           </form>
         </div>
       ) : null}
       {lookupError !== undefined ? (
-        <p role="alert" className="rounded-card border border-error bg-white p-4 font-strong text-error">
+        <Notice role="alert" tone="danger" strong>
           {errors[lookupError] ?? errors.failed}
-        </p>
+        </Notice>
       ) : null}
 
       <form action={findStaffViewTargetAction} className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 font-strong">
           Parent&apos;s email
-          <input name="email" type="email" required autoComplete="off" className="min-h-control rounded-field border-card border-field px-3 font-normal" />
+          <input name="email" type="email" required autoComplete="off" className={`min-h-control px-3 ${fieldClass}`} />
         </label>
-        <button type="submit" className={buttonClass}>
+        <Button type="submit" variant="secondary">
           Find
-        </button>
+        </Button>
       </form>
 
       {target !== null ? (
-        <section aria-labelledby="target-h" className="flex flex-col gap-4 rounded-card border border-line bg-white p-6">
+        <Card aria-labelledby="target-h" gap={4}>
           <h2 id="target-h" className="text-xl font-semibold">
             Parent account found
           </h2>
@@ -109,15 +113,15 @@ export default async function ViewAsPage({ searchParams }: { searchParams: Promi
               </fieldset>
               <label className="flex flex-col gap-1 font-strong">
                 Reason
-                <span className="text-sm font-normal">Why you need to see this, for example a support ticket number. 10 to 500 characters. No details about a child.</span>
-                <textarea name="reason" required minLength={10} maxLength={500} rows={3} className="rounded-field border-card border-field p-3 font-normal" />
+                <span className="text-sm font-normal text-ink-muted">Why you need to see this, for example a support ticket number. 10 to 500 characters. No details about a child.</span>
+                <textarea name="reason" required minLength={10} maxLength={500} rows={3} className={`p-3 ${fieldClass}`} />
               </label>
-              <button type="submit" className={buttonClass}>
+              <Button type="submit" className="self-start">
                 Start view-only staff view
-              </button>
+              </Button>
             </form>
           )}
-        </section>
+        </Card>
       ) : null}
     </main>
   );

@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { Field, FormError, PrimaryButton } from "../account/fields";
 import { Turnstile } from "../account/Turnstile";
 import { postStaff } from "./staffAuthApi";
+import { Button } from "@/components/ui/Button";
 
 // Staff sign-in (SS-171): email, password and Turnstile, then a code from the
 // authenticator app (or a one-time recovery code). The password alone never
@@ -69,9 +70,9 @@ export function StaffSignInForm({ siteKey }: { readonly siteKey: string }) {
         )}
         <FormError message={error} />
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <button type="button" className="min-h-control font-strong text-teal underline" onClick={() => setUseRecovery((v) => !v)}>
+          <Button type="button" variant="quiet" className="-ml-3" onClick={() => setUseRecovery((v) => !v)}>
             {useRecovery ? "Use the authenticator app" : "Use a recovery code"}
-          </button>
+          </Button>
           <PrimaryButton disabled={busy}>{busy ? "Checking…" : "Sign in"}</PrimaryButton>
         </div>
       </form>

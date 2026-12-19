@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Button } from "@/components/ui/Button";
 
 // Ends the staff session (SS-171) and returns to staff sign-in, once the
 // server confirms the session is gone.
@@ -27,14 +28,9 @@ export function StaffSignOutButton() {
 
   return (
     <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        onClick={signOut}
-        disabled={busy}
-        className="min-h-control self-start rounded-control border-card border-ink bg-white px-4 font-strong text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60"
-      >
+      <Button type="button" variant="secondary" onClick={signOut} disabled={busy} className="self-start">
         {busy ? "Signing out…" : "Sign out"}
-      </button>
+      </Button>
       <p role="alert" aria-live="assertive" className="min-h-6 font-strong text-error">
         {failed ? "We couldn’t sign you out. Check your connection and try again." : ""}
       </p>
