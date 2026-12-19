@@ -275,6 +275,54 @@ describe("confirmWaitlist: the link in the email (SS-45)", () => {
     expect((await confirmWaitlist(db, token, now + waitlistPeriods.confirmLinkHours * hour - 1)).status).toBe("confirmed");
   });
 
+  /** The database, running `before` once, just ahead of the first UPDATE (after confirmWaitlist has read the row). */
+  function racing(before: () => Promise<unknown>): Database {
+    let done = false;
+    return new Proxy(db, {
+      get(target, property, receiver) {
+        if (property !== "update" || done) return Reflect.get(target, property, receiver);
+        return (...args: Parameters<Database["update"]>) => {
+          done = true;
+          const builder = target.update(...args);
+          return {
+            set: (values: never) => {
+              const query = builder.set(values);
+              return {
+                where: (condition: never) => ({
+                  returning: async (fields: never) => {
+                    await before();
+                    return (query.where(condition) as unknown as { returning(f: never): Promise<unknown[]> }).returning(fields);
+                  },
+                }),
+              };
+            },
+          };
+        };
+      },
+    }) as Database;
+  }
+
+  it("a link that loses a race never claims the address is on the list unless it is", async () => {
+    const { sender, sent } = outbox();
+    const now = Date.now();
+
+    // A newer email replaces the link between the read and the write: not confirmed.
+    await join(sender, "replaced@example.test", now);
+    const replaced = tokenIn(sent[0], "/waitlist/confirm");
+    expect(await confirmWaitlist(racing(() => join(sender, "replaced@example.test", now + 1)), replaced, now + 2)).toEqual({ status: "invalid" });
+    expect((await rows()).find((r) => r.email === "replaced@example.test")?.confirmedAt).toBeNull();
+
+    // The address leaves between the read and the write: not confirmed, and no address shown.
+    await join(sender, "leaving@example.test", now);
+    const leaving = sent.at(-1);
+    expect(await confirmWaitlist(racing(() => leaveWaitlist(db, tokenIn(leaving, "/waitlist/leave"))), tokenIn(leaving, "/waitlist/confirm"), now + 2)).toEqual({ status: "invalid" });
+
+    // The same link opened twice at once: the other one confirmed it, so it is on the list.
+    await join(sender, "twice@example.test", now);
+    const twice = tokenIn(sent.at(-1), "/waitlist/confirm");
+    expect(await confirmWaitlist(racing(() => confirmWaitlist(db, twice, now + 1)), twice, now + 2)).toEqual({ status: "already_confirmed", email: "twice@example.test" });
+  });
+
   it("denied: a made-up, malformed or tampered link, and never an address in the answer", async () => {
     const { sender, sent } = outbox();
     await join(sender, "grown-up@example.test");

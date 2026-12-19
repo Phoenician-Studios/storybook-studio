@@ -212,8 +212,16 @@ export async function confirmWaitlist(db: Database, token: unknown, now: number 
       ),
     )
     .returning({ id: waitlistEntry.id });
-  // Lost a race with the same link opened twice at once: the other one confirmed it.
-  return { status: updated.length > 0 ? "confirmed" : "already_confirmed", email: row.email };
+  if (updated.length > 0) return { status: "confirmed", email: row.email };
+  // Nothing changed, so something else got there first. Only "the same link
+  // opened twice at once" means the address is on the list; a newer email
+  // replacing this link, or the address leaving or being deleted, does not.
+  const [after] = await db
+    .select({ confirmedAt: waitlistEntry.confirmedAt, confirmTokenHash: waitlistEntry.confirmTokenHash })
+    .from(waitlistEntry)
+    .where(eq(waitlistEntry.id, parsed.entryId));
+  if (after && after.confirmedAt !== null && hashesMatch(after.confirmTokenHash, given)) return { status: "already_confirmed", email: row.email };
+  return { status: "invalid" };
 }
 
 /** SQL: the row a leave token names, if the secret's hash is its newest. */
