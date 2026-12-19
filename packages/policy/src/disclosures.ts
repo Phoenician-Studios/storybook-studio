@@ -187,6 +187,28 @@ export const disclosures: readonly Disclosure[] = [
     otherGates: ["Narration recording and upload (Phase 2, SS-19, not built yet)"],
   },
   {
+    // SS-72 (user decision 2026-12-19, option 1A, interim): voice typing has
+    // its own toggle, never bundled with the AI helpers or narration. While
+    // the child (or a grown-up scribing for them) speaks, the audio goes to
+    // the speech vendor's real-time recognition and comes back as words. It
+    // is never stored by us or by the vendor (real-time mode keeps no audio
+    // or text; batch transcription, which stores data, is never used). It
+    // may be integral under the amended rule's audio-file exception
+    // (16 CFR 312.5(c)(9)), but we keep the stricter toggle. [ATTORNEY]
+    id: "voice_input",
+    class: "separate",
+    purpose: "voice_input",
+    recipient: "Speech-to-text provider (Azure AI Speech, real-time recognition), no training, no retention",
+    data: "The child's voice while they dictate their page's words, turned into text and not kept",
+    notice:
+      "Our speech-to-text provider, only if you turn voice typing on: it turns your child’s spoken words into text while they speak. Neither we nor the provider keep the recording or the text, and the provider may not train on them.",
+    title: "Voice typing",
+    summary:
+      "Lets your children (or you, writing for them) say a page’s words instead of typing them. The sound is turned into text as they speak and isn’t recorded or kept.",
+    actions: ["page.dictate"],
+    otherGates: ["The speech endpoint (apps/web, SS-72) also needs the `voice-to-text` flag and a speech vendor with signed terms"],
+  },
+  {
     id: "co_authors",
     class: "separate",
     purpose: "co_authors",

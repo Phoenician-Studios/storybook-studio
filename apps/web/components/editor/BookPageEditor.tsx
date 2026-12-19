@@ -13,11 +13,13 @@ import { setPageDrawingAction, startDrawingUploadAction } from "@/lib/editor/dra
 import { savePageLayoutAction, savePageTextAction } from "@/lib/editor/pageActions";
 import { askParentWritingHelpAction } from "@/lib/parentWritingHelp/actions";
 import { askStoryCoachAction } from "@/lib/storyCoach/actions";
-import { registerPendingSave } from "@/lib/editor/pendingSaves";
+import { appendPageWords, registerPendingSave } from "@/lib/editor/pendingSaves";
 import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
 import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
 import { ParentWritingHelpPanel } from "./ParentWritingHelpPanel";
+import { ScribePanel, type ScribeChoice } from "./ScribePanel";
 import { StoryCoachPanel } from "./StoryCoachPanel";
+import { postVoiceClip, VoiceTypingPanel } from "./VoiceTypingPanel";
 import { loadAsObjectUrl, useCharacterLibrary, type LibraryActions } from "./useCharacterLibrary";
 import { putPhoto, usePaperDrawings, type PaperActions } from "./usePaperDrawings";
 
@@ -61,6 +63,17 @@ export interface BookPageView {
    * screen. Display only: the server action checks again.
    */
   readonly writingHelp?: { readonly label: AiLabelView };
+  /**
+   * Voice typing (SS-72), when this person may write here, the family has
+   * turned voice typing on, and the `voice-to-text` flag and a signed speech
+   * vendor are on. Display only: the endpoint checks again.
+   */
+  readonly voiceTyping?: boolean;
+  /**
+   * Scribe mode (SS-72): the family's parent on a co-authored book, with the
+   * children they can write for. Display only: the save checks again.
+   */
+  readonly scribe?: { readonly children: readonly ScribeChoice[]; readonly creditedChild: string | null; readonly lockedToOther: boolean };
 }
 
 const libraryActions: LibraryActions = {
@@ -111,8 +124,21 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
       setKeeping(false);
     }
   };
+  // Scribe mode (SS-72): who the parent is writing for, read when each save goes.
+  const [scribeFor, setScribeFor] = useState<string | null>(page.scribe?.creditedChild ?? null);
+  const scribeRef = useRef(scribeFor);
+  useEffect(() => {
+    scribeRef.current = scribeFor;
+  }, [scribeFor]);
+  const scribeChoices = page.scribe
+    ? page.scribe.creditedChild !== null && page.text.trim() !== ""
+      ? page.scribe.children.filter((c) => c.childProfileId === page.scribe?.creditedChild)
+      : page.scribe.children
+    : [];
+  const scribeName = scribeChoices.find((c) => c.childProfileId === scribeFor)?.nickname;
   const saveText = async (text: string): Promise<SaveTextResult> => {
-    const result = await savePageTextAction({ pageId: page.pageId, text });
+    const scribing = scribeRef.current;
+    const result = await savePageTextAction(scribing === null ? { pageId: page.pageId, text } : { pageId: page.pageId, text, scribeFor: scribing });
     // A refused save leaves the words on screen; the next change tries again.
     if (!result.ok) throw new Error("Page text not saved");
     return { personalInfo: result.personalInfo };
@@ -174,6 +200,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
           </Link>
         ) : null}
       </nav>
+      {page.scribe ? <ScribePanel choices={scribeChoices} selected={scribeFor} onSelect={setScribeFor} lockedToOther={page.scribe.lockedToOther} /> : null}
       {page.note ? (
         <p className="rounded-[18px] bg-white p-4 font-story text-[20px]">
           <span className="block text-[14px] font-bold text-teal">Your plan says</span>
@@ -197,6 +224,9 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
         characters={page.characters ? library : undefined}
         paperDrawings={page.paperDrawings ? paper : undefined}
       />
+      {page.voiceTyping && (page.canWrite ?? true) && !page.scribe?.lockedToOther ? (
+        <VoiceTypingPanel pageId={page.pageId} transcribe={postVoiceClip} onAdd={(words) => appendPageWords(page.pageId, words)} scribingFor={scribeName} />
+      ) : null}
       {page.storyCoach ? <StoryCoachPanel pageId={page.pageId} label={page.storyCoach.label} ask={askStoryCoachAction} /> : null}
       {page.writingHelp ? <ParentWritingHelpPanel pageId={page.pageId} label={page.writingHelp.label} ask={askParentWritingHelpAction} /> : null}
     </div>

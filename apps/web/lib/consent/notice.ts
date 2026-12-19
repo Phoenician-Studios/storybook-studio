@@ -63,6 +63,11 @@ import { disclosures, retentionSchedule, type RetentionRow } from "@storybook-st
 // details, and the tidied-up picture, are now kept with the book (the
 // `paper_drawings` row).
 //
+// interim-17 (SS-72): voice typing. A new choice (its own toggle) and
+// recipient: the speech-to-text provider, which turns the child's spoken
+// words into text as they speak and keeps neither; the retention schedule
+// adds voice typing (never kept), and the AI-help record names voice typing.
+//
 // INTERIM, pending attorney review. The content follows the interim legal
 // positions (Confluence, "Interim legal positions (pre-attorney)", SS-112 and
 // SS-53) and the elements §312.4(c)(1) lists. It is still draft copy: counsel
@@ -102,7 +107,7 @@ const optionalRecipients = disclosures.filter((row) => row.class === "separate")
 const neverAllowed = disclosures.filter((row) => row.class === "prohibited").map((row) => row.notice);
 
 export const directNotice: DirectNotice = {
-  version: "direct-notice-2026-12-interim-16",
+  version: "direct-notice-2026-12-interim-17",
   draft: true,
   title: "Notice to parents: what we collect about your child, and why",
   intro:
@@ -114,7 +119,7 @@ export const directNotice: DirectNotice = {
         "A nickname or first name, an age band (5–8 or 9–12) and a preset avatar. Never an email, surname, school, photo of your child or location.",
         "A picture password or PIN, stored only as a scrambled code we can’t read back.",
         "The books your child makes: their words, drawings and any photos of paper drawings you upload. We remove a photo’s hidden details (such as where it was taken) and keep the photo and a tidied-up copy with the book; the photo as it arrived is deleted once it is processed.",
-        "Voice recordings only if you turn on narration, which you are asked about separately.",
+        "Your child’s voice only if you turn on narration (recordings we keep with the book) or voice typing (turned into words as your child speaks, and never kept). You are asked about each one separately.",
       ],
     },
     {

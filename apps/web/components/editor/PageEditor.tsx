@@ -16,7 +16,8 @@ import {
   type StickerKind,
   type Tool,
 } from "@/lib/drawing/types";
-import { registerPendingSave, registerWordsLock, registerWordsReplacer } from "@/lib/editor/pendingSaves";
+import { registerPendingSave, registerWordsAppender, registerWordsLock, registerWordsReplacer } from "@/lib/editor/pendingSaves";
+import { appendWords } from "@/lib/voice/wav";
 import { plainText } from "@/lib/editor/plainText";
 import type { Speller } from "@/lib/editor/speller";
 import { AiPictureOverlay } from "@/components/ai/AiPictureOverlay";
@@ -172,6 +173,12 @@ export function PageEditor({
   const [textVersion, setTextVersion] = useState(0);
   // Locked while a suggestion's words are being put in (SS-90).
   const [wordsLocked, setWordsLocked] = useState(false);
+  const wordsLockedRef = useRef(wordsLocked);
+  const canWriteRef = useRef(canWrite);
+  useEffect(() => {
+    wordsLockedRef.current = wordsLocked;
+    canWriteRef.current = canWrite;
+  }, [wordsLocked, canWrite]);
   // The prompt shows when a save finds personal information, and stays away
   // once dismissed until a save finds none and a later one finds some again.
   const [personalInfo, setPersonalInfo] = useState<"none" | "showing" | "dismissed">("none");
@@ -293,10 +300,19 @@ export function PageEditor({
       setTextVersion((v) => v + 1);
     });
     const unregisterLock = registerWordsLock(pageId, setWordsLocked);
+    // Voice typing (SS-72): dictated words go after the page's words, as a
+    // change the child made, so the usual autosave sends them.
+    const unregisterAppend = registerWordsAppender(pageId, (words) => {
+      if (!canWriteRef.current || wordsLockedRef.current) return false;
+      setContent((was) => textToContent(appendWords(was === undefined ? "" : plainText(was), words)));
+      setTextVersion((v) => v + 1);
+      return true;
+    });
     return () => {
       unregister();
       unregisterWords();
       unregisterLock();
+      unregisterAppend();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", sendWaiting);
       sendWaiting();

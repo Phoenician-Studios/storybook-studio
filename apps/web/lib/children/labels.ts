@@ -29,11 +29,12 @@ export const aiLevelLabels: Readonly<Record<AiLevel, { name: string; summary: st
   },
 };
 
-/** Labels for the AI helpers in the AI-use log (SS-82). */
+/** Labels for the AI helpers and voice typing (SS-72) in the AI-use log (SS-82). */
 export const aiFeatureLabels: Readonly<Record<string, string>> = {
   story_coach: "Story Coach",
   word_helper: "Spelling hints",
   read_aloud: "Read-back",
   magic_polish: "Magic Polish",
   parent_writing_help: "Grown-up writing help",
+  voice_to_text: "Voice typing",
 };

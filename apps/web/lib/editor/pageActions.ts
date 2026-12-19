@@ -14,7 +14,11 @@ import { errorName, serverLog } from "@/lib/log";
 // never the request; the data-access layer checks `page.update`. Refusals
 // come back as one generic outcome; only the error name is logged.
 
-const textInput = z.object({ pageId: z.string().min(1).max(64), text: z.string().max(2000) }).strict();
+// `scribeFor` (SS-72, scribe mode): the child the family's parent is writing
+// for on a co-authored book. The data-access layer checks it (`page.scribe`,
+// the book's mode, the child's role, the page's credit); the first words then
+// credit that child.
+const textInput = z.object({ pageId: z.string().min(1).max(64), text: z.string().max(2000), scribeFor: z.string().min(1).max(64).optional() }).strict();
 const layoutInput = z.object({ pageId: z.string().min(1).max(64), layout: z.enum(layoutIds) }).strict();
 
 export type PageTextResult = { readonly ok: true; readonly personalInfo: boolean } | { readonly ok: false; readonly reason: "signed_out" | "failed" };
@@ -40,7 +44,8 @@ export async function savePageTextAction(input: unknown): Promise<PageTextResult
   if (!actor) return { ok: false, reason: "signed_out" };
   const { db } = await getBindings();
   try {
-    const saved = await updatePageText({ db, actor }, parsed.data.pageId, parsed.data.text);
+    const { pageId, text, scribeFor } = parsed.data;
+    const saved = await updatePageText({ db, actor }, pageId, text, scribeFor === undefined ? {} : { scribeFor });
     return { ok: true, personalInfo: saved.textCheck.personalInfo };
   } catch (error) {
     return refused("page.text_refused", error);

@@ -63,6 +63,7 @@ Plan story → Write pages → Illustrate → Design cover & layout → Preview 
 ### 3.2 Page editor
 - Text box with large kid-friendly fonts, spellcheck with gentle hints (no auto-rewrite) and read-aloud via text-to-speech.
 - **Voice-to-text** for early writers. In co-author mode a parent can **scribe** while the child dictates, and the page is credited to the child.
+  *Voice typing and scribe mode (SS-72, 2026-12-19, built; voice typing switched off):* "Say my words" records a short clip in the browser, our server turns it into words with Azure AI Speech's real-time recognition (never batch transcription; nothing is kept by us or the vendor), and the child checks the words before adding them. It has its own consent toggle, "Voice typing" (user decision 1A, interim **[ATTORNEY]**), and is an input aid, not an AI helper: the AI level doesn't apply and it never turns on the AI credit (decision 2a). On a co-authored book the family's parent can write for a child ("Writing for a child"), and the page's first words are credited to that child. Off until Azure AI Speech's terms are signed and the `voice-to-text` flag is on. See [voice-typing.md](voice-typing.md).
 - Page layouts: full-bleed picture, picture on top with text below, text-only, two-page spread.
 
 ### 3.3 Illustration studio

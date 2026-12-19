@@ -56,6 +56,28 @@ export function replacePageWords(pageId: string, text: string): void {
   for (const replace of replacers.get(pageId) ?? []) replace(text);
 }
 
+type AppendWords = (words: string) => boolean;
+
+const appenders = new Map<string, Set<AppendWords>>();
+
+/**
+ * Register how the open editor of `pageId` adds words after its own (voice
+ * typing, SS-72): the words join the page like typed words and are saved
+ * by the editor's own autosave. The appender returns false when the words
+ * can't be changed (locked, or someone else's). Returns the function that
+ * unregisters it.
+ */
+export function registerWordsAppender(pageId: string, append: AppendWords): () => void {
+  return add(appenders, pageId, append);
+}
+
+/** Add `words` after `pageId`'s words in its open editor. False when no editor took them. */
+export function appendPageWords(pageId: string, words: string): boolean {
+  let taken = false;
+  for (const append of appenders.get(pageId) ?? []) taken = append(words) || taken;
+  return taken;
+}
+
 type Lock = (locked: boolean) => void;
 
 const locks = new Map<string, Set<Lock>>();

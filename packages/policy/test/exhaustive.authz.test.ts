@@ -326,6 +326,22 @@ const expected: { readonly [A in Action]: Row } = {
     otherParent: "outside_family", otherChild: "outside_family",
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
   },
+  // SS-72: voice typing, the same people as page.write, with VPC and voice_input.
+  "page.dictate": {
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
+    child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",
+    coAuthor: Y, coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+  },
+  // SS-72: scribe mode, the family's parent only (co-authored book and the child checked in packages/db).
+  "page.scribe": {
+    parent: Y, parentPin: Y, parentNoVpc: "consent_required",
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed",
+  },
   "page.illustrate": {
     parent: Y, parentPin: Y, parentNoVpc: "consent_required",
     child: Y, sibling: "not_a_contributor", childNoVpc: "consent_required",

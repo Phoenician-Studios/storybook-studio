@@ -4,7 +4,7 @@ import { asset, book, page } from "./book";
 import { id, oneOf, timestamp } from "./columns";
 import {
   actorTypes,
-  aiUseFeatures,
+  aiHelperFeatures,
   consentActions,
   consentMethods,
   consentPurposes,
@@ -37,7 +37,7 @@ export const moderationFlag = sqliteTable(
     source: text("source", { enum: moderationSources }).notNull(),
     category: text("category", { enum: moderationCategories }).notNull(),
     /** The AI feature whose output was flagged (source `ai_output`), else null. */
-    aiFeature: text("ai_feature", { enum: aiUseFeatures }),
+    aiFeature: text("ai_feature", { enum: aiHelperFeatures }),
     /** The story-text field a text-filter flag is about (source `text_filter`, SS-106), else null. */
     field: text("field", { enum: moderationFields }),
     status: text("status", { enum: moderationStatuses }).notNull().default("open"),
@@ -73,7 +73,7 @@ export const moderationFlag = sqliteTable(
     check("moderation_flag_source_check", oneOf(t.source, moderationSources)),
     check("moderation_flag_category_check", oneOf(t.category, moderationCategories)),
     check("moderation_flag_status_check", oneOf(t.status, moderationStatuses)),
-    check("moderation_flag_ai_feature_check", oneOf(t.aiFeature, aiUseFeatures)),
+    check("moderation_flag_ai_feature_check", oneOf(t.aiFeature, aiHelperFeatures)),
     check("moderation_flag_field_check", oneOf(t.field, moderationFields)),
     check("moderation_flag_decision_check", oneOf(t.decision, reviewDecisions)),
   ],

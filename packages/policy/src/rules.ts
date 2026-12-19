@@ -276,6 +276,12 @@ export const rules: Rules = {
   "page.delete": (actor, resource, relation) => changePage(actor, resource.book, resource.credits, relation),
   // Credits are generated from pages; to change one, a parent reassigns the page (CLAUDE.md).
   "page.reassignCredit": parentOnly(pageFamily),
+  // Voice typing (SS-72): whoever may change the page's words. VPC
+  // (childDataActions) and voice_input (disclosures.ts) are checked in decide.
+  "page.dictate": (actor, resource, relation) => changePagePart(actor, resource.book, resource.credits, relation, ["writer", "editor"]),
+  // Scribe mode (SS-72): the family's parent writes for a child on a
+  // co-authored book (mode and child checked in packages/db).
+  "page.scribe": parentOnly(pageFamily, { consents: ["vpc"] }),
   "suggestion.create": (actor, resource, relation) => suggest(actor, resource, relation),
   "suggestion.read": (_actor, resource, relation) => readBook(resource.book, relation),
   "suggestion.decide": (actor, resource, relation) => decideSuggestion(actor, resource, relation),

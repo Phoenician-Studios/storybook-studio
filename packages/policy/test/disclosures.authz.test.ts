@@ -56,8 +56,8 @@ describe("the integral/separate-consent table", () => {
     expect(row?.class).toBe("prohibited");
   });
 
-  it("leaves the toggles exactly as they were (SS-62)", () => {
-    expect(separateConsentToggles.map((row) => row.purpose)).toEqual(["ai_features", "narration", "co_authors", "share_links", "gallery", "analytics"]);
+  it("lists one toggle per separate row, in display order (SS-62; voice typing added in SS-72)", () => {
+    expect(separateConsentToggles.map((row) => row.purpose)).toEqual(["ai_features", "narration", "voice_input", "co_authors", "share_links", "gallery", "analytics"]);
   });
 
   it("has no marketing row or purpose: marketing email is a parent-account opt-in, not child data", () => {

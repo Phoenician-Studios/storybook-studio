@@ -17,7 +17,7 @@
 // in BYOK-only mode, so keys are stored in AI Gateway itself once terms are
 // signed (docs/ai-gateway.md).
 
-export const aiProviderIds = ["anthropic", "openai", "google-vertex-ai", "elevenlabs", "azure-content-safety"] as const;
+export const aiProviderIds = ["anthropic", "openai", "google-vertex-ai", "elevenlabs", "azure-content-safety", "azure-speech"] as const;
 export type AiProviderId = (typeof aiProviderIds)[number];
 
 export interface VendorTerms {
@@ -93,6 +93,26 @@ export const vendorTerms: Readonly<Record<AiProviderId, VendorTerms>> = {
     gatewaySegment: "custom-azure-content-safety",
     requestHeaders: {},
     use: "Image moderation of uploads, drawings and AI images (Azure AI Content Safety)",
+    noTraining: false,
+    minimalRetention: false,
+    minorsPermitted: false,
+    signedOn: null,
+  },
+  // SS-72: voice typing, Azure AI Speech's real-time speech-to-text only
+  // (the user's choice, 2026-12-18, Jira SS-72; one Microsoft agreement with
+  // Content Safety). Microsoft's documentation says real-time recognition
+  // keeps no audio or text; batch transcription stores both, so the adapter
+  // only ever calls the real-time path (speech/azure.ts) and refuses any
+  // other. That is NOT a signed agreement. Still open, so it stays unsigned
+  // and off: the Speech resource in a US region with Microsoft's data
+  // agreement confirmed to cover it, the terms confirmed to allow use with
+  // children (Legal Workplan §2.4, §2.8), and this entry recorded as signed.
+  // Reached through an AI Gateway custom provider; its base URL (the
+  // resource's speech-to-text endpoint) and key (BYOK) live in the gateway.
+  "azure-speech": {
+    gatewaySegment: "custom-azure-speech",
+    requestHeaders: {},
+    use: "Voice typing: real-time speech-to-text of a child's dictation (Azure AI Speech), never batch transcription",
     noTraining: false,
     minimalRetention: false,
     minorsPermitted: false,

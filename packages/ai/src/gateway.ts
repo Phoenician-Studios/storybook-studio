@@ -38,7 +38,15 @@ function isReservedHeader(name: string): boolean {
  * feature, or `image_moderation` (SS-107), the safety check on images, which
  * is not an AI helper and has no AI level.
  */
-export type GatewayPurpose = AiFeature | "image_moderation";
+export type GatewayPurpose = AiFeature | "image_moderation" | "voice_to_text";
+
+/**
+ * The request bodies a gateway call may carry: JSON (every AI helper and
+ * image moderation) or 16 kHz mono 16-bit PCM WAV (voice typing, SS-72,
+ * Azure AI Speech's real-time recognition). A closed list: nothing else.
+ */
+export const gatewayContentTypes = ["application/json", "audio/wav; codecs=audio/pcm; samplerate=16000"] as const;
+export type GatewayContentType = (typeof gatewayContentTypes)[number];
 
 /** Query parameters a provider API needs (an API version). Plain names and values only. */
 const queryPartPattern = /^[A-Za-z0-9._-]{1,64}$/;
@@ -49,8 +57,10 @@ export function buildGatewayRequest(
   path: string,
   feature: GatewayPurpose,
   query: Readonly<Record<string, string>> = {},
+  contentType: GatewayContentType = "application/json",
 ): GatewayRequest {
   if (!isSafeProviderPath(path)) throw new TypeError("unsafe provider path");
+  if (!(gatewayContentTypes as readonly string[]).includes(contentType)) throw new TypeError("unsafe content type");
   const entries = Object.entries(query);
   if (entries.some(([name, value]) => !queryPartPattern.test(name) || !queryPartPattern.test(value))) {
     throw new TypeError("unsafe query");
@@ -65,7 +75,7 @@ export function buildGatewayRequest(
     url,
     headers: {
       ...providerHeaders,
-      "content-type": "application/json",
+      "content-type": contentType,
       // Authenticated gateway: only our Workers hold this token.
       "cf-aig-authorization": `Bearer ${config.token}`,
       // Metadata only in the gateway's logs; never prompts or outputs.
