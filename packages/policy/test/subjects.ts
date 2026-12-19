@@ -15,6 +15,8 @@ import {
   retentionJob,
   scope,
   siblingA,
+  staffViewChildA,
+  staffViewParentAWithPin,
 } from "./fixtures";
 
 /**
@@ -63,6 +65,11 @@ export const subjects = {
     why: "staff while the book is under review",
     resource: (r) => retarget(r, { book: (b) => ({ ...b, underStaffReview: true }) }),
   },
+  staffView: {
+    actor: staffViewParentAWithPin,
+    why: "staff viewing the app as the family's parent (SS-190); the PIN flag never counts",
+  },
+  staffViewChild: { actor: staffViewChildA, why: "staff viewing the contributing child's kid screens (SS-190)" },
   system: { actor: backupJob, why: "the nightly backup job (SS-35), confined to database.backup" },
   retention: { actor: retentionJob, why: "the nightly retention job (SS-66), confined to its retention actions" },
   print: { actor: printJob, why: "the print renderer (SS-97), confined to printJob.render" },

@@ -89,6 +89,7 @@ async function handleTaken(db: Database, handle: string): Promise<boolean> {
       OR EXISTS (SELECT 1 FROM staff_auth_event WHERE staff_handle = ${handle} OR by_handle = ${handle})
       OR EXISTS (SELECT 1 FROM legal_hold WHERE set_by = ${handle} OR cleared_by = ${handle})
       OR EXISTS (SELECT 1 FROM legal_hold_event WHERE actor_id = ${handle})
+      OR EXISTS (SELECT 1 FROM staff_view_session WHERE staff_handle = ${handle})
     ) AS taken`);
   return Number(row?.taken ?? 0) === 1;
 }

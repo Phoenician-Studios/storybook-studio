@@ -17,6 +17,8 @@ export interface ParentActor {
    * printing need it. The session layer decides how long it lasts.
    */
   readonly grownUpPinVerified: boolean;
+  /** Set only while a staff member views the app as this parent (SS-190). See `StaffViewMark`. */
+  readonly staffView?: StaffViewMark;
 }
 
 /**
@@ -29,6 +31,26 @@ export interface ChildActor {
   readonly familyId: string;
   /** The parent whose session the child signed in under. */
   readonly parentUserId: string;
+  /** Set only while a staff member views the child's screens (SS-190). See `StaffViewMark`. */
+  readonly staffView?: StaffViewMark;
+}
+
+/**
+ * The god view (SS-190): a staff member sees the app as a family's parent, or
+ * as one of its children, without signing in as them. The session layer
+ * builds the viewed parent or child actor from a staff view row and adds this
+ * mark; it never comes from the parent's or child's own session.
+ *
+ * A marked actor is view-only: `decide` allows it only the read actions in
+ * `staffViewActions` (./can.ts), as the person it views would be allowed
+ * them, and never with the grown-up PIN. Every other action is denied
+ * `view_only` before any rule runs.
+ */
+export interface StaffViewMark {
+  /** The staff handle (`AdminActor.staffId`) of the person viewing. */
+  readonly staffId: string;
+  /** The `staff_view_session` row the view belongs to. */
+  readonly viewId: string;
 }
 
 /** Internal staff: moderation review, print QA, support. */

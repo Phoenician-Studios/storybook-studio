@@ -42,6 +42,7 @@ Open a Jira task in the SS project titled `Access review YYYY-QN`, copy this che
 
 - [ ] List everyone with access to the Cloudflare account (D1, R2, Workers), the GitHub repository (admin and write), Stripe, the AI Gateway and the staff tools. Remove anyone who no longer needs it.
 - [ ] Every staff account that can act as an `admin` actor belongs to a current person, uses multi-factor sign-in, and has a reason to be there.
+- [ ] Read the staff view trail (`staff_view_session`, SS-190, [staff-view.md](staff-view.md)) since the last review: every view has a support reason, and no account views families without one.
 - [ ] API tokens (Cloudflare, GitHub Actions secrets, `wrangler secret` values) are least-privilege, owned by a current person or service, and rotated on the agreed schedule. No secret is in the repo, chat, Jira or Confluence.
 - [ ] Remote D1 access (`wrangler d1 execute --remote`) is limited to the people who need it, and test data never touches prod.
 

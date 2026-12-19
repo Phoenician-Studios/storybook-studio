@@ -476,15 +476,16 @@ export const signInRecordsRule: RetentionRule = {
  * Staff sign-in records (SS-171), the internal staff schedule
  * (packages/policy staffRetention.ts): expired staff sessions, challenges and
  * enrollment links, accounts disabled or never enrolled for 30 days, audit
- * events older than a year. Counts only in the log.
+ * events older than a year; and the god view trail (SS-190) a year after
+ * each view ended. Counts only in the log.
  */
 export const staffAuthRecordsRule: RetentionRule = {
   name: "staff-auth-records",
-  enforces: ["staff_accounts", "staff_sessions", "staff_sign_in_audit"],
+  enforces: ["staff_accounts", "staff_sessions", "staff_sign_in_audit", "staff_view_trail"],
   async run(ctx) {
     const r = await purgeStaffAuthRecords(accessFor(ctx));
     ctx.log.log("info", "retention.staff_auth_records", { ...r });
-    return { deleted: r.sessions + r.challenges + r.enrollmentLinks + r.accounts + r.auditEvents };
+    return { deleted: r.sessions + r.challenges + r.enrollmentLinks + r.accounts + r.auditEvents + r.views };
   },
 };
 
