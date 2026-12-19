@@ -86,7 +86,8 @@ function link(baseURL: string, path: string, token: string): string {
  *
  * The caller has already checked Turnstile and that the waitlist is open.
  * Throws `InvalidInputError` (bad address, box not ticked),
- * `WaitlistBusyError`, or the sender's error when the email wasn't accepted.
+ * `WaitlistBusyError`, or the sender's error when the email wasn't accepted;
+ * the links of the last email that did go out then keep working.
  */
 export async function joinWaitlist(db: Database, sender: EmailSender, input: JoinWaitlistInput, now: number = Date.now()): Promise<JoinWaitlistOutcome> {
   const parsed = waitlistEmail.safeParse(input.email);
@@ -97,17 +98,15 @@ export async function joinWaitlist(db: Database, sender: EmailSender, input: Joi
 
   let [row] = await db.select().from(waitlistEntry).where(eq(waitlistEntry.email, email));
   if (!row) {
-    const [recent] = await db
-      .select({ n: sql<number>`count(*)` })
-      .from(waitlistEntry)
-      .where(gt(waitlistEntry.createdAt, new Date(now - hourMs)));
-    if (Number(recent?.n ?? 0) >= waitlistPeriods.maxNewAddressesPerHour) throw new WaitlistBusyError();
-    await db
-      .insert(waitlistEntry)
-      .values({ email, adultAttestedAt: at, createdAt: at, emailsSent: 0, emailWindowStartedAt: at })
-      .onConflictDoNothing({ target: waitlistEntry.email });
+    // One statement, so the hourly cap is checked and the row claimed together:
+    // requests arriving at once can't each count below the cap and all insert.
+    await db.run(sql`
+      INSERT INTO waitlist_entry (id, email, adult_attested_at, created_at, emails_sent, email_window_started_at)
+      SELECT ${crypto.randomUUID()}, ${email}, ${now}, ${now}, 0, ${now}
+      WHERE (SELECT count(*) FROM waitlist_entry WHERE created_at > ${now - hourMs}) < ${waitlistPeriods.maxNewAddressesPerHour}
+      ON CONFLICT (email) DO NOTHING`);
     [row] = await db.select().from(waitlistEntry).where(eq(waitlistEntry.email, email));
-    if (!row) throw new Error("Waitlist insert returned no row");
+    if (!row) throw new WaitlistBusyError();
   }
 
   const windowOpen = now - row.emailWindowStartedAt.getTime() < waitlistPeriods.confirmationEmailWindowHours * hourMs;
@@ -117,17 +116,19 @@ export async function joinWaitlist(db: Database, sender: EmailSender, input: Joi
   const confirmed = row.confirmedAt !== null;
   const leaveSecret = newSecret();
   const confirmSecret = confirmed ? null : newSecret();
+  const leaveTokenHash = await hashSecret(leaveSecret);
+  const confirmTokenHash = confirmSecret === null ? null : await hashSecret(confirmSecret);
   // Guarded on the count we read, so two submits at once can't both send.
   const claimed = await db
     .update(waitlistEntry)
     .set({
-      leaveTokenHash: await hashSecret(leaveSecret),
+      leaveTokenHash,
       emailsSent: sentInWindow + 1,
       emailWindowStartedAt: windowOpen ? row.emailWindowStartedAt : at,
-      ...(confirmSecret === null
+      ...(confirmTokenHash === null
         ? {}
         : {
-            confirmTokenHash: await hashSecret(confirmSecret),
+            confirmTokenHash,
             confirmExpiresAt: new Date(now + waitlistPeriods.confirmLinkHours * hourMs),
             // A new sign-up restarts the 7 days and records the box ticked now.
             adultAttestedAt: at,
@@ -145,13 +146,29 @@ export async function joinWaitlist(db: Database, sender: EmailSender, input: Joi
   if (claimed.length === 0) return "email_limit_reached";
 
   const leaveUrl = link(input.baseURL, waitlistLeavePath, formatToken(row.id, leaveSecret));
-  const tracked = trackedSender(db, sender);
-  if (confirmSecret === null) {
-    await tracked.send(waitlistAlreadyJoinedEmail(email, leaveUrl));
-    return "already_joined_sent";
+  const message =
+    confirmSecret === null
+      ? waitlistAlreadyJoinedEmail(email, leaveUrl)
+      : waitlistConfirmationEmail(email, link(input.baseURL, waitlistConfirmPath, formatToken(row.id, confirmSecret)), leaveUrl);
+  try {
+    await trackedSender(db, sender).send(message);
+  } catch (error) {
+    // The email didn't go, so the links in it reach nobody. Put back the links
+    // from the last email that did (and the send count), so they keep working
+    // and a failing provider can't use up the address's allowance. Only if no
+    // newer submit has replaced our links meanwhile.
+    await db
+      .update(waitlistEntry)
+      .set({
+        leaveTokenHash: row.leaveTokenHash,
+        emailsSent: row.emailsSent,
+        emailWindowStartedAt: row.emailWindowStartedAt,
+        ...(confirmTokenHash === null ? {} : { confirmTokenHash: row.confirmTokenHash, confirmExpiresAt: row.confirmExpiresAt }),
+      })
+      .where(and(eq(waitlistEntry.id, row.id), eq(waitlistEntry.leaveTokenHash, leaveTokenHash)));
+    throw error;
   }
-  await tracked.send(waitlistConfirmationEmail(email, link(input.baseURL, waitlistConfirmPath, formatToken(row.id, confirmSecret)), leaveUrl));
-  return "confirmation_sent";
+  return confirmSecret === null ? "already_joined_sent" : "confirmation_sent";
 }
 
 export type ConfirmWaitlistResult =

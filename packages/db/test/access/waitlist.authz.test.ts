@@ -168,10 +168,64 @@ describe("joinWaitlist: double opt-in (SS-45)", () => {
     expect(await db.select().from(emailContact)).toHaveLength(1);
   });
 
-  it("a failed send throws, and the address stays unconfirmed with one send counted", async () => {
+  it("a failed first send throws: the address stays unconfirmed, with no working link and no send counted", async () => {
     const failing: EmailSender = { send: async () => Promise.reject(new Error("synthetic send failure")) };
     await expect(join(failing, "grown-up@example.test")).rejects.toThrow("synthetic send failure");
-    expect(await rows()).toMatchObject([{ confirmedAt: null, emailsSent: 1 }]);
+    expect(await rows()).toMatchObject([{ confirmedAt: null, emailsSent: 0, confirmTokenHash: null, confirmExpiresAt: null, leaveTokenHash: null }]);
+  });
+
+  it("a failed resend keeps the links already delivered working, and doesn't use up the address's emails", async () => {
+    const { sender, sent } = outbox();
+    const failing: EmailSender = { send: async () => Promise.reject(new Error("synthetic send failure")) };
+    const now = Date.now();
+    await join(sender, "grown-up@example.test", now);
+    const delivered = (await rows())[0]!;
+    for (let i = 1; i <= 5; i++) await expect(join(failing, "grown-up@example.test", now + i)).rejects.toThrow("synthetic send failure");
+    expect(await rows()).toMatchObject([
+      { emailsSent: 1, confirmTokenHash: delivered.confirmTokenHash, confirmExpiresAt: delivered.confirmExpiresAt, leaveTokenHash: delivered.leaveTokenHash },
+    ]);
+    expect(await checkWaitlistLeaveLink(db, tokenIn(sent[0], "/waitlist/leave"))).toBe(true);
+    expect((await confirmWaitlist(db, tokenIn(sent[0], "/waitlist/confirm"), now + 10)).status).toBe("confirmed");
+
+    // Confirmed: a failed "already on the list" email keeps the delivered leave link too.
+    await expect(join(failing, "grown-up@example.test", now + 20)).rejects.toThrow("synthetic send failure");
+    expect((await rows())[0]).toMatchObject({ emailsSent: 1, leaveTokenHash: delivered.leaveTokenHash });
+    expect(await leaveWaitlist(db, tokenIn(sent[0], "/waitlist/leave"))).toBe("left");
+  });
+
+  it("a failed send doesn't undo a newer submit that replaced its links meanwhile", async () => {
+    const { sender, sent } = outbox();
+    const now = Date.now();
+    await join(sender, "grown-up@example.test", now);
+    // The second submit's send fails, but only after a third submit has gone out.
+    const slow: EmailSender = {
+      send: async () => {
+        await join(sender, "grown-up@example.test", now + 2);
+        throw new Error("synthetic send failure");
+      },
+    };
+    await expect(join(slow, "grown-up@example.test", now + 1)).rejects.toThrow("synthetic send failure");
+    expect((await rows())[0]).toMatchObject({ emailsSent: 3 });
+    expect((await confirmWaitlist(db, tokenIn(sent[1], "/waitlist/confirm"), now + 3)).status).toBe("confirmed");
+  });
+
+  it("the hourly cap holds when new addresses arrive at the same moment", async () => {
+    const { sender, sent } = outbox();
+    const now = Date.now();
+    const at = new Date(now - 60_000);
+    const filler = Array.from({ length: waitlistPeriods.maxNewAddressesPerHour - 2 }, (_, i) => ({
+      email: `filler-${i}@example.test`,
+      adultAttestedAt: at,
+      createdAt: at,
+      emailWindowStartedAt: at,
+    }));
+    for (let i = 0; i < filler.length; i += 10) await db.insert(waitlistEntry).values(filler.slice(i, i + 10));
+    // Room for two more; six arrive together.
+    const results = await Promise.allSettled(Array.from({ length: 6 }, (_, i) => join(sender, `together-${i}@example.test`, now)));
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(2);
+    expect(results.filter((r) => r.status === "rejected" && r.reason instanceof WaitlistBusyError)).toHaveLength(4);
+    expect(await rows()).toHaveLength(waitlistPeriods.maxNewAddressesPerHour);
+    expect(sent).toHaveLength(2);
   });
 
   it("denied: past the hourly cap a new address is refused and nothing is stored; a known address still gets its email", async () => {
@@ -188,6 +242,10 @@ describe("joinWaitlist: double opt-in (SS-45)", () => {
     await expect(join(sender, "grown-up@example.test", now)).rejects.toBeInstanceOf(WaitlistBusyError);
     expect(await rows()).toHaveLength(waitlistPeriods.maxNewAddressesPerHour);
     expect(await join(sender, "filler-0@example.test", now)).toBe("confirmation_sent");
+    // At once, from many visitors: none gets past the cap (it is checked in the insert itself).
+    const burst = await Promise.allSettled(Array.from({ length: 5 }, (_, i) => join(sender, `burst-${i}@example.test`, now)));
+    expect(burst.every((r) => r.status === "rejected" && r.reason instanceof WaitlistBusyError)).toBe(true);
+    expect(await rows()).toHaveLength(waitlistPeriods.maxNewAddressesPerHour);
     // An hour on, the cap has room again.
     expect(await join(sender, "grown-up@example.test", now + hour)).toBe("confirmation_sent");
     expect(sent).toHaveLength(2);
