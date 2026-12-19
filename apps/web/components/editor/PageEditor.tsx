@@ -32,7 +32,7 @@ import { loadSavedPicture, useDrawingAutosave, type SaveDrawing } from "./useDra
 import { textToContent } from "@/lib/editor/plainText";
 import { LayersPanel } from "./LayersPanel";
 import { LayoutPicker } from "./LayoutPicker";
-import { PageTextBox } from "./PageTextBox";
+import { PageTextBox, type AppendToTextBox } from "./PageTextBox";
 import { PersonalInfoPrompt } from "./PersonalInfoPrompt";
 import { PlacePanel } from "./PlacePanel";
 import { crayonColors, ToolRail } from "./ToolRail";
@@ -174,6 +174,8 @@ export function PageEditor({
   // Locked while a suggestion's words are being put in (SS-90).
   const [wordsLocked, setWordsLocked] = useState(false);
   const wordsLockedRef = useRef(wordsLocked);
+  // The open text box's appender (SS-72), filled by PageTextBox.
+  const textBoxAppend = useRef<AppendToTextBox | null>(null);
   // The words now, for voice typing's appender, which must answer at once (SS-72).
   const contentRef = useRef(content);
   useEffect(() => {
@@ -311,6 +313,10 @@ export function PageEditor({
     // so the panel keeps them instead of losing them unsaved (Codex, PR #92).
     const unregisterAppend = registerWordsAppender(pageId, (words) => {
       if (!canWriteRef.current || wordsLockedRef.current) return false;
+      // The text box takes them as an edit, through its fit-to-box guard (Codex, PR #92).
+      const box = textBoxAppend.current;
+      if (box) return box(words);
+      // A layout with no words on show: the words are kept for a layout with words, as typed words are.
       const was = contentRef.current;
       const combined = appendWords(was === undefined ? "" : plainText(was), words);
       if (combined.length > maxPageTextLength) return false;
@@ -688,6 +694,7 @@ export function PageEditor({
                   onChange={setContent}
                   speller={speller}
                   readOnly={!canWrite || wordsLocked}
+                  appendRef={textBoxAppend}
                 />
               </div>
             </div>

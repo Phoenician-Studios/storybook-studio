@@ -236,6 +236,30 @@ describe("text stays inside the safe area", () => {
     expect(screen.getByText(FULL_NOTICE).getAttribute("aria-live")).toBe("polite");
   });
 
+  it("refuses dictated words (SS-72) that wouldn't fit the text box, as it refuses typing (Codex, PR #92)", async () => {
+    holdAnimationFrames();
+    const onSaveText = vi.fn(async () => ({ personalInfo: false }));
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" onSaveText={onSaveText} saveDelayMs={10} />);
+    const editor = await editorOf();
+    pretendBoxHolds(20);
+    act(() => {
+      editor.commands.insertContent("Pip peeked out.");
+    });
+    let taken = true;
+    act(() => {
+      taken = appendPageWords("page-1", "The night was dark.");
+    });
+    expect(taken).toBe(false);
+    expect(editor.getText()).toBe("Pip peeked out.");
+    expect(screen.getByText(FULL_NOTICE)).toBeTruthy();
+    // Words that fit go in after the page's words.
+    act(() => {
+      taken = appendPageWords("page-1", "Hi.");
+    });
+    expect(taken).toBe(true);
+    expect(editor.getText()).toBe("Pip peeked out. Hi.");
+  });
+
   it("keeps the notice for a refused edit when the re-measure runs after it (SS-183)", async () => {
     const frames = holdAnimationFrames();
     render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
