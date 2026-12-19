@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "View as a family" };
 // Per request: it depends on the staff session.
 export const dynamic = "force-dynamic";
 
-const buttonClass = "min-h-[48px] rounded-[14px] border-2 border-ink bg-white px-4 font-bold";
+const buttonClass = "min-h-control rounded-control border-card border-ink bg-white px-4 font-strong";
 
 const errors: Readonly<Record<string, string>> = {
   not_found: "No parent account matches that email.",
@@ -53,13 +53,13 @@ export default async function ViewAsPage({ searchParams }: { searchParams: Promi
       </p>
 
       {ended === "1" ? (
-        <p role="status" className="rounded-2xl border border-line bg-white p-4 font-bold">
+        <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
           Staff view ended.
         </p>
       ) : null}
       {active !== null ? (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-[#ffd400] p-4">
-          <p className="font-bold">A staff view is open in this browser. Starting another ends it.</p>
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-card border-card border-ink bg-[#ffd400] p-4">
+          <p className="font-strong">A staff view is open in this browser. Starting another ends it.</p>
           <form action={endStaffViewAction}>
             <button type="submit" className={buttonClass}>
               Exit staff view
@@ -68,15 +68,15 @@ export default async function ViewAsPage({ searchParams }: { searchParams: Promi
         </div>
       ) : null}
       {lookupError !== undefined ? (
-        <p role="alert" className="rounded-2xl border border-error bg-white p-4 font-bold text-error">
+        <p role="alert" className="rounded-card border border-error bg-white p-4 font-strong text-error">
           {errors[lookupError] ?? errors.failed}
         </p>
       ) : null}
 
       <form action={findStaffViewTargetAction} className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 font-bold">
+        <label className="flex flex-col gap-1 font-strong">
           Parent&apos;s email
-          <input name="email" type="email" required autoComplete="off" className="min-h-[48px] rounded-[14px] border-2 border-ink px-3 font-normal" />
+          <input name="email" type="email" required autoComplete="off" className="min-h-control rounded-field border-card border-field px-3 font-normal" />
         </label>
         <button type="submit" className={buttonClass}>
           Find
@@ -84,7 +84,7 @@ export default async function ViewAsPage({ searchParams }: { searchParams: Promi
       </form>
 
       {target !== null ? (
-        <section aria-labelledby="target-h" className="flex flex-col gap-4 rounded-[16px] border border-line bg-white p-6">
+        <section aria-labelledby="target-h" className="flex flex-col gap-4 rounded-card border border-line bg-white p-6">
           <h2 id="target-h" className="text-xl font-semibold">
             Parent account found
           </h2>
@@ -94,12 +94,12 @@ export default async function ViewAsPage({ searchParams }: { searchParams: Promi
             <form action={startStaffViewAction} className="flex flex-col gap-4">
               <input type="hidden" name="parentUserId" value={target.parentUserId} />
               <fieldset className="flex flex-col gap-2">
-                <legend className="font-bold">View as</legend>
-                <label className="flex min-h-[48px] items-center gap-2">
+                <legend className="font-strong">View as</legend>
+                <label className="flex min-h-control items-center gap-2">
                   <input type="radio" name="viewAs" value="parent" defaultChecked required /> The parent
                 </label>
                 {target.children.map((c) => (
-                  <label key={c.childProfileId} className="flex min-h-[48px] items-center gap-2">
+                  <label key={c.childProfileId} className="flex min-h-control items-center gap-2">
                     <input type="radio" name="viewAs" value={c.childProfileId} disabled={!target.hasVpc} /> {c.nickname} ({c.ageBand}): kid screens
                   </label>
                 ))}
@@ -107,10 +107,10 @@ export default async function ViewAsPage({ searchParams }: { searchParams: Promi
                   <p className="text-sm">No parental consent on record, so the children&apos;s kid screens can&apos;t be viewed.</p>
                 ) : null}
               </fieldset>
-              <label className="flex flex-col gap-1 font-bold">
+              <label className="flex flex-col gap-1 font-strong">
                 Reason
                 <span className="text-sm font-normal">Why you need to see this, for example a support ticket number. 10 to 500 characters. No details about a child.</span>
-                <textarea name="reason" required minLength={10} maxLength={500} rows={3} className="rounded-[14px] border-2 border-ink p-3 font-normal" />
+                <textarea name="reason" required minLength={10} maxLength={500} rows={3} className="rounded-field border-card border-field p-3 font-normal" />
               </label>
               <button type="submit" className={buttonClass}>
                 Start view-only staff view

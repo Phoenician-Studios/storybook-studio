@@ -126,7 +126,7 @@ export default async function BookPreviewPage({
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
       <div className="flex flex-col gap-1.5">
-        <Link href="/family" className="self-start font-bold text-teal">
+        <Link href="/family" className="self-start font-strong text-teal">
           Back to your family
         </Link>
         <h1 className="text-[32px] font-semibold">Print checks</h1>
@@ -134,21 +134,21 @@ export default async function BookPreviewPage({
       </div>
 
       {query.approved ? (
-        <p role="status" className="rounded-2xl border border-line bg-white p-4 leading-relaxed">
+        <p role="status" className="rounded-card border border-line bg-white p-4 leading-relaxed">
           Approved for print.
         </p>
       ) : null}
       {query.sent ? (
-        <p role="status" className="rounded-2xl border border-line bg-white p-4 leading-relaxed">
+        <p role="status" className="rounded-card border border-line bg-white p-4 leading-relaxed">
           Sent for approval.
         </p>
       ) : null}
       {kept ? (
-        <p role="status" className="rounded-2xl border border-line bg-white p-4 leading-relaxed">
+        <p role="status" className="rounded-card border border-line bg-white p-4 leading-relaxed">
           Kept for your printed copy.
         </p>
       ) : null}
-      <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
+      <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
         {message ?? ""}
       </p>
 
@@ -157,12 +157,12 @@ export default async function BookPreviewPage({
       {check === null ? (
         <GrownUpPinGate status={pin} next={here} purpose="see this book’s print checks" error={pinError} id="preview-pin" />
       ) : (
-        <section aria-labelledby="checks-h" className="flex flex-col gap-4 rounded-[20px] border border-line bg-white p-6">
+        <section aria-labelledby="checks-h" className="flex flex-col gap-4 rounded-card border border-line bg-white p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="checks-h" className="text-[22px] font-semibold">
               Things to look at
             </h2>
-            <span className="text-sm font-bold text-ink-muted">
+            <span className="text-sm font-strong text-ink-muted">
               {check.cleared && preflight?.result.approvable !== false ? "Ready for a grown-up to approve for print" : "Not ready to print yet"}
             </span>
           </div>

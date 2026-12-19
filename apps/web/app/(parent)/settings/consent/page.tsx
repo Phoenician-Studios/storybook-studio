@@ -63,39 +63,39 @@ export default async function ConsentSettingsPage({
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
       <div className="flex flex-col gap-1.5">
-        <Link href="/family" className="self-start font-bold text-teal">
+        <Link href="/family" className="self-start font-strong text-teal">
           Back to your family
         </Link>
         <h1 className="text-[32px] font-semibold">Your consent</h1>
       </div>
 
       {revoked ? (
-        <p role="status" className="rounded-2xl border border-line bg-white p-4 leading-relaxed">
+        <p role="status" className="rounded-card border border-line bg-white p-4 leading-relaxed">
           Consent withdrawn. We’ve stopped collecting and using your child’s information, and we’ll delete all of it in 30
           days. Until then you can see it, download it or delete it, and giving consent again cancels the deletion.
         </p>
       ) : null}
 
-      <section aria-labelledby="current-h" className="flex flex-col gap-3 rounded-[20px] border border-line bg-white p-6">
+      <section aria-labelledby="current-h" className="flex flex-col gap-3 rounded-card border border-line bg-white p-6">
         <h2 id="current-h" className="text-[22px] font-semibold">
           Parental consent
         </h2>
         {status.vpc ? (
           <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
-            <dt className="font-bold">Status</dt>
+            <dt className="font-strong">Status</dt>
             <dd>Given</dd>
-            <dt className="font-bold">How you were verified</dt>
+            <dt className="font-strong">How you were verified</dt>
             <dd>{methodLabels[status.vpc.method]}</dd>
-            <dt className="font-bold">When</dt>
+            <dt className="font-strong">When</dt>
             <dd>{date(status.vpc.recordedAt)}</dd>
-            <dt className="font-bold">Notice you agreed to</dt>
+            <dt className="font-strong">Notice you agreed to</dt>
             <dd>{status.vpc.noticeVersion}</dd>
           </dl>
         ) : (
           <div className="flex flex-col gap-2">
             <p className="leading-relaxed text-ink-muted">Not given. Your child’s space stays closed until you give consent.</p>
             {status.pendingDeletion ? (
-              <p className="font-bold">
+              <p className="font-strong">
                 Your children’s information will be deleted on{" "}
                 {status.pendingDeletion.toLocaleDateString("en-US", { dateStyle: "long" })}. Give consent again before then
                 to keep it.{" "}
@@ -104,7 +104,7 @@ export default async function ConsentSettingsPage({
                 </Link>
               </p>
             ) : null}
-            <Link href="/consent" className="self-start font-bold text-teal">
+            <Link href="/consent" className="self-start font-strong text-teal">
               Read the notice and give consent
             </Link>
           </div>
@@ -115,7 +115,7 @@ export default async function ConsentSettingsPage({
         <GrownUpPinGate status={pin} next="/settings/consent" purpose="change your consent choices" error={pinError} />
       ) : null}
 
-      <section id="privacy" aria-labelledby="privacy-h" className="flex flex-col gap-1 rounded-[20px] border border-line bg-white p-6">
+      <section id="privacy" aria-labelledby="privacy-h" className="flex flex-col gap-1 rounded-card border border-line bg-white p-6">
         <h2 id="privacy-h" className="text-[22px] font-semibold">
           Privacy and sharing
         </h2>
@@ -125,12 +125,12 @@ export default async function ConsentSettingsPage({
           need a switch.
         </p>
         {!status.vpc ? (
-          <p className="mb-2 font-bold">These unlock once you’ve given parental consent.</p>
+          <p className="mb-2 font-strong">These unlock once you’ve given parental consent.</p>
         ) : null}
-        <p role="status" aria-live="polite" className="min-h-6 font-bold text-success">
+        <p role="status" aria-live="polite" className="min-h-6 font-strong text-success">
           {saved && !toggleMessage ? "Saved." : ""}
         </p>
-        <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
+        <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
           {toggleMessage ?? ""}
         </p>
         <SeparateConsentToggles
@@ -142,7 +142,7 @@ export default async function ConsentSettingsPage({
       </section>
 
       {status.vpc ? (
-        <section aria-labelledby="revoke-h" className="flex flex-col gap-3 rounded-2xl border-2 border-[#F2C9C5] bg-white p-6">
+        <section aria-labelledby="revoke-h" className="flex flex-col gap-3 rounded-card border-card border-line bg-white p-6">
           <h2 id="revoke-h" className="text-[22px] font-semibold text-[#8C1D18]">
             Withdraw consent
           </h2>
@@ -154,27 +154,27 @@ export default async function ConsentSettingsPage({
           </p>
 {pin.unlocked ? (
                       <form action={revokeParentalConsentAction} className="flex flex-col gap-3">
-              <label className="flex min-h-12 items-start gap-3 font-bold">
+              <label className="flex min-h-control items-start gap-3 font-strong">
                 <input type="checkbox" name="confirmRevoke" value="yes" required className={checkboxClass} />
                 I want to withdraw my consent
               </label>
-              <p role="alert" aria-live="assertive" className="min-h-6 font-bold text-error">
+              <p role="alert" aria-live="assertive" className="min-h-6 font-strong text-error">
                 {message ?? ""}
               </p>
               <button
                 type="submit"
-                className="min-h-12 self-start rounded-2xl bg-[#B3261E] px-5 font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+                className="min-h-control self-start rounded-control bg-[#B3261E] px-5 font-strong text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
               >
                 Withdraw consent
               </button>
             </form>
           ) : (
-            <p className="font-bold">Enter your grown-up PIN above to withdraw consent.</p>
+            <p className="font-strong">Enter your grown-up PIN above to withdraw consent.</p>
           )}
         </section>
       ) : null}
 
-      <section aria-labelledby="history-h" className="flex flex-col gap-3 rounded-[20px] border border-line bg-white p-6">
+      <section aria-labelledby="history-h" className="flex flex-col gap-3 rounded-card border border-line bg-white p-6">
         <h2 id="history-h" className="text-[22px] font-semibold">
           History
         </h2>
@@ -184,7 +184,7 @@ export default async function ConsentSettingsPage({
           <ul className="flex flex-col gap-2">
             {history.map((entry) => (
               <li key={entry.id} className="flex flex-wrap gap-x-3 border-t border-line pt-2 first:border-t-0 first:pt-0">
-                <span className="font-bold">
+                <span className="font-strong">
                   {purposeLabels[entry.purpose] ?? entry.purpose}: {entry.action === "granted" ? "given" : "withdrawn"}
                 </span>
                 <span className="text-ink-muted">{date(entry.recordedAt)}</span>

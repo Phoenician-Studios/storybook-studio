@@ -34,7 +34,7 @@ export function GrownUpPinGate({ status, next, purpose, error, id = "grown-up-pi
   const headingId = `${id}-h`;
   if (!status.isSet) {
     return (
-      <section aria-labelledby={headingId} className="flex flex-col gap-2 rounded-2xl border-2 border-teal bg-white p-5">
+      <section aria-labelledby={headingId} className="flex flex-col gap-2 rounded-card border-card border-line bg-white p-5">
         <h3 id={headingId} className="text-lg font-semibold">
           Set your grown-up PIN first
         </h3>
@@ -42,7 +42,7 @@ export function GrownUpPinGate({ status, next, purpose, error, id = "grown-up-pi
           You need a grown-up PIN to {purpose}. It’s a 4-digit PIN, separate from your password, that keeps these
           choices away from the children.
         </p>
-        <Link href={`/settings/grown-up-pin?next=${encodeURIComponent(next)}`} className="self-start font-bold text-teal">
+        <Link href={`/settings/grown-up-pin?next=${encodeURIComponent(next)}`} className="self-start font-strong text-teal">
           Set your grown-up PIN
         </Link>
       </section>
@@ -50,7 +50,7 @@ export function GrownUpPinGate({ status, next, purpose, error, id = "grown-up-pi
   }
   const message = error ? (pinErrors[error] ?? pinErrors.failed) : null;
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-2xl border-2 border-teal bg-white p-5">
+    <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-card border-card border-line bg-white p-5">
       <h3 id={headingId} className="text-lg font-semibold">
         Enter your grown-up PIN
       </h3>
@@ -60,15 +60,15 @@ export function GrownUpPinGate({ status, next, purpose, error, id = "grown-up-pi
         <PinInput id={`${id}-input`} label="Grown-up PIN" />
         <button
           type="submit"
-          className="min-h-12 rounded-2xl bg-teal px-5 font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+          className="min-h-control rounded-control bg-teal px-5 font-strong text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
           Unlock
         </button>
       </form>
-      <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
+      <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
         {message ?? ""}
       </p>
-      <Link href={`/settings/grown-up-pin?next=${encodeURIComponent(next)}`} className="self-start text-sm font-bold text-teal">
+      <Link href={`/settings/grown-up-pin?next=${encodeURIComponent(next)}`} className="self-start text-sm font-strong text-teal">
         Forgot your PIN? Set a new one with your password
       </Link>
     </section>

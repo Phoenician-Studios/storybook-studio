@@ -23,12 +23,12 @@ export default function AccountDeletedPage() {
         <ul className="flex list-disc flex-col gap-1 pl-5 leading-relaxed">
           {accountDeletionKeeps.map((k) => (
             <li key={k.id}>
-              <span className="font-bold">{k.data}</span>: {k.keptFor.toLowerCase()}.
+              <span className="font-strong">{k.data}</span>: {k.keptFor.toLowerCase()}.
             </li>
           ))}
         </ul>
       </section>
-      <Link href="/" className="self-start font-bold text-teal">
+      <Link href="/" className="self-start font-strong text-teal">
         Back to Storybook Studio
       </Link>
     </main>

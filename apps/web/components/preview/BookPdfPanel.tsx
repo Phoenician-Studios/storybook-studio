@@ -31,7 +31,7 @@ function DownloadIcon() {
 function MakeForm({ bookId, label }: { readonly bookId: string; readonly label: string }) {
   return (
     <form method="post" action={`/books/${bookId}/pdf`}>
-      <button type="submit" className="inline-flex min-h-12 items-center gap-2 rounded-[14px] border-2 border-ink px-5 font-bold">
+      <button type="submit" className="inline-flex min-h-control items-center gap-2 rounded-control border-card border-ink px-5 font-strong">
         <DownloadIcon />
         {label}
       </button>
@@ -41,7 +41,7 @@ function MakeForm({ bookId, label }: { readonly bookId: string; readonly label: 
 
 export function BookPdfPanel({ bookId, state, error }: { readonly bookId: string; readonly state: BookPdfState; readonly error: string | null }) {
   return (
-    <section id="book-pdf" aria-labelledby="book-pdf-h" className="flex flex-col gap-3 rounded-[20px] border border-line bg-white p-6">
+    <section id="book-pdf" aria-labelledby="book-pdf-h" className="flex flex-col gap-3 rounded-card border border-line bg-white p-6">
       <h2 id="book-pdf-h" className="text-[22px] font-semibold">
         Download a PDF
       </h2>
@@ -49,7 +49,7 @@ export function BookPdfPanel({ bookId, state, error }: { readonly bookId: string
         A copy of the approved book to read on a screen, for you to keep. Only you can download it, with your grown-up PIN. We delete our copy after 24 hours, or sooner if the book
         changes.
       </p>
-      <p role="alert" aria-live="assertive" className="font-bold text-error empty:hidden">
+      <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
         {error ?? ""}
       </p>
       <Body bookId={bookId} state={state} />
@@ -80,7 +80,7 @@ function Body({ bookId, state }: { readonly bookId: string; readonly state: Book
     case "ready":
       return (
         <div className="flex flex-col gap-2">
-          <a href={`/books/${bookId}/pdf`} className="inline-flex min-h-12 items-center gap-2 self-start rounded-[14px] bg-teal px-5 font-bold text-white">
+          <a href={`/books/${bookId}/pdf`} className="inline-flex min-h-control items-center gap-2 self-start rounded-control bg-teal px-5 font-strong text-white">
             <DownloadIcon />
             Download PDF ({megabytes(state.byteSize)})
           </a>

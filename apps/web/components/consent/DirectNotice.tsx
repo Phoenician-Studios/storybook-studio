@@ -6,10 +6,10 @@ import type { DirectNotice as Notice } from "@/lib/consent/notice";
 
 export function DirectNotice({ notice, headingId }: { readonly notice: Notice; readonly headingId: string }) {
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-4 rounded-[20px] border border-line bg-white p-6">
+    <section aria-labelledby={headingId} className="flex flex-col gap-4 rounded-card border border-line bg-white p-6">
       <div className="flex flex-col gap-2">
         {notice.draft ? (
-          <p className="self-start rounded-full bg-marigold/30 px-3 py-1 text-[13px] font-bold text-ink">
+          <p className="self-start rounded-full border border-line bg-paper px-3 py-1 text-[13px] font-strong text-ink">
             Draft notice: wording pending legal review
           </p>
         ) : null}

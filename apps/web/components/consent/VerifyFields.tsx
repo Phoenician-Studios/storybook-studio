@@ -6,18 +6,18 @@ import type { ConsentMethod } from "@storybook-studio/db/access";
 // (SS-54).
 
 const checkbox =
-  "mt-1 h-6 w-6 flex-none accent-teal focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold";
+  "mt-1 h-6 w-6 flex-none accent-teal focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 export function VerifyFields({ method }: { readonly method: ConsentMethod }) {
   if (method === "local_test") {
     return (
-      <fieldset className="flex flex-col gap-2 rounded-2xl border-2 border-dashed border-field p-4">
-        <legend className="px-1 font-bold">Verify you’re a parent</legend>
+      <fieldset className="flex flex-col gap-2 rounded-field border-card border-dashed border-field p-4">
+        <legend className="px-1 font-strong">Verify you’re a parent</legend>
         <p className="text-[15px] leading-relaxed text-ink-muted">
           Local development only. The real check (for example a card check) replaces this once it is chosen. This proves
           nothing and is recorded as a local test.
         </p>
-        <label className="flex min-h-12 items-start gap-3 font-bold">
+        <label className="flex min-h-control items-start gap-3 font-strong">
           <input type="checkbox" name="vpc_local_test" value="confirm" required className={checkbox} />
           Mark me as verified for local testing
         </label>

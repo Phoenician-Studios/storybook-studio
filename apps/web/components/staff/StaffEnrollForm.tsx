@@ -62,7 +62,7 @@ export function StaffEnrollForm() {
 
   if (codes) {
     return (
-      <section className="flex flex-col gap-4 rounded-[20px] border-2 border-teal bg-white p-6" aria-labelledby="codes-heading">
+      <section className="flex flex-col gap-4 rounded-card border-card border-line bg-white p-6" aria-labelledby="codes-heading">
         <h2 id="codes-heading" className="text-2xl font-semibold">
           Save your recovery codes
         </h2>
@@ -72,7 +72,7 @@ export function StaffEnrollForm() {
             <li key={code}>{code}</li>
           ))}
         </ul>
-        <a href="/admin/sign-in" className="min-h-12 self-start rounded-2xl bg-teal px-6 py-3 font-bold text-white">
+        <a href="/admin/sign-in" className="inline-flex min-h-control items-center self-start rounded-control bg-teal px-6 py-2 font-strong text-white">
           I&apos;ve saved them: sign in
         </a>
       </section>
@@ -84,16 +84,16 @@ export function StaffEnrollForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-5 rounded-[20px] border-2 border-teal bg-white p-6">
+    <form onSubmit={onSubmit} className="flex flex-col gap-5 rounded-card border-card border-line bg-white p-6">
       <h2 className="text-2xl font-semibold">Set up {setup.handle}</h2>
       <ol className="flex list-decimal flex-col gap-2 pl-5">
         <li>
           Add this account to your authenticator app: on a phone,{" "}
-          <a href={setup.totpUri} className="font-bold text-teal underline">
+          <a href={setup.totpUri} className="font-strong text-teal underline">
             open it in the app
           </a>
           , or type this setup key:
-          <code className="mt-1 block break-all rounded-lg bg-paper p-2 text-[15px]">{setup.setupKey}</code>
+          <code className="mt-1 block break-all rounded-card bg-paper p-2 text-[15px]">{setup.setupKey}</code>
         </li>
         <li>Choose a password of 15 characters or more, and enter the 6-digit code the app shows.</li>
       </ol>

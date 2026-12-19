@@ -34,8 +34,57 @@
   --font-body: "Atkinson Hyperlegible", ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Skins (SS-185, docs/skins.md): one token set, two looks. These are the kid
+   values, the default everywhere; the grown-up route groups override them
+   below. Components read them through the utilities they make (rounded-card,
+   rounded-control, rounded-field, min-h-control, font-strong, bg-ground,
+   outline-focus, border-card) instead of forking per skin. `static` keeps
+   every one in the CSS even when only one skin uses it. */
+@theme static {
+  --radius-card: 1rem;
+  --radius-control: 1rem;
+  --radius-field: 0.75rem;
+  /* Height of buttons, inputs and other controls. */
+  --spacing-control: 3rem;
+  /* Labels, buttons and links. Body text is regular in both skins. */
+  --font-weight-strong: 700;
+  --color-ground: #fff4e2;
+  --color-focus: #f4b23e;
+}
+
 :root {
   color-scheme: light;
+  /* Border width of cards and outlined controls (the border-card utility). */
+  --border-card: 2px;
+}
+
+@utility border-card {
+  border-style: var(--tw-border-style);
+  border-width: var(--border-card);
+}
+
+/* The grown-up skin: parent, account, marketing and staff screens. A white
+   ground, 8px corners, 1px `line` borders, semibold instead of bold, 44px
+   controls (WCAG 2.2 target size asks for 24px), and an ink focus outline so
+   marigold stays the mark of the child's own work. Field borders are darker
+   here: 3.8:1 on white (WCAG 1.4.11), where the kid ground carries 2px ones. */
+[data-route-group="parent"],
+[data-route-group="account"],
+[data-route-group="marketing"],
+[data-route-group="staff"],
+[data-route-group="admin"] {
+  --radius-card: 0.5rem;
+  --radius-control: 0.5rem;
+  --radius-field: 0.5rem;
+  --border-card: 1px;
+  --spacing-control: 2.75rem;
+  --font-weight-strong: 600;
+  --color-ground: #ffffff;
+  --color-focus: #1e2740;
+  --color-field: #8a8372;
+  min-height: 100vh;
+  background-color: var(--color-ground);
+  color: var(--color-ink);
 }
 
 body {

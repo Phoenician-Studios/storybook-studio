@@ -55,22 +55,22 @@ export default async function FamilyPage({
     <main className="mx-auto flex max-w-2xl flex-col gap-5 p-8 text-ink">
       <h1 className="text-2xl font-semibold">Family</h1>
       {locked ? (
-        <p role="status" className="rounded-2xl border border-line bg-white p-4 font-bold">
+        <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
           Grown-up choices are locked on this device.
         </p>
       ) : null}
       {draft === "kept" ? (
-        <p role="status" className="rounded-2xl border border-line bg-white p-4 font-bold">
+        <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
           Kept. We won’t delete that draft.
         </p>
       ) : draft === "failed" ? (
-        <p role="status" className="rounded-2xl border border-line bg-white p-4 font-bold">
+        <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
           We couldn’t keep that draft. Please try again.
         </p>
       ) : null}
       {notices.length > 0 ? (
         // SS-115: drafts nobody has edited for 11 months are deleted at 12, after this warning.
-        <section aria-labelledby="retention-h" className="flex flex-col gap-3 rounded-2xl border-2 border-marigold bg-white p-5">
+        <section aria-labelledby="retention-h" className="flex flex-col gap-3 rounded-card border-card border-line bg-white p-5">
           <h2 id="retention-h" className="text-lg font-semibold">
             Drafts we’ll delete soon
           </h2>
@@ -82,14 +82,14 @@ export default async function FamilyPage({
             {notices.map((n) => (
               <li key={n.bookId} className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
                 <span>
-                  <span className="font-bold">{n.title.trim() || "Untitled draft"}</span>
+                  <span className="font-strong">{n.title.trim() || "Untitled draft"}</span>
                   <span className="text-ink-muted"> · deleted on or after {dateLabel(n.deletesAfter)}</span>
                 </span>
                 <form action={keepDraftAction}>
                   <input type="hidden" name="bookId" value={n.bookId} />
                   <button
                     type="submit"
-                    className="min-h-12 rounded-2xl bg-teal px-5 font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+                    className="min-h-control rounded-control bg-teal px-5 font-strong text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
                   >
                     Keep this draft
                   </button>
@@ -101,7 +101,7 @@ export default async function FamilyPage({
       ) : null}
       {!pin.isSet ? (
         // Set-up step 2 (SS-65), and the path for parents who signed up before the grown-up PIN existed.
-        <section aria-labelledby="pin-h" className="flex flex-col gap-2 rounded-2xl border-2 border-teal bg-white p-5">
+        <section aria-labelledby="pin-h" className="flex flex-col gap-2 rounded-card border-card border-line bg-white p-5">
           <h2 id="pin-h" className="text-lg font-semibold">
             Next: set your grown-up PIN
           </h2>
@@ -109,7 +109,7 @@ export default async function FamilyPage({
             A 4-digit PIN, separate from your password. You’ll need it to give or change consent, change AI levels,
             approve books and leave kid mode.
           </p>
-          <Link href="/settings/grown-up-pin" className="self-start font-bold text-teal">
+          <Link href="/settings/grown-up-pin" className="self-start font-strong text-teal">
             Set your grown-up PIN
           </Link>
         </section>
@@ -117,11 +117,11 @@ export default async function FamilyPage({
       {status.vpc ? (
         <>
           {consent === "recorded" ? (
-            <p role="status" className="rounded-2xl border border-line bg-white p-4 font-bold">
+            <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
               Thank you. Your consent is recorded.
             </p>
           ) : null}
-          <section aria-labelledby="books-h" className="flex flex-col gap-2 rounded-2xl border border-line bg-white p-5">
+          <section aria-labelledby="books-h" className="flex flex-col gap-2 rounded-card border border-line bg-white p-5">
             <h2 id="books-h" className="text-lg font-semibold">
               Your family’s books
             </h2>
@@ -131,23 +131,23 @@ export default async function FamilyPage({
               <ul className="flex flex-col gap-2">
                 {books.map((b) => (
                   <li key={b.id} className="flex flex-wrap items-center gap-3">
-                    <span className="font-bold">{b.title || "Untitled story"}</span>
+                    <span className="font-strong">{b.title || "Untitled story"}</span>
                     {turnOf.has(b.id) ? (
-                      <span data-testid="book-turn" className="rounded-full bg-[#FDEFD3] px-3 py-1 text-sm">
+                      <span data-testid="book-turn" className="rounded-full border border-line bg-paper px-3 py-1 text-sm">
                         {whose(turnOf.get(b.id)!)}: {turnSentence(turnOf.get(b.id)!, "theirs")}
                       </span>
                     ) : null}
-                    <Link href={`/books/${encodeURIComponent(b.id)}/people`} className="font-bold text-teal">
+                    <Link href={`/books/${encodeURIComponent(b.id)}/people`} className="font-strong text-teal">
                       Who’s making it
                     </Link>
                     {b.mode === "parent" ? (
-                      <Link href={`/books/${encodeURIComponent(b.id)}/plan`} className="font-bold text-teal">
+                      <Link href={`/books/${encodeURIComponent(b.id)}/plan`} className="font-strong text-teal">
                         Plan it
                       </Link>
                     ) : null}
                     {b.status === "approved" || b.status === "printed" ? (
                       // The web flipbook viewer (SS-102): approved books only.
-                      <Link href={`/books/${encodeURIComponent(b.id)}/read`} className="font-bold text-teal">
+                      <Link href={`/books/${encodeURIComponent(b.id)}/read`} className="font-strong text-teal">
                         Read it
                       </Link>
                     ) : null}
@@ -157,15 +157,15 @@ export default async function FamilyPage({
             )}
             {/* Parent-authored books (SS-69): the parent board with its templates. */}
             <form action={startStoryAction} className="pt-2">
-              <button type="submit" className="min-h-12 rounded-[14px] bg-teal px-5 font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal">
+              <button type="submit" className="min-h-control rounded-control bg-teal px-5 font-strong text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus">
                 Write a book for your child
               </button>
             </form>
           </section>
-          <Link href="/family/children" className="self-start font-bold text-teal">
+          <Link href="/family/children" className="self-start font-strong text-teal">
             Your children and their AI help
           </Link>
-          <section aria-labelledby="kid-mode-h" className="flex flex-col gap-2 rounded-2xl border border-line bg-white p-5">
+          <section aria-labelledby="kid-mode-h" className="flex flex-col gap-2 rounded-card border border-line bg-white p-5">
             <h2 id="kid-mode-h" className="text-lg font-semibold">
               Hand this device to your child
             </h2>
@@ -177,38 +177,38 @@ export default async function FamilyPage({
               <form action={startKidModeAction}>
                 <button
                   type="submit"
-                  className="min-h-12 rounded-2xl bg-teal px-5 font-bold text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+                  className="min-h-control rounded-control bg-teal px-5 font-strong text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
                 >
                   Start kid mode
                 </button>
               </form>
             ) : (
               // You leave kid mode with the grown-up PIN (SS-65), so set one first.
-              <p className="font-bold">Set your grown-up PIN first, so you can get back to your settings.</p>
+              <p className="font-strong">Set your grown-up PIN first, so you can get back to your settings.</p>
             )}
           </section>
         </>
       ) : pin.isSet ? (
-        <section aria-labelledby="consent-h" className="flex flex-col gap-2 rounded-2xl border-2 border-teal bg-white p-5">
+        <section aria-labelledby="consent-h" className="flex flex-col gap-2 rounded-card border-card border-line bg-white p-5">
           <h2 id="consent-h" className="text-lg font-semibold">
             Next: verify you’re a parent
           </h2>
           <p className="leading-relaxed text-ink-muted">
             Before your child can use Storybook Studio, read our notice to parents and give your consent.
           </p>
-          <Link href="/consent" className="self-start font-bold text-teal">
+          <Link href="/consent" className="self-start font-strong text-teal">
             Read the notice
           </Link>
         </section>
       ) : null}
-      <Link href="/settings/consent" className="self-start font-bold text-teal">
+      <Link href="/settings/consent" className="self-start font-strong text-teal">
         Your consent record
       </Link>
-      <Link href="/settings/privacy" className="self-start font-bold text-teal">
+      <Link href="/settings/privacy" className="self-start font-strong text-teal">
         Your children’s data
       </Link>
       {pin.isSet ? (
-        <Link href="/settings/grown-up-pin" className="self-start font-bold text-teal">
+        <Link href="/settings/grown-up-pin" className="self-start font-strong text-teal">
           Your grown-up PIN
         </Link>
       ) : null}

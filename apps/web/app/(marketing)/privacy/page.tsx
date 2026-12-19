@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Privacy notice" };
 export default function PrivacyNoticePage() {
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-5 p-8 text-ink">
-      <p className="self-start rounded-full bg-marigold/30 px-3 py-1 text-[13px] font-bold text-ink">Draft notice: wording pending legal review</p>
+      <p className="self-start rounded-full border border-line bg-paper px-3 py-1 text-[13px] font-strong text-ink">Draft notice: wording pending legal review</p>
       <h1 className="text-3xl font-semibold">Privacy notice</h1>
       <p className="leading-relaxed text-ink-muted">
         The rest of this notice is being written. This part sets out how long we keep your child’s information and how we delete it.

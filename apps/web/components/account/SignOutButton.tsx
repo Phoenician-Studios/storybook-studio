@@ -9,7 +9,7 @@ import { useState, type ReactNode } from "react";
 export function SignOutButton({
   label = "Sign out",
   busyLabel = "Signing out…",
-  className = "min-h-12 self-start rounded-2xl border-2 border-ink bg-white px-4 font-bold text-ink",
+  className = "min-h-control self-start rounded-control border-card border-ink bg-white px-4 font-strong text-ink",
   icon = null,
 }: {
   readonly label?: string;
@@ -42,12 +42,12 @@ export function SignOutButton({
         type="button"
         onClick={signOut}
         disabled={busy}
-        className={`${className} focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold disabled:opacity-60`}
+        className={`${className} focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60`}
       >
         {icon}
         {busy ? busyLabel : label}
       </button>
-      <p role="alert" aria-live="assertive" className="min-h-6 font-bold text-error">
+      <p role="alert" aria-live="assertive" className="min-h-6 font-strong text-error">
         {failed ? "We couldn’t sign you out. Check your connection and try again." : ""}
       </p>
     </div>

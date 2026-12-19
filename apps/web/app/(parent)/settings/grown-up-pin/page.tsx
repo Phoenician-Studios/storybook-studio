@@ -44,19 +44,19 @@ export default async function GrownUpPinPage({
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
       <div className="flex flex-col gap-1.5">
-        <Link href="/family" className="self-start font-bold text-teal">
+        <Link href="/family" className="self-start font-strong text-teal">
           Back to your family
         </Link>
         <h1 className="text-[32px] font-semibold">{status.isSet ? "Change your grown-up PIN" : "Set your grown-up PIN"}</h1>
       </div>
 
       {saved ? (
-        <p role="status" className="rounded-2xl border border-line bg-white p-4 font-bold">
+        <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
           Your grown-up PIN is saved.
         </p>
       ) : null}
 
-      <section aria-labelledby="pin-h" className="flex flex-col gap-4 rounded-[20px] border border-line bg-white p-6">
+      <section aria-labelledby="pin-h" className="flex flex-col gap-4 rounded-card border border-line bg-white p-6">
         <div className="flex flex-col gap-1.5">
           <h2 id="pin-h" className="text-[22px] font-semibold">
             Grown-up PIN
@@ -83,7 +83,7 @@ export default async function GrownUpPinPage({
             <PinInput id="pin-new" label={status.isSet ? "New PIN" : "PIN"} />
             <PinInput id="pin-confirm" name="pinConfirm" label="Type it again" />
           </div>
-          <p role="alert" aria-live="assertive" className="min-h-6 font-bold text-error">
+          <p role="alert" aria-live="assertive" className="min-h-6 font-strong text-error">
             {message ?? ""}
           </p>
           <div>
@@ -93,7 +93,7 @@ export default async function GrownUpPinPage({
       </section>
 
       {status.unlocked ? (
-        <section aria-labelledby="lock-h" className="flex flex-col gap-2 rounded-[20px] border border-line bg-white p-6">
+        <section aria-labelledby="lock-h" className="flex flex-col gap-2 rounded-card border border-line bg-white p-6">
           <h2 id="lock-h" className="text-lg font-semibold">
             Unlocked on this device
           </h2>
@@ -101,7 +101,7 @@ export default async function GrownUpPinPage({
           <form action={lockGrownUpAction}>
             <button
               type="submit"
-              className="min-h-12 rounded-2xl border-2 border-ink bg-white px-4 font-bold text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold"
+              className="min-h-control rounded-control border-card border-ink bg-white px-4 font-strong text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
               Lock now
             </button>

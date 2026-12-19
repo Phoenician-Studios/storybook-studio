@@ -28,7 +28,7 @@ export function SeparateConsentToggles({ granted, vpcGiven, locked = false, acti
         return (
           <li key={toggle.purpose} className="flex items-center gap-4 border-t border-line py-3.5">
             <div className="min-w-0 flex-1">
-              <div id={titleId} className="font-bold">
+              <div id={titleId} className="font-strong">
                 {toggle.title}
               </div>
               <p id={bodyId} className="mt-0.5 text-sm leading-relaxed text-ink-muted">
@@ -39,7 +39,7 @@ export function SeparateConsentToggles({ granted, vpcGiven, locked = false, acti
               <input type="hidden" name="purpose" value={toggle.purpose} />
               <input type="hidden" name="value" value={on ? "off" : "on"} />
               {returnTo ? <input type="hidden" name="returnTo" value={returnTo} /> : null}
-              <span aria-hidden="true" className="w-7 text-sm font-bold text-ink-muted">
+              <span aria-hidden="true" className="w-7 text-sm font-strong text-ink-muted">
                 {on ? "On" : "Off"}
               </span>
               <button
@@ -48,7 +48,7 @@ export function SeparateConsentToggles({ granted, vpcGiven, locked = false, acti
                 aria-labelledby={titleId}
                 aria-describedby={bodyId}
                 disabled={!vpcGiven || locked}
-                className="flex min-h-12 min-w-[60px] items-center justify-center rounded-full focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex min-h-control min-w-[60px] items-center justify-center rounded-full focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <span
                   className={`flex h-[34px] w-[60px] items-center rounded-full p-[3px] ${on ? "justify-end bg-teal" : "justify-start bg-ink-muted"}`}

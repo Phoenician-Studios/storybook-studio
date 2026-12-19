@@ -31,11 +31,11 @@ export function StaffSignOutButton() {
         type="button"
         onClick={signOut}
         disabled={busy}
-        className="min-h-12 self-start rounded-2xl border-2 border-ink bg-white px-4 font-bold text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-marigold disabled:opacity-60"
+        className="min-h-control self-start rounded-control border-card border-ink bg-white px-4 font-strong text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60"
       >
         {busy ? "Signing out…" : "Sign out"}
       </button>
-      <p role="alert" aria-live="assertive" className="min-h-6 font-bold text-error">
+      <p role="alert" aria-live="assertive" className="min-h-6 font-strong text-error">
         {failed ? "We couldn’t sign you out. Check your connection and try again." : ""}
       </p>
     </div>

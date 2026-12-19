@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   if ((await currentStaff()) === null) notFound();
   return (
-    <div data-route-group="admin" className="min-h-screen bg-paper text-ink">
+    <div data-route-group="admin">
       {children}
     </div>
   );

@@ -22,7 +22,7 @@ export default async function StaffSignInPage() {
         {siteKey ? (
           <StaffSignInForm siteKey={siteKey} />
         ) : (
-          <p role="status" className="rounded-2xl border border-line bg-white p-5 text-ink-muted">
+          <p role="status" className="rounded-card border border-line bg-white p-5 text-ink-muted">
             Staff sign-in isn’t available right now.
           </p>
         )}
