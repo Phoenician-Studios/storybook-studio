@@ -4,16 +4,19 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   AccessDeniedError,
   authorizeDictation,
+  consumeDictationQuota,
   getPageAbilities,
+  purgeExpiredAiQuota,
   getScribeOptions,
   InvalidInputError,
   recordDictation,
   updatePageText,
+  voiceQuotaLimits,
   type AccessContext,
   type Database,
   type NewDictation,
 } from "../../src/access";
-import { aiUseLog, auditLog, book, contributor, page } from "../../src/schema";
+import { aiQuotaWindow, aiUseLog, auditLog, book, contributor, page, voiceQuotaWindow } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, ids, revoke, seed } from "./seed";
 
@@ -238,5 +241,55 @@ describe("updatePageText in scribe mode", () => {
     await withRevoked("vpc", async () => {
       await expect(updatePageText(as(actors.parentA), emptyPage, "Synthetic words", { scribeFor: ids.childA })).rejects.toMatchObject({ reason: "consent_required" });
     });
+  });
+});
+
+describe("consumeDictationQuota (code-review, PR #92)", () => {
+  const minute = (m: number) => new Date(Date.UTC(2026, 11, 19, 12, m, 0));
+
+  beforeEach(async () => {
+    await db.delete(voiceQuotaWindow);
+  });
+
+  it("counts a child's clips against the child and the family, up to the child's limit, in its own windows", async () => {
+    for (let i = 0; i < voiceQuotaLimits.child; i++) {
+      expect(await consumeDictationQuota(as(actors.childA), ids.childPage, minute(1))).toEqual({ allowed: true });
+    }
+    expect(await consumeDictationQuota(as(actors.childA), ids.childPage, minute(1))).toEqual({ allowed: false });
+    // The refused clip gave back what it took from the family window.
+    const rows = await db.select().from(voiceQuotaWindow);
+    expect(rows.find((r) => r.scope === "family")?.units).toBe(voiceQuotaLimits.child);
+    expect(rows.find((r) => r.scope === "child")?.units).toBe(voiceQuotaLimits.child);
+    // Never the AI helpers' quota.
+    expect(await db.select().from(aiQuotaWindow)).toHaveLength(0);
+    // A new minute, a new window.
+    expect(await consumeDictationQuota(as(actors.childA), ids.childPage, minute(2))).toEqual({ allowed: true });
+  });
+
+  it("holds the family to its limit, for grown-ups too", async () => {
+    for (let i = 0; i < voiceQuotaLimits.family; i++) {
+      expect((await consumeDictationQuota(as(actors.parentA), ids.childPage, minute(3))).allowed).toBe(true);
+    }
+    expect(await consumeDictationQuota(as(actors.parentA), ids.childPage, minute(3))).toEqual({ allowed: false });
+    expect(await consumeDictationQuota(as(actors.childA), ids.childPage, minute(3))).toEqual({ allowed: false });
+    expect((await db.select().from(voiceQuotaWindow)).find((r) => r.scope === "child")?.units ?? 0).toBe(0);
+  });
+
+  it("denies a sibling, another family, staff, jobs, and without voice typing consent; counts nothing", async () => {
+    await expect(consumeDictationQuota(as(actors.siblingA), ids.childPage)).rejects.toMatchObject({ reason: "not_a_contributor" });
+    await expect(consumeDictationQuota(as(actors.childB), ids.childPage)).rejects.toMatchObject({ reason: "outside_family" });
+    await expect(consumeDictationQuota(as(actors.parentC), ids.childPage)).rejects.toMatchObject({ reason: "outside_family" });
+    await expect(consumeDictationQuota(as(admin), ids.childPage)).rejects.toMatchObject({ reason: "staff_not_allowed" });
+    await expect(consumeDictationQuota(as(retentionJob), ids.childPage)).rejects.toBeInstanceOf(AccessDeniedError);
+    await withRevoked("voice_input", async () => {
+      await expect(consumeDictationQuota(as(actors.childA), ids.childPage)).rejects.toMatchObject({ reason: "consent_required" });
+    });
+    expect(await db.select().from(voiceQuotaWindow)).toHaveLength(0);
+  });
+
+  it("the nightly AI rate-limit rule deletes voice typing's ended windows too", async () => {
+    await consumeDictationQuota(as(actors.childA), ids.childPage, minute(1));
+    await purgeExpiredAiQuota(as(retentionJob), minute(5));
+    expect(await db.select().from(voiceQuotaWindow)).toHaveLength(0);
   });
 });

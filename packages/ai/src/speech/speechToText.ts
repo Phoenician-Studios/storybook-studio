@@ -30,7 +30,8 @@ export const maxTranscriptLength = 2000;
 
 export type SpeechToTextResult =
   | { readonly outcome: "text"; readonly text: string; readonly provider: string; readonly model: string }
-  | { readonly outcome: "no_speech" }
+  // The vendor heard the clip but found no words: still logged per book by the boundary.
+  | { readonly outcome: "no_speech"; readonly provider: string; readonly model: string }
   | { readonly outcome: "rejected"; readonly reason: DictationAudioProblem }
   | { readonly outcome: "unavailable"; readonly reason: "not_configured" | "flag_off" | "vendor_failed" };
 
@@ -83,7 +84,7 @@ export function createSpeechToText(deps: SpeechToTextDeps): SpeechToText {
       }
       try {
         const heard = await transcriber.transcribe(wav);
-        if (heard.kind === "no_speech") return { outcome: "no_speech" };
+        if (heard.kind === "no_speech") return { outcome: "no_speech", provider: transcriber.provider, model: transcriber.model };
         return { outcome: "text", text: heard.text.slice(0, maxTranscriptLength), provider: transcriber.provider, model: transcriber.model };
       } catch (error) {
         log.log("warn", "voice_to_text.unavailable", { reason: "vendor_failed", error: errorName(error) });

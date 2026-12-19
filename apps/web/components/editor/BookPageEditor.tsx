@@ -13,7 +13,7 @@ import { setPageDrawingAction, startDrawingUploadAction } from "@/lib/editor/dra
 import { savePageLayoutAction, savePageTextAction } from "@/lib/editor/pageActions";
 import { askParentWritingHelpAction } from "@/lib/parentWritingHelp/actions";
 import { askStoryCoachAction } from "@/lib/storyCoach/actions";
-import { appendPageWords, registerPendingSave } from "@/lib/editor/pendingSaves";
+import { appendPageWords, flushPendingSaves, registerPendingSave } from "@/lib/editor/pendingSaves";
 import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
 import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
 import { ParentWritingHelpPanel } from "./ParentWritingHelpPanel";
@@ -142,10 +142,34 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
     scribeRef.current = scribing;
   }, [scribing]);
   const scribeName = choices.find((c) => c.childProfileId === scribing)?.nickname;
+  // Words typed for one person are saved for them before the choice changes:
+  // the autosave waits, so a change made first would credit them to the new
+  // choice (Codex, PR #92). A flush that doesn't land keeps the old choice.
+  const [switchingScribe, setSwitchingScribe] = useState(false);
+  const chooseScribe = async (next: string | null) => {
+    if (next === scribing || switchingScribe) return;
+    setSwitchingScribe(true);
+    try {
+      if (await flushPendingSaves()) {
+        scribeRef.current = next;
+        setScribeFor(next);
+      }
+    } finally {
+      setSwitchingScribe(false);
+    }
+  };
   const saveText = async (text: string): Promise<SaveTextResult> => {
     const forChild = scribeRef.current;
     const result = await savePageTextAction(forChild === null ? { pageId: page.pageId, text } : { pageId: page.pageId, text, scribeFor: forChild });
     if (result.ok) setCredit((was) => creditAfterSave(was, text, forChild));
+    // Someone else's first words landed first (code-review, PR #92): stop
+    // scribing and say so; the words stay on screen and the next save goes
+    // out as an ordinary edit, which keeps their credit.
+    if (!result.ok && result.reason === "credit") {
+      scribeRef.current = null;
+      setScribeFor(null);
+      setCredit({ hasWords: true, creditedChild: null, lockedToOther: true });
+    }
     // A refused save leaves the words on screen; the next change tries again.
     if (!result.ok) throw new Error("Page text not saved");
     return { personalInfo: result.personalInfo };
@@ -207,7 +231,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
           </Link>
         ) : null}
       </nav>
-      {page.scribe ? <ScribePanel choices={choices} selected={scribing} onSelect={setScribeFor} lockedToOther={credit.lockedToOther} /> : null}
+      {page.scribe ? <ScribePanel choices={choices} selected={scribing} onSelect={(next) => void chooseScribe(next)} lockedToOther={credit.lockedToOther} busy={switchingScribe} /> : null}
       {page.note ? (
         <p className="rounded-[18px] bg-white p-4 font-story text-[20px]">
           <span className="block text-[14px] font-bold text-teal">Your plan says</span>

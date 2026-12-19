@@ -476,7 +476,7 @@ export const retentionSchedule: readonly RetentionRow[] = [
     // windows; a window is useless once it ends, so each nightly retention
     // sweep deletes every window that has ended. None outlives the next sweep.
     id: "ai_rate_limits",
-    data: "Counts of AI helper use per minute, to stop overuse (IDs and counts only, never content)",
+    data: "Counts of AI helper and voice typing use per minute, to stop overuse (IDs and counts only, never content)",
     keptFor: "Until the next nightly clean-up, about a day at most",
     deletion: "Every finished count is deleted automatically each night",
   },

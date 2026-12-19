@@ -22,7 +22,12 @@ import { maxPageTextLength } from "@/lib/voice/wav";
 const textInput = z.object({ pageId: z.string().min(1).max(64), text: z.string().max(maxPageTextLength), scribeFor: z.string().min(1).max(64).optional() }).strict();
 const layoutInput = z.object({ pageId: z.string().min(1).max(64), layout: z.enum(layoutIds) }).strict();
 
-export type PageTextResult = { readonly ok: true; readonly personalInfo: boolean } | { readonly ok: false; readonly reason: "signed_out" | "failed" };
+/**
+ * `credit` (SS-72): a scribe-mode save refused because the page's words are
+ * now credited to someone else (their first words landed first). Only the
+ * fact, never whose.
+ */
+export type PageTextResult = { readonly ok: true; readonly personalInfo: boolean } | { readonly ok: false; readonly reason: "signed_out" | "failed" | "credit" };
 export type PageLayoutResult = { readonly ok: true } | { readonly ok: false; readonly reason: "signed_out" | "failed" };
 
 async function sessionActor(): Promise<Actor | null> {
@@ -49,6 +54,10 @@ export async function savePageTextAction(input: unknown): Promise<PageTextResult
     const saved = await updatePageText({ db, actor }, pageId, text, scribeFor === undefined ? {} : { scribeFor });
     return { ok: true, personalInfo: saved.textCheck.personalInfo };
   } catch (error) {
+    if (error instanceof InvalidInputError && error.field === "credit") {
+      serverLog.log("warn", "page.text_refused", { error: errorName(error), reason: "credit" });
+      return { ok: false, reason: "credit" };
+    }
     return refused("page.text_refused", error);
   }
 }

@@ -57,7 +57,8 @@ describe("savePageTextAction", () => {
     currentChild.mockResolvedValue(null);
     currentParent.mockResolvedValue(parentA);
     updatePageText.mockRejectedValue(new InvalidInputError("credit"));
-    expect(await savePageTextAction({ pageId: "page-1", text: "x", scribeFor: "child-a" })).toEqual({ ok: false, reason: "failed" });
+    // A page now credited to someone else says so, so the editor stops scribing (code-review, PR #92).
+    expect(await savePageTextAction({ pageId: "page-1", text: "x", scribeFor: "child-a" })).toEqual({ ok: false, reason: "credit" });
   });
 
   it("denied: signed out saves nothing", async () => {

@@ -17,9 +17,12 @@ Product plan §3.2: voice-to-text for early writers, and scribe mode, where a pa
 1. The child (or the grown-up scribing) taps **Say my words** and talks, then **Stop** (it stops by itself at 55 seconds). The browser records with plain Web Audio, in the tab's memory only, and makes a 16 kHz mono 16-bit WAV (`apps/web/lib/voice/wav.ts`). No SDK; the browser's own `SpeechRecognition` is never used (it sends audio to the browser vendor's cloud), and a guard test fails if anything uses it.
 2. The clip is posted to our own server, `POST /api/pages/<pageId>/voice` (same origin only).
 3. The server checks, in order, before it reads the audio: the actor from the session (`currentChild()`, else `currentParent()`); `authorizeDictation` (`page.dictate`: may write the page, VPC and the family's `voice_input` toggle); then the `voice-to-text` flag and a signed vendor for the book's family.
-4. The clip (at most 60 seconds, the real-time API's limit; checked as 16 kHz mono PCM WAV) goes to Azure AI Speech's real-time recognition through AI Gateway, and is dropped.
-5. `recordDictation` logs the use in the book's AI-use log (feature `voice_to_text`, page, provider, model, time, who). If that write is refused (consent withdrawn mid-call), the words are withheld.
-6. The words come back to the panel, labelled "A computer turns your voice into words". Nothing goes on the page on its own: the child checks them and taps **Add my words** (or **Try again**). Added words go after the page's words and are saved like typed words, through the story-text filter (SS-106).
+4. The clip (at most 60 seconds, the real-time API's limit) is counted against voice typing's own rate limit, `consumeDictationQuota`: 10 clips a minute per child and 30 per family (interim), in `voice_quota_window`, apart from the AI helpers' quota. Over it: 429, nothing sent.
+5. The clip (checked as 16 kHz mono PCM WAV) goes to Azure AI Speech's real-time recognition through AI Gateway, and is dropped.
+6. `recordDictation` logs every clip the vendor heard in the book's AI-use log (feature `voice_to_text`, page, provider, model, time, who), "no speech" included. If that write is refused (consent withdrawn mid-call), the answer is withheld.
+7. The words come back to the panel, labelled "A computer turns your voice into words". Nothing goes on the page on its own: the child checks them and taps **Add my words** (or **Try again**). Added words go after the page's words and are saved like typed words, through the story-text filter (SS-106). They go in as an ordinary edit, so the text box's fit check (print-safe area) and the 2,000-character limit refuse words that don't fit, and the panel keeps them on screen.
+
+The browser makes and resumes its audio context in the tap itself (Safari on iPad and iPhone otherwise records silence) and frees the mic if the panel closes while the permission prompt is open.
 
 Every refusal gives the child one friendly "isn't available right now. You can type your words." Typing always works.
 
@@ -27,7 +30,7 @@ Every refusal gives the child one friendly "isn't available right now. You can t
 
 On a **co-authored** book, the family's parent (a parent session, never kid mode or an invited co-author) picks **For <child>** in "Writing for a child", then types or uses voice typing. Each save carries `scribeFor`; `updatePageText` checks it (`page.scribe`, VPC; the book's mode; the child is on the book as a writer or editor) and credits the page's first words to that child's contributor row, not to the parent.
 
-Credits still can't be edited (CLAUDE.md): a page whose words are already credited to someone else is refused (`InvalidInputError("credit")`), and the panel says to reassign the page first. A page already credited to the child stays theirs. The book's credit line (SS-92) then names the child, because it is generated from page credits.
+Credits still can't be edited (CLAUDE.md): a page whose words are already credited to someone else is refused (`InvalidInputError("credit")`; the save action answers `credit`), and the panel says to reassign the page first. If someone else's first words land while the parent is scribing, the editor stops scribing, says so, and saves the parent's words as an ordinary edit. Words typed for one person are saved before the parent changes who they are writing for, and after the first words only the credited child is offered. A page already credited to the child stays theirs. The book's credit line (SS-92) then names the child, because it is generated from page credits.
 
 ## Where it is enforced
 
@@ -46,6 +49,7 @@ Credits still can't be edited (CLAUDE.md): a page whose words are already credit
 | The audio | Never stored. In the browser tab's memory until posted; in the Worker's memory for one request. No R2 object, no D1 row, no log, no cache (AI Gateway payload logging off, cache skipped). Azure's real-time recognition keeps no audio or text |
 | The words | Not stored by the endpoint. They reach the page only if the child adds them, and are then the page's words (kept like typed words) |
 | The AI-use log row | Feature, page, provider, model, time, who; never content. Kept with the book (the `ai_use_log` row of the schedule) |
+| The rate-limit counts | `voice_quota_window`: IDs, times and counts only; deleted nightly once the minute has ended (the `ai_rate_limits` row) |
 
 The retention schedule has a `voice_typing` row ("Not kept"), shown in the direct notice. Logs carry outcomes and reason codes only.
 

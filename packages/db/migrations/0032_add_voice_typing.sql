@@ -1,7 +1,9 @@
 -- SS-72: voice typing. Adds the `voice_input` consent purpose (its own
 -- toggle, user decision 2026-12-19, option 1A) to `consent_record`, and
 -- `voice_to_text` to the features `ai_use_log` accepts (the per-book log of
--- speech-model use; never counted towards the AI credit). SQLite can't change
+-- speech-model use; never counted towards the AI credit), and creates
+-- `voice_quota_window`, voice typing's own per-minute rate limit (apart from
+-- the AI helpers' `ai_quota_window`). SQLite can't change
 -- a CHECK in place, so drizzle-kit rebuilds both tables (create new, copy,
 -- drop, rename). Safe on D1, which ignores PRAGMA foreign_keys=OFF: no table
 -- has a foreign key to either one, so dropping the old table cascades
@@ -12,6 +14,23 @@
 -- and 0029), so they are recreated by hand at the end, unchanged: voice
 -- typing writes the child's own words and isn't a credit feature
 -- (aiCreditFeatures; a test in approvalGate.authz checks the triggers).
+CREATE TABLE `voice_quota_window` (
+	`id` text PRIMARY KEY NOT NULL,
+	`family_id` text NOT NULL,
+	`child_profile_id` text,
+	`scope` text NOT NULL,
+	`subject_id` text NOT NULL,
+	`window_start` integer NOT NULL,
+	`units` integer NOT NULL,
+	FOREIGN KEY (`family_id`) REFERENCES `family`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`child_profile_id`) REFERENCES `child_profile`(`id`) ON UPDATE no action ON DELETE cascade,
+	CONSTRAINT "voice_quota_window_scope_check" CHECK("voice_quota_window"."scope" in ('family', 'child')),
+	CONSTRAINT "voice_quota_window_units_check" CHECK("voice_quota_window"."units" >= 0),
+	CONSTRAINT "voice_quota_window_subject_check" CHECK(("voice_quota_window"."scope" = 'family' AND "voice_quota_window"."subject_id" = "voice_quota_window"."family_id" AND "voice_quota_window"."child_profile_id" IS NULL) OR ("voice_quota_window"."scope" = 'child' AND "voice_quota_window"."subject_id" = "voice_quota_window"."child_profile_id"))
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `voice_quota_window_subject_idx` ON `voice_quota_window` (`scope`,`subject_id`,`window_start`);--> statement-breakpoint
+CREATE INDEX `voice_quota_window_start_idx` ON `voice_quota_window` (`window_start`);--> statement-breakpoint
 PRAGMA foreign_keys=OFF;--> statement-breakpoint
 CREATE TABLE `__new_ai_use_log` (
 	`id` text PRIMARY KEY NOT NULL,

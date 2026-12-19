@@ -38,6 +38,7 @@ const coreTables = [
   "data_export",
   "book_pdf",
   "ai_quota_window",
+  "voice_quota_window",
   "ai_use_log",
   "ai_version",
   "suggestion",

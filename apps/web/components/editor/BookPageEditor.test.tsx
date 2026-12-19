@@ -7,8 +7,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const keepOriginalDrawingAction = vi.fn();
 vi.mock("@/lib/aiVersions/actions", () => ({ keepOriginalDrawingAction: (input: unknown) => keepOriginalDrawingAction(input) }));
 const savePageLayoutAction = vi.fn();
+const savePageTextAction = vi.fn(async (_input: unknown) => ({ ok: true, personalInfo: false }));
 vi.mock("@/lib/editor/pageActions", () => ({
-  savePageTextAction: vi.fn(async () => ({ ok: true, personalInfo: false })),
+  savePageTextAction: (input: unknown) => savePageTextAction(input),
   savePageLayoutAction: (input: unknown) => savePageLayoutAction(input),
 }));
 vi.mock("@/lib/storyCoach/actions", () => ({ askStoryCoachAction: vi.fn() }));
@@ -73,5 +74,63 @@ describe("BookPageEditor", () => {
     expect(screen.getByRole("link", { name: "Back a page" }).getAttribute("href")).toBe("/books/book-a/pages/1");
     expect(screen.getByRole("link", { name: "Next page" }).getAttribute("href")).toBe("/books/book-a/pages/3");
     expect(screen.getByRole("link", { name: "My plan" }).getAttribute("href")).toBe("/books/book-a/plan");
+  });
+
+  it("scribe mode (SS-72): words typed for a child are saved for that child before the choice changes (Codex, PR #92)", async () => {
+    savePageTextAction.mockClear();
+    const scribe = {
+      children: [
+        { childProfileId: "child-a", nickname: "Kid A" },
+        { childProfileId: "child-b", nickname: "Kid B" },
+      ],
+      creditedChild: null,
+      lockedToOther: false,
+    };
+    render(<BookPageEditor trim="hardcover_8_5x8_5" mode="explorer" page={{ ...page, aiPicture: undefined, scribe }} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("radio", { name: "For Kid A" }));
+    });
+    const box = (await screen.findByRole("textbox", { name: "Words for this page" })) as HTMLElement & { editor?: { commands: { insertContent: (t: string) => void } } };
+    await act(async () => {
+      box.editor?.commands.insertContent("Synthetic first words");
+    });
+    // Before the autosave's pause runs out, the parent switches to their own words.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("radio", { name: "My own words" }));
+    });
+    expect(savePageTextAction).toHaveBeenCalledWith({ pageId: "page-1", text: "Synthetic first words", scribeFor: "child-a" });
+    expect(screen.getByRole("radio", { name: "My own words" }).getAttribute("aria-checked")).toBe("true");
+    // The page's words are now Kid A's: only Kid A is offered.
+    expect(screen.queryByRole("radio", { name: "For Kid B" })).toBeNull();
+  });
+
+  it("scribe mode (SS-72): a save refused because the page's words are someone else's now stops scribing and says so (code-review, PR #92)", async () => {
+    savePageTextAction.mockReset();
+    // The server refuses every save that writes for Kid B: Kid A's words landed first.
+    savePageTextAction.mockImplementation(async (input: unknown) =>
+      typeof input === "object" && input !== null && "scribeFor" in input ? ({ ok: false, reason: "credit" } as never) : { ok: true, personalInfo: false },
+    );
+    const scribe = { children: [{ childProfileId: "child-b", nickname: "Kid B" }], creditedChild: null, lockedToOther: false };
+    render(<BookPageEditor trim="hardcover_8_5x8_5" mode="explorer" page={{ ...page, aiPicture: undefined, scribe }} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("radio", { name: "For Kid B" }));
+    });
+    const box = (await screen.findByRole("textbox", { name: "Words for this page" })) as HTMLElement & { editor?: { commands: { insertContent: (t: string) => void } } };
+    await act(async () => {
+      box.editor?.commands.insertContent("Synthetic words");
+    });
+    await act(async () => {
+      await flushPendingSaves();
+    });
+    expect(savePageTextAction).toHaveBeenCalledWith({ pageId: "page-1", text: "Synthetic words", scribeFor: "child-b" });
+    expect(screen.getByText(/credited to someone else/)).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: "For Kid B" })).toBeNull();
+    // The words are sent again without the refused choice, and land.
+    let saved = false;
+    await act(async () => {
+      saved = await flushPendingSaves();
+    });
+    expect(savePageTextAction).toHaveBeenLastCalledWith({ pageId: "page-1", text: "Synthetic words" });
+    expect(saved).toBe(true);
   });
 });

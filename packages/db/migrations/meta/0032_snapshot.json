@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "04d8c238-e007-4350-a9c9-903688b14c91",
+  "id": "b7c89316-08dc-49fe-8643-de40e052eeb2",
   "prevId": "28435bc5-4876-4c80-a0e8-0dc147d9fb02",
   "tables": {
     "account_deletion": {
@@ -5982,6 +5982,122 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
+    },
+    "voice_quota_window": {
+      "name": "voice_quota_window",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "child_profile_id": {
+          "name": "child_profile_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "subject_id": {
+          "name": "subject_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "window_start": {
+          "name": "window_start",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "units": {
+          "name": "units",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "voice_quota_window_subject_idx": {
+          "name": "voice_quota_window_subject_idx",
+          "columns": [
+            "scope",
+            "subject_id",
+            "window_start"
+          ],
+          "isUnique": true
+        },
+        "voice_quota_window_start_idx": {
+          "name": "voice_quota_window_start_idx",
+          "columns": [
+            "window_start"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "voice_quota_window_family_id_family_id_fk": {
+          "name": "voice_quota_window_family_id_family_id_fk",
+          "tableFrom": "voice_quota_window",
+          "tableTo": "family",
+          "columnsFrom": [
+            "family_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "voice_quota_window_child_profile_id_child_profile_id_fk": {
+          "name": "voice_quota_window_child_profile_id_child_profile_id_fk",
+          "tableFrom": "voice_quota_window",
+          "tableTo": "child_profile",
+          "columnsFrom": [
+            "child_profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "voice_quota_window_scope_check": {
+          "name": "voice_quota_window_scope_check",
+          "value": "\"voice_quota_window\".\"scope\" in ('family', 'child')"
+        },
+        "voice_quota_window_units_check": {
+          "name": "voice_quota_window_units_check",
+          "value": "\"voice_quota_window\".\"units\" >= 0"
+        },
+        "voice_quota_window_subject_check": {
+          "name": "voice_quota_window_subject_check",
+          "value": "(\"voice_quota_window\".\"scope\" = 'family' AND \"voice_quota_window\".\"subject_id\" = \"voice_quota_window\".\"family_id\" AND \"voice_quota_window\".\"child_profile_id\" IS NULL) OR (\"voice_quota_window\".\"scope\" = 'child' AND \"voice_quota_window\".\"subject_id\" = \"voice_quota_window\".\"child_profile_id\")"
+        }
+      }
     },
     "withdrawal_deletion": {
       "name": "withdrawal_deletion",

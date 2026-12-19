@@ -11,6 +11,7 @@ const currentChild = vi.fn();
 const currentParent = vi.fn();
 const authorizeDictation = vi.fn();
 const recordDictation = vi.fn();
+const consumeDictationQuota = vi.fn();
 const enabledFor = vi.fn();
 const transcribe = vi.fn();
 const log = vi.fn();
@@ -29,6 +30,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   authorizeDictation: (...args: unknown[]) => authorizeDictation(...args),
   recordDictation: (...args: unknown[]) => recordDictation(...args),
+  consumeDictationQuota: (...args: unknown[]) => consumeDictationQuota(...args),
 }));
 
 const { AccessDeniedError } = await import("@storybook-studio/db/access");
@@ -47,7 +49,8 @@ function post({ pageId = "page-a", origin = "http://localhost:3000", type = "aud
 }
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, authorizeDictation, recordDictation, enabledFor, transcribe, log]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, authorizeDictation, recordDictation, consumeDictationQuota, enabledFor, transcribe, log]) fn.mockReset();
+  consumeDictationQuota.mockResolvedValue({ allowed: true });
   currentChild.mockResolvedValue(null);
   currentParent.mockResolvedValue(null);
   authorizeDictation.mockResolvedValue({ familyId: "fam-a", bookId: "book-a" });
@@ -148,10 +151,28 @@ describe("POST /api/pages/[pageId]/voice: denied", () => {
     expect(JSON.stringify(await response.json())).not.toContain("Synthetic dictated words");
   });
 
-  it("answers no speech and a bad clip kindly", async () => {
+  it("refuses a clip over voice typing's rate limit without sending it (code-review, PR #92)", async () => {
     currentChild.mockResolvedValue(childA);
-    transcribe.mockResolvedValueOnce({ outcome: "no_speech" });
+    consumeDictationQuota.mockResolvedValue({ allowed: false });
+    const response = await post();
+    expect(response.status).toBe(429);
+    expect(consumeDictationQuota).toHaveBeenCalledWith({ db, actor: childA }, "page-a");
+    expect(transcribe).not.toHaveBeenCalled();
+  });
+
+  it("logs a clip the vendor heard with no words too, and withholds the answer if the log is refused (code-review, PR #92)", async () => {
+    currentChild.mockResolvedValue(childA);
+    transcribe.mockResolvedValueOnce({ outcome: "no_speech", provider: "azure-speech", model: "synthetic-model" });
     expect(await (await post()).json()).toEqual({ ok: false, reason: "no_speech" });
+    expect(recordDictation).toHaveBeenCalledWith({ db, actor: childA }, { pageId: "page-a", provider: "azure-speech", model: "synthetic-model", occurredAt: expect.any(Date) });
+    transcribe.mockResolvedValueOnce({ outcome: "no_speech", provider: "azure-speech", model: "synthetic-model" });
+    recordDictation.mockRejectedValueOnce(new AccessDeniedError("consent_required"));
+    expect((await post()).status).toBe(403);
+  });
+
+  it("answers a bad clip kindly", async () => {
+    currentChild.mockResolvedValue(childA);
+    recordDictation.mockClear();
     transcribe.mockResolvedValueOnce({ outcome: "rejected", reason: "wrong_format" });
     const bad = await post();
     expect(bad.status).toBe(422);

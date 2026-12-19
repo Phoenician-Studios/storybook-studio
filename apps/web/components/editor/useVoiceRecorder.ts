@@ -76,19 +76,34 @@ export function useVoiceRecorder(onClip: (wav: Uint8Array<ArrayBuffer>) => void)
     }
     const mine = ++attempt.current;
     setState("starting");
+    // Made in the tap itself, before any await: Safari on iPad and iPhone
+    // starts an AudioContext made later suspended, and records silence (code-review, PR #92).
+    const context = new AudioContext();
+    const resuming = context.state === "suspended" ? context.resume().catch(() => undefined) : Promise.resolve();
+    const drop = (stream: MediaStream | null) => {
+      for (const track of stream?.getTracks() ?? []) track.stop();
+      void context.close().catch(() => undefined);
+    };
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
     } catch (error) {
+      drop(null);
       if (mine === attempt.current) setState(error instanceof DOMException && error.name === "NotAllowedError" ? "denied" : "no_mic");
       return;
     }
+    await resuming;
     if (mine !== attempt.current || live.current !== null) {
       // Cancelled (or unmounted) while the permission prompt was open: free the mic, record nothing.
-      for (const track of stream.getTracks()) track.stop();
+      drop(stream);
       return;
     }
-    const context = new AudioContext();
+    if (context.state !== "running") {
+      // The browser won't let it run: no sound would be recorded.
+      drop(stream);
+      setState("no_mic");
+      return;
+    }
     const source = context.createMediaStreamSource(stream);
     const node = context.createScriptProcessor(4096, 1, 1);
     const chunks: Float32Array[] = [];

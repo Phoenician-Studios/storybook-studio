@@ -226,7 +226,7 @@ describe("createSpeechToText", () => {
     const ok = createSpeechToText({ transcriber: fakeTranscriber({ kind: "text", text: "Synthetic words" }), flags, logger: quiet });
     expect(await ok.transcribe(toneWav(1), familyId)).toEqual({ outcome: "text", text: "Synthetic words", provider: "azure-speech", model: "synthetic-speech-model" });
     const silent = createSpeechToText({ transcriber: fakeTranscriber({ kind: "no_speech" }), flags, logger: quiet });
-    expect(await silent.transcribe(toneWav(1), familyId)).toEqual({ outcome: "no_speech" });
+    expect(await silent.transcribe(toneWav(1), familyId)).toEqual({ outcome: "no_speech", provider: "azure-speech", model: "synthetic-speech-model" });
     const { lines, logger } = recordingLogger();
     const failing = createSpeechToText({ transcriber: fakeTranscriber(new Error("Synthetic secret words")), flags, logger });
     expect(await failing.transcribe(toneWav(1), familyId)).toEqual({ outcome: "unavailable", reason: "vendor_failed" });

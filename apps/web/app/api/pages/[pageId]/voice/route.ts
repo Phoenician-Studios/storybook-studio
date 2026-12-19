@@ -1,5 +1,5 @@
 import { maxDictationBytes } from "@storybook-studio/ai";
-import { AccessDeniedError, InvalidInputError, authorizeDictation, recordDictation } from "@storybook-studio/db/access";
+import { AccessDeniedError, InvalidInputError, authorizeDictation, consumeDictationQuota, recordDictation } from "@storybook-studio/db/access";
 import type { Actor } from "@storybook-studio/policy";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
@@ -21,8 +21,10 @@ import { voiceTypingContentType, type VoiceTypingResult } from "@/lib/voice/type
 //   4. voice typing on for the book's family (`voice-to-text` flag and a
 //      signed speech vendor). Today it is off everywhere.
 // Then the clip (at most 60 seconds) is read into memory, sent to the
-// vendor's real-time recognition and dropped. If the use can't be logged
-// (`recordDictation`, the per-book AI-use log), the words are withheld.
+// vendor's real-time recognition and dropped, if the clip fits voice
+// typing's own rate limit (`consumeDictationQuota`). Every clip the vendor
+// heard is logged (`recordDictation`, the per-book AI-use log), words or
+// not; if that can't be written, the answer is withheld.
 //
 // Nothing is stored: no R2 write, no D1 row with audio or words, no log of
 // either. Logs carry reason codes and error class names only.
@@ -90,12 +92,19 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
 
     const clip = await readCapped(request, maxDictationBytes);
     if (clip === null) return answer({ ok: false, reason: "try_again" }, 413);
+    // Voice typing's own rate limit, per family and child, before anything is sent (code-review, PR #92).
+    if (!(await consumeDictationQuota(ctx, pageId)).allowed) {
+      serverLog.log("warn", "voice_to_text.rate_limited", {});
+      return answer({ ok: false, reason: "try_again" }, 429);
+    }
     const heard = await speech.transcribe(clip, scope.familyId);
-    if (heard.outcome === "no_speech") return answer({ ok: false, reason: "no_speech" });
     if (heard.outcome === "rejected") return answer({ ok: false, reason: "try_again" }, 422);
     if (heard.outcome === "unavailable") return unavailable();
 
+    // Every clip the vendor heard is logged, words or not (code-review, PR #92): the
+    // child's voice reached it either way. A refused log withholds the answer.
     await recordDictation(ctx, { pageId, provider: heard.provider, model: heard.model, occurredAt: new Date() });
+    if (heard.outcome === "no_speech") return answer({ ok: false, reason: "no_speech" });
     serverLog.log("info", "voice_to_text.transcribed", {});
     return answer({ ok: true, text: heard.text });
   } catch (error) {

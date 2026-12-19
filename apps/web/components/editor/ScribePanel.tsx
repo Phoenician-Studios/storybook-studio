@@ -24,11 +24,14 @@ export function ScribePanel({
   selected,
   onSelect,
   lockedToOther,
+  busy = false,
 }: {
   choices: readonly ScribeChoice[];
   selected: string | null;
   onSelect: (childProfileId: string | null) => void;
   lockedToOther: boolean;
+  /** Saving the words written so far before the choice changes. */
+  busy?: boolean;
 }) {
   return (
     <section aria-labelledby="scribe-heading" className="flex max-w-xl flex-col gap-3 rounded-3xl bg-white p-4 text-ink">
@@ -37,7 +40,7 @@ export function ScribePanel({
       </h2>
       {lockedToOther ? (
         <p className="text-[16px]">
-          The words on this page are credited to a grown-up. To write them for a child, change who wrote this page on the book’s people page first.
+          The words on this page are credited to someone else. Your words are kept as an edit to their page. To write it for a child, change who wrote this page on the book’s people page first.
         </p>
       ) : (
         <>
@@ -51,6 +54,7 @@ export function ScribePanel({
               role="radio"
               aria-checked={selected === null}
               onClick={() => onSelect(null)}
+              disabled={busy}
               className={`min-h-12 rounded-[14px] border-2 px-4 text-[17px] font-bold ${selected === null ? "border-teal bg-teal-soft text-teal-dark" : "border-sand bg-white"} ${focus}`}
             >
               My own words
@@ -62,6 +66,7 @@ export function ScribePanel({
                 role="radio"
                 aria-checked={selected === c.childProfileId}
                 onClick={() => onSelect(c.childProfileId)}
+                disabled={busy}
                 className={`min-h-12 rounded-[14px] border-2 px-4 text-[17px] font-bold ${selected === c.childProfileId ? "border-teal bg-teal-soft text-teal-dark" : "border-sand bg-white"} ${focus}`}
               >
                 For {c.nickname}

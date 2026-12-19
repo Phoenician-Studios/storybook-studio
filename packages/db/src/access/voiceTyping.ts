@@ -1,7 +1,8 @@
 import { can } from "@storybook-studio/policy";
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
-import { aiUseLog, book, childProfile, contributor, page } from "../schema";
+import { aiUseLog, book, childProfile, contributor, page, voiceQuotaWindow } from "../schema";
+import { aiQuotaWindowStart } from "./aiQuota";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
@@ -83,6 +84,56 @@ export async function recordDictation(ctx: AccessContext, input: NewDictation): 
     model,
     occurredAt,
   });
+}
+
+/**
+ * Voice typing's rate limits (SS-72): clips sent to the speech vendor per
+ * one-minute window, per family and per child. Interim product limits (a
+ * child dictating a page sends a few short clips); tune them with real use.
+ * Not the AI helpers' quota: voice typing doesn't use theirs up.
+ */
+export const voiceQuotaLimits = { family: 30, child: 10 } as const;
+
+/**
+ * Count one clip against the page's family's window and, for a child, the
+ * child's own (SS-72), before it is sent to the vendor. The same atomic
+ * upserts as the AI quota (aiQuota.ts): allowed only if both fit, and a
+ * refused clip gives back what it took. Authorized as `page.dictate`.
+ */
+export async function consumeDictationQuota(ctx: AccessContext, pageId: string, now: Date = new Date()): Promise<{ readonly allowed: boolean }> {
+  const resource = await loadPageResource(ctx.db, pageId);
+  await authorize(ctx, "page.dictate", resource, { type: "page", id: pageId });
+  if (resource === null) throw new Error("authorize() lets a missing page through");
+  const familyId = resource.book.family.familyId;
+  const childProfileId = ctx.actor.kind === "child" ? ctx.actor.childProfileId : null;
+  const windowStart = aiQuotaWindowStart(now);
+  const take = (scope: "family" | "child", subjectId: string, limit: number) =>
+    ctx.db
+      .insert(voiceQuotaWindow)
+      .values({ familyId, childProfileId: scope === "child" ? subjectId : null, scope, subjectId, windowStart, units: 1 })
+      .onConflictDoUpdate({
+        target: [voiceQuotaWindow.scope, voiceQuotaWindow.subjectId, voiceQuotaWindow.windowStart],
+        set: { units: sql`${voiceQuotaWindow.units} + 1` },
+        setWhere: sql`${voiceQuotaWindow.units} + 1 <= ${limit}`,
+      })
+      .returning({ units: voiceQuotaWindow.units });
+  const giveBack = (scope: "family" | "child", subjectId: string) =>
+    ctx.db
+      .update(voiceQuotaWindow)
+      .set({ units: sql`max(${voiceQuotaWindow.units} - 1, 0)` })
+      .where(and(eq(voiceQuotaWindow.scope, scope), eq(voiceQuotaWindow.subjectId, subjectId), eq(voiceQuotaWindow.windowStart, windowStart)));
+
+  if (childProfileId === null) {
+    const [familyRows] = await ctx.db.batch([take("family", familyId, voiceQuotaLimits.family)]);
+    return { allowed: familyRows.length > 0 };
+  }
+  const [familyRows, childRows] = await ctx.db.batch([take("family", familyId, voiceQuotaLimits.family), take("child", childProfileId, voiceQuotaLimits.child)]);
+  const familyOk = familyRows.length > 0;
+  const childOk = childRows.length > 0;
+  if (familyOk && childOk) return { allowed: true };
+  if (familyOk) await giveBack("family", familyId);
+  if (childOk) await giveBack("child", childProfileId);
+  return { allowed: false };
 }
 
 /** One child the parent can scribe for, by nickname (shown in the app only). */
