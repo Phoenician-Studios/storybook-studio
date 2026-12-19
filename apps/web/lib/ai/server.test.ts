@@ -32,7 +32,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
 }));
 
 const { aiFeatures, textModerationCategories } = await import("@storybook-studio/ai");
-const { aiUseFeatures, moderationCategories } = await import("@storybook-studio/db/access");
+const { aiHelperFeatures, moderationCategories } = await import("@storybook-studio/db/access");
 const { aiClientFor, aiDataAccessFor } = await import("./server");
 
 const db = { synthetic: true };
@@ -54,7 +54,7 @@ beforeEach(() => {
 
 describe("AI client wiring (SS-82)", () => {
   it("the AI-use log takes exactly the AI client's features", () => {
-    expect([...aiUseFeatures].sort()).toEqual([...aiFeatures].sort());
+    expect([...aiHelperFeatures].sort()).toEqual([...aiFeatures].sort());
   });
 
   it("every AI text moderation category can be stored as a moderation flag (SS-159)", () => {

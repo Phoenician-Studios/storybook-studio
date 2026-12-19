@@ -136,6 +136,20 @@ export interface ActionResourceMap {
   "page.illustrate": PageResource;
   "page.delete": PageResource;
   "page.reassignCredit": PageResource;
+  /**
+   * Turn speech into words for a page (SS-72, voice typing): the same people
+   * as `page.write`, with VPC and the family's `voice_input` consent. The
+   * audio goes to the speech vendor in real time and is never stored; the
+   * words come back to the editor, which saves them as a `page.write`.
+   */
+  "page.dictate": PageResource;
+  /**
+   * Write a page's words for a child in scribe mode (SS-72): the family's
+   * parent only, with VPC. The data-access layer also requires a co-authored
+   * book and a child on it in a role that covers the words; the first words
+   * then credit that child, never the parent.
+   */
+  "page.scribe": PageResource;
   /** Leave a suggestion on a page (SS-90): the family's parents and invited co-authors; never children. */
   "suggestion.create": PageResource;
   /** Read a page's open suggestions (SS-90): whoever may read the book. */
@@ -461,6 +475,8 @@ const actionList = {
   "page.illustrate": true,
   "page.delete": true,
   "page.reassignCredit": true,
+  "page.dictate": true,
+  "page.scribe": true,
   "suggestion.create": true,
   "suggestion.read": true,
   "suggestion.decide": true,

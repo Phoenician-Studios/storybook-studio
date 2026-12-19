@@ -1,5 +1,5 @@
 import { and, eq, lt, sql } from "drizzle-orm";
-import { aiQuotaWindow } from "../schema";
+import { aiQuotaWindow, voiceQuotaWindow } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
@@ -87,7 +87,8 @@ export async function consumeAiQuota(
 }
 
 /**
- * The nightly retention rule for AI rate-limit windows (SS-34): delete every
+ * The nightly retention rule for AI rate-limit windows (SS-34), and voice
+ * typing's (SS-72): delete every
  * window that has ended. The sweep runs once a night, so no window outlives
  * the next sweep (the `ai_rate_limits` row in packages/policy retention.ts).
  * Only the retention job may run it (`aiQuota.purgeExpired`). Returns the
@@ -97,6 +98,10 @@ export async function purgeExpiredAiQuota(ctx: AccessContext, now: Date = new Da
   await authorize(ctx, "aiQuota.purgeExpired", { type: "database" }, { type: "ai_quota_window", id: null });
   // A window that started before the current one has ended.
   const cutoff = aiQuotaWindowStart(now);
-  const deleted = await ctx.db.delete(aiQuotaWindow).where(lt(aiQuotaWindow.windowStart, cutoff)).returning({ id: aiQuotaWindow.id });
-  return deleted.length;
+  const [deleted, voice] = await ctx.db.batch([
+    ctx.db.delete(aiQuotaWindow).where(lt(aiQuotaWindow.windowStart, cutoff)).returning({ id: aiQuotaWindow.id }),
+    // SS-72: voice typing's windows, the same rule.
+    ctx.db.delete(voiceQuotaWindow).where(lt(voiceQuotaWindow.windowStart, cutoff)).returning({ id: voiceQuotaWindow.id }),
+  ]);
+  return deleted.length + voice.length;
 }

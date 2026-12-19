@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiUseFeatures, moderationCategories, moderationFlag } from "../schema";
+import { aiHelperFeatures, moderationCategories, moderationFlag } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
@@ -24,7 +24,7 @@ const opaqueId = z.string().min(1).max(64);
 const inputSchema = z
   .object({
     pageId: opaqueId,
-    feature: z.enum(aiUseFeatures),
+    feature: z.enum(aiHelperFeatures),
     category: z.enum(moderationCategories),
     flaggedAt: z.date().refine((d) => !Number.isNaN(d.getTime())),
   })
@@ -32,7 +32,7 @@ const inputSchema = z
 
 export interface NewAiModerationFlag {
   readonly pageId: string;
-  readonly feature: (typeof aiUseFeatures)[number];
+  readonly feature: (typeof aiHelperFeatures)[number];
   readonly category: (typeof moderationCategories)[number];
   readonly flaggedAt: Date;
 }

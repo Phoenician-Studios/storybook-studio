@@ -41,9 +41,14 @@ const aiHosts = [
   "api.elevenlabs.io",
   "api.replicate.com",
   "api.stability.ai",
+  // SS-72 / SS-107: Azure AI Speech and Content Safety, reached only through AI Gateway custom providers.
+  "stt.speech.microsoft.com",
+  "tts.speech.microsoft.com",
+  "api.cognitive.microsoft.com",
+  "cognitiveservices.azure.com",
 ];
 
-const aiSdkPattern = /^(?:@anthropic-ai\/|openai$|@google\/genai$|@google\/generative-ai$|@google-cloud\/vertexai$|elevenlabs$|@elevenlabs\/|ai$|@ai-sdk\/|replicate$|@cloudflare\/ai)/;
+const aiSdkPattern = /^(?:microsoft-cognitiveservices-speech-sdk$|@azure\/|@anthropic-ai\/|openai$|@google\/genai$|@google\/generative-ai$|@google-cloud\/vertexai$|elevenlabs$|@elevenlabs\/|ai$|@ai-sdk\/|replicate$|@cloudflare\/ai)/;
 const importPattern = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s+)["']([^"']+)["']/gm;
 
 function importsOf(text: string): string[] {
@@ -125,5 +130,14 @@ describe("no AI calls from the browser", () => {
     // Built at run time so this file doesn't trip its own scan.
     const sample = ["imp", "ort { a } fr", 'om "@anthropic-ai/sdk";\nconst m = await imp', 'ort("openai");'].join("");
     expect(importsOf(sample).filter((s) => aiSdkPattern.test(s))).toEqual(["@anthropic-ai/sdk", "openai"]);
+  });
+
+  // SS-72: voice typing records in the browser with plain Web Audio and sends
+  // the clip to our own server. The browser's own speech recognition sends
+  // audio to the browser vendor's cloud in most browsers, so it is never used.
+  it("never uses the browser's own speech recognition", () => {
+    const usage = /new\s+(?:window\.)?(?:webkit)?SpeechRecognition\b|\bwebkitSpeechRecognition\b|window\.SpeechRecognition\b|\bSpeechRecognition\s*\(/;
+    const offenders = sources.filter((s) => !s.path.startsWith("packages/ai/test/") && usage.test(s.text)).map((s) => s.path);
+    expect(offenders).toEqual([]);
   });
 });

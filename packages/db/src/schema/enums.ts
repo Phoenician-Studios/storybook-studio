@@ -163,6 +163,7 @@ export const consentPurposes = [
   "vpc",
   "ai_features",
   "narration",
+  "voice_input",
   "gallery",
   "co_authors",
   "share_links",
@@ -226,11 +227,21 @@ export const grownUpAttemptKinds = ["pin", "password"] as const;
 export const aiQuotaScopes = ["family", "child"] as const;
 
 /**
- * The AI features a per-book AI-use log row can name (SS-82). The same closed
- * list as `aiFeatures` in packages/ai (a test in apps/web keeps the two in
- * step). A new AI feature needs a migration that widens the CHECK.
+ * The AI helpers (SS-82): the same closed list as `aiFeatures` in packages/ai
+ * (a test in apps/web keeps the two in step). A moderation flag on AI output
+ * names one of these. A new AI feature needs a migration that widens the
+ * CHECKs.
  */
-export const aiUseFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish", "parent_writing_help"] as const;
+export const aiHelperFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish", "parent_writing_help"] as const;
+
+/**
+ * What a per-book AI-use log row can name (SS-82): the AI helpers, and voice
+ * typing (SS-72), which calls a speech model but isn't an AI helper (user
+ * decision 2026-12-19, option 2a: no AI level, no `ai-helpers` kill switch,
+ * not in the AI client). It never counts towards the AI credit: it writes
+ * the child's own words.
+ */
+export const aiUseFeatures = [...aiHelperFeatures, "voice_to_text"] as const;
 
 /**
  * The AI helpers that can turn on the honest "polished with AI helpers"

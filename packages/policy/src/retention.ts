@@ -339,6 +339,20 @@ export const retentionSchedule: readonly RetentionRow[] = [
     deletion: "Deleted with the book, or within 7 days of you turning narration off",
   },
   {
+    // SS-72: voice typing. The clip is held in the Worker's memory for the
+    // one request that turns it into words (Azure AI Speech's real-time
+    // recognition, which keeps no audio or text), then dropped: no R2
+    // object, no D1 row, no log. The words reach the page only when the
+    // child adds them, and are then the page's words. INTERIM, pending
+    // attorney review.
+    id: "voice_typing",
+    data: "Your child’s voice while they use voice typing, and the words it is turned into",
+    keptFor: "Not kept. The sound exists only for the seconds it takes to turn it into words",
+    deletion: "Never stored by us or by the speech provider. The words go on the page only if your child adds them, and are then kept like typed words",
+    notEnforcedByJob:
+      "Never stored, so there is nothing to delete: the voice endpoint holds the clip in memory for one request, writes no R2 object, D1 row or log of the audio or words, and the speech vendor is called only in its real-time mode, which keeps neither.",
+  },
+  {
     id: "withdrawn_consent",
     data: "Everything about your children, after you withdraw your consent",
     keptFor: "30 days, so you can download it or change your mind",
@@ -388,7 +402,7 @@ export const retentionSchedule: readonly RetentionRow[] = [
   },
   {
     id: "ai_use_log",
-    data: "The record of AI help in a book (which helper, which page, which model, when; never the content)",
+    data: "The record of AI help and voice typing in a book (which helper, which page, which model, when; never the content)",
     keptFor: "As long as the book",
     deletion: "Deleted with the book",
     notEnforcedByJob:
@@ -462,7 +476,7 @@ export const retentionSchedule: readonly RetentionRow[] = [
     // windows; a window is useless once it ends, so each nightly retention
     // sweep deletes every window that has ended. None outlives the next sweep.
     id: "ai_rate_limits",
-    data: "Counts of AI helper use per minute, to stop overuse (IDs and counts only, never content)",
+    data: "Counts of AI helper and voice typing use per minute, to stop overuse (IDs and counts only, never content)",
     keptFor: "Until the next nightly clean-up, about a day at most",
     deletion: "Every finished count is deleted automatically each night",
   },

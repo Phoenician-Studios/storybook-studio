@@ -16,7 +16,8 @@ import {
   type StickerKind,
   type Tool,
 } from "@/lib/drawing/types";
-import { registerPendingSave, registerWordsLock, registerWordsReplacer } from "@/lib/editor/pendingSaves";
+import { registerPendingSave, registerWordsAppender, registerWordsLock, registerWordsReplacer } from "@/lib/editor/pendingSaves";
+import { appendWords, maxPageTextLength } from "@/lib/voice/wav";
 import { plainText } from "@/lib/editor/plainText";
 import type { Speller } from "@/lib/editor/speller";
 import { AiPictureOverlay } from "@/components/ai/AiPictureOverlay";
@@ -31,7 +32,7 @@ import { loadSavedPicture, useDrawingAutosave, type SaveDrawing } from "./useDra
 import { textToContent } from "@/lib/editor/plainText";
 import { LayersPanel } from "./LayersPanel";
 import { LayoutPicker } from "./LayoutPicker";
-import { PageTextBox } from "./PageTextBox";
+import { PageTextBox, type AppendToTextBox } from "./PageTextBox";
 import { PersonalInfoPrompt } from "./PersonalInfoPrompt";
 import { PlacePanel } from "./PlacePanel";
 import { crayonColors, ToolRail } from "./ToolRail";
@@ -172,6 +173,19 @@ export function PageEditor({
   const [textVersion, setTextVersion] = useState(0);
   // Locked while a suggestion's words are being put in (SS-90).
   const [wordsLocked, setWordsLocked] = useState(false);
+  const wordsLockedRef = useRef(wordsLocked);
+  // The open text box's appender (SS-72), filled by PageTextBox.
+  const textBoxAppend = useRef<AppendToTextBox | null>(null);
+  // The words now, for voice typing's appender, which must answer at once (SS-72).
+  const contentRef = useRef(content);
+  useEffect(() => {
+    contentRef.current = content;
+  }, [content]);
+  const canWriteRef = useRef(canWrite);
+  useEffect(() => {
+    wordsLockedRef.current = wordsLocked;
+    canWriteRef.current = canWrite;
+  }, [wordsLocked, canWrite]);
   // The prompt shows when a save finds personal information, and stays away
   // once dismissed until a save finds none and a later one finds some again.
   const [personalInfo, setPersonalInfo] = useState<"none" | "showing" | "dismissed">("none");
@@ -293,10 +307,30 @@ export function PageEditor({
       setTextVersion((v) => v + 1);
     });
     const unregisterLock = registerWordsLock(pageId, setWordsLocked);
+    // Voice typing (SS-72): dictated words go after the page's words, as a
+    // change the child made, so the usual autosave sends them.
+    // Words that would take the page past what the server saves are refused,
+    // so the panel keeps them instead of losing them unsaved (Codex, PR #92).
+    const unregisterAppend = registerWordsAppender(pageId, (words) => {
+      if (!canWriteRef.current || wordsLockedRef.current) return false;
+      // The text box takes them as an edit, through its fit-to-box guard (Codex, PR #92).
+      const box = textBoxAppend.current;
+      if (box) return box(words);
+      // A layout with no words on show: the words are kept for a layout with words, as typed words are.
+      const was = contentRef.current;
+      const combined = appendWords(was === undefined ? "" : plainText(was), words);
+      if (combined.length > maxPageTextLength) return false;
+      const next = textToContent(combined);
+      contentRef.current = next;
+      setContent(next);
+      setTextVersion((v) => v + 1);
+      return true;
+    });
     return () => {
       unregister();
       unregisterWords();
       unregisterLock();
+      unregisterAppend();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", sendWaiting);
       sendWaiting();
@@ -660,6 +694,7 @@ export function PageEditor({
                   onChange={setContent}
                   speller={speller}
                   readOnly={!canWrite || wordsLocked}
+                  appendRef={textBoxAppend}
                 />
               </div>
             </div>

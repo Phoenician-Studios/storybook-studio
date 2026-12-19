@@ -80,7 +80,7 @@ describe("child data needs verifiable parental consent (SS-61)", () => {
 
   it("allows the same writes once VPC (and any separate consent the action needs) is granted", () => {
     for (const action of childDataActions) {
-      const resource = withConsents(["vpc", "share_links", "gallery", "co_authors", "narration", "ai_features"])(samples[action]);
+      const resource = withConsents(["vpc", "share_links", "gallery", "co_authors", "narration", "ai_features", "voice_input"])(samples[action]);
       expect(decide(actorFor(action), action, resource as never), action).toEqual({ allowed: true });
     }
   });

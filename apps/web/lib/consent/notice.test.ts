@@ -11,7 +11,7 @@ const allText = [directNotice.intro, ...allItems].join("\n");
 
 describe("the direct notice", () => {
   it("has a new version, so new consents record it and older ones are asked again", () => {
-    expect(directNotice.version).toBe("direct-notice-2026-12-interim-16");
+    expect(directNotice.version).toBe("direct-notice-2026-12-interim-17");
     expect(directNotice.version).not.toBe("direct-notice-2026-12-interim-12");
     expect(directNotice.version).not.toBe("direct-notice-2026-12-interim-10");
     expect(directNotice.version).not.toBe("direct-notice-2026-12-interim-9");

@@ -31,6 +31,7 @@ import { plannerPlanFrom } from "@/lib/planner/plans";
 import { loadParentWritingHelpView } from "@/lib/parentWritingHelp/view";
 import { paperDrawingUploadsOpen } from "@/lib/paperDrawing/server";
 import { loadStoryCoachView } from "@/lib/storyCoach/view";
+import { loadScribeView, loadVoiceTypingView } from "@/lib/voice/view";
 
 export const metadata: Metadata = { title: "My book" };
 
@@ -115,6 +116,10 @@ export default async function BookPage({
   const storyCoach = await loadStoryCoachView(ctx, page.id, abilities.write);
   // Parent-mode writing help (SS-80): only the family's parent, in a parent session, on a parent-mode book.
   const writingHelp = await loadParentWritingHelpView(ctx, page.id, abilities.write);
+  // Voice typing (SS-72): for someone who may dictate here, while it is on for the book's family.
+  const voiceTyping = await loadVoiceTypingView(ctx, page.id, abilities.dictate && abilities.write);
+  // Scribe mode (SS-72): the family's parent on a co-authored book, writing for a child.
+  const scribe = await loadScribeView(ctx, page.id, abilities.write);
   const shownVersion = picture.versions.find((v) => v.id === picture.shownVersionId);
 
   // The note keeps a parent template's prompts (SS-69) even if the book later leaves parent mode.
@@ -164,6 +169,8 @@ export default async function BookPage({
           note,
           storyCoach,
           writingHelp,
+          voiceTyping,
+          scribe: scribe ?? undefined,
         }}
       />
       <PageSuggestions

@@ -11,7 +11,7 @@ export { authSession, authAccount, authVerification } from "./auth";
 export { childSession, childSignInAttempt } from "./kidMode";
 export { grownUpUnlock, grownUpAttempt } from "./grownUpPin";
 export { accountDeletion, emailContact, mediaDeletion, retentionWarning, withdrawalDeletion } from "./retention";
-export { aiQuotaWindow } from "./aiQuota";
+export { aiQuotaWindow, voiceQuotaWindow } from "./aiQuota";
 export { aiUseLog } from "./aiUse";
 export { aiVersion } from "./aiVersion";
 export { suggestion } from "./suggestion";

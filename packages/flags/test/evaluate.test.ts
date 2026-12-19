@@ -46,6 +46,11 @@ describe("the flag registry", () => {
     expect(flagKeys).toContain("paper-drawing-upload");
   });
 
+  it("has the voice-to-text flag (SS-72), a rollout that is off unless turned on", () => {
+    expect(flagDefinitions["voice-to-text"].purpose).toBe("rollout");
+    expect(flagKeys).toContain("voice-to-text");
+  });
+
   it("has the image-moderation flag (SS-107), off being the safe value like every flag", () => {
     expect(flagDefinitions["image-moderation"].purpose).toBe("rollout");
     expect(flagKeys).toContain("image-moderation");

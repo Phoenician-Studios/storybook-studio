@@ -6,13 +6,17 @@ import Text from "@tiptap/extension-text";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
 import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap/react";
 import { PAGE_TEXT, type Box } from "@storybook-studio/book-layout";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { FitToBox } from "@/lib/editor/fit-extension";
 import { TextMeasurer } from "@/lib/editor/text-measurer";
 import { GentleSpellcheck, misspellingsInDoc, spellcheckKey, type DocMisspelling } from "@/lib/editor/spellcheck-extension";
 import type { Speller } from "@/lib/editor/speller";
 import { wordsIn } from "@/lib/editor/spelling";
+import { appendWords, maxPageTextLength } from "@/lib/voice/wav";
 import { WordHelper } from "./WordHelper";
+
+/** Adds words after the text box's words as an edit; false when it can't (read only, too long, or they don't fit the box). */
+export type AppendToTextBox = (words: string) => boolean;
 
 const SPELLCHECK_DELAY_MS = 400;
 
@@ -50,6 +54,7 @@ export function PageTextBox({
   onChange,
   speller,
   readOnly = false,
+  appendRef,
 }: {
   /** The layout's text box, in inches from the page's bleed edge. */
   box: Box;
@@ -59,6 +64,12 @@ export function PageTextBox({
   speller: Speller;
   /** Words someone else writes on this page (SS-87): shown, not changeable. */
   readOnly?: boolean;
+  /**
+   * Filled with this box's appender (voice typing, SS-72): dictated words go
+   * in as an ordinary edit, so the fit-to-box guard refuses them exactly as
+   * it refuses typing that wouldn't fit (Codex, PR #92).
+   */
+  appendRef?: RefObject<AppendToTextBox | null>;
 }) {
   const [measurer] = useState(() => new TextMeasurer());
   const frame = useRef<HTMLDivElement>(null);
@@ -149,6 +160,25 @@ export function PageTextBox({
     }, SPELLCHECK_DELAY_MS);
     return () => clearTimeout(timer);
   }, [editor, speller, text]);
+
+  useEffect(() => {
+    if (!appendRef) return;
+    appendRef.current = (words) => {
+      if (!editor || editor.isDestroyed || readOnly) return false;
+      const existing = editor.getText({ blockSeparator: "\n" });
+      const combined = appendWords(existing, words);
+      if (combined.length > maxPageTextLength || combined === existing) return false;
+      // Only ever add after the words: a page of only spaces keeps them and gets the new words after.
+      const addition = combined.startsWith(existing) ? combined.slice(existing.length) : (existing.length > 0 ? " " : "") + words.trim();
+      const before = editor.state.doc;
+      editor.chain().insertContentAt(before.content.size - 1, { type: "text", text: addition }).run();
+      // The fit-to-box guard drops an edit that wouldn't fit: then nothing changed.
+      return !editor.state.doc.eq(before);
+    };
+    return () => {
+      appendRef.current = null;
+    };
+  }, [appendRef, editor, readOnly]);
 
   // Switching to a smaller layout can leave text overflowing: say so, but keep every word.
   useEffect(() => {

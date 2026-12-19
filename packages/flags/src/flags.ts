@@ -66,6 +66,14 @@ export const flagDefinitions = {
       "Uploading photos or scans of paper drawings. Off hides \"Photo of paper\" and refuses new uploads; drawings already uploaded stay as they are.",
     purpose: "rollout",
   },
+  // SS-72. Voice typing (Azure AI Speech, real-time speech-to-text only).
+  // Not an AI helper (user decision 2026-12-19, option 2a): the child's AI
+  // level and the `ai-helpers` kill switch don't apply. Off sends no audio
+  // anywhere and hides the mic; typing is always there.
+  "voice-to-text": {
+    description: "Voice typing (Azure AI Speech, real-time). Off hides the mic and sends no audio to the vendor; typing still works.",
+    purpose: "rollout",
+  },
 } as const satisfies Readonly<Record<string, FlagDefinition>>;
 
 export type FlagKey = keyof typeof flagDefinitions;

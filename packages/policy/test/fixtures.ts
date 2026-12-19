@@ -171,6 +171,8 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "page.illustrate": coAuthorPage,
   "page.delete": coAuthorPage,
   "page.reassignCredit": coAuthorPage,
+  "page.dictate": coAuthorPage,
+  "page.scribe": coAuthorPage,
   "suggestion.create": childPage,
   "suggestion.read": childPage,
   "suggestion.decide": childPage,

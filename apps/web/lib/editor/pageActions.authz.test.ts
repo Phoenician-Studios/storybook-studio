@@ -21,7 +21,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   updatePageLayout: (...args: unknown[]) => updatePageLayout(...args),
 }));
 
-const { AccessDeniedError } = await import("@storybook-studio/db/access");
+const { AccessDeniedError, InvalidInputError } = await import("@storybook-studio/db/access");
 const { savePageLayoutAction, savePageTextAction } = await import("./pageActions");
 
 const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } as const;
@@ -40,7 +40,25 @@ describe("savePageTextAction", () => {
     currentParent.mockResolvedValue(parentA);
     updatePageText.mockResolvedValue({ textCheck: { personalInfo: true } });
     expect(await savePageTextAction({ pageId: "page-1", text: "  Pip teh dragon " })).toEqual({ ok: true, personalInfo: true });
-    expect(updatePageText).toHaveBeenCalledWith({ db, actor: childA }, "page-1", "  Pip teh dragon ");
+    expect(updatePageText).toHaveBeenCalledWith({ db, actor: childA }, "page-1", "  Pip teh dragon ", {});
+  });
+
+  it("allowed: scribe mode (SS-72) passes the child the parent writes for, as the session's parent", async () => {
+    currentParent.mockResolvedValue(parentA);
+    updatePageText.mockResolvedValue({ textCheck: { personalInfo: false } });
+    expect(await savePageTextAction({ pageId: "page-1", text: "Synthetic dictated words", scribeFor: "child-a" })).toEqual({ ok: true, personalInfo: false });
+    expect(updatePageText).toHaveBeenCalledWith({ db, actor: parentA }, "page-1", "Synthetic dictated words", { scribeFor: "child-a" });
+  });
+
+  it("denied: scribe mode refused by the data-access layer (a child, another family, or a page credited to someone else) comes back generic", async () => {
+    currentChild.mockResolvedValue(childA);
+    updatePageText.mockRejectedValue(new AccessDeniedError("child_not_allowed"));
+    expect(await savePageTextAction({ pageId: "page-1", text: "x", scribeFor: "child-a" })).toEqual({ ok: false, reason: "failed" });
+    currentChild.mockResolvedValue(null);
+    currentParent.mockResolvedValue(parentA);
+    updatePageText.mockRejectedValue(new InvalidInputError("credit"));
+    // A page now credited to someone else says so, so the editor stops scribing (code-review, PR #92).
+    expect(await savePageTextAction({ pageId: "page-1", text: "x", scribeFor: "child-a" })).toEqual({ ok: false, reason: "credit" });
   });
 
   it("denied: signed out saves nothing", async () => {
@@ -56,7 +74,7 @@ describe("savePageTextAction", () => {
   });
 
   it("refuses bad input before reading the session", async () => {
-    for (const input of [{ pageId: "page-1", text: "x".repeat(2001) }, { pageId: "page-1", text: "x", actor: parentA }, { pageId: "", text: "x" }, null]) {
+    for (const input of [{ pageId: "page-1", text: "x".repeat(2001) }, { pageId: "page-1", text: "x", actor: parentA }, { pageId: "", text: "x" }, { pageId: "page-1", text: "x", scribeFor: "" }, null]) {
       expect(await savePageTextAction(input)).toEqual({ ok: false, reason: "failed" });
     }
     expect(currentChild).not.toHaveBeenCalled();

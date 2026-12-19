@@ -12,6 +12,7 @@ import { createGatewayImageClassifier } from "./moderation/image/classifier";
 import { createImageModerator, unavailableImageModerator, type ImageModerator } from "./moderation/image/moderator";
 import { createOutputModerator } from "./moderation/image/output";
 import type { AiProviderId, VendorTerms } from "./providers";
+import { createGatewaySpeechTranscriber, createSpeechToText, unavailableSpeechToText, type SpeechToText } from "./speech";
 
 // The one way a boundary builds the AI client (SS-82). Every AI endpoint
 // (SS-77, SS-78, SS-80, SS-83...) calls `createServerAiClient` with the
@@ -131,6 +132,30 @@ export function serverImageModerator(deps: {
   });
   if (classifier === null) return null;
   return createImageModerator({ classifier, flags: deps.flags, ...(deps.logger === undefined ? {} : { logger: deps.logger }) });
+}
+
+/**
+ * Voice typing for a Worker (SS-72): the gateway's Azure AI Speech
+ * transcriber (null until the vendor is signed and allowlisted) and the
+ * `voice-to-text` flag. Not the AI client: voice typing isn't an AI helper,
+ * so no AI level, kill switch or AI quota applies (user decision
+ * 2026-12-19). The boundary checks consent and logs use.
+ */
+export function serverSpeechToText(deps: {
+  readonly env: Readonly<Record<string, unknown>>;
+  readonly flags: FlagEvaluator | null;
+  readonly fetch?: typeof fetch;
+  readonly logger?: Logger;
+  readonly registry?: Readonly<Record<AiProviderId, VendorTerms>>;
+}): SpeechToText {
+  const transcriber = createGatewaySpeechTranscriber({
+    config: readAiGatewayConfig(deps.env),
+    ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
+    ...(deps.logger === undefined ? {} : { logger: deps.logger }),
+    ...(deps.registry === undefined ? {} : { registry: deps.registry }),
+  });
+  if (transcriber === null) return unavailableSpeechToText;
+  return createSpeechToText({ transcriber, flags: deps.flags, ...(deps.logger === undefined ? {} : { logger: deps.logger }) });
 }
 
 export function createServerAiClient(deps: ServerAiClientDeps): AiClient {

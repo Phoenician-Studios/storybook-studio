@@ -11,6 +11,7 @@ export const consentPurposes = [
   "vpc",
   "ai_features",
   "narration",
+  "voice_input",
   "gallery",
   "co_authors",
   "share_links",

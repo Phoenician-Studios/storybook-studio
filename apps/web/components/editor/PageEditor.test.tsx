@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { Editor } from "@tiptap/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadTestSpeller } from "@/lib/editor/test-speller";
-import { flushPendingSaves, lockPageWords, replacePageWords } from "@/lib/editor/pendingSaves";
+import { appendPageWords, flushPendingSaves, lockPageWords, replacePageWords } from "@/lib/editor/pendingSaves";
 import { PageEditor } from "./PageEditor";
 import { editorAttributes } from "./PageTextBox";
 
@@ -234,6 +234,30 @@ describe("text stays inside the safe area", () => {
     expect(screen.getByText(FULL_NOTICE)).toBeTruthy();
     // The notice is in a live region, so screen readers announce it.
     expect(screen.getByText(FULL_NOTICE).getAttribute("aria-live")).toBe("polite");
+  });
+
+  it("refuses dictated words (SS-72) that wouldn't fit the text box, as it refuses typing (Codex, PR #92)", async () => {
+    holdAnimationFrames();
+    const onSaveText = vi.fn(async () => ({ personalInfo: false }));
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" onSaveText={onSaveText} saveDelayMs={10} />);
+    const editor = await editorOf();
+    pretendBoxHolds(20);
+    act(() => {
+      editor.commands.insertContent("Pip peeked out.");
+    });
+    let taken = true;
+    act(() => {
+      taken = appendPageWords("page-1", "The night was dark.");
+    });
+    expect(taken).toBe(false);
+    expect(editor.getText()).toBe("Pip peeked out.");
+    expect(screen.getByText(FULL_NOTICE)).toBeTruthy();
+    // Words that fit go in after the page's words.
+    act(() => {
+      taken = appendPageWords("page-1", "Hi.");
+    });
+    expect(taken).toBe(true);
+    expect(editor.getText()).toBe("Pip peeked out. Hi.");
   });
 
   it("keeps the notice for a refused edit when the re-measure runs after it (SS-183)", async () => {
@@ -604,6 +628,46 @@ describe("finishing saves before a suggestion replaces the words (SS-90)", () =>
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(onSaveText.mock.calls.at(-1)).toEqual([editor.getText({ blockSeparator: "\n" })]);
+  });
+
+  it("adds dictated words (SS-72) after the page's words and saves them like typed words", async () => {
+    const onSaveText = vi.fn(async () => ({ personalInfo: false }));
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" initialText="Pip woke up." onSaveText={onSaveText} saveDelayMs={10} />);
+    await editorOf();
+    let taken = false;
+    await act(async () => {
+      taken = appendPageWords("page-1", "The dragon flew home.");
+    });
+    expect(taken).toBe(true);
+    await waitFor(async () => expect((await textbox()).textContent).toBe("Pip woke up. The dragon flew home."));
+    await waitFor(() => expect(onSaveText).toHaveBeenCalledWith("Pip woke up. The dragon flew home."));
+  });
+
+  it("refuses dictated words that would take the page past what the server saves, and leaves the words as they were (Codex, PR #92)", async () => {
+    const onSaveText = vi.fn(async () => ({ personalInfo: false }));
+    const long = "a".repeat(1990);
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" initialText={long} onSaveText={onSaveText} saveDelayMs={10} />);
+    await editorOf();
+    let taken = true;
+    await act(async () => {
+      taken = appendPageWords("page-1", "Synthetic words that are too many.");
+    });
+    expect(taken).toBe(false);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(onSaveText).not.toHaveBeenCalled();
+  });
+
+  it("refuses dictated words on a page this person can't write", async () => {
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" initialText="Pip woke up." canWrite={false} />);
+    await editorOf();
+    let taken = true;
+    await act(async () => {
+      taken = appendPageWords("page-1", "Synthetic words");
+    });
+    expect(taken).toBe(false);
+    expect((await textbox()).textContent).toBe("Pip woke up.");
   });
 
   it("shows words the server just saved in place, without sending them back or losing the drawing tools' state", async () => {

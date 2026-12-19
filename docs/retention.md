@@ -49,7 +49,7 @@ The nightly retention sweep (08:17 UTC, from the jobs Worker's one hourly trigge
 | backup (09:17 UTC, hourly trigger) | `backups` | Exports older than 30 days (SS-35, [backups.md](backups.md)) | `runBackup` | `database.backup` |
 | `ai-gateway-logs` (10:17 UTC, hourly trigger) | `ai_request_logs` | The environment's AI Gateway log entries created more than 30 days (`aiGatewayLogDays`) before the run (SS-168): one `DELETE …/ai-gateway/gateways/{id}/logs` with a `created_at lt <cutoff>` filter (`workers/jobs/src/handlers/ai-gateway-logs-cron.ts`). Entries hold request details only (payload logging is off); the job never reads one. The gateway's 10,000-entry cap stays as a backstop. Interim, pending attorney review | none: Cloudflare's API, not D1 (`authz-exempt.json`) | none (no family data) |
 
-Rows with no rule, and why: `child_profile` (no period; deleted by the parent), `ai_use_log` (cascades with the book, page, child and family), `service_logs` (Workers Logs' platform retention). The reasons are in `retention.ts`.
+Rows with no rule, and why: `child_profile` (no period; deleted by the parent), `ai_use_log` (cascades with the book, page, child and family), `voice_typing` (never stored, SS-72: [voice-typing.md](voice-typing.md)), `service_logs` (Workers Logs' platform retention). The reasons are in `retention.ts`.
 
 ### Safe, idempotent batches
 

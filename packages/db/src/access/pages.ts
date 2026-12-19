@@ -8,6 +8,7 @@ import { InvalidInputError } from "./errors";
 import { loadBookResource, loadPageResource } from "./loaders";
 import { pageSnapshotStatements, removesMostWords } from "./pageVersions";
 import { authorizeFlagging, checkFor, flagStatements, scanStoryText, type StoryTextCheck } from "./storyText";
+import { scribeCreditFor } from "./voiceTyping";
 
 export interface PageView {
   readonly id: string;
@@ -66,16 +67,29 @@ export async function updatePageLayout(ctx: AccessContext, pageId: string, layou
 /** A saved page, with what the story-text filter found (SS-106). */
 export type SavedPageView = PageView & { readonly textCheck: StoryTextCheck };
 
+export interface PageTextOptions {
+  /**
+   * Scribe mode (SS-72): the family's parent writes these words for this
+   * child on a co-authored book, so the first words credit the child, not
+   * the parent. Checked in `scribeCreditFor` (`page.scribe`, the book's
+   * mode, the child's role, and the page's current credit).
+   */
+  readonly scribeFor?: string;
+}
+
 /**
  * Save a page's text exactly as written. The story-text filter (SS-106)
  * scans it in the same request and records flags in the same batch; the text
  * is never changed or refused because of a finding.
  */
-export async function updatePageText(ctx: AccessContext, pageId: string, text: string): Promise<SavedPageView> {
+export async function updatePageText(ctx: AccessContext, pageId: string, text: string, options: PageTextOptions = {}): Promise<SavedPageView> {
   const resource = await loadPageResource(ctx.db, pageId);
   await authorize(ctx, "page.write", resource, { type: "page", id: pageId });
   if (typeof text !== "string" || text.length > maxPageTextLength) throw new InvalidInputError("text");
   if (resource === null) throw new Error("authorize() lets a missing page through");
+  const scribeFor = options.scribeFor;
+  if (scribeFor !== undefined && (typeof scribeFor !== "string" || scribeFor.length === 0 || scribeFor.length > 64)) throw new InvalidInputError("scribeFor");
+  const scribe = scribeFor === undefined ? null : await scribeCreditFor(ctx, resource, scribeFor);
   await authorizeFlagging(ctx, resource.book, resource.book.bookId);
 
   const found = scanStoryText(text);
@@ -84,7 +98,8 @@ export async function updatePageText(ctx: AccessContext, pageId: string, text: s
   // SS-88: the first words on the page credit whoever saves them (credits.ts).
   // "Empty" is decided with JavaScript's trim() on the text read here (SQLite's
   // trim() strips only spaces); the UPDATE checks the text is still that one.
-  const credit = text.trim() === "" ? null : await creditFor(ctx, resource.book.bookId, "writer");
+  // SS-72: in scribe mode the credit is the child's row, never the parent's.
+  const credit = text.trim() === "" ? null : (scribe ?? (await creditFor(ctx, resource.book.bookId, "writer")));
   const [old] = credit === null ? [] : await ctx.db.select({ text: page.text }).from(page).where(eq(page.id, pageId));
   const wasEmpty = old !== undefined && old.text.trim() === "";
   const writer =
@@ -197,6 +212,12 @@ export interface PageAbilities {
    * an invited co-author.
    */
   readonly characters: boolean;
+  /**
+   * May use voice typing here (SS-72): `page.dictate` (the people who may
+   * write the page, with VPC and `voice_input`). The speech endpoint also
+   * needs the `voice-to-text` flag and a signed speech vendor.
+   */
+  readonly dictate: boolean;
 }
 
 /**
@@ -218,5 +239,6 @@ export async function getPageAbilities(ctx: AccessContext, pageId: string): Prom
     characters:
       can(ctx.actor, "character.list", { type: "family", family: resource.book.family }) &&
       can(ctx.actor, "character.create", { type: "family", family: resource.book.family }),
+    dictate: can(ctx.actor, "page.dictate", resource),
   };
 }

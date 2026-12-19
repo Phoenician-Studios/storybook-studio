@@ -38,6 +38,8 @@ export const childDataActions: readonly Action[] = [
   "page.write",
   "page.illustrate",
   "page.reassignCredit",
+  "page.dictate",
+  "page.scribe",
   "suggestion.create",
   "suggestion.decide",
   "aiQuota.consume",

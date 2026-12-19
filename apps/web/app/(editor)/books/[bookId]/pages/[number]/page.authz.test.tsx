@@ -25,6 +25,9 @@ const paperDrawingUploadOpen = vi.fn();
 const paperDrawingUploadsOpen = vi.fn();
 const getAiLevelForPage = vi.fn();
 const getParentWritingHelpSource = vi.fn();
+const authorizeDictation = vi.fn();
+const getScribeOptions = vi.fn();
+const voiceTypingOpen = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: { synthetic: true }, signingSecret: "synthetic" };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
@@ -43,7 +46,11 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   paperDrawingUploadOpen: (...args: unknown[]) => paperDrawingUploadOpen(...args),
   getAiLevelForPage: (...args: unknown[]) => getAiLevelForPage(...args),
   getParentWritingHelpSource: (...args: unknown[]) => getParentWritingHelpSource(...args),
+  authorizeDictation: (...args: unknown[]) => authorizeDictation(...args),
+  getScribeOptions: (...args: unknown[]) => getScribeOptions(...args),
 }));
+// Whether voice typing is on for the family (SS-72): the voice-to-text flag and a signed speech vendor.
+vi.mock("@/lib/voice/server", () => ({ voiceTypingOpen: (...args: unknown[]) => voiceTypingOpen(...args) }));
 // Whether photo upload is on for the family (SS-74): the Images binding and the flag.
 vi.mock("@/lib/paperDrawing/server", () => ({ paperDrawingUploadsOpen }));
 // The picture state (SS-86): AI versions and signed URLs, each authorized by
@@ -103,7 +110,10 @@ function propsOf(html: string) {
 }
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, loadPageHistory, listCharacters, listPaperDrawings, paperDrawingUploadOpen, getAiLevelForPage, getParentWritingHelpSource]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, loadPageHistory, listCharacters, listPaperDrawings, paperDrawingUploadOpen, getAiLevelForPage, getParentWritingHelpSource, authorizeDictation, getScribeOptions, voiceTypingOpen]) fn.mockReset();
+  authorizeDictation.mockResolvedValue({ familyId: "fam-a", bookId: "book-a" });
+  getScribeOptions.mockResolvedValue({ available: false, children: [], creditedChild: null, lockedToOther: false });
+  voiceTypingOpen.mockResolvedValue(false);
   // Not a parent-mode book unless a test says so.
   getParentWritingHelpSource.mockRejectedValue(new InvalidInputError("bookMode"));
   listCharacters.mockResolvedValue([]);
@@ -391,6 +401,53 @@ describe("/books/[bookId]/pages/[number]", () => {
     });
     const props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
     expect(props.page.note).toBe("Meet Nell. The light goes dark");
+  });
+
+  it("allowed: voice typing (SS-72) for whoever may dictate here, once it is on for the book's family, checked as that child", async () => {
+    currentChild.mockResolvedValue(childA);
+    getChildProfile.mockResolvedValue({ ageBand: "5-8" });
+    getPageAbilities.mockResolvedValue({ write: true, illustrate: true, suggest: false, decideSuggestions: true, passTurn: true, dictate: true });
+    voiceTypingOpen.mockResolvedValue(true);
+    const props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(props.page.voiceTyping).toBe(true);
+    expect(authorizeDictation).toHaveBeenCalledWith({ db, actor: childA }, "page-0");
+    expect(voiceTypingOpen).toHaveBeenCalledWith("fam-a");
+    // Scribe mode is for parent sessions only: never asked for a child.
+    expect(getScribeOptions).not.toHaveBeenCalled();
+  });
+
+  it("denied: no voice typing without page.dictate (no voice_input consent, can't write), while it is off, or when the check is refused", async () => {
+    currentChild.mockResolvedValue(childA);
+    getChildProfile.mockResolvedValue({ ageBand: "5-8" });
+    getPageAbilities.mockResolvedValue({ write: true, illustrate: true, suggest: false, decideSuggestions: true, passTurn: true, dictate: false });
+    expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).page.voiceTyping).toBe(false);
+    expect(authorizeDictation).not.toHaveBeenCalled();
+    getPageAbilities.mockResolvedValue({ write: true, illustrate: true, suggest: false, decideSuggestions: true, passTurn: true, dictate: true });
+    voiceTypingOpen.mockResolvedValue(false);
+    expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).page.voiceTyping).toBe(false);
+    voiceTypingOpen.mockResolvedValue(true);
+    authorizeDictation.mockRejectedValue(new AccessDeniedError("consent_required"));
+    expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).page.voiceTyping).toBe(false);
+  });
+
+  it("allowed: scribe mode (SS-72) for the family's parent on a co-authored book, read as that parent", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getScribeOptions.mockResolvedValue({ available: true, children: [{ childProfileId: "child-a", nickname: "Kid A" }], creditedChild: null, lockedToOther: false });
+    const props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "2") })));
+    expect(getScribeOptions).toHaveBeenCalledWith({ db, actor: parentA }, "page-1");
+    expect(props.page.scribe).toEqual({ available: true, children: [{ childProfileId: "child-a", nickname: "Kid A" }], creditedChild: null, lockedToOther: false });
+  });
+
+  it("denied: no scribe mode where it doesn't apply, for a parent who can't write here, or another family", async () => {
+    currentParent.mockResolvedValue(parentA);
+    expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).page.scribe).toBeUndefined();
+    getPageAbilities.mockResolvedValue({ write: false, illustrate: true, suggest: false, decideSuggestions: true, passTurn: true });
+    getScribeOptions.mockClear();
+    expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).page.scribe).toBeUndefined();
+    expect(getScribeOptions).not.toHaveBeenCalled();
+    currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c" });
+    listPages.mockRejectedValue(new AccessDeniedError("outside_family"));
+    await expect(Page({ params: params("book-a", "1") })).rejects.toBeInstanceOf(NotFound);
   });
 
   it("denied: signed out reads nothing", async () => {
