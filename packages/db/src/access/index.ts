@@ -99,6 +99,24 @@ export {
   type DataExportPurgeResult,
 } from "./dataExport";
 export { deleteEmailContacts, EmailContactsNotConfiguredError, type EmailContactDeleter, type EmailContactPurgeResult } from "./emailContacts";
+export {
+  checkWaitlistLeaveLink,
+  confirmWaitlist,
+  joinWaitlist,
+  leaveWaitlist,
+  parseWaitlistConfig,
+  purgeWaitlist,
+  WaitlistBusyError,
+  waitlistConfirmPath,
+  waitlistEmail,
+  waitlistLeavePath,
+  WaitlistNotConfiguredError,
+  type ConfirmWaitlistResult,
+  type JoinWaitlistInput,
+  type JoinWaitlistOutcome,
+  type WaitlistConfig,
+  type WaitlistPurgeResult,
+} from "./waitlist";
 export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, updateBookTitle, type BookView, type NewBook, type SavedBookView } from "./books";
 export { getBookForReading, listReadAloudPages, type BookForReading } from "./bookReader";
 export { createOutlinePages, getPageAbilities, listPages, updatePageLayout, updatePageText, type PageAbilities, type PageTextOptions, type PageView, type SavedPageView } from "./pages";

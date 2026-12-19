@@ -9,6 +9,7 @@ import {
   purgeExpiredPrintFiles,
   purgeExpiredAiQuota,
   purgeExpiredSessions,
+  purgeWaitlist,
   purgeIdleAiVersions,
   purgePageVersions,
   purgeInactiveAccounts,
@@ -490,6 +491,22 @@ export const staffAuthRecordsRule: RetentionRule = {
 };
 
 /**
+ * The parent-only waitlist (SS-45), its own schedule (packages/policy
+ * waitlist.ts): addresses never confirmed after 7 days, confirmed ones after
+ * 24 months, and confirmation links past their 24 hours. Counts only in the
+ * log, never an address.
+ */
+export const waitlistRule: RetentionRule = {
+  name: "waitlist",
+  enforces: ["waitlist"],
+  async run(ctx) {
+    const r = await purgeWaitlist(accessFor(ctx));
+    ctx.log.log("info", "retention.waitlist", { ...r });
+    return { deleted: r.unconfirmed + r.expired };
+  },
+};
+
+/**
  * The deletion window (SS-115): files a deletion left in the queue past the
  * 7-day target alert (error level) every night until they're gone. The rows
  * themselves are deleted at once; this watches storage, the slow part.
@@ -531,6 +548,7 @@ export const retentionRules: readonly RetentionRule[] = [
   charactersRule,
   signInRecordsRule,
   staffAuthRecordsRule,
+  waitlistRule,
   aiQuotaWindowsRule,
   closedAccountsRule,
   bookRoomsRule,

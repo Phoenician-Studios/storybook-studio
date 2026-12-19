@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountDeletionGraceDays, accountDeletionKeeps, daysToMs, minimumWarningDays, parentRecordSchedule, retentionPeriods, retentionSchedule, staffAuthPeriods, staffRetentionSchedule } from "../src";
+import { accountDeletionGraceDays, accountDeletionKeeps, daysToMs, minimumWarningDays, parentRecordSchedule, retentionPeriods, retentionSchedule, waitlistPeriods, waitlistRetentionSchedule, staffAuthPeriods, staffRetentionSchedule } from "../src";
 
 // The written retention schedule (COPPA §312.10) shown in the direct notice
 // (SS-163). Interim periods, pending attorney review.
@@ -226,5 +226,41 @@ describe("deleting the whole account (SS-165)", () => {
 
   it("never hints at a hold on the parent dashboard, where this list is shown", () => {
     for (const k of accountDeletionKeeps) expect(`${k.data} ${k.keptFor} ${k.why}`, k.id).not.toMatch(/hold|report|NCMEC/i);
+  });
+});
+
+// SS-45: the parent-only waitlist. Parents' addresses, no child information,
+// so its own schedule. Interim, pending attorney review.
+describe("the waitlist schedule (SS-45)", () => {
+  it("has one row, with ids no other schedule uses, and never keeps an address indefinitely", () => {
+    const ids = waitlistRetentionSchedule.map((row) => row.id);
+    expect(ids).toEqual(["waitlist"]);
+    const others = [...retentionSchedule, ...staffRetentionSchedule, ...parentRecordSchedule].map((row) => row.id);
+    for (const id of ids) expect(others).not.toContain(id);
+    for (const row of waitlistRetentionSchedule) {
+      expect(`${row.keptFor} ${row.deletion}`).not.toMatch(/indefinite|forever|permanent/i);
+      expect(row.notEnforcedByJob).toBeUndefined();
+    }
+  });
+
+  it("says what the periods the code reads say: 24 hours, 7 days, 24 months", () => {
+    const [row] = waitlistRetentionSchedule;
+    expect(waitlistPeriods.confirmLinkHours).toBe(24);
+    expect(waitlistPeriods.unconfirmedDays).toBe(7);
+    expect(Math.round(waitlistPeriods.confirmedDays / (365 / 12))).toBe(24);
+    expect(row?.keptFor).toMatch(/at most 24 months after you confirmed/);
+    expect(row?.keptFor).toMatch(/never confirmed: 7 days/);
+    expect(row?.data).toMatch(/Never anything about your children/);
+  });
+
+  it("doesn't promise instant deletion everywhere: backups take up to 30 days", () => {
+    const [row] = waitlistRetentionSchedule;
+    expect(row?.deletion).toMatch(/Backups roll off within 30 days/);
+    expect(retentionPeriods.backupDays).toBe(30);
+  });
+
+  it("limits how many confirmation emails one address can be sent", () => {
+    expect(waitlistPeriods.maxConfirmationEmails).toBeGreaterThanOrEqual(2);
+    expect(waitlistPeriods.maxConfirmationEmails).toBeLessThanOrEqual(5);
   });
 });

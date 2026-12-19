@@ -36,6 +36,7 @@ import {
   consentRecord,
   contributor,
   emailContact,
+  waitlistEntry,
   family,
   grownUpUnlock,
   mediaDeletion,
@@ -379,6 +380,19 @@ describe("deleteFamilyAccount", () => {
     expect(mine?.deleteRequestedAt).toBeInstanceOf(Date);
     const [theirs] = await db.select().from(emailContact).where(eq(emailContact.email, other.email));
     expect(theirs?.deleteRequestedAt).toBeNull();
+  });
+
+  it("allowed: the parents leave the waitlist in the same batch (SS-45); another family's entry stays, and a hold keeps it", async () => {
+    const fam = await makeFamily("waitlist");
+    const other = await makeFamily("waitlist-other");
+    const held = await makeFamily("waitlist-held");
+    const at = new Date();
+    await db.insert(waitlistEntry).values([fam, other, held].map((f) => ({ email: f.email.toLowerCase(), adultAttestedAt: at, createdAt: at, confirmedAt: at, emailWindowStartedAt: at })));
+    await holdFamily(held.familyId, Date.now() + 2 * day);
+    expect((await deleteFamilyAccount(auth, db, media(), h(fam.cookie), { password })).status).toBe("deleted");
+    expect(await deleteFamilyAccount(auth, db, media(), h(held.cookie), { password })).toEqual({ status: "held" });
+    const left = (await db.select({ email: waitlistEntry.email }).from(waitlistEntry)).map((r) => r.email).sort();
+    expect(left).toEqual([other.email.toLowerCase(), held.email.toLowerCase()].sort());
   });
 
   it("legal hold: the Plunk contacts stay unmarked while the deletion is held, and are marked when it runs (SS-180)", async () => {

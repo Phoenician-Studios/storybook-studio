@@ -24,3 +24,4 @@ export { staffUser, staffAuthSession, staffAuthAccount, staffAuthVerification, s
 export { staffViewPage, staffViewSession } from "./staffView";
 export { character } from "./character";
 export { paperDrawing } from "./paperDrawing";
+export { waitlistEntry } from "./waitlist";

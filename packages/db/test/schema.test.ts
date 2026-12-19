@@ -59,6 +59,7 @@ const coreTables = [
   "paper_drawing",
   "staff_view_session",
   "staff_view_page",
+  "waitlist_entry",
 ];
 
 describe("migrations", () => {
@@ -173,6 +174,35 @@ describe("data minimization", () => {
     );
     expect(() => insert.run("c2", ids.family, "", now, now)).toThrow(/CHECK constraint failed/);
     expect(() => insert.run("c3", ids.family, "x".repeat(31), now, now)).toThrow(/CHECK constraint failed/);
+  });
+});
+
+describe("waitlist_entry (SS-45)", () => {
+  it("holds a grown-up's email, the attestation time and the opt-in state: nothing about a child, no name, no IP address", () => {
+    const db = migratedDb();
+    expect(columnsOf(db, "waitlist_entry").sort()).toEqual(
+      [
+        "id",
+        "email",
+        "adult_attested_at",
+        "created_at",
+        "confirmed_at",
+        "confirm_token_hash",
+        "confirm_expires_at",
+        "leave_token_hash",
+        "emails_sent",
+        "email_window_started_at",
+      ].sort(),
+    );
+  });
+
+  it("takes one row per lowercased address, and no row without the attestation time", () => {
+    const db = migratedDb();
+    const insert = db.prepare("INSERT INTO waitlist_entry (id, email, adult_attested_at, created_at, email_window_started_at) VALUES (?, ?, ?, ?, ?)");
+    insert.run("w1", "grown-up@example.test", now, now, now);
+    expect(() => insert.run("w2", "grown-up@example.test", now, now, now)).toThrow(/UNIQUE/);
+    expect(() => insert.run("w3", "Grown-Up2@example.test", now, now, now)).toThrow(/CHECK/);
+    expect(() => insert.run("w4", "grown-up4@example.test", null, now, now)).toThrow(/NOT NULL/);
   });
 });
 

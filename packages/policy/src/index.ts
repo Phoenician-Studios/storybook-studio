@@ -30,6 +30,7 @@ export {
   type RetentionRow,
 } from "./retention";
 export { staffAuthPeriods, staffRetentionSchedule } from "./staffRetention";
+export { waitlistPeriods, waitlistRetentionSchedule } from "./waitlist";
 export {
   isLegalHoldReasonCode,
   legalHoldMaximumDays,

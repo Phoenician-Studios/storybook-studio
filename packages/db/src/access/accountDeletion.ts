@@ -35,6 +35,7 @@ import { loadFamilyScope } from "./loaders";
 import type { MediaBucket } from "./media/context";
 import { dataExportDeletionStatements } from "./dataExport/store";
 import { emailContactDeletionStatement } from "./emailContacts";
+import { waitlistDeletionStatement } from "./waitlist/waitlist";
 import { purgeQueuedMedia, queueAssetMedia } from "./media/purge";
 import { nightlyLimit, retentionJobActorId } from "./retention/shared";
 
@@ -177,6 +178,8 @@ function accountDeletionStatements(db: Database, run: AccountDeletionRun, kids: 
     // marked here, before the parent rows, and deleted through Plunk's API by
     // the nightly `email-contacts` rule, with retries and an alert.
     emailContactDeletionStatement(db, familyId, guard, now),
+    // SS-45: a parent who deletes everything also leaves the waitlist.
+    waitlistDeletionStatement(db, familyId, guard),
     db
       .delete(authVerification)
       .where(
