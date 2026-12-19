@@ -1,6 +1,5 @@
 import { ageBands, aiLevels, childAvatars, defaultAiLevelByMode, getConsentStatus, getGrownUpPinStatus, listChildProfiles } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { avatarArt, ChildAvatar } from "@/components/children/ChildAvatar";
 import { GrownUpPinGate } from "@/components/grownUp/GrownUpPinGate";
@@ -8,6 +7,10 @@ import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { createChildProfileAction, setChildAiLevelAction } from "@/lib/children/actions";
 import { ageBandLabels, aiLevelLabels } from "@/lib/children/labels";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Notice } from "@/components/ui/Notice";
+import { TextLink } from "@/components/ui/TextLink";
 
 export const metadata: Metadata = { title: "Your children" };
 
@@ -69,19 +72,19 @@ export default async function ChildrenPage({
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
       <div className="flex flex-col gap-1.5">
-        <Link href="/family" className="self-start font-strong text-teal">
+        <TextLink href="/family" className="self-start">
           Back to your family
-        </Link>
+        </TextLink>
         <h1 className="text-[32px] font-semibold">Your children</h1>
       </div>
 
       {added ? (
-        <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
+        <Notice role="status" strong>
           Profile added.
-        </p>
+        </Notice>
       ) : null}
 
-      <section aria-labelledby="list-h" className="flex flex-col gap-3 rounded-card border border-line bg-white p-6">
+      <Card aria-labelledby="list-h">
         <h2 id="list-h" className="text-[22px] font-semibold">
           Children
         </h2>
@@ -90,7 +93,7 @@ export default async function ChildrenPage({
         ) : (
           <ul className="flex flex-col gap-3">
             {children.map((child) => (
-              <li key={child.id} className="flex items-center gap-3 rounded-card border border-line p-3">
+              <li key={child.id} className="flex items-center gap-3 rounded-card border-card border-line p-3">
                 <ChildAvatar avatar={child.avatar} />
                 <div>
                   <div className="text-lg font-strong">{child.nickname}</div>
@@ -103,10 +106,10 @@ export default async function ChildrenPage({
             ))}
           </ul>
         )}
-      </section>
+      </Card>
 
       {children.length > 0 ? (
-        <section id="ai" aria-labelledby="ai-h" className="flex flex-col gap-4 rounded-card border border-line bg-white p-6">
+        <Card id="ai" aria-labelledby="ai-h" gap={4}>
           <div className="flex flex-col gap-1.5">
             <h2 id="ai-h" className="text-[22px] font-semibold">
               AI help for each child
@@ -128,7 +131,7 @@ export default async function ChildrenPage({
           </p>
           <ul className="flex flex-col gap-3">
             {children.map((child) => (
-              <li key={child.id} className="flex flex-col gap-3 rounded-card border border-line p-4">
+              <Card as="li" key={child.id} padding="sm">
                 <div className="flex items-center gap-3">
                   <ChildAvatar avatar={child.avatar} size={48} />
                   <div>
@@ -143,7 +146,7 @@ export default async function ChildrenPage({
                     <input type="hidden" name="childProfileId" value={child.id} />
                     <fieldset className="flex flex-col gap-2">
                       <legend className="mb-1 font-strong">AI level for {child.nickname}</legend>
-                      <div className="flex flex-wrap gap-1 self-start rounded-card bg-[#f4eee3] p-1">
+                      <div className="flex flex-wrap gap-1 self-start rounded-card bg-line p-1">
                         {aiLevels.map((level) => (
                           <label key={level} className={segment}>
                             <input
@@ -159,21 +162,21 @@ export default async function ChildrenPage({
                         ))}
                       </div>
                     </fieldset>
-                    <p className="rounded-card bg-teal-soft px-4 py-3 leading-relaxed">
+                    <Notice tone="info">
                       <span className="font-strong">Now: {aiLevelLabels[child.aiLevel].name}.</span>{" "}
                       {aiLevelLabels[child.aiLevel].description}
-                    </p>
-                    <button type="submit" className={`min-h-control self-start rounded-control bg-teal px-5 font-strong text-white ${focus}`}>
+                    </Notice>
+                    <Button type="submit" variant="secondary" className="self-start">
                       Save AI level for {child.nickname}
-                    </button>
+                    </Button>
                   </form>
                 ) : (
-                  <p className="rounded-card bg-teal-soft px-4 py-3 leading-relaxed">
+                  <Notice tone="info">
                     <span className="font-strong">AI level: {aiLevelLabels[child.aiLevel].name}.</span>{" "}
                     {aiLevelLabels[child.aiLevel].description}
-                  </p>
+                  </Notice>
                 )}
-              </li>
+              </Card>
             ))}
           </ul>
           {pin.unlocked ? null : (
@@ -187,14 +190,14 @@ export default async function ChildrenPage({
               </div>
             ))}
           </dl>
-          <Link href="/settings/privacy" className="self-start font-strong text-teal">
+          <TextLink href="/settings/privacy" className="self-start">
             See each child’s AI help log
-          </Link>
-        </section>
+          </TextLink>
+        </Card>
       ) : null}
 
       {status.vpc ? (
-        <section id="add" aria-labelledby="add-h" className="flex flex-col gap-4 rounded-card border border-line bg-white p-6">
+        <Card id="add" aria-labelledby="add-h" gap={4}>
           <div className="flex flex-col gap-1.5">
             <h2 id="add-h" className="text-[22px] font-semibold">
               Add a child
@@ -315,26 +318,26 @@ export default async function ChildrenPage({
               </div>
             </fieldset>
 
-            <button type="submit" className={`min-h-control self-start rounded-control bg-teal px-5 font-strong text-white ${focus}`}>
+            <Button type="submit" className="self-start">
               Add child
-            </button>
+            </Button>
           </form>
           ) : (
             <GrownUpPinGate id="add-pin" status={pin} next="/family/children" purpose="add a child" error={pinError} />
           )}
-        </section>
+        </Card>
       ) : (
-        <section aria-labelledby="consent-h" className="flex flex-col gap-2 rounded-card border-card border-line bg-white p-5">
+        <Card aria-labelledby="consent-h" gap={2} padding="md">
           <h2 id="consent-h" className="text-lg font-semibold">
             Give consent first
           </h2>
           <p className="leading-relaxed text-ink-muted">
             You can add your children once you’ve read our notice to parents and given your consent.
           </p>
-          <Link href="/consent" className="self-start font-strong text-teal">
+          <TextLink href="/consent" className="self-start">
             Read the notice
-          </Link>
-        </section>
+          </TextLink>
+        </Card>
       )}
     </main>
   );

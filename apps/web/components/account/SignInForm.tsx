@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { postAuth } from "./authApi";
 import { Field, FormError, PrimaryButton } from "./fields";
 import { Turnstile } from "./Turnstile";
+import { TextLink } from "@/components/ui/TextLink";
 
 // Parent sign-in (SS-60). An unconfirmed email is refused on the server, and
 // a fresh confirmation link is sent.
@@ -50,7 +50,7 @@ export function SignInForm({ siteKey }: { readonly siteKey: string }) {
       <FormError message={error} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink-muted">
-          New here? <Link href="/sign-up" className="font-strong text-teal underline">Set up your family</Link>
+          New here? <TextLink href="/sign-up" className="underline">Set up your family</TextLink>
         </p>
         <PrimaryButton disabled={busy}>{busy ? "Signing in…" : "Sign in"}</PrimaryButton>
       </div>

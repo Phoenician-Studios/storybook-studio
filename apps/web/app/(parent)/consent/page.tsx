@@ -1,6 +1,5 @@
 import { getConsentStatus, getGrownUpPinStatus } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AccountShell } from "@/components/account/AccountShell";
 import { PrimaryButton } from "@/components/account/fields";
@@ -13,6 +12,9 @@ import { getBindings } from "@/lib/bindings";
 import { grantParentalConsent } from "@/lib/consent/actions";
 import { directNotice } from "@/lib/consent/notice";
 import { methodLabels, vpcVerifierFor } from "@/lib/consent/verifiers";
+import { Card } from "@/components/ui/Card";
+import { Notice } from "@/components/ui/Notice";
+import { TextLink } from "@/components/ui/TextLink";
 
 export const metadata: Metadata = { title: "Verify you’re a parent" };
 
@@ -58,32 +60,33 @@ export default async function ConsentPage({
         </div>
 
         {current && status.vpc ? (
-          <section role="status" className="flex flex-col gap-2 rounded-card border border-line bg-white p-5">
+          <Card role="status" gap={2} padding="md">
             <p className="font-strong">Consent recorded</p>
             <p className="text-ink-muted">
               {methodLabels[status.vpc.method]} · {status.vpc.recordedAt.toLocaleDateString("en-US", { dateStyle: "medium" })}
             </p>
             <div className="flex flex-wrap gap-4">
-              <Link href="/family" className="font-strong text-teal">
+              <TextLink href="/family">
                 Go to your family
-              </Link>
-              <Link href="/settings/consent" className="font-strong text-teal">
+              </TextLink>
+              <TextLink href="/settings/consent">
                 View consent record
-              </Link>
+              </TextLink>
             </div>
-          </section>
+          </Card>
         ) : (
           <>
             {status.vpc ? (
-              <p role="status" className="rounded-card border border-line bg-white p-4 leading-relaxed">
+              <Notice role="status">
                 Our notice has changed since you last agreed. Please read it and confirm again.
-              </p>
+              </Notice>
             ) : null}
             <DirectNotice notice={directNotice} headingId="notice-h" />
             {verifier && !pin.unlocked ? (
               <GrownUpPinGate status={pin} next="/consent" purpose="give your consent" error={pinError} />
             ) : verifier ? (
-              <form action={grantParentalConsent} className="flex flex-col gap-4 rounded-card border-card border-line bg-white p-6">
+              <Card as="div">
+              <form action={grantParentalConsent} className="flex flex-col gap-4">
                 <input type="hidden" name="noticeVersion" value={directNotice.version} />
                 <VerifyFields method={verifier.method} />
                 <label className="flex min-h-control items-start gap-3 font-strong">
@@ -98,11 +101,12 @@ export default async function ConsentPage({
                   <PrimaryButton>Give consent</PrimaryButton>
                 </div>
               </form>
+              </Card>
             ) : (
-              <p role="status" className="rounded-card border border-line bg-white p-5 leading-relaxed text-ink-muted">
+              <Notice role="status">
                 Parent verification isn’t available yet, so we can’t set up your child’s space. Your own account is ready,
                 and nothing about your child has been collected.
-              </p>
+              </Notice>
             )}
           </>
         )}

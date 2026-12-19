@@ -1,5 +1,7 @@
 import type { TrimId } from "@storybook-studio/book-layout";
 import { approveBookAction, sendForApprovalAction } from "@/lib/preview/approvalActions";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 
 // The "Grown-up approval" panel on the parent's print checks (SS-96; Preview
 // board, "Grown-up approval"). Shown only once the grown-up PIN is open on
@@ -40,7 +42,7 @@ interface ApprovalPanelProps {
 
 export function ApprovalPanel({ bookId, status, trim, explicitTrim, ready, printedPages, error }: ApprovalPanelProps) {
   return (
-    <section aria-labelledby="approval-h" className="flex flex-col gap-3 rounded-card border-card border-line bg-white p-6">
+    <Card aria-labelledby="approval-h">
       <div className="flex items-center gap-2.5">
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="text-teal" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
@@ -57,7 +59,7 @@ export function ApprovalPanel({ bookId, status, trim, explicitTrim, ready, print
         {error ?? ""}
       </p>
       <StatusBody bookId={bookId} status={status} trim={trim} explicitTrim={explicitTrim} ready={ready} printedPages={printedPages} />
-    </section>
+    </Card>
   );
 }
 
@@ -77,9 +79,9 @@ function StatusBody({ bookId, status, trim, explicitTrim, ready, printedPages }:
         <input type="hidden" name="bookId" value={bookId} />
         <input type="hidden" name="from" value="preview" />
         {explicitTrim ? <input type="hidden" name="trim" value={explicitTrim} /> : null}
-        <button type="submit" className="min-h-control self-start rounded-control border-card border-ink bg-white px-5 font-strong text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus">
+        <Button type="submit" variant="secondary" className="self-start">
           Send for approval
-        </button>
+        </Button>
       </form>
     );
   }
@@ -94,9 +96,9 @@ function StatusBody({ bookId, status, trim, explicitTrim, ready, printedPages }:
         <input type="checkbox" name="looked" value="yes" required className="mt-0.5 size-5 flex-none accent-teal" />
         I’ve looked through all {printedPages} pages
       </label>
-      <button type="submit" className="min-h-control self-start rounded-control bg-teal px-5 font-strong text-white hover:bg-teal-dark focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus">
+      <Button type="submit" className="self-start">
         Approve for print
-      </button>
+      </Button>
     </form>
   );
 }

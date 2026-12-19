@@ -17,6 +17,17 @@
   --color-marigold: #f4b23e;
   --color-error: #b8432a;
   --color-success: #2e7d4f;
+  /* Semantic colours (SS-186). Danger is for destructive actions and what they
+     will remove: the filled button (white on it is 6.5:1), its darker hover
+     and heading colour, and a soft ground for notices. Warning is for things
+     to look at before going on; it is its own amber so marigold stays the mark
+     of the child's own work. `error` above stays the colour of form messages.
+     The input border is `--color-field`, which each skin sets (docs/skins.md). */
+  --color-danger: #b3261e;
+  --color-danger-dark: #8c1d18;
+  --color-danger-soft: #fbe9e7;
+  --color-warning: #8a5a00;
+  --color-warning-soft: #fff1d6;
 
   /* Editor: kid ground, art colors, and fonts self-hosted from npm
      (@fontsource), loaded by app/(editor)/layout.tsx. */

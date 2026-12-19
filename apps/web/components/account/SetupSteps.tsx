@@ -30,7 +30,7 @@ export function SetupSteps({ current }: { readonly current: number }) {
           );
         })}
       </ol>
-      <p className="mt-4 rounded-card border border-line bg-white p-3.5 text-sm leading-relaxed text-ink-muted">
+      <p className="mt-4 rounded-card border-card border-line bg-white p-3.5 text-sm leading-relaxed text-ink-muted">
         Nothing about your child is collected until step 5, after your consent is recorded.
       </p>
     </nav>

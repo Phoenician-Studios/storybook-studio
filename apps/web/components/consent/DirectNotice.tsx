@@ -1,12 +1,13 @@
 import { RetentionTable } from "@/components/privacy/RetentionTable";
 import type { DirectNotice as Notice } from "@/lib/consent/notice";
+import { Card } from "@/components/ui/Card";
 
 // The direct notice to parents (SS-61), shown in full before consent. Plain
 // server-rendered text: no script, nothing third party.
 
 export function DirectNotice({ notice, headingId }: { readonly notice: Notice; readonly headingId: string }) {
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-4 rounded-card border border-line bg-white p-6">
+    <Card aria-labelledby={headingId} gap={4}>
       <div className="flex flex-col gap-2">
         {notice.draft ? (
           <p className="self-start rounded-full border border-line bg-paper px-3 py-1 text-[13px] font-strong text-ink">
@@ -30,6 +31,6 @@ export function DirectNotice({ notice, headingId }: { readonly notice: Notice; r
         </div>
       ))}
       <p className="text-[13px] text-ink-muted">Notice version: {notice.version}</p>
-    </section>
+    </Card>
   );
 }
