@@ -127,6 +127,28 @@ describe("ReadBackButton (SS-78)", () => {
   });
 });
 
+describe("ReadBackButton with a viewer's words (SS-102)", () => {
+  const words = { hear: "Hear page 4", reading: "Reading page 4…", needsWords: "This page has no words to read.", unavailable: "Synthetic unavailable words." };
+
+  it("uses the words it is given, and sends no editor save first when told nothing is edited", async () => {
+    const fetchAudio = vi.fn(async () => audio);
+    render(<ReadBackButton pageId="page-4" label={label} fetchAudio={fetchAudio} createPlayer={createPlayer} words={words} flushFirst={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Hear page 4" }));
+    expect(await screen.findByText("Reading page 4…")).toBeTruthy();
+    expect(flushPendingSaves).not.toHaveBeenCalled();
+    expect(fetchAudio).toHaveBeenCalledWith("page-4");
+    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
+  });
+
+  it("says its own words when the voice isn't available", async () => {
+    const fetchAudio = vi.fn(async (): Promise<ReadBackResult> => ({ ok: false, reason: "unavailable" }));
+    render(<ReadBackButton pageId="page-4" label={label} fetchAudio={fetchAudio} createPlayer={createPlayer} words={words} flushFirst={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Hear page 4" }));
+    expect(await screen.findByText("Synthetic unavailable words.")).toBeTruthy();
+    expect(players).toHaveLength(0);
+  });
+});
+
 describe("postReadBack", () => {
   it("posts to our own endpoint with no body and reads audio or the refusal", async () => {
     const fetchMock = vi.fn(async () => new Response(new Uint8Array([0xff, 0xfb]), { headers: { "content-type": "audio/mpeg" } }));

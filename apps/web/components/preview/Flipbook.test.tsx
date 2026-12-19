@@ -13,10 +13,10 @@ const label = { text: "AI helper", kidText: "A computer helped with this." };
 
 function book(): FlipbookPageView[] {
   const pages: FlipbookPageView[] = [
-    { number: 1, kind: "story", layout: "picture_top", part: "whole", text: "Synthetic page one.", imageUrl: "/media/one", aiLabel: null },
-    { number: 2, kind: "story", layout: "spread", part: "left", text: "", imageUrl: "/media/spread", aiLabel: label },
-    { number: 3, kind: "story", layout: "spread", part: "right", text: "", imageUrl: "/media/spread", aiLabel: label },
-    { number: 4, kind: "story", layout: "text_only", part: "whole", text: "Synthetic page four.", imageUrl: null, aiLabel: null },
+    { number: 1, kind: "story", pageId: "page-1", layout: "picture_top", part: "whole", text: "Synthetic page one.", imageUrl: "/media/one", aiLabel: null },
+    { number: 2, kind: "story", pageId: "page-2", layout: "spread", part: "left", text: "", imageUrl: "/media/spread", aiLabel: label },
+    { number: 3, kind: "story", pageId: "page-2", layout: "spread", part: "right", text: "", imageUrl: "/media/spread", aiLabel: label },
+    { number: 4, kind: "story", pageId: "page-3", layout: "text_only", part: "whole", text: "Synthetic page four.", imageUrl: null, aiLabel: null },
   ];
   for (let n = 5; n <= 22; n++) pages.push({ number: n, kind: "blank" });
   pages.push({ number: 23, kind: "keepsake", keepsake: "about_the_author", content: { kind: "about_the_author", heading: "About the Author", lines: ["Synthetic Kid made this book at age 5 to 8."] } });
@@ -171,5 +171,65 @@ describe("Flipbook", () => {
       expect(button.className).toContain("h-[52px]");
       expect(button.className).toContain("w-[52px]");
     }
+  });
+
+  describe("one page at a time on a narrow screen (SS-102)", () => {
+    /** A ResizeObserver that reports `width` once, as the browser does when it starts observing. */
+    function mockWidth(width: number) {
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(private readonly callback: (entries: { contentRect: { width: number } }[]) => void) {}
+          observe() {
+            this.callback([{ contentRect: { width } }]);
+          }
+          disconnect() {}
+        },
+      );
+    }
+
+    it("shows each page alone, big enough to read, and turns one page at a time with the buttons and the keys", () => {
+      mockWidth(360);
+      const onShown = vi.fn();
+      render(<Flipbook trim="hardcover_8_5x8_5" pages={book()} pageWidthPx={440} singlePageBelowPx={560} onShownPagesChange={onShown} />);
+      expect(shownPages()).toEqual([1]);
+      // The one page uses the whole width, not half of it.
+      expect(screen.getByTestId("flipbook-page").style.width).toBe("360px");
+      fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+      expect(shownPages()).toEqual([2]);
+      expect(screen.getByRole("status").textContent).toBe("Page 2 of 24");
+      fireEvent.keyDown(screen.getByRole("region"), { key: "ArrowRight" });
+      expect(shownPages()).toEqual([3]);
+      fireEvent.keyDown(screen.getByRole("region"), { key: "End" });
+      expect(shownPages()).toEqual([24]);
+      expect((screen.getByRole("button", { name: "Next page" }) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.keyDown(screen.getByRole("region"), { key: "Home" });
+      expect(shownPages()).toEqual([1]);
+      expect(onShown.mock.calls.map(([numbers]) => numbers)).toEqual([[1], [2], [3], [24], [1]]);
+    });
+
+    it("never plays the 3D turn in one-page mode, even when motion is allowed", () => {
+      mockMotion(false);
+      mockWidth(360);
+      render(<Flipbook trim="hardcover_8_5x8_5" pages={book()} singlePageBelowPx={560} />);
+      fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+      expect(screen.queryByTestId("turning-page")).toBeNull();
+      expect(shownPages()).toEqual([2]);
+    });
+
+    it("shows two pages side by side when there is room, and tells the viewer which pages are open", () => {
+      mockWidth(900);
+      const onShown = vi.fn();
+      render(<Flipbook trim="hardcover_8_5x8_5" pages={book()} singlePageBelowPx={560} onShownPagesChange={onShown} />);
+      fireEvent.click(screen.getByRole("button", { name: "Next pages" }));
+      expect(shownPages()).toEqual([2, 3]);
+      expect(onShown).toHaveBeenLastCalledWith([2, 3]);
+    });
+
+    it("keeps the preflight view two pages wide", () => {
+      mockWidth(360);
+      render(<Flipbook trim="hardcover_8_5x8_5" pages={book()} preflight singlePageBelowPx={560} />);
+      expect(screen.getByRole("button", { name: "Next pages" })).toBeTruthy();
+    });
   });
 });

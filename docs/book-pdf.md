@@ -56,4 +56,4 @@ Pictures are embedded as stored; they aren't downscaled yet.
 - **Smaller files.** Pictures go in at their stored resolution (300 DPI drawings). Downscaling for screens would need image processing in the Worker.
 - **Other formats.** The screen PDF uses the square hardcover's trim; the softcover's 8 × 8 in isn't offered.
 - **A provenance manifest (C2PA)** for AI pictures is an open item for print too (interim legal position SS-117); the visible labels are in place.
-- **The flipbook and the family bookshelf** don't link to the PDF yet; it's on the parent's print checks only.
+- **The flipbook, the web flipbook viewer (SS-102) and the family bookshelf** don't link to the PDF; it's on the parent's print checks only.

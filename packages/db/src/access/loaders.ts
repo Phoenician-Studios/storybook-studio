@@ -137,6 +137,32 @@ export async function loadPageResource(db: Database, pageId: string): Promise<Pa
   };
 }
 
+/**
+ * Every page of a book as a policy resource, in page order: one read of the
+ * book, its pages and its credited contributors (the web flipbook viewer,
+ * SS-102, asks about each page). Null for a missing book.
+ */
+export async function loadBookPageResources(db: Database, bookId: string): Promise<PageResource[] | null> {
+  const bookResource = await loadBookResource(db, bookId);
+  if (!bookResource) return null;
+  const rows = await db
+    .select({ id: page.id, writer: page.writerContributorId, illustrator: page.illustratorContributorId })
+    .from(page)
+    .where(eq(page.bookId, bookId))
+    .orderBy(asc(page.position));
+  const people = await db
+    .select({ id: contributor.id, parentUserId: contributor.parentUserId, childProfileId: contributor.childProfileId })
+    .from(contributor)
+    .where(eq(contributor.bookId, bookId));
+  const byId = new Map(people.map((row) => [row.id, personRef(row)]));
+  return rows.map((row) => ({
+    type: "page",
+    book: bookResource,
+    pageId: row.id,
+    credits: dedupe([row.writer, row.illustrator].map((id) => (id === null ? null : (byId.get(id) ?? null))).filter((p): p is PersonRef => p !== null)),
+  }));
+}
+
 /** The asset as the policy sees it (with its book, if any, and its creator), or null. */
 export async function loadAssetResource(db: Database, assetId: string): Promise<AssetResource | null> {
   const [row] = await db

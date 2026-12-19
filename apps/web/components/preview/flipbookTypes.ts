@@ -12,6 +12,8 @@ export type FlipbookPageView =
   | {
       readonly number: number;
       readonly kind: "story";
+      /** The story page this printed page shows (both halves of a spread name the same one). */
+      readonly pageId: string;
       readonly layout: LayoutId;
       /** All of the page, or one half of a spread. */
       readonly part: "whole" | "left" | "right";

@@ -76,6 +76,18 @@ export default async function BookFlipbookPage({
           </section>
         )}
         {view.storyPages === 0 ? null : <SendForApproval bookId={bookId} status={status} justSent={query.sent === "1"} failed={query.sendError !== undefined} />}
+        {view.storyPages > 0 && (status === "approved" || status === "printed") ? (
+          // The web flipbook viewer (SS-102): approved books only.
+          <Link
+            href={`/books/${encodeURIComponent(bookId)}/read`}
+            className="inline-flex min-h-14 items-center gap-2 self-start rounded-2xl bg-teal px-5 text-[18px] font-bold text-white"
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5zM12 6v13" />
+            </svg>
+            Read the book
+          </Link>
+        ) : null}
       </main>
     </div>
   );
