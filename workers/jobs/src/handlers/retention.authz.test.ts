@@ -533,7 +533,32 @@ describe("retention sweep: the SS-115 schedule rules", () => {
     expect(sessions).toEqual([{ id: "ssess-live" }]);
     const events = (await db.prepare("SELECT id FROM staff_auth_event WHERE id IN ('sev-old', 'sev-new')").bind().all()).results;
     expect(events).toEqual([{ id: "sev-new" }]);
-    expect(staffAuthRecordsRule.enforces).toEqual(["staff_accounts", "staff_sessions", "staff_sign_in_audit"]);
+    expect(staffAuthRecordsRule.enforces).toEqual(["staff_accounts", "staff_sessions", "staff_sign_in_audit", "staff_view_trail"]);
+  });
+
+  // SS-190: the god view trail, in the same rule: views whose staff session
+  // ended are closed, and views that ended over a year ago go with their pages.
+  it("the staff auth records rule closes orphaned god views and deletes year-old ones", async () => {
+    const now = Date.now();
+    const view = (id: string, session: string, ended: number | null) =>
+      exec(
+        "INSERT INTO staff_view_session (id, staff_user_id, staff_handle, staff_session_id, family_id, parent_user_id, reason, token_hash, started_at, ended_at, end_reason) VALUES (?, 'staff-r1', 'staff-r1', ?, 'fam-x', 'parent-x', 'synthetic support ticket', ?, ?, ?, ?)",
+        id, session, ended === null ? `hash-${id}` : null, now - 400 * day, ended, ended === null ? null : "exit",
+      );
+    await view("view-old", "ssess-gone", now - 366 * day);
+    await view("view-recent", "ssess-gone", now - 10 * day);
+    await view("view-orphan", "ssess-gone", null);
+    await view("view-live", "ssess-live", null);
+    await exec("INSERT INTO staff_view_page (id, view_id, path, viewed_at) VALUES ('svp-old', 'view-old', '/family', ?)", now - 366 * day);
+    const log = memoryLogger();
+    await createRetentionHandler([staffAuthRecordsRule])(job, { env: env(), log, attempt: 1 });
+    const rows = (await db.prepare("SELECT id, end_reason, token_hash FROM staff_view_session ORDER BY id").bind().all()).results;
+    expect(rows).toEqual([
+      { id: "view-live", end_reason: null, token_hash: "hash-view-live" },
+      { id: "view-orphan", end_reason: "staff_session_ended", token_hash: null },
+      { id: "view-recent", end_reason: "exit", token_hash: null },
+    ]);
+    expect((await db.prepare("SELECT id FROM staff_view_page").bind().all()).results).toEqual([]);
   });
 
   it("the deletion window alerts on files queued past the 7-day target", async () => {

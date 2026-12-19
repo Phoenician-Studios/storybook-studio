@@ -43,6 +43,13 @@ export const childB: ChildActor = { kind: "child", childProfileId: "child-b", fa
 
 export const admin: AdminActor = { kind: "admin", staffId: "staff-1" };
 
+/** Staff member staff-1 viewing the app as parentA (SS-190, the god view). */
+export const staffViewParentA: ParentActor = { ...parentA, staffView: { staffId: "staff-1", viewId: "view-1" } };
+/** The same view with a grown-up PIN flag that must never count. */
+export const staffViewParentAWithPin: ParentActor = { ...staffViewParentA, grownUpPinVerified: true };
+/** Staff member staff-1 viewing childA's kid screens (SS-190). */
+export const staffViewChildA: ChildActor = { ...childA, staffView: { staffId: "staff-1", viewId: "view-2" } };
+
 export const familyA: FamilyResource = { type: "family", family: famA };
 export const familyANoConsent: FamilyResource = { type: "family", family: famANoConsent };
 
@@ -196,6 +203,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "staffReview.viewContext": bookA,
   "staffReview.decide": bookA,
   "staffArea.enter": staffQueue,
+  "staffView.start": familyA,
   "printJob.render": bookA,
   "database.backup": database,
   "media.purge": database,

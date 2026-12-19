@@ -32,6 +32,14 @@ export const staffAuthPeriods = {
    * enough to investigate misuse of the staff tools found months later.
    */
   auditEventDays: 365,
+  /**
+   * The god view trail (SS-190): who viewed which family as whom, why, when
+   * and which pages. Kept this long after the view ended, like the sign-in
+   * trail, then deleted.
+   */
+  staffViewTrailDays: 365,
+  /** Most pages one view records; the rest of a runaway view isn't stored. */
+  staffViewMaxPages: 2000,
   /** Failed password or second-factor attempts per staff account within the window before sign-in locks. */
   maxFailedAttempts: 5,
   /** The lockout window, in minutes. */
@@ -57,5 +65,12 @@ export const staffRetentionSchedule: readonly RetentionRow[] = [
     data: "Staff sign-in audit events: sign-in, sign-out, failed attempts, lockouts and account changes (handle, kind, time; no IP address, password or code)",
     keptFor: "1 year",
     deletion: "Deleted automatically each night once older than 1 year, also after the account is removed",
+  },
+  {
+    id: "staff_view_trail",
+    data: "The god view trail (SS-190): which staff handle viewed which family as its parent or a child, the reason they gave, when the view started and ended, and the paths of the pages viewed (no page content)",
+    keptFor: "1 year after the view ended",
+    deletion:
+      "Deleted automatically each night once the view ended more than 1 year ago; a view whose staff session ended without Exit is closed by the same sweep",
   },
 ];

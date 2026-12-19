@@ -57,6 +57,8 @@ const coreTables = [
   "email_contact",
   "character",
   "paper_drawing",
+  "staff_view_session",
+  "staff_view_page",
 ];
 
 describe("migrations", () => {

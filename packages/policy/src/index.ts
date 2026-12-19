@@ -1,9 +1,9 @@
 // The shared authorization layer: can(actor, action, resource).
 // Pure functions only. Data-access modules in packages/db load the resource
 // attributes, call `decide`, and log denials to audit_log.
-export type { Actor, AdminActor, ChildActor, ParentActor, SystemActor } from "./actors";
+export type { Actor, AdminActor, ChildActor, ParentActor, StaffViewMark, SystemActor } from "./actors";
 export { actions, isAction, type Action, type ActionResourceMap, type ResourceFor } from "./actions";
-export { can, childDataActions, decide, systemJobActions } from "./can";
+export { can, childDataActions, decide, isStaffView, staffViewActions, systemJobActions } from "./can";
 export {
   disclosures,
   isSeparateConsentPurpose,

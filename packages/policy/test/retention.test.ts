@@ -154,6 +154,8 @@ describe("the staff retention schedule (SS-171)", () => {
     expect(byId.get("staff_accounts")?.deletion).toMatch(new RegExp(`${staffAuthPeriods.inactiveAccountDays} days after`));
     expect(byId.get("staff_sign_in_audit")?.keptFor).toBe("1 year");
     expect(staffAuthPeriods.auditEventDays).toBe(365);
+    expect(byId.get("staff_view_trail")?.keptFor).toBe("1 year after the view ended");
+    expect(staffAuthPeriods.staffViewTrailDays).toBe(365);
   });
 
   it("never stores an IP address, password or code in the audit trail", () => {

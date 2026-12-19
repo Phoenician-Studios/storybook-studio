@@ -194,6 +194,15 @@ export {
 } from "./auth";
 export * from "./staffAuth";
 export {
+  endStaffView,
+  findStaffViewTarget,
+  recordStaffViewPage,
+  resolveStaffView,
+  startStaffView,
+  type StaffView,
+  type StaffViewTarget,
+} from "./staffView";
+export {
   aiQuotaLimits,
   aiQuotaWindowMs,
   aiQuotaWindowStart,

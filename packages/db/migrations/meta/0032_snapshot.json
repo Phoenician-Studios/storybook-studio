@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b7c89316-08dc-49fe-8643-de40e052eeb2",
+  "id": "b960ecd3-0971-4b33-ac70-1b775b66b537",
   "prevId": "28435bc5-4876-4c80-a0e8-0dc147d9fb02",
   "tables": {
     "account_deletion": {
@@ -493,7 +493,7 @@
       "checkConstraints": {
         "ai_use_log_feature_check": {
           "name": "ai_use_log_feature_check",
-          "value": "\"ai_use_log\".\"feature\" in ('story_coach', 'word_helper', 'read_aloud', 'magic_polish', 'parent_writing_help', 'voice_to_text')"
+          "value": "\"ai_use_log\".\"feature\" in ('story_coach', 'word_helper', 'read_aloud', 'magic_polish', 'parent_writing_help')"
         },
         "ai_use_log_actor_type_check": {
           "name": "ai_use_log_actor_type_check",
@@ -2355,7 +2355,7 @@
       "checkConstraints": {
         "consent_record_purpose_check": {
           "name": "consent_record_purpose_check",
-          "value": "\"consent_record\".\"purpose\" in ('vpc', 'ai_features', 'narration', 'voice_input', 'gallery', 'co_authors', 'share_links', 'analytics')"
+          "value": "\"consent_record\".\"purpose\" in ('vpc', 'ai_features', 'narration', 'gallery', 'co_authors', 'share_links', 'analytics')"
         },
         "consent_record_action_check": {
           "name": "consent_record_action_check",
@@ -5640,6 +5640,200 @@
         }
       }
     },
+    "staff_view_page": {
+      "name": "staff_view_page",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "view_id": {
+          "name": "view_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "path": {
+          "name": "path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "viewed_at": {
+          "name": "viewed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "staff_view_page_view_idx": {
+          "name": "staff_view_page_view_idx",
+          "columns": [
+            "view_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "staff_view_page_view_id_staff_view_session_id_fk": {
+          "name": "staff_view_page_view_id_staff_view_session_id_fk",
+          "tableFrom": "staff_view_page",
+          "tableTo": "staff_view_session",
+          "columnsFrom": [
+            "view_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "staff_view_page_path_check": {
+          "name": "staff_view_page_path_check",
+          "value": "length(\"staff_view_page\".\"path\") BETWEEN 1 AND 300 AND substr(\"staff_view_page\".\"path\", 1, 1) = '/'"
+        }
+      }
+    },
+    "staff_view_session": {
+      "name": "staff_view_session",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "staff_user_id": {
+          "name": "staff_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "staff_handle": {
+          "name": "staff_handle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "staff_session_id": {
+          "name": "staff_session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "parent_user_id": {
+          "name": "parent_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "child_profile_id": {
+          "name": "child_profile_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "end_reason": {
+          "name": "end_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "staff_view_session_token_hash_unique": {
+          "name": "staff_view_session_token_hash_unique",
+          "columns": [
+            "token_hash"
+          ],
+          "isUnique": true
+        },
+        "staff_view_session_staff_session_idx": {
+          "name": "staff_view_session_staff_session_idx",
+          "columns": [
+            "staff_session_id"
+          ],
+          "isUnique": false
+        },
+        "staff_view_session_ended_idx": {
+          "name": "staff_view_session_ended_idx",
+          "columns": [
+            "ended_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "staff_view_session_end_reason_check": {
+          "name": "staff_view_session_end_reason_check",
+          "value": "\"staff_view_session\".\"end_reason\" in ('exit', 'replaced', 'staff_session_ended')"
+        },
+        "staff_view_session_reason_check": {
+          "name": "staff_view_session_reason_check",
+          "value": "length(\"staff_view_session\".\"reason\") BETWEEN 10 AND 500"
+        },
+        "staff_view_session_state_check": {
+          "name": "staff_view_session_state_check",
+          "value": "(\"staff_view_session\".\"ended_at\" IS NULL AND \"staff_view_session\".\"end_reason\" IS NULL AND \"staff_view_session\".\"token_hash\" IS NOT NULL) OR (\"staff_view_session\".\"ended_at\" IS NOT NULL AND \"staff_view_session\".\"end_reason\" IS NOT NULL AND \"staff_view_session\".\"token_hash\" IS NULL)"
+        }
+      }
+    },
     "story_plan": {
       "name": "story_plan",
       "columns": {
@@ -5982,122 +6176,6 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
-    },
-    "voice_quota_window": {
-      "name": "voice_quota_window",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "family_id": {
-          "name": "family_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "child_profile_id": {
-          "name": "child_profile_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "scope": {
-          "name": "scope",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "subject_id": {
-          "name": "subject_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "window_start": {
-          "name": "window_start",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "units": {
-          "name": "units",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "voice_quota_window_subject_idx": {
-          "name": "voice_quota_window_subject_idx",
-          "columns": [
-            "scope",
-            "subject_id",
-            "window_start"
-          ],
-          "isUnique": true
-        },
-        "voice_quota_window_start_idx": {
-          "name": "voice_quota_window_start_idx",
-          "columns": [
-            "window_start"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "voice_quota_window_family_id_family_id_fk": {
-          "name": "voice_quota_window_family_id_family_id_fk",
-          "tableFrom": "voice_quota_window",
-          "tableTo": "family",
-          "columnsFrom": [
-            "family_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "voice_quota_window_child_profile_id_child_profile_id_fk": {
-          "name": "voice_quota_window_child_profile_id_child_profile_id_fk",
-          "tableFrom": "voice_quota_window",
-          "tableTo": "child_profile",
-          "columnsFrom": [
-            "child_profile_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "voice_quota_window_scope_check": {
-          "name": "voice_quota_window_scope_check",
-          "value": "\"voice_quota_window\".\"scope\" in ('family', 'child')"
-        },
-        "voice_quota_window_units_check": {
-          "name": "voice_quota_window_units_check",
-          "value": "\"voice_quota_window\".\"units\" >= 0"
-        },
-        "voice_quota_window_subject_check": {
-          "name": "voice_quota_window_subject_check",
-          "value": "(\"voice_quota_window\".\"scope\" = 'family' AND \"voice_quota_window\".\"subject_id\" = \"voice_quota_window\".\"family_id\" AND \"voice_quota_window\".\"child_profile_id\" IS NULL) OR (\"voice_quota_window\".\"scope\" = 'child' AND \"voice_quota_window\".\"subject_id\" = \"voice_quota_window\".\"child_profile_id\")"
-        }
-      }
     },
     "withdrawal_deletion": {
       "name": "withdrawal_deletion",

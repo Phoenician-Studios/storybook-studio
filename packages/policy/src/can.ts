@@ -62,6 +62,38 @@ export const childDataActions: readonly Action[] = [
   "bookRoom.edit",
 ];
 
+/**
+ * The only actions a staff member may take while viewing the app as a parent
+ * or child (SS-190, the god view): reading what that person can read. Never
+ * a write, an AI call, an approval, a purchase, a share, a download or a
+ * live-editing join. `decide` denies every other action `view_only` for an
+ * actor with a `staffView` mark, and decides these as the viewed person
+ * would be decided, without the grown-up PIN.
+ *
+ * Downloads (`childData.export`, `book.downloadPdf`) stay out: they copy the
+ * children's data off the service. `aiAccess.read` stays out: it is the
+ * first step of an AI call.
+ */
+export const staffViewActions: readonly Action[] = [
+  "family.read",
+  "consent.read",
+  "address.read",
+  "auditLog.read",
+  "childData.review",
+  "childProfile.list",
+  "childProfile.read",
+  "book.list",
+  "book.read",
+  "page.read",
+  "suggestion.read",
+  "aiVersion.read",
+  "asset.read",
+  "character.list",
+  "order.list",
+  "order.read",
+  "retentionNotice.read",
+];
+
 export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Action[] } = {
   backup: ["database.backup"],
   print: ["printJob.render"],
@@ -100,10 +132,13 @@ export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Ac
  * separate consent. Applying these last means they never change the reason
  * for a request the rule already denies.
  */
-export function decide<A extends Action>(actor: Actor, action: A, resource: ResourceFor<A>): Decision {
+export function decide<A extends Action>(requester: Actor, action: A, resource: ResourceFor<A>): Decision {
   // Callers can be plain JavaScript or pass a string from a log; unknown actions are denied.
   if (!isAction(action)) return deny("unknown_action");
-  if (actor.kind === "system" && !systemJobActions[actor.job].includes(action)) return deny("system_not_allowed");
+  if (requester.kind === "system" && !systemJobActions[requester.job].includes(action)) return deny("system_not_allowed");
+  // The god view (SS-190) is view-only, and never has the grown-up PIN.
+  if (isStaffView(requester) && !staffViewActions.includes(action)) return deny("view_only");
+  const actor: Actor = requester.kind === "parent" && isStaffView(requester) ? { ...requester, grownUpPinVerified: false } : requester;
 
   const relation = relationTo(actor, resource);
   const family = familyOf(resource);
@@ -122,6 +157,11 @@ export function decide<A extends Action>(actor: Actor, action: A, resource: Reso
     return deny("consent_required");
   }
   return decision;
+}
+
+/** True for a parent or child actor built for a staff member's god view (SS-190). */
+export function isStaffView(actor: Actor): boolean {
+  return (actor.kind === "parent" || actor.kind === "child") && actor.staffView !== undefined;
 }
 
 /** `true` if `actor` may do `action` on `resource`. Use `decide` when you need the reason. */

@@ -22,6 +22,19 @@ export interface StaffSessionView {
  * cookie has another name and signing key, so it never resolves here.
  */
 export async function getStaffSession(auth: StaffAuth, db: Database, headers: Headers): Promise<StaffSessionView | null> {
+  return (await resolveStaffSession(auth, db, headers))?.view ?? null;
+}
+
+/**
+ * The verified staff session with its row IDs, for the god view (SS-190),
+ * which ties a view to the staff session that started it. Internal to the
+ * data-access modules: the IDs are never sent to the client.
+ */
+export async function resolveStaffSession(
+  auth: StaffAuth,
+  db: Database,
+  headers: Headers,
+): Promise<{ readonly sessionId: string; readonly staffUserId: string; readonly view: StaffSessionView } | null> {
   const session = await auth.api.getSession({ headers, query: { disableRefresh: true } });
   if (!session) return null;
   const now = new Date();
@@ -40,7 +53,11 @@ export async function getStaffSession(auth: StaffAuth, db: Database, headers: He
       ),
     );
   if (!row || row.role !== "admin") return null;
-  return { actor: { kind: "admin", staffId: row.handle }, handle: row.handle, role: row.role, expiresAt: row.expiresAt };
+  return {
+    sessionId: session.session.id,
+    staffUserId: session.user.id,
+    view: { actor: { kind: "admin", staffId: row.handle }, handle: row.handle, role: row.role, expiresAt: row.expiresAt },
+  };
 }
 
 /**

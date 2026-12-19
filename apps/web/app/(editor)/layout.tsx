@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { MaybeStaffViewBanner } from "@/components/staffView/StaffViewBanner";
+import { currentStaffView } from "@/lib/staffView/session";
 // Self-hosted fonts from npm (served from our own origin, no third-party request).
 import "@fontsource/fredoka/500.css";
 import "@fontsource/fredoka/600.css";
@@ -12,6 +14,12 @@ export const metadata: Metadata = {
 
 // Route group for the book editor (kid and parent modes). Child-facing: no
 // third-party scripts, SDKs or trackers may be added here.
-export default function EditorLayout({ children }: { children: ReactNode }) {
-  return <div data-route-group="editor">{children}</div>;
+// The god view's banner (SS-190) while a staff member views these screens.
+export default async function EditorLayout({ children }: { children: ReactNode }) {
+  return (
+    <div data-route-group="editor">
+      <MaybeStaffViewBanner view={await currentStaffView()} />
+      {children}
+    </div>
+  );
 }

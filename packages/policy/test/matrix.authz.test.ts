@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actions, decide, type Action, type Actor, type DenyReason, type ResourceFor } from "../src";
+import { actions, decide, staffViewActions, type Action, type Actor, type DenyReason, type ResourceFor } from "../src";
 import {
   admin,
   assetOn,
@@ -35,6 +35,9 @@ import {
   scope,
   siblingA,
   staffQueue,
+  staffViewChildA,
+  staffViewParentA,
+  staffViewParentAWithPin,
 } from "./fixtures";
 
 // The authorization matrix. Every action needs at least one allowed and one
@@ -347,6 +350,22 @@ const cases: Case[] = [
   c("staffArea.enter", childA, staffQueue, "staff_only", "a child"),
   c("staffArea.enter", retentionJob, staffQueue, "system_not_allowed", "a job is not staff"),
 
+  // The god view (SS-190): staff start it; the view itself is view-only.
+  c("staffView.start", admin, familyA, true, "a verified staff member"),
+  c("staffView.start", parentAWithPin, familyA, "staff_only", "the family's own parent"),
+  c("staffView.start", childA, familyA, "staff_only", "a child"),
+  c("staffView.start", staffViewParentA, familyA, "view_only", "a view can't start another view"),
+  c("staffView.start", retentionJob, familyA, "system_not_allowed", "a job"),
+  c("book.read", staffViewParentA, bookA, true, "viewing as the parent reads what the parent reads"),
+  c("page.read", staffViewChildA, childPage, true, "viewing as the child reads the child's page"),
+  c("page.write", staffViewChildA, childPage, "view_only", "the view never writes, even as the page's writer"),
+  c("book.approve", staffViewParentAWithPin, bookA, "view_only", "the view never approves, PIN flag or not"),
+  c("childData.export", staffViewParentAWithPin, familyA, "view_only", "the view never downloads the children's data"),
+  c("bookRoom.join", staffViewParentA, roomA, "view_only", "the view never joins live editing"),
+  c("aiAccess.read", staffViewChildA, childPage, "view_only", "the view never starts an AI call"),
+  c("book.read", staffViewParentA, bookIn(famB, { bookId: "book-b", contributors: [], childRoles: [] }), "outside_family", "cross-family: only the viewed family"),
+  c("childProfile.list", staffViewChildA, familyA, "child_not_allowed", "viewing as a child sees only what the child sees"),
+
   // The privacy dashboard (SS-66).
   c("childData.review", parentA, familyA, true, "parent, no PIN needed to look"),
   c("childData.review", childA, familyA, "child_not_allowed", "a child"),
@@ -632,9 +651,27 @@ describe("authorization matrix", () => {
     "printJob.render",
   ];
   // Legal holds (SS-167): family-scoped but staff-only, so other families get staff_only too.
-  const staffOnly: readonly Action[] = ["legalHold.read", "legalHold.set", "legalHold.clear"];
+  const staffOnly: readonly Action[] = ["legalHold.read", "legalHold.set", "legalHold.clear", "staffView.start"];
   const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions", "retention.purgeStaffAuth", "staffArea.enter", "legalHold.list", "legalHold.purgeRecords", "retention.purgeDataExports", "retention.purgeBookPdfs", "retention.deleteEmailContacts", "bookRoom.purge"];
   const familyScoped = actions.filter((a) => !notFamilyScoped.includes(a) && !jobOnly.includes(a) && !staffOnly.includes(a));
+
+  // The god view (SS-190): every action outside staffViewActions is denied
+  // view_only, whatever the viewed person could do; the rest are decided as
+  // that person without the grown-up PIN.
+  it.each(actions)("%s: a staff view is view-only and decided as the viewed person", (action) => {
+    const sample = samples[action] as never;
+    for (const [view, person] of [
+      [staffViewParentAWithPin, parentA],
+      [staffViewChildA, childA],
+    ] as const) {
+      const decision = decide(view, action, sample);
+      if (!staffViewActions.includes(action)) {
+        expect(decision).toEqual({ allowed: false, reason: "view_only" });
+      } else {
+        expect(decision).toEqual(decide(person, action, sample));
+      }
+    }
+  });
 
   it.each(staffOnly)("%s: denies every parent and child, another family's included (staff_only)", (action) => {
     for (const actor of [parentA, parentAWithPin, childA, parentC, childB]) {

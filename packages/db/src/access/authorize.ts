@@ -1,4 +1,4 @@
-import { decide, familyOf, type Action, type Actor, type DenyReason, type ResourceFor } from "@storybook-studio/policy";
+import { decide, familyOf, isStaffView, type Action, type Actor, type DenyReason, type ResourceFor } from "@storybook-studio/policy";
 import { auditLog } from "../schema";
 import type { AccessContext } from "./context";
 import { AccessDeniedError } from "./errors";
@@ -50,7 +50,8 @@ async function recordDenial(
     // A staff member's denial is never filed under the family (SS-110): the
     // family's parents may read those rows, and must not learn that staff
     // tried to look at their book. The family stays in the metadata.
-    familyId: ctx.actor.kind === "admin" ? null : (familyId ?? resourceFamilyId),
+    // The same for a staff member's god view (SS-190): the parent isn't told.
+    familyId: ctx.actor.kind === "admin" || isStaffView(ctx.actor) ? null : (familyId ?? resourceFamilyId),
     actorType,
     actorId,
     action: "authz.denied",
@@ -65,6 +66,10 @@ function auditActor(actor: Actor): {
   actorId: string;
   familyId: string | null;
 } {
+  // A god view (SS-190) is the staff member, never the parent or child it shows.
+  if ((actor.kind === "parent" || actor.kind === "child") && actor.staffView) {
+    return { actorType: "staff", actorId: actor.staffView.staffId, familyId: null };
+  }
   switch (actor.kind) {
     case "parent":
       return { actorType: "parent", actorId: actor.parentUserId, familyId: actor.familyId };

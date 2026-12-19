@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { SessionKeepAlive } from "@/components/account/SessionKeepAlive";
+import { MaybeStaffViewBanner } from "@/components/staffView/StaffViewBanner";
 import { currentKidMode, currentParent } from "@/lib/auth";
+import { currentStaffView } from "@/lib/staffView/session";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -15,14 +17,18 @@ export const dynamic = "force-dynamic";
 // with a verified email gets in (SS-60), checked on the server. A device in
 // kid mode (SS-64) has no parent actor and goes back to kid sign-in. Pages
 // inside still go through the policy layer for every family resource they load.
+// A staff member's god view (SS-190) shows the viewed parent, view-only, under
+// its banner; it has no parent session to keep alive.
 export default async function ParentLayout({ children }: { children: ReactNode }) {
   if (!(await currentParent())) {
     const session = await currentKidMode();
     redirect(session.state === "kid_mode" ? "/kids" : "/sign-in");
   }
+  const view = await currentStaffView();
   return (
     <div data-route-group="parent">
-      <SessionKeepAlive />
+      <MaybeStaffViewBanner view={view} />
+      {view === null ? <SessionKeepAlive /> : null}
       {children}
     </div>
   );

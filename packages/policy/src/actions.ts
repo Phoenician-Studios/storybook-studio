@@ -298,6 +298,13 @@ export interface ActionResourceMap {
    * (`getStaffActor`) builds the admin actor; this is the check its pages run.
    */
   "staffArea.enter": StaffQueueResource;
+  /**
+   * Start the god view (SS-190): look up a family's parent and view the app
+   * as them, or as one of the family's children, with a written reason. Staff
+   * only. The view itself is view-only (`staffViewActions` in ./can.ts), and
+   * every start, end and page viewed is in the staff view trail.
+   */
+  "staffView.start": FamilyResource;
 
   /**
    * Render a book's print files (SS-97): load its pages, drawings and cover
@@ -352,7 +359,8 @@ export interface ActionResourceMap {
    * Delete expired staff sign-in records (SS-171): staff sessions and
    * one-time challenges past their expiry, enrollment links that ran out,
    * staff accounts disabled or never enrolled for 30 days, and staff
-   * sign-in audit events older than a year. No family data. The retention
+   * sign-in audit events older than a year; and the staff view trail
+   * (SS-190) a year after each view ended. No family data. The retention
    * job only.
    */
   "retention.purgeStaffAuth": DatabaseResource;
@@ -499,6 +507,7 @@ const actionList = {
   "staffReview.viewContext": true,
   "staffReview.decide": true,
   "staffArea.enter": true,
+  "staffView.start": true,
   "printJob.render": true,
   "database.backup": true,
   "media.purge": true,
