@@ -20,6 +20,7 @@ export {
   type AiModerator,
   type AiOutputContent,
   type AiRateLimiter,
+  type AiSourceInput,
   type AiUseEntry,
   type AiUseRecorder,
   type ModerationVerdict,
@@ -28,7 +29,19 @@ export { aiOutputLabel, type AiOutputLabel, type AiProvenance } from "./labels";
 export { aiProviderIds, isAiProviderId, isProviderEnabled, termsCleared, vendorTerms, type AiProviderId, type VendorTerms } from "./providers";
 export { bindingRateLimiter, rateLimitKeys, withinRateLimits, type RateLimitBinding } from "./rateLimits";
 export * from "./moderation";
-export { createServerAiClient, d1FlagRecorder, d1RateLimiter, d1UseRecorder, serverImageModerator, serverSpeechToText, type AiDataAccess, type ServerAiClientDeps } from "./wiring";
+export {
+  aiHelperOpen,
+  createServerAiClient,
+  d1FlagRecorder,
+  d1RateLimiter,
+  d1UseRecorder,
+  serverImageModerator,
+  serverSpeechToText,
+  type AiDataAccess,
+  type ServerAiClientDeps,
+} from "./wiring";
 export * from "./storyCoach";
 export * from "./parentWritingHelp";
 export * from "./speech";
+export * from "./readAloud";
+export * from "./wordHelper";

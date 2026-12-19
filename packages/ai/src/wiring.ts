@@ -1,6 +1,6 @@
 import type { FlagEvaluator } from "@storybook-studio/flags";
 import type { Logger } from "@storybook-studio/observability";
-import { createAiAccessCheck, type AiLevelRead } from "./access";
+import { aiFeatureFlags, aiKillSwitchFlag, createAiAccessCheck, type AiLevelRead } from "./access";
 import { createAiClient, type AiClient } from "./client";
 import { readAiGatewayConfig } from "./config";
 import type { AiFeature } from "./features";
@@ -11,7 +11,7 @@ import { createTextModerator } from "./moderation/textModerator";
 import { createGatewayImageClassifier } from "./moderation/image/classifier";
 import { createImageModerator, unavailableImageModerator, type ImageModerator } from "./moderation/image/moderator";
 import { createOutputModerator } from "./moderation/image/output";
-import type { AiProviderId, VendorTerms } from "./providers";
+import { isProviderEnabled, vendorTerms, type AiProviderId, type VendorTerms } from "./providers";
 import { createGatewaySpeechTranscriber, createSpeechToText, unavailableSpeechToText, type SpeechToText } from "./speech";
 
 // The one way a boundary builds the AI client (SS-82). Every AI endpoint
@@ -28,7 +28,8 @@ import { createGatewaySpeechTranscriber, createSpeechToText, unavailableSpeechTo
 //     signed, SS-116); image output through the image moderator (SS-107),
 //     which says `unavailable` until Azure AI Content Safety is signed,
 //     allowlisted and its flag is on, so every AI image is withheld until
-//     then; audio output stays withheld;
+//     then; audio is only read-back's (SS-78), released when the words it
+//     speaks pass the text moderator;
 //   - the moderation-flag record for the admin review queue
 //     (`recordAiModerationFlag`, SS-110 reads it);
 //   - the AI-use log: one row per output the model returned (`recordAiUse`).
@@ -156,6 +157,36 @@ export function serverSpeechToText(deps: {
   });
   if (transcriber === null) return unavailableSpeechToText;
   return createSpeechToText({ transcriber, flags: deps.flags, ...(deps.logger === undefined ? {} : { logger: deps.logger }) });
+}
+
+/**
+ * Whether an AI helper is switched on for a family in this Worker (SS-78):
+ * the gateway is configured, the helper's provider is on the allowlist with
+ * signed terms, and the `ai-helpers` kill switch and the helper's own flag
+ * are on. Display only, so the editor doesn't show a button that can't work
+ * (read-back and the word helper stay hidden until their vendor is signed);
+ * the AI client checks all of it again on every call. Any failure: off.
+ */
+export async function aiHelperOpen(deps: {
+  readonly env: Readonly<Record<string, unknown>>;
+  readonly flags: FlagEvaluator | null;
+  readonly feature: AiFeature;
+  readonly provider: string;
+  readonly familyId: string;
+  readonly registry?: Readonly<Record<AiProviderId, VendorTerms>>;
+}): Promise<boolean> {
+  const config = readAiGatewayConfig(deps.env);
+  if (config === null || deps.flags === null) return false;
+  if (!isProviderEnabled(deps.provider, config.enabledProviders, deps.registry ?? vendorTerms)) return false;
+  try {
+    const [killSwitchOn, featureOn] = await Promise.all([
+      deps.flags.isEnabled(aiKillSwitchFlag, deps.familyId),
+      deps.flags.isEnabled(aiFeatureFlags[deps.feature], deps.familyId),
+    ]);
+    return killSwitchOn === true && featureOn === true;
+  } catch {
+    return false;
+  }
 }
 
 export function createServerAiClient(deps: ServerAiClientDeps): AiClient {

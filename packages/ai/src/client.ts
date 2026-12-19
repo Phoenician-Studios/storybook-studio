@@ -17,12 +17,16 @@ import { aiOutputLabel, type AiOutputLabel, type AiProvenance } from "./labels";
 import { safeTextFallback } from "./moderation/fallbacks";
 import { isProviderEnabled, vendorTerms, type AiProviderId, type VendorTerms } from "./providers";
 import { withinRateLimits } from "./rateLimits";
+import { isRealTimeSynthesisPath, readAloudSsml } from "./readAloud/azure";
 
 // The one AI client (SS-34). Every AI call in the product goes through
 // `AiClient.run`, on the server, and through AI Gateway. In order:
 //
 //   1. validate the request: a known feature, the child's own input, a
-//      provider path (never a URL);
+//      provider path (never a URL). Read-back (SS-78) is the one call whose
+//      body isn't JSON: it must be exactly our SSML around the child's own
+//      words, on the real-time synthesis path, so the audio can only say
+//      the words the moderator checks (step 7);
 //   2. refuse if this Worker has no gateway config (local, or secrets unset);
 //   3. refuse a provider that isn't on the allowlist with signed terms;
 //   4. the access check (SS-82: consent and the child's AI level from D1),
@@ -67,6 +71,10 @@ const requestSchema = z
     model: z.string().min(1).max(128).regex(/^[A-Za-z0-9._:@/-]+$/),
     path: z.string().min(1).max(256).refine(isSafeProviderPath),
     body: z.record(z.string(), z.unknown()),
+    rawBody: z
+      .object({ contentType: z.literal("application/ssml+xml"), text: z.string().min(1).max(20_000) })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -78,8 +86,13 @@ export interface AiRunRequest {
   readonly model: string;
   /** The provider API path under the gateway, e.g. "v1/messages". */
   readonly path: string;
-  /** The provider request body, built by the feature from `childInput`. */
+  /** The provider request body, built by the feature from `childInput`. `{}` when `rawBody` is sent. */
   readonly body: Readonly<Record<string, unknown>>;
+  /**
+   * Read-back only (SS-78): the SSML sent in place of the JSON body. Must be
+   * exactly `readAloudSsml(childInput.text)`; anything else is refused.
+   */
+  readonly rawBody?: { readonly contentType: "application/ssml+xml"; readonly text: string };
   /** Reads the provider's response into content. Supplied by the feature's adapter. */
   readonly readOutput: (response: Response) => Promise<AiOutputContent>;
 }
@@ -147,8 +160,18 @@ export function createAiClient(deps: AiClientDeps): AiClient {
       const { readOutput, ...fields } = request;
       const parsed = requestSchema.safeParse(fields);
       if (!parsed.success || typeof readOutput !== "function") refuse("unknown", "invalid_request");
-      const { context, provider, model, path, body } = parsed.data;
+      const { context, childInput, provider, model, path, body, rawBody } = parsed.data;
       const feature = context.feature;
+      // Speech says its input: only read-back sends SSML, and only our fixed
+      // SSML around the child's own words, to the real-time synthesis path.
+      if (feature === "read_aloud") {
+        const spoken = childInput.kind === "text" ? readAloudSsml(childInput.text) : null;
+        if (rawBody === undefined || spoken === null || rawBody.text !== spoken || !isRealTimeSynthesisPath(path) || Object.keys(body).length > 0) {
+          refuse(feature, "invalid_request");
+        }
+      } else if (rawBody !== undefined) {
+        refuse(feature, "invalid_request");
+      }
 
       const config = deps.config;
       if (config === null) refuse(feature, "not_configured");
@@ -170,13 +193,13 @@ export function createAiClient(deps: AiClientDeps): AiClient {
         refuse(feature, "rate_limited");
       }
 
-      const gateway = buildGatewayRequest(config, providerId, path, feature);
+      const gateway = buildGatewayRequest(config, providerId, path, feature, {}, rawBody?.contentType ?? "application/json");
       let content: AiOutputContent;
       try {
         const response = await doFetch(gateway.url, {
           method: "POST",
           headers: gateway.headers,
-          body: JSON.stringify(body),
+          body: rawBody === undefined ? JSON.stringify(body) : rawBody.text,
           signal: AbortSignal.timeout(timeoutMs),
         });
         if (!response.ok) {
@@ -194,7 +217,7 @@ export function createAiClient(deps: AiClientDeps): AiClient {
 
       let verdict;
       try {
-        verdict = await deps.moderator.moderate(content, context);
+        verdict = await deps.moderator.moderate(content, context, childInput);
       } catch (error) {
         log.log("error", "ai.moderation.failed", { feature, error: errorName(error) });
         block(feature, "moderation_unavailable");

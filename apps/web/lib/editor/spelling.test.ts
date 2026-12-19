@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { blocksEdit, fitsHeight } from "./overflow";
 import { isSpellRequest, isSpellResponse } from "./spell-protocol";
 import { loadTestSpeller } from "./test-speller";
-import { findMisspellings, wordsIn } from "./spelling";
+import { findMisspellings, swapFirstWord, wordsIn } from "./spelling";
 
 describe("wordsIn", () => {
   it("finds words with their positions, keeping inner apostrophes", () => {
@@ -75,5 +75,19 @@ describe("worker messages", () => {
     expect(isSpellResponse({ id: 1, ok: true, words: ["a"] })).toBe(true);
     expect(isSpellResponse({ id: 1, ok: false })).toBe(true);
     expect(isSpellResponse({ id: "1", ok: true, words: [] })).toBe(false);
+  });
+});
+
+describe("swapFirstWord (SS-78)", () => {
+  it("swaps the first whole word only, and leaves everything else exactly as written", () => {
+    expect(swapFirstWord("The nite was dark. A dark nite!", "nite", "night")).toBe("The night was dark. A dark nite!");
+    expect(swapFirstWord("  Big bigger big\nbig", "big", "huge")).toBe("  Big bigger huge\nbig");
+    expect(swapFirstWord("Pip's cave", "Pip's", "Pips")).toBe("Pips cave");
+  });
+
+  it("never matches inside a longer word, and says so when the word isn't there", () => {
+    expect(swapFirstWord("The bigger biggest", "big", "huge")).toBeNull();
+    expect(swapFirstWord("Pip's cave", "Pip", "Pop")).toBeNull();
+    expect(swapFirstWord("", "big", "huge")).toBeNull();
   });
 });

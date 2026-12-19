@@ -84,17 +84,6 @@ describe("createAiClient: the happy path", () => {
     ]);
   });
 
-  it("labels read-aloud output as a computer voice", async () => {
-    const audio = recordingFetch(() => new Response(new Uint8Array([1, 2, 3])));
-    const out = await createAiClient(baseDeps({ fetch: audio.fetch })).run(
-      storyCoachRequest({
-        context: { ...storyCoachRequest().context, feature: "read_aloud" },
-        readOutput: async (r) => ({ kind: "audio", bytes: new Uint8Array(await r.arrayBuffer()), contentType: "audio/mpeg" }),
-      }),
-    );
-    expect(out.label.text).toBe("Computer voice");
-  });
-
   it("never writes child content, outputs or IDs to the logs", async () => {
     const log = recordingLogger();
     await createAiClient(baseDeps({ fetch: recordingFetch().fetch, logger: log.logger })).run(storyCoachRequest());

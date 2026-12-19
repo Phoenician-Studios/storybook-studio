@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flushPendingSaves, registerPendingSave, registerWordsLock, registerWordsReplacer, replacePageWords, lockPageWords } from "./pendingSaves";
+import { flushPendingSaves, registerPendingSave, registerWordSwapper, registerWordsLock, registerWordsReplacer, replacePageWords, lockPageWords, swapPageWord } from "./pendingSaves";
 
 describe("pending saves (SS-90)", () => {
   it("waits for every registered flush, and forgets one once unregistered", async () => {
@@ -63,5 +63,21 @@ describe("the words lock (SS-90)", () => {
     release();
     expect(states).toEqual([true, false]);
     off();
+  });
+});
+
+describe("swapping one word on a page (SS-78)", () => {
+  it("reaches only that page's editor, says whether anything changed, and nothing once it's gone", () => {
+    const seen: string[] = [];
+    const offA = registerWordSwapper("page-a", (from, to) => (seen.push(`a ${from}>${to}`), true));
+    const offB = registerWordSwapper("page-b", () => (seen.push("b"), false));
+    expect(swapPageWord("page-a", "nite", "night")).toBe(true);
+    expect(swapPageWord("page-b", "nite", "night")).toBe(false);
+    expect(swapPageWord("page-c", "nite", "night")).toBe(false);
+    expect(seen).toEqual(["a nite>night", "b"]);
+    offA();
+    offB();
+    expect(swapPageWord("page-a", "nite", "night")).toBe(false);
+    expect(seen).toHaveLength(2);
   });
 });

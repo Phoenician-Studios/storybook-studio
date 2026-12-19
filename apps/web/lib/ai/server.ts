@@ -1,4 +1,4 @@
-import { createServerAiClient, type AiClient } from "@storybook-studio/ai";
+import { aiHelperOpen, createServerAiClient, type AiClient, type AiFeature } from "@storybook-studio/ai";
 import { consumeAiQuota, getAiLevelForPage, recordAiModerationFlag, recordAiUse, type AccessContext } from "@storybook-studio/db/access";
 import { createFlagEvaluatorFromEnv, flagshipProviderFromEnv } from "@storybook-studio/flags";
 import type { Actor } from "@storybook-studio/policy";
@@ -16,8 +16,9 @@ import { getBindings } from "@/lib/bindings";
 //   - D1's per-family and per-child quota (`consumeAiQuota`);
 //   - moderation of every output (SS-159, `createTextModerator`): a flagged
 //     text output is replaced with a safe fallback and the flag recorded for
-//     the admin review queue (`recordAiModerationFlag`); image and audio
-//     output stays withheld until its own moderation lands (SS-107);
+//     the admin review queue (`recordAiModerationFlag`); image output stays
+//     withheld until image moderation is on (SS-107), and read-back's audio
+//     is released only when the words it speaks pass (SS-78);
 //   - the per-book AI-use log (`recordAiUse`), written before any output is
 //     released.
 //
@@ -52,4 +53,26 @@ export async function aiClientFor(actor: Actor): Promise<AiClient> {
     flags: await createFlagEvaluatorFromEnv(flagSettings, flagshipProviderFromEnv(flagSettings)),
     data: aiDataAccessFor({ db, actor }),
   });
+}
+
+/**
+ * Whether an AI helper is switched on for a family here (SS-78): its vendor
+ * signed and allowlisted, and the `ai-helpers` kill switch and its own flag
+ * on. For showing or hiding a button only: the AI client checks all of it
+ * again on every call. Today every helper is off, so this is false. Any
+ * failure: false.
+ */
+export async function aiHelperOpenFor(feature: AiFeature, provider: string, familyId: string): Promise<boolean> {
+  try {
+    const { aiSettings, flagSettings } = await getBindings();
+    return await aiHelperOpen({
+      env: aiSettings,
+      flags: await createFlagEvaluatorFromEnv(flagSettings, flagshipProviderFromEnv(flagSettings)),
+      feature,
+      provider,
+      familyId,
+    });
+  } catch {
+    return false;
+  }
 }

@@ -34,3 +34,14 @@ export function findMisspellings(
 export function normalizeWord(word: string): string {
   return word.replace(/’/g, "'");
 }
+
+/**
+ * `text` with the first whole-word `from` swapped for `to` (the word helper,
+ * SS-78), or null when `from` isn't one of its words. Never matches inside a
+ * longer word ("big" in "bigger").
+ */
+export function swapFirstWord(text: string, from: string, to: string): string | null {
+  const hit = wordsIn(text).find((w) => w.word === from);
+  if (hit === undefined) return null;
+  return `${text.slice(0, hit.from)}${to}${text.slice(hit.to)}`;
+}

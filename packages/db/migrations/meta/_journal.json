@@ -239,6 +239,13 @@
       "when": 1797694459340,
       "tag": "0033_add_voice_typing",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1797696652851,
+      "tag": "0034_add_word_helper_accepted",
+      "breakpoints": true
     }
   ]
 }

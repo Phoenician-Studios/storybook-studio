@@ -13,10 +13,13 @@ import { setPageDrawingAction, startDrawingUploadAction } from "@/lib/editor/dra
 import { savePageLayoutAction, savePageTextAction } from "@/lib/editor/pageActions";
 import { askParentWritingHelpAction } from "@/lib/parentWritingHelp/actions";
 import { askStoryCoachAction } from "@/lib/storyCoach/actions";
-import { appendPageWords, flushPendingSaves, registerPendingSave } from "@/lib/editor/pendingSaves";
+import { appendPageWords, flushPendingSaves, registerPendingSave, swapPageWord } from "@/lib/editor/pendingSaves";
+import { acceptWordSuggestionAction, askWordHelperAction } from "@/lib/wordHelper/actions";
 import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
 import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
 import { ParentWritingHelpPanel } from "./ParentWritingHelpPanel";
+import { postReadBack, ReadBackButton } from "./ReadBackButton";
+import { WordHelperPanel } from "./WordHelperPanel";
 import { creditAfterSave, scribeChoices, type ScribeCredit } from "@/lib/voice/scribe";
 import { ScribePanel, type ScribeChoice } from "./ScribePanel";
 import { StoryCoachPanel } from "./StoryCoachPanel";
@@ -58,6 +61,17 @@ export interface BookPageView {
    * level is Light or Full. Display only: the server action checks again.
    */
   readonly storyCoach?: { readonly label: AiLabelView };
+  /**
+   * The word helper (SS-78), when this person writes here, the page's AI
+   * level is Light or Full and the helper is switched on for the family.
+   * Display only: the server actions check again.
+   */
+  readonly wordHelper?: { readonly label: AiLabelView };
+  /**
+   * "Hear my page" (SS-78), under the same conditions for read-back, with
+   * its "Computer voice" label. Display only: the endpoint checks again.
+   */
+  readonly readBack?: { readonly label: AiLabelView };
   /**
    * Parent-mode writing help (SS-80), when the family's parent writes a page
    * of their parent-mode book in a parent session. Never on a child's
@@ -231,6 +245,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
           </Link>
         ) : null}
       </nav>
+      {page.readBack ? <ReadBackButton key={`read-back-${page.pageId}`} pageId={page.pageId} label={page.readBack.label} fetchAudio={postReadBack} /> : null}
       {page.scribe ? <ScribePanel choices={choices} selected={scribing} onSelect={(next) => void chooseScribe(next)} lockedToOther={credit.lockedToOther} busy={switchingScribe} /> : null}
       {page.note ? (
         <p className="rounded-[18px] bg-white p-4 font-story text-[20px]">
@@ -259,6 +274,16 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
         <VoiceTypingPanel pageId={page.pageId} transcribe={postVoiceClip} onAdd={(words) => appendPageWords(page.pageId, words)} scribingFor={scribeName} />
       ) : null}
       {page.storyCoach ? <StoryCoachPanel pageId={page.pageId} label={page.storyCoach.label} ask={askStoryCoachAction} /> : null}
+      {page.wordHelper && (page.canWrite ?? true) ? (
+        <WordHelperPanel
+          key={`word-helper-${page.pageId}`}
+          pageId={page.pageId}
+          label={page.wordHelper.label}
+          ask={askWordHelperAction}
+          accept={acceptWordSuggestionAction}
+          onUse={(from, to) => swapPageWord(page.pageId, from, to)}
+        />
+      ) : null}
       {page.writingHelp ? <ParentWritingHelpPanel pageId={page.pageId} label={page.writingHelp.label} ask={askParentWritingHelpAction} /> : null}
     </div>
   );

@@ -239,9 +239,12 @@ export const aiHelperFeatures = ["story_coach", "word_helper", "read_aloud", "ma
  * typing (SS-72), which calls a speech model but isn't an AI helper (user
  * decision 2026-12-19, option 2a: no AI level, no `ai-helpers` kill switch,
  * not in the AI client). It never counts towards the AI credit: it writes
- * the child's own words.
+ * the child's own words. And `word_helper_accepted` (SS-78): the child tapped
+ * "Use" on a word helper suggestion. Not a model call: the call that made
+ * the suggestion is its own `word_helper` row, which is what counts towards
+ * the credit.
  */
-export const aiUseFeatures = [...aiHelperFeatures, "voice_to_text"] as const;
+export const aiUseFeatures = [...aiHelperFeatures, "voice_to_text", "word_helper_accepted"] as const;
 
 /**
  * The AI helpers that can turn on the honest "polished with AI helpers"

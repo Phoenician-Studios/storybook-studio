@@ -32,6 +32,7 @@ import { loadParentWritingHelpView } from "@/lib/parentWritingHelp/view";
 import { paperDrawingUploadsOpen } from "@/lib/paperDrawing/server";
 import { loadStoryCoachView } from "@/lib/storyCoach/view";
 import { loadScribeView, loadVoiceTypingView } from "@/lib/voice/view";
+import { loadWordToolsView } from "@/lib/wordHelper/view";
 
 export const metadata: Metadata = { title: "My book" };
 
@@ -48,7 +49,9 @@ const DEFAULT_TRIM: TrimId = "hardcover_8_5x8_5";
 // page's earlier versions when `?history=1` opens them (SS-76,
 // `loadPageHistory`), the family's characters (SS-75, `listCharacters`) for
 // those who may use them, Story Coach (SS-77, `loadStoryCoachView`) for
-// those who write here at AI level Light or Full, parent-mode writing help
+// those who write here at AI level Light or Full, the word helper and
+// "Hear my page" (SS-78, `loadWordToolsView`) for the same people while each
+// is switched on, parent-mode writing help
 // (SS-80, `loadParentWritingHelpView`) for the family's parent on their
 // parent-mode book (never a child), and saving goes through
 // the page server actions (`page.update`). Someone else's book, a missing book and a page number out
@@ -114,6 +117,9 @@ export default async function BookPage({
     : null;
   // Story Coach (SS-77): only for someone who writes here, at AI level Light or Full.
   const storyCoach = await loadStoryCoachView(ctx, page.id, abilities.write);
+  // The word helper and "Hear my page" (SS-78): for the same person and level as the coach (so a
+  // refused AI-level read isn't asked for, and audited, twice), and only while each is switched on.
+  const wordTools = storyCoach ? await loadWordToolsView(ctx, page.id, abilities.write) : {};
   // Parent-mode writing help (SS-80): only the family's parent, in a parent session, on a parent-mode book.
   const writingHelp = await loadParentWritingHelpView(ctx, page.id, abilities.write);
   // Voice typing (SS-72): for someone who may dictate here, while it is on for the book's family.
@@ -168,6 +174,8 @@ export default async function BookPage({
           aiPicture: shownVersion ? { imageUrl: shownVersion.imageUrl, label: shownVersion.label } : undefined,
           note,
           storyCoach,
+          wordHelper: wordTools.wordHelper,
+          readBack: wordTools.readBack,
           writingHelp,
           voiceTyping,
           scribe: scribe ?? undefined,

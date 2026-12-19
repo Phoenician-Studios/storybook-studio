@@ -41,11 +41,12 @@ function isReservedHeader(name: string): boolean {
 export type GatewayPurpose = AiFeature | "image_moderation" | "voice_to_text";
 
 /**
- * The request bodies a gateway call may carry: JSON (every AI helper and
- * image moderation) or 16 kHz mono 16-bit PCM WAV (voice typing, SS-72,
- * Azure AI Speech's real-time recognition). A closed list: nothing else.
+ * The request bodies a gateway call may carry: JSON (every text and image
+ * AI helper and image moderation), 16 kHz mono 16-bit PCM WAV (voice typing,
+ * SS-72, Azure AI Speech's real-time recognition) or SSML (read-back, SS-78,
+ * Azure AI Speech's real-time synthesis). A closed list: nothing else.
  */
-export const gatewayContentTypes = ["application/json", "audio/wav; codecs=audio/pcm; samplerate=16000"] as const;
+export const gatewayContentTypes = ["application/json", "audio/wav; codecs=audio/pcm; samplerate=16000", "application/ssml+xml"] as const;
 export type GatewayContentType = (typeof gatewayContentTypes)[number];
 
 /** Query parameters a provider API needs (an API version). Plain names and values only. */
