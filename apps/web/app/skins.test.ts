@@ -10,7 +10,9 @@ const css = readFileSync(join(__dirname, "globals.css"), "utf8");
 
 const declarations = (block: string) => [...block.matchAll(/(--[a-z-]+):\s*([^;]+);/g)].map((m) => [m[1] ?? "", (m[2] ?? "").trim()] as const);
 
-const grownUpRule = css.match(/((?:\[data-route-group="[a-z]+"\],?\s*)+)\{([^}]*)\}/);
+const grownUpRule = css.match(/((?:\[data-(?:route-group|skin)="[a-z-]+"\],?\s*)+)\{([^}]*)\}/);
+// A grown-up screen inside a kid route group (SS-187) opts in with data-skin.
+const scopes = [...(grownUpRule?.[1] ?? "").matchAll(/\[data-skin="([a-z-]+)"\]/g)].map((m) => m[1]);
 const selectors = [...(grownUpRule?.[1] ?? "").matchAll(/\[data-route-group="([a-z]+)"\]/g)].map((m) => m[1]);
 const grownUp = new Map(declarations(grownUpRule?.[2] ?? ""));
 const kid = new Map([...css.matchAll(/@theme static \{([^}]*)\}|:root \{([^}]*)\}/g)].flatMap((m) => declarations(m[1] ?? m[2] ?? "")));
@@ -35,6 +37,13 @@ describe("skins", () => {
     expect([...selectors].sort()).toEqual(["account", "admin", "marketing", "parent", "staff"]);
     expect(selectors).not.toContain("kids");
     expect(selectors).not.toContain("editor");
+  });
+
+  it("gives the same skin to a data-skin=\"grown-up\" subtree, and has no other scoped skin", () => {
+    expect(scopes).toEqual(["grown-up"]);
+    // One rule sets every variable, so a scoped screen can't drift from the grown-up groups.
+    expect(css.match(/\[data-skin=/g)).toHaveLength(1);
+    expect(css.match(/--spacing-control:/g)).toHaveLength(2);
   });
 
   it("keeps the kid values as the default: 48 px controls, 2 px borders, bold, marigold focus", () => {
