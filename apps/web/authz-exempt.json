@@ -3,11 +3,10 @@
   "app/layout.tsx": "Root layout: static shell, no data access",
   "app/not-found.tsx": "Static 404 page, no data access",
   "app/(marketing)/layout.tsx": "Public marketing layout, no data access",
-  "app/(marketing)/page.tsx": "Public marketing home page, no data access",
   "app/(editor)/editor/page.tsx": "Page text editor (SS-71): words stay in the browser tab, nothing loaded or saved yet",
   "app/(account)/layout.tsx": "Sign-up and sign-in layout: static shell, no data access",
   "app/(editor)/planner/page.tsx": "Junior story planner preview (SS-67): answers stay in the browser tab, nothing loaded or saved; saved plans are at /books/[bookId]/plan",
-  "app/(marketing)/privacy/page.tsx": "Public privacy notice (SS-115): renders the retention schedule from @storybook-studio/policy, no data access",
+  "app/(marketing)/privacy/page.tsx": "Public privacy notice (SS-115): renders the retention schedules (children's information, and the waitlist's, SS-45) from @storybook-studio/policy, no data access",
   "app/(staff)/layout.tsx": "Staff sign-in layout (SS-171): static shell, no data access; each page checks the staff session",
   "app/(staff)/admin/enroll/page.tsx": "Staff enrollment page (SS-171): static shell; the form posts the link's token to /admin/api/enroll, which has its own authorization test",
   "app/(marketing)/account-deleted/page.tsx": "Shown after a parent deletes the whole account (SS-165): static, signed out, renders the kept-records list from @storybook-studio/policy, no data access"

@@ -1,4 +1,4 @@
-import { retentionPeriods, retentionSchedule } from "@storybook-studio/policy";
+import { retentionPeriods, retentionSchedule, waitlistPeriods, waitlistRetentionSchedule } from "@storybook-studio/policy";
 import type { Metadata } from "next";
 import { RetentionTable } from "@/components/privacy/RetentionTable";
 
@@ -32,6 +32,26 @@ export default function PrivacyNoticePage() {
           Deleted information can stay in our backups for up to {retentionPeriods.backupDays} days after it is deleted, then it is gone. If we ever have to
           restore a backup, we delete again everything you had deleted before it is used.
         </p>
+      </section>
+      {/* SS-45: the waitlist. New wording, INTERIM, pending attorney review [ATTORNEY]. Not part of the direct notice. */}
+      <section id="waitlist" aria-labelledby="waitlist-h" className="flex scroll-mt-4 flex-col gap-3">
+        <h2 id="waitlist-h" className="text-2xl font-semibold">
+          Our waitlist
+        </h2>
+        <p className="leading-relaxed text-ink-muted">
+          The waitlist on our home page is for parents and guardians. It asks for your own email address and nothing else: nothing about your child,
+          and no name. We ask you to confirm you are 18 or older and a parent or legal guardian, and we keep the time you did.
+        </p>
+        <p className="leading-relaxed text-ink-muted">
+          You join only after you open the link we email you, which works for {waitlistPeriods.confirmLinkHours} hours. We use your address to send
+          that one email and, once you have confirmed, news about our launch. We don’t sell it or use it for advertising. Our email provider sends the
+          emails for us. The list itself stays in our own database, and we delete the provider’s record of your address within days of each email,
+          unless you also have a parent account with us.
+        </p>
+        <p className="leading-relaxed text-ink-muted">
+          Every waitlist email has a link to leave the list. If you have lost it, enter your address on the form again and we’ll send a fresh one.
+        </p>
+        <RetentionTable rows={waitlistRetentionSchedule} />
       </section>
     </main>
   );

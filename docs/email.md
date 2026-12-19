@@ -6,6 +6,7 @@ All email goes to the **parent's own address**. Children have no email address a
 |---|---|---|
 | Web app (parent auth, SS-60) | Email verification | `apps/web/lib/email.ts` |
 | Web app (turns, SS-89) | "It’s your turn on a book" to the next grown-up, or "A child in your family has a turn" to the family's parents; never to the person passing it | `passTurn` in packages/db `turns.ts`, through `apps/web/lib/email.ts` |
+| Web app (the waitlist, SS-45) | The double opt-in confirmation ("Confirm your email for the Storybook Studio waitlist") and, when a confirmed address is entered again, "You’re already on the Storybook Studio waitlist". To the grown-up who entered the address; fixed copy, links only, each with the link to leave. Launch news is not sent yet and needs its own review ([waitlist.md](waitlist.md)) | `joinWaitlist` in packages/db `waitlist/`, through `apps/web/lib/email.ts` |
 | Jobs Worker (retention, SS-66, SS-115) | Withdrawal reminders (day 1, day 23, "deleted"), warnings before an untouched-draft or inactive-account deletion (the `retention_warning` outbox) | `workers/jobs/src/email.ts` |
 
 Both build a transport from `packages/email` (`emailTransportFor`), which implements the `EmailSender` interface of `@storybook-studio/db/access`.

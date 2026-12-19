@@ -70,7 +70,22 @@ The kid values are the defaults (`@theme static` and `:root` in `globals.css`); 
 - **Grown-up screens:** `rounded-card` / `rounded-control` / `rounded-field`, `border-card border-line` on cards, `font-strong` for labels, buttons and links, `min-h-control` on controls, `focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus`. Primary buttons are teal with white text; secondary ones are white with a 1 px ink border. No `rounded-2xl`, `border-2`, `font-bold` or `min-h-12`, and no marigold or coral for decoration.
 - **Kid and editor screens don't change with this.** They keep their own classes (`rounded-2xl`, `min-h-14`, `font-bold` and so on). The staff-view banner looks the same in every group.
 - **A new route group** must be added to the grown-up rule in `globals.css` (and to `app/skins.test.ts`) if it is for grown-ups. A child-facing group needs nothing: it gets the kid values.
-- The marketing site's own direction is SS-188 and SS-45.
+- The marketing pages add a serif and the sample-shelf colours on top of the grown-up skin; see the next section.
+
+## The marketing pages (SS-45)
+
+The landing page and the waitlist pages are design B, "a real publisher for young authors" (SS-188): the grown-up skin, plus a serif for headings and the wordmark, hairline rules in ink and `line`, and cream and marigold only on the shelf of sample books (the mark of the child's own work). It is not a third skin and not a fork: one more rule in `globals.css`, scoped to `[data-route-group="marketing"]`, adds a few variables, and the pages are built from `components/ui` and the skin utilities like any grown-up screen.
+
+| Variable | Use it with | Value | For |
+|---|---|---|---|
+| `--font-display` | `font-display` (also sets weight 500 and tight tracking) | Newsreader, then Georgia | Headings, the wordmark, the big step numbers. Outside the marketing group the utility falls back to the inherited font |
+| `--marketing-book-page` | `bg-(--marketing-book-page)` | `#fffdf7` | The paper of the sample books |
+| `--marketing-book-edge`, `--marketing-book-spine` | `border-(--…)` | `#d9cdb4`, `#cdbf9f` | Their edges and spine |
+
+- Newsreader is SIL OFL 1.1, self-hosted from npm (`@fontsource-variable/newsreader`, imported by the marketing layout only); the licence is `apps/web/public/licenses/newsreader-OFL.txt`. No font service is called. Body text stays the system font.
+- The waitlist's form card and state cards have a 1 px **ink** border (`stateCardClass`), the one place a card's border isn't `line`: it marks the page's single form.
+- Teal stays the one action colour; marigold appears only on the shelf ("Words and pictures by the authors") and its bottom rule.
+- Shared pieces are in `apps/web/components/marketing/` (`MarketingShell`, `SampleShelf`, `WaitlistForm`). See [waitlist.md](waitlist.md).
 
 ## Semantic colours (SS-186)
 

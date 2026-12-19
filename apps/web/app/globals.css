@@ -102,6 +102,25 @@
   color: var(--color-ink);
 }
 
+/* The marketing pages (SS-45, design B, docs/skins.md): the grown-up skin,
+   plus a serif for headings and the wordmark and the colours of the sample
+   book shelf. Scoped to the marketing route group, so no other screen can
+   pick them up: `font-display` falls back to the inherited font outside it.
+   Newsreader (SIL OFL 1.1) is self-hosted from npm by the marketing layout;
+   its licence is in public/licenses/. */
+[data-route-group="marketing"] {
+  --font-display: "Newsreader Variable", Georgia, "Times New Roman", serif;
+  --marketing-book-page: #fffdf7;
+  --marketing-book-edge: #d9cdb4;
+  --marketing-book-spine: #cdbf9f;
+}
+
+@utility font-display {
+  font-family: var(--font-display, inherit);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
 body {
   @apply bg-white text-slate-900 antialiased;
 }

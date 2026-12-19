@@ -1,0 +1,66 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Route authorization test for the landing page (SS-45). The page is public
+// and loads no family data and no waitlist data: all it asks the server is
+// whether the waitlist is open here. Open: the form, with only the email
+// field and the adult box. Closed (switched off or not configured): no form
+// at all. Synthetic data only.
+
+const openWaitlist = vi.fn();
+vi.mock("@/lib/waitlist/server", () => ({ openWaitlist: () => openWaitlist() }));
+vi.mock("@/lib/waitlist/actions", () => ({ joinWaitlistAction: vi.fn() }));
+vi.mock("next/script", () => ({ default: () => null }));
+
+const { default: Page } = await import("./page");
+
+beforeEach(() => {
+  openWaitlist.mockReset();
+});
+
+const open = { siteKey: "synthetic-site-key", db: { synthetic: true }, config: { turnstileSecretKey: "synthetic-turnstile-secret", baseURL: "https://app.example.test" } };
+
+describe("/ (the landing page)", () => {
+  it("allowed: anyone sees the page; where the waitlist is open, the form asks for an email and the adult box only", async () => {
+    openWaitlist.mockResolvedValue(open);
+    const html = renderToStaticMarkup(await Page());
+    expect(html).toContain("You’re the authors and illustrators. We’re the publisher.");
+    expect(html).toContain('aria-label="Join the waitlist"');
+    const inputs = [...html.matchAll(/<input[^>]*>/g)].map((m) => m[0]);
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0]).toContain('type="email"');
+    expect(inputs[1]).toContain('type="checkbox"');
+    // Not pre-ticked.
+    expect(inputs[1]).not.toContain("checked");
+    expect(html).toContain("I’m 18 or older, and I’m a parent or legal guardian.");
+    expect(html).toContain('href="/privacy"');
+  });
+
+  it("denied: where the waitlist is closed there is no form, and the rest of the page still renders", async () => {
+    openWaitlist.mockResolvedValue(null);
+    const html = renderToStaticMarkup(await Page());
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain("<input");
+    expect(html).toContain("The waitlist isn’t open yet");
+    expect(html).toContain("What we promise parents");
+  });
+
+  it("cross-family: nothing from the server's settings or any family reaches the page", async () => {
+    openWaitlist.mockResolvedValue(open);
+    const html = renderToStaticMarkup(await Page());
+    expect(html).not.toContain("synthetic-turnstile-secret");
+    expect(html).not.toContain("fam-");
+    expect(html).not.toContain("example.test");
+  });
+
+  it("keeps both safety lines, shows no prices, and says the sample books aren't real children's work", async () => {
+    openWaitlist.mockResolvedValue(null);
+    const html = renderToStaticMarkup(await Page());
+    expect(html).toContain("We never show ads to you or your child.");
+    expect(html).toContain("We don’t sell your family’s information.");
+    expect(html).not.toMatch(/[$€£]\s?\d/);
+    expect(html).toContain("Not real children’s work.");
+    // No third-party asset: every src and stylesheet is our own path.
+    for (const [, url] of html.matchAll(/(?:src|href)="([^"]+)"/g)) expect(url).toMatch(/^[/#]/);
+  });
+});

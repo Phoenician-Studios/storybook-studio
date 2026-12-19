@@ -5,9 +5,13 @@
 
 /**
  * The pages that show the Turnstile widget (components/account/Turnstile.tsx).
- * Paths, not route groups; none of them is reachable in kid mode.
+ * Paths, not route groups. "/" is the public landing page, whose waitlist
+ * form has the widget (SS-45); it is a grown-up marketing page, never a child
+ * screen, and a child's screens never link to it. The rest of the marketing
+ * group (the privacy notice, the waitlist's confirm and leave pages) stays
+ * strict.
  */
-export const turnstilePaths: readonly string[] = ["/sign-up", "/sign-in", "/admin/sign-in"];
+export const turnstilePaths: readonly string[] = ["/", "/sign-up", "/sign-in", "/admin/sign-in"];
 
 /** "turnstile": the strict policy plus Turnstile's origin. "strict": every other page. */
 export type CspKind = "turnstile" | "strict";

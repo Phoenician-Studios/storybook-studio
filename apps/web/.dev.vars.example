@@ -51,3 +51,7 @@ FLAG_CONTEXT_SECRET=replace-with-openssl-rand-base64-32
 # Never commit a real key or paste it in chat, Jira or a PR.
 # PLUNK_SECRET_KEY=replace-with-plunk-secret-key
 # EMAIL_FROM=hello@mail.example.com
+
+# The waitlist form on the landing page (SS-45). See docs/waitlist.md.
+# Nothing to add here: it uses APP_URL and TURNSTILE_SECRET_KEY above, the
+# WAITLIST_OPEN var in wrangler.jsonc and, locally, the .dev-outbox/ files.
