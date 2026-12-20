@@ -22,3 +22,12 @@ export {
   reviewMetricSources,
   type ReviewMetric,
 } from "./reviewMetrics";
+export {
+  marketingMetricPoint,
+  marketingMetricSchema,
+  pricingVariants,
+  recordMarketingMetric,
+  type MarketingMetric,
+  type MarketingMetricName,
+  type PricingVariant,
+} from "./marketingMetrics";

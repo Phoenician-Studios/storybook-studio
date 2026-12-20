@@ -11,6 +11,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const confirmWaitlist = vi.fn();
 const waitlistDatabase = vi.fn();
 const log = vi.fn();
+const recordMarketing = vi.fn();
+vi.mock("@/lib/marketing/metrics", () => ({ recordMarketing: (...args: unknown[]) => recordMarketing(...args) }));
 vi.mock("@/lib/waitlist/server", () => ({ waitlistDatabase: () => waitlistDatabase() }));
 vi.mock("@/lib/log", () => ({ serverLog: { log: (...args: unknown[]) => log(...args) }, errorName: (e: unknown) => (e instanceof Error ? e.name : "unknown") }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
@@ -24,11 +26,25 @@ const db = { synthetic: true };
 const render = async (params: Record<string, string | string[] | undefined>) => renderToStaticMarkup(await Page({ searchParams: Promise.resolve(params) }));
 
 beforeEach(() => {
-  for (const mock of [confirmWaitlist, waitlistDatabase, log]) mock.mockReset();
+  for (const mock of [confirmWaitlist, waitlistDatabase, log, recordMarketing]) mock.mockReset();
   waitlistDatabase.mockResolvedValue(db);
 });
 
 describe("/waitlist/confirm", () => {
+  it("counts an address joining the list once (SS-48): not a used link opened again, nor a bad link", async () => {
+    confirmWaitlist.mockResolvedValueOnce({ status: "confirmed", email: "grown-up@example.test" });
+    await render({ token: "synthetic-token" });
+    expect(recordMarketing).toHaveBeenCalledWith({ name: "waitlist.confirmed" });
+    confirmWaitlist.mockResolvedValueOnce({ status: "already_confirmed", email: "grown-up@example.test" });
+    await render({ token: "synthetic-token" });
+    for (const status of ["expired", "invalid"]) {
+      confirmWaitlist.mockResolvedValueOnce({ status });
+      await render({ token: "synthetic-token" });
+    }
+    expect(recordMarketing).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(recordMarketing.mock.calls)).not.toContain("example.test");
+  });
+
   it("allowed: a good link confirms its own address and shows it", async () => {
     confirmWaitlist.mockResolvedValue({ status: "confirmed", email: "grown-up@example.test" });
     const html = await render({ token: "synthetic-token" });

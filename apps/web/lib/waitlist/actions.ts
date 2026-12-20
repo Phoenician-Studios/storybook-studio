@@ -4,6 +4,7 @@ import { InvalidInputError, joinWaitlist, leaveWaitlist, WaitlistBusyError, wait
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { errorName, serverLog } from "@/lib/log";
+import { recordMarketing } from "@/lib/marketing/metrics";
 import { verifyTurnstile } from "@/lib/security/turnstile";
 import { openWaitlist, waitlistDatabase } from "./server";
 
@@ -14,7 +15,9 @@ import { openWaitlist, waitlistDatabase } from "./server";
 //
 // The answer never says whether an address is already on the list: a new
 // address, an unconfirmed one, a confirmed one and one past its email limit
-// all get "sent". Logs carry outcomes only, never an address or a token.
+// all get "sent". Logs carry outcomes only, never an address or a token. A
+// new confirmation email is counted (SS-48, `waitlist.joined`: no address, no
+// ID), so the pricing test can compare sign-ups per variant.
 
 const joinForm = z.strictObject({
   email: z.string().max(320),
@@ -60,6 +63,8 @@ export async function joinWaitlistAction(input: unknown): Promise<JoinWaitlistSt
   try {
     const outcome = await joinWaitlist(db, config.email, { email: form.data.email, adultAttested: form.data.adultAttested, baseURL: config.baseURL });
     serverLog.log("info", "waitlist.join", { outcome });
+    // SS-46 sets the variant once the pricing test assigns one.
+    if (outcome === "confirmation_sent") await recordMarketing({ name: "waitlist.joined", variant: "none" });
     return { status: "sent" };
   } catch (error) {
     if (error instanceof InvalidInputError) return { status: "invalid", fields: [error.field === "email" ? "email" : "adultAttested"] };

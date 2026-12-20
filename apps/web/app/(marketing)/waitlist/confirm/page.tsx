@@ -4,6 +4,7 @@ import Link from "next/link";
 import { eyebrowClass, marketingLinkClass, MarketingShell, stateCardClass } from "@/components/marketing/MarketingShell";
 import { buttonClass } from "@/components/ui/Button";
 import { errorName, serverLog } from "@/lib/log";
+import { recordMarketing } from "@/lib/marketing/metrics";
 import { waitlistDatabase } from "@/lib/waitlist/server";
 
 export const metadata: Metadata = {
@@ -28,6 +29,8 @@ async function confirm(token: unknown): Promise<ConfirmWaitlistResult | { status
   try {
     const result = await confirmWaitlist(await waitlistDatabase(), token);
     serverLog.log("info", "waitlist.confirm", { outcome: result.status });
+    // Counted once, when the address joins the list (SS-48); a used link opened again isn't.
+    if (result.status === "confirmed") await recordMarketing({ name: "waitlist.confirmed" });
     return result;
   } catch (error) {
     serverLog.log("error", "waitlist.confirm_failed", { error: errorName(error), alert: true });
