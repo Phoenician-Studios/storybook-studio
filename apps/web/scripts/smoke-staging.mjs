@@ -1,6 +1,6 @@
-// Smoke check for staging behind Cloudflare Access (SS-162).
+// Smoke check for staging behind Cloudflare Access (SS-162, SS-195).
 //
-// Staging is on its workers.dev URL, and a Cloudflare Access application lets
+// Staging is on its custom domain, and a Cloudflare Access application lets
 // in only members of the Storybook Studio team Access group. This script
 // checks, without any Access login, that every path it tries is stopped at
 // the Access login and never reaches the Worker. It exits non-zero if any
@@ -13,7 +13,7 @@
 // What it can't check: what a signed-in team member sees. That needs a
 // person signing in through Access; see docs/environments.md.
 
-const baseUrl = process.env.STAGING_URL ?? "https://storybook-studio-web-staging.storybook-studio-app.workers.dev";
+const baseUrl = process.env.STAGING_URL ?? "https://staging.storybookstudio.digital";
 
 // The pages, the auth API and the media route: none of them may answer
 // without an Access login.
@@ -26,11 +26,12 @@ function isAccessLogin(location, requestUrl) {
   return target.hostname.endsWith(".cloudflareaccess.com") || target.pathname.startsWith("/cdn-cgi/access/");
 }
 
-// Right after a deploy the workers.dev hostname can take a few seconds to
-// answer. A response that is neither a success nor an Access redirect (a 404
-// or 5xx from Cloudflare, a network error) is retried a few times. A success
+// Right after a deploy the hostname can take a while to answer (a new
+// custom domain waits for its certificate). A response that is neither a
+// success nor an Access redirect (a 404 or 5xx from Cloudflare, a network
+// error) is retried for up to three minutes. A success
 // (2xx) is never retried: it means the Worker answered a stranger.
-const attempts = 6;
+const attempts = 18;
 const retryDelayMs = 10_000;
 
 /** One request: "blocked", "public" (the Worker answered) or "unclear" (retry). */

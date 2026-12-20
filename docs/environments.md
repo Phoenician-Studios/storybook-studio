@@ -15,25 +15,25 @@ Set up with Jira **SS-29**. Each environment has its own Worker, D1 database, R2
 | Backups bucket (SS-35, private, 30-day expiry) | `storybook-studio-dev-backups` | `storybook-studio-staging-backups` | `storybook-studio-production-backups` |
 | Analytics Engine dataset (SS-35, binding `ANALYTICS`) | `storybook_studio_dev_product_events` | `storybook_studio_staging_product_events` | `storybook_studio_production_product_events` |
 | `APP_ENV` var | `dev` | `staging` | `production` |
-| Reachable at | nowhere (closed) | `https://storybook-studio-web-staging.storybook-studio-app.workers.dev`, team only, behind Cloudflare Access | nowhere (closed, domain is SS-47) |
+| Reachable at | nowhere (closed) | `https://staging.storybookstudio.digital` (SS-195), team only, behind Cloudflare Access | nowhere (closed; it will be `storybookstudio.digital`, SS-47) |
 | Deployed by | manual run of the Deploy workflow (any branch) | CI on every merge to `main` | manual run of the Deploy workflow from `main` |
 
 The top level of `wrangler.jsonc` is **local only** (`npm run preview`, `wrangler dev`, the dry run). Its D1 ID is an all-zero placeholder, so `wrangler deploy` without `--env` fails rather than creating a fourth Worker.
 
 - **Durable Objects:** a namespace belongs to the Worker that declares the class, and each environment has its own Worker, so each gets its own namespace when the first class ships (`workers/book-room`). Add the binding and the migration to every environment then.
 - **Queues:** the four job queues, their dead-letter queues, retries and the nightly retention cron are described in [background-jobs.md](background-jobs.md) (SS-33). `workers/jobs` consumes them; `apps/web` produces to `print-render`, `vendor-submit` and `ai-jobs`. The original `storybook-studio-<env>-jobs` and `-jobs-dlq` queues from SS-29 are no longer bound to anything.
-- **Public access:** only **staging** is reachable, on its `workers.dev` URL and only through Cloudflare Access (SS-162, see [Staging access](#staging-access) below). Dev and production keep `workers_dev` off and have no routes, so they are not reachable from the internet. `preview_urls` are off everywhere. The production domain is still open (SS-47). Production must stay closed to real families until the consent flow is reviewed and live (product plan, section 8).
+- **Public access:** only **staging** is reachable, on its custom domain and only through Cloudflare Access (SS-162, SS-195, see [Staging access](#staging-access) below). `workers_dev` is off everywhere, and dev and production have no routes, so they are not reachable from the internet. `preview_urls` are off everywhere. The production domain is still open (SS-47). Production must stay closed to real families until the consent flow is reviewed and live (product plan, section 8).
 - **R2** buckets are private (no public bucket or `r2.dev` URL). Files are served through signed, short-lived URLs only; see [media-storage.md](media-storage.md) (SS-32), including the `raw/` lifecycle rule.
 
 ## Staging access
 
-Staging is for the team only (SS-162). A Cloudflare Access application covers its `workers.dev` hostname and lets in **only members of the Storybook Studio team Access group, managed in the Zero Trust dashboard** (Zero Trust → Access → Access groups). Everyone else is stopped at the Access login before any request reaches the Worker. Sessions last about 24 hours.
+Staging is for the team only (SS-162). A Cloudflare Access application covers its hostname and lets in **only members of the Storybook Studio team Access group, managed in the Zero Trust dashboard** (Zero Trust → Access → Access groups). Everyone else is stopped at the Access login before any request reaches the Worker. Sessions last about 24 hours.
 
 **Only synthetic data on staging.** Staging has real sign-up and child-profile screens, but it is a test environment. Never enter a real child's name, photo, voice, drawing or details, or a real family's address. Use made-up names (for example "Test Parent", "Pip") and an email address you own.
 
 ### How a team member signs in
 
-1. Open https://storybook-studio-web-staging.storybook-studio-app.workers.dev. You land on the Cloudflare Access login.
+1. Open https://staging.storybookstudio.digital. You land on the Cloudflare Access login.
 2. Choose **One-time PIN** and enter your email address, or choose **Cloudflare** if you are a member of the Cloudflare account.
 3. For a one-time PIN, open the email from Cloudflare Access and enter the code. It only works for addresses in the team group; other addresses get no usable code.
 4. You are now on staging for about 24 hours. To sign out of Access, open `/cdn-cgi/access/logout` on the staging URL.
@@ -44,12 +44,15 @@ To add or remove a person, edit the Storybook Studio team Access group in the Ze
 
 | Piece | Where |
 |---|---|
-| Access application "Storybook Studio staging" (self-hosted, the staging `workers.dev` hostname), identity providers One-time PIN and Cloudflare, session 24 h | Zero Trust → Access → Applications |
+| Access application "Storybook Studio staging (custom domain)" (self-hosted, `staging.storybookstudio.digital`), identity providers One-time PIN and Cloudflare, session 24 h | Zero Trust → Access → Applications |
 | Its one policy: Allow, include the Storybook Studio team group (by reference) | The application's Policies tab |
-| `workers_dev: true` for `env.staging` only; `preview_urls: false` everywhere | `apps/web/wrangler.jsonc` |
+| A custom domain for `env.staging` only; `workers_dev: false` and `preview_urls: false` everywhere | `apps/web/wrangler.jsonc` |
+| The `storybookstudio.digital` zone on the Storybook Studio Cloudflare account (the custom domain needs Cloudflare DNS) | Cloudflare dashboard → the domain |
 | Smoke check: without an Access login, `/`, `/sign-up`, `/sign-in`, `/api/auth/get-session`, `/family`, `/admin/review` and `/media/…` must each redirect to the Access login | `npm run smoke:staging` (`apps/web/scripts/smoke-staging.mjs`); CI runs it after every staging deploy |
 
-The Access application must exist before `workers_dev` is turned on for any environment, and it must keep covering the hostname. Preview URLs (`<version>-storybook-studio-web-staging.…workers.dev`) are not covered by it, which is why they stay off. If the smoke check fails, treat staging as public: turn `workers_dev` off for staging (or fix the Access application) first, then investigate.
+The Access application must exist before an environment gets a custom domain, a route or `workers_dev`, and it must keep covering the hostname. Preview URLs (`<version>-storybook-studio-web-staging.…workers.dev`) are not covered by it, which is why they stay off. If the smoke check fails, treat staging as public: remove the staging custom domain (or fix the Access application) first, then investigate.
+
+Until SS-195 staging was on its `workers.dev` URL. That address is off now; its old Access application "Storybook Studio staging" still covers the hostname and can be deleted.
 
 Staff sign-in (`/admin`, SS-171) is on the same host, so this application covers it too. Production needs its own Access application on the `/admin` path: see [staff-auth.md](staff-auth.md#cloudflare-access).
 

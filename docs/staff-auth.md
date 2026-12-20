@@ -86,7 +86,7 @@ npm run staff-account -- remove  --env staging --operator <your-handle> --handle
 
 ## Cloudflare Access
 
-**Staging:** no change needed. The existing Access application "Storybook Studio staging" covers the whole `workers.dev` staging host, `/admin` included, so a person needs a team Access login before the staff sign-in page even loads, and then the staff password and TOTP. The smoke check should also try `/admin/sign-in`; see open items.
+**Staging:** no change needed. The staging Access application covers the whole staging host (`staging.storybookstudio.digital`, SS-195), `/admin` included, so a person needs a team Access login before the staff sign-in page even loads, and then the staff password and TOTP. The smoke check should also try `/admin/sign-in`; see open items.
 
 **Production (and dev), once they have a hostname (SS-47).** Cloudflare Access is on the Zero Trust free plan (up to 50 users), no paid product. A person with Zero Trust access:
 

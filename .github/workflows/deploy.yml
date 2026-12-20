@@ -139,7 +139,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      # SS-162: staging is on workers.dev behind Cloudflare Access. Without an
+      # SS-162, SS-195: staging is on its custom domain behind Cloudflare Access. Without an
       # Access login, every path must redirect to the Access login. A failure
       # here means staging may be public: check the Access application now.
       # No credentials: it requests the URL as a stranger would.

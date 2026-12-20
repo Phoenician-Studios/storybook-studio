@@ -27,7 +27,7 @@ Two Worker secrets per environment, on **both** Workers. Never commit a value, a
 
 | Name | What | Set with |
 |---|---|---|
-| `PLUNK_SECRET_KEY` | A **secret** key (`sk_…`) from that environment's Plunk project. Not a public key (`pk_…`). A different project and key per environment | `wrangler secret put PLUNK_SECRET_KEY --env <dev\|staging\|production>`, from `apps/web` and again from `workers/jobs` |
+| `PLUNK_SECRET_KEY` | A **secret** key (`sk_…`) from the Plunk project. Not a public key (`pk_…`). A different key per environment (one shared project, see [Turning email on](#turning-email-on-owner)) | `wrangler secret put PLUNK_SECRET_KEY --env <dev\|staging\|production>`, from `apps/web` and again from `workers/jobs` |
 | `EMAIL_FROM` | The sender address, on a domain verified in that Plunk project, for example `hello@mail.<domain>`. Not secret; kept as a secret so turning email on needs no code change | `wrangler secret put EMAIL_FROM --env <env>`, from `apps/web` and from `workers/jobs` |
 
 | State | Web app | Jobs Worker |
@@ -82,12 +82,19 @@ The `email_contact` row is itself personal information (the parent's address): i
 
 ## Turning email on (owner)
 
-Nothing here is done yet. No Plunk account, project, key or sending domain exists.
+**One project, one sending domain, a key per environment** (owner decision, SS-195, 2026-12-20; it replaces the earlier "one project per environment"). The Plunk project "Storybook Studio" sends from `storybookstudio.digital` for dev, staging and production. What the environments then share: the contact list, the suppression list and the email records. Two effects to know:
 
-1. **Create the Plunk account** at useplunk.com, and one **project per environment** (dev, staging, production), so keys, contacts and suppression lists never mix.
-2. In each project, **Settings → Tracking → Disabled**.
-3. **Verify the sending domain** in each project (Domains): add the 3 DKIM CNAMEs, the SPF TXT record (merge it into an existing SPF record rather than adding a second) and the bounce MX record that Plunk shows; DMARC is recommended. This needs a domain or subdomain we control, for example `mail.<brand domain>` (the brand domain waits on SS-47).
-4. **Create a secret key** in each project with the **Custom** template: `emails: write` (sending) and `contacts: write` (finding and deleting contacts, SS-180), nothing else, limited to that sending domain ([API keys](https://docs.useplunk.com/api-keys)). Without `contacts: write` the nightly `email-contacts` rule fails with `API_KEY_PERMISSION_DENIED` and alerts.
+- A staging contact is deleted by staging's nightly `email-contacts` rule on staging's own schedule, even if production emailed the same address. Plunk recreates the contact on production's next send, so only that address's older email records go early. Only a team member's test inbox can be in both.
+- An address that bounces or complains on staging is suppressed for production too.
+
+Staging's contacts and email records can be cleared in Plunk before go-live.
+
+State on 2026-12-20: the account and project exist and the domain's DNS records are in the `storybookstudio.digital` Cloudflare zone; no key is set on any Worker yet.
+
+1. **Create the Plunk account** at useplunk.com and the project.
+2. In the project, **Settings → Tracking → Disabled**.
+3. **Verify the sending domain** in the project (Domains): add the 3 DKIM CNAMEs, the SPF TXT record (merge it into an existing SPF record rather than adding a second) and the bounce MX record that Plunk shows; DMARC is recommended. The domain's DNS is in the `storybookstudio.digital` Cloudflare zone.
+4. **Create a secret key** for each environment with the **Custom** template: `emails: write` (sending) and `contacts: write` (finding and deleting contacts, SS-180), nothing else, limited to that sending domain ([API keys](https://docs.useplunk.com/api-keys)). Without `contacts: write` the nightly `email-contacts` rule fails with `API_KEY_PERMISSION_DENIED` and alerts.
 5. **Request the countersigned DPA** from legal@useplunk.com, and pass this page to the attorney.
 6. **Set the secrets** for each environment, from `apps/web` and from `workers/jobs`:
    ```
