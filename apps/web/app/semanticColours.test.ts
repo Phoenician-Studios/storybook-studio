@@ -32,7 +32,7 @@ function contrast(a: string, b: string): number {
 
 describe("semantic colours", () => {
   it("defines the danger and warning tokens", () => {
-    for (const name of ["danger", "danger-dark", "danger-soft", "warning", "warning-soft"]) expect(tokens.has(name), name).toBe(true);
+    for (const name of ["danger", "danger-dark", "danger-soft", "warning", "warning-soft", "staff-view"]) expect(tokens.has(name), name).toBe(true);
   });
 
   // Text: 4.5:1 (WCAG 1.4.3). [text, ground, where it is drawn]
@@ -53,6 +53,7 @@ describe("semantic colours", () => {
     ["ink-muted", "danger-soft", "small print in a danger notice"],
     ["ink-muted", "line", "unselected segment of the AI level control"],
     ["error", "white", "form message"],
+    ["ink", "staff-view", "staff view banner and the open-view notice"],
   ])("%s on %s is 4.5:1 or more (%s)", (text, ground) => {
     expect(contrast(text, ground)).toBeGreaterThanOrEqual(4.5);
   });
@@ -64,6 +65,7 @@ describe("semantic colours", () => {
     ["teal", "teal-soft", "tick in an info notice"],
     ["ink", "white", "secondary button border"],
     ["danger", "white", "danger button against the card"],
+    ["ink", "staff-view", "border of the staff view banner and its notice"],
   ])("%s on %s is 3:1 or more (%s)", (mark, ground) => {
     expect(contrast(mark, ground)).toBeGreaterThanOrEqual(3);
   });
@@ -71,7 +73,20 @@ describe("semantic colours", () => {
 
 // "Done when" of SS-186, kept true: no hex colour in the grown-up screens or
 // the components only they use. A colour belongs in globals.css as a token.
-const guarded = ["app/(parent)", "app/(account)", "components/grownUp", "components/ui", "components/account", "components/consent", "components/privacy"];
+// Staff and admin screens and their components joined in SS-192.
+const guarded = [
+  "app/(parent)",
+  "app/(account)",
+  "app/(staff)",
+  "app/(admin)",
+  "components/grownUp",
+  "components/ui",
+  "components/account",
+  "components/consent",
+  "components/privacy",
+  "components/staff",
+  "components/staffView",
+];
 
 /** A hex colour (3, 4, 6 or 8 digits). Not an in-page link (`href="#add"`), an HTML entity or part of a longer word or URL fragment. */
 const hexColour = /(?<![\w&/]|href=["'`{]{1,2})#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g;

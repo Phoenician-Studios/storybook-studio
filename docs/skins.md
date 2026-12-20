@@ -68,7 +68,7 @@ The kid values are the defaults (`@theme static` and `:root` in `globals.css`); 
 
 - **A component used by both skins reads the variables; it never forks.** `PinInput` and `SignOutButton` are shared today: on a kid screen they render exactly as before.
 - **Grown-up screens:** `rounded-card` / `rounded-control` / `rounded-field`, `border-card border-line` on cards, `font-strong` for labels, buttons and links, `min-h-control` on controls, `focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus`. Primary buttons are teal with white text; secondary ones are white with a 1 px ink border. No `rounded-2xl`, `border-2`, `font-bold` or `min-h-12`, and no marigold or coral for decoration.
-- **Kid and editor screens don't change with this.** They keep their own classes (`rounded-2xl`, `min-h-14`, `font-bold` and so on). The staff-view banner looks the same in every group.
+- **Kid and editor screens don't change with this.** They keep their own classes (`rounded-2xl`, `min-h-14`, `font-bold` and so on). The staff-view banner (`components/staffView/StaffViewBanner.tsx`) looks the same in every group: it sits on the family's own screens, kid ones included, so it keeps fixed sizes (a 48 px Exit button, 2 px ink border) and the `staff-view` yellow instead of the skin utilities, and never changes with the screen under it.
 - **A new route group** must be added to the grown-up rule in `globals.css` (and to `app/skins.test.ts`) if it is for grown-ups. A child-facing group needs nothing: it gets the kid values.
 - The marketing pages add a serif and the sample-shelf colours on top of the grown-up skin; see the next section.
 
@@ -100,6 +100,7 @@ Colours with a meaning, in `@theme` in `globals.css`. They are the same in both 
 | `--color-warning-soft` | `bg-warning-soft` | `#fff1d6` | The ground of a warning notice |
 | `--color-field` (per skin, above) | `border-field` | | The border of every input and select. This is the ticket's "input border" token: there is no second one |
 | `--color-error` | `text-error` | `#b8432a` | Form messages (`role="alert"` text) |
+| `--color-staff-view` | `bg-staff-view` | `#ffd400` | The staff view only (SS-190): the ground of its banner and of the "a staff view is open" notice on `/admin/view-as`. Ink on it is 10:1. No family screen uses it |
 
 Warning has its own amber so that marigold stays the mark of the child's own work.
 
@@ -117,9 +118,11 @@ Warning has its own amber so that marigold stays the mark of the child's own wor
 
 **Rank actions by weight.** One `primary` per section: the thing the section is for. Other actions in the section are `secondary`; an action repeated on every row of a list is `secondary` too. Going somewhere else, or a minor choice, is a `TextLink` or a `quiet` button. Deleting or withdrawing is `danger`, and its section's heading is `text-danger-dark`. The card itself keeps its `line` border.
 
-**No hex colours** in `app/(parent)`, `app/(account)`, `components/grownUp`, `components/ui`, `components/account`, `components/consent` or `components/privacy`. A new colour is a token in `globals.css` first.
+**No hex colours** in `app/(parent)`, `app/(account)`, `app/(staff)`, `app/(admin)`, `components/grownUp`, `components/ui`, `components/account`, `components/consent`, `components/privacy`, `components/staff` or `components/staffView`. A new colour is a token in `globals.css` first.
 
-Not migrated yet: staff and admin screens and the marketing page (SS-45, SS-188). `SignOutButton` and `PinInput` keep their own classes because kid screens show them too.
+Staff and admin screens moved onto these in SS-192: sign-in, enrollment and the staff account, the review queue and its item page, and `/admin/view-as`. On the review item page each decision form is its own card with one `primary` button; the on-demand views ("Show the text") and the queue's "Review" links are `secondary`. Forms keep their own `<form>` element inside a `Card`, or carry the card classes themselves, since `Card` is never a form.
+
+`SignOutButton` and `PinInput` keep their own classes because kid screens show them too.
 
 ## Checks
 

@@ -23,6 +23,10 @@ import { getBindings } from "@/lib/bindings";
 import { decideReviewAction } from "@/lib/staff/actions";
 import { categoryLabels, decisionLabels, fieldLabels, holdLabels, openDecisionLabels, reasonLabels, refusalLabels, sourceLabels, when } from "@/lib/staff/labels";
 import { currentStaff } from "@/lib/staff/session";
+import { Button, buttonClass } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Notice } from "@/components/ui/Notice";
+import { TextLink } from "@/components/ui/TextLink";
 
 export const metadata: Metadata = { title: "Review item" };
 
@@ -38,9 +42,10 @@ const query = z.object({
   error: z.string().max(40).optional(),
 });
 
-const buttonClass = "min-h-control rounded-control bg-teal px-4 font-strong text-white";
-const linkClass = "inline-flex min-h-control items-center rounded-control border-card border-ink bg-white px-4 font-strong";
-const selectClass = "min-h-control rounded-field border-card border-field bg-white px-3";
+// The on-demand views are secondary actions; each decision is the one primary of its own card (docs/skins.md).
+const linkClass = buttonClass("secondary");
+const selectClass =
+  "min-h-control rounded-field border-card border-field bg-white px-3 font-normal text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 type Shown = { readonly kind: "text"; readonly texts: readonly ReviewText[] } | { readonly kind: "page"; readonly page: ReviewPage } | { readonly kind: "picture"; readonly url: string };
 
@@ -58,29 +63,29 @@ function DecisionForm({
   const id = item.kind === "flag" ? item.flagId : item.bookId;
   const selectId = `reason-${decision}`;
   return (
-    <form action={decideReviewAction} className="flex flex-wrap items-end gap-3 rounded-card border border-line bg-white p-4">
-      <input type="hidden" name="kind" value={item.kind} />
-      <input type="hidden" name="id" value={id} />
-      <input type="hidden" name="decision" value={decision} />
-      {revision !== undefined ? <input type="hidden" name="revision" value={String(revision)} /> : null}
-      {revisions !== undefined ? <input type="hidden" name="revisions" value={revisions} /> : null}
-      <label htmlFor={selectId} className="flex flex-col gap-1 font-strong">
-        {decisionLabels[decision]}: reason
-        <select id={selectId} name="reasonCode" required className={selectClass} defaultValue="">
-          <option value="" disabled>
-            Pick a reason
-          </option>
-          {reviewReasonCodes[decision].map((code) => (
-            <option key={code} value={code}>
-              {reasonLabels[code] ?? code}
+    <Card as="div" padding="sm">
+      <form action={decideReviewAction} className="flex flex-wrap items-end gap-3">
+        <input type="hidden" name="kind" value={item.kind} />
+        <input type="hidden" name="id" value={id} />
+        <input type="hidden" name="decision" value={decision} />
+        {revision !== undefined ? <input type="hidden" name="revision" value={String(revision)} /> : null}
+        {revisions !== undefined ? <input type="hidden" name="revisions" value={revisions} /> : null}
+        <label htmlFor={selectId} className="flex flex-col gap-1 font-strong">
+          {decisionLabels[decision]}: reason
+          <select id={selectId} name="reasonCode" required className={selectClass} defaultValue="">
+            <option value="" disabled>
+              Pick a reason
             </option>
-          ))}
-        </select>
-      </label>
-      <button type="submit" className={buttonClass}>
-        {decisionLabels[decision]}
-      </button>
-    </form>
+            {reviewReasonCodes[decision].map((code) => (
+              <option key={code} value={code}>
+                {reasonLabels[code] ?? code}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button type="submit">{decisionLabels[decision]}</Button>
+      </form>
+    </Card>
   );
 }
 
@@ -163,23 +168,24 @@ export default async function ReviewItemPage({
 
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-6 p-8">
-      <Link href="/admin/review" className="font-strong underline">
+      <TextLink href="/admin/review" className="self-start">
         Back to the queue
-      </Link>
+      </TextLink>
       <h1 className="text-2xl font-semibold">{item.kind === "flag" ? "Flag" : "Held book"}</h1>
       {q.data.decided === "1" ? (
-        <p role="status" className="rounded-card border border-line bg-white p-4 font-strong">
+        <Notice role="status" strong>
           Decision saved.
-        </p>
+        </Notice>
       ) : null}
       {q.data.error !== undefined ? (
-        <p role="alert" className="rounded-card border border-error bg-white p-4 font-strong text-error">
+        <Notice role="alert" tone="danger" strong>
           {refusalLabels[q.data.error] ?? refusalLabels.failed}
-        </p>
+        </Notice>
       ) : null}
 
       {flag !== undefined ? (
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 rounded-card border border-line bg-white p-4">
+        <Card as="div" padding="sm">
+          <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
           <dt className="font-strong">Category</dt>
           <dd>{categoryLabels[flag.category] ?? flag.category}</dd>
           <dt className="font-strong">Source</dt>
@@ -206,31 +212,32 @@ export default async function ReviewItemPage({
               <dd>Kept it for a private print. Share links and the gallery still need your decision</dd>
             </>
           ) : null}
-        </dl>
+          </dl>
+        </Card>
       ) : null}
       {held !== undefined ? (
-        <p className="rounded-card border border-line bg-white p-4">
+        <Notice>
           {holdLabels[held.hold] ?? held.hold}, since {when(held.heldSince)}
           {held.twoReviewers ? " · two reviewers needed" : ""}
-        </p>
+        </Notice>
       ) : null}
       {printJobs.length > 0 ? (
         <ul className="flex flex-col gap-2">
           {printJobs.map((j) => (
-            <li key={j.printJobId} className="rounded-card border border-line bg-white p-4">
+            <Notice as="li" key={j.printJobId}>
               {j.reason === "preflight_failed" ? "Print file failed its checks" : "Print job on a book with an open flag or a hold"} · status {j.status} · queued{" "}
               {when(j.queuedAt)}
-            </li>
+            </Notice>
           ))}
         </ul>
       ) : null}
       {printOnly ? (
-        <p className="rounded-card border border-line bg-white p-4">
+        <Notice>
           Block the book if it shouldn’t print. Fixing and re-queueing the print file happens in the print pipeline.
-        </p>
+        </Notice>
       ) : null}
       {flag === undefined && held === undefined && !printOnly ? (
-        <p className="rounded-card border border-line bg-white p-4">This item isn’t waiting for a decision right now.</p>
+        <Notice>This item isn’t waiting for a decision right now.</Notice>
       ) : null}
 
       <section aria-labelledby="context-h" className="flex flex-col gap-3">
@@ -254,50 +261,54 @@ export default async function ReviewItemPage({
             </Link>
           ) : null}
         </div>
-        {viewError ? <p role="alert">That page or picture isn’t part of this book.</p> : null}
+        {viewError ? (
+          <Notice role="alert" tone="danger">
+            That page or picture isn’t part of this book.
+          </Notice>
+        ) : null}
         {shown?.kind === "text" ? (
           <ul className="flex flex-col gap-2">
             {shown.texts.map((t) => (
-              <li key={`${t.field}-${t.pageId ?? "book"}`} className="rounded-card border border-line bg-white p-4">
-                <span className="block text-sm font-strong">
+              <Card as="li" key={`${t.field}-${t.pageId ?? "book"}`} padding="sm" gap={1}>
+                <span className="text-sm font-strong">
                   {fieldLabels[t.field] ?? t.field}
                   {t.pagePosition !== null ? `, page ${t.pagePosition + 1}` : ""}
                 </span>
                 <span className="whitespace-pre-wrap">{t.text ?? "Not stored yet: suggestions are saved by their own feature."}</span>
                 {item.kind === "book" && t.pageId !== null ? (
-                  <Link className="mt-2 block font-strong underline" href={`${base}?show=page&pageId=${encodeURIComponent(t.pageId)}`}>
+                  <TextLink className="mt-1 self-start" href={`${base}?show=page&pageId=${encodeURIComponent(t.pageId)}`}>
                     Show this page
-                  </Link>
+                  </TextLink>
                 ) : null}
-              </li>
+              </Card>
             ))}
           </ul>
         ) : null}
         {shown?.kind === "page" ? (
-          <div className="flex flex-col gap-2 rounded-card border border-line bg-white p-4">
+          <Card as="div" padding="sm" gap={2}>
             <span className="text-sm font-strong">
               Page {shown.page.position + 1} · layout {shown.page.layout}
               {shown.page.writerAgeBand !== null ? ` · writer aged ${shown.page.writerAgeBand}` : ""}
             </span>
             <span className="whitespace-pre-wrap">{shown.page.text}</span>
             {shown.page.shownAssetId !== null ? (
-              <Link className="font-strong underline" href={`${base}?show=picture&assetId=${encodeURIComponent(shown.page.shownAssetId)}`}>
+              <TextLink className="self-start" href={`${base}?show=picture&assetId=${encodeURIComponent(shown.page.shownAssetId)}`}>
                 {shown.page.shownIsAiVersion ? "Show the picture in the book (an AI version)" : "Show the drawing in the book"}
-              </Link>
+              </TextLink>
             ) : (
               <span className="text-sm text-ink-muted">No drawing on this page.</span>
             )}
             {shown.page.shownIsAiVersion && shown.page.drawingAssetId !== null ? (
-              <Link className="font-strong underline" href={`${base}?show=picture&assetId=${encodeURIComponent(shown.page.drawingAssetId)}`}>
+              <TextLink className="self-start" href={`${base}?show=picture&assetId=${encodeURIComponent(shown.page.drawingAssetId)}`}>
                 Show the child’s original drawing
-              </Link>
+              </TextLink>
             ) : null}
-          </div>
+          </Card>
         ) : null}
         {shown?.kind === "picture" ? (
           // A signed, short-lived URL for this one drawing (SS-32); plain <img>, no optimiser.
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={shown.url} alt="The picture under review" className="max-w-full rounded-card border border-line bg-white" />
+          <img src={shown.url} alt="The picture under review" className="max-w-full self-start rounded-card border-card border-line bg-white" />
         ) : null}
       </section>
 
@@ -306,7 +317,7 @@ export default async function ReviewItemPage({
           <h2 id="decide-h" className="text-xl font-semibold">
             Decide
           </h2>
-          {approveNote !== null ? <p className="rounded-card border border-line bg-white p-4 font-strong">{approveNote}</p> : null}
+          {approveNote !== null ? <Notice strong>{approveNote}</Notice> : null}
           {decisions.map((d) => (
             <DecisionForm
               key={d}
