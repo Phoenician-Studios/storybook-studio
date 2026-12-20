@@ -10,6 +10,7 @@ import {
   deleteChildProfile,
   finishMagicPolishRun,
   getMagicPolishStatus,
+  listMagicPolishVersions,
   listAiVersions,
   magicPolishAbandonedAfterMs,
   magicPolishLeaseMs,
@@ -388,6 +389,17 @@ describe("saveMagicPolishVersion and moderateMagicPolishVersion", () => {
     expect(state.versions.map((v) => v.id)).toEqual([saved.versionId]);
     // Offered, never pre-selected; the original is still shown.
     expect(state.shown).toEqual({ kind: "original", assetId: original });
+  });
+
+  it("listMagicPolishVersions: the request's versions and their moderation state, for the AI job only", async () => {
+    const { requestId } = await startedRequest();
+    const saved = await savedVersion(requestId);
+    await expect(listMagicPolishVersions(jobCtx(), { requestId })).resolves.toEqual([{ assetId: saved.assetId, moderation: "held" }]);
+    await moderateMagicPolishVersion(jobCtx(), bucket, moderatorSaying({ outcome: "passed" }), { requestId, assetId: saved.assetId });
+    await expect(listMagicPolishVersions(jobCtx(), { requestId })).resolves.toEqual([{ assetId: saved.assetId, moderation: "passed" }]);
+    for (const actor of [actors.childA, actors.parentC, printJob, admin]) {
+      await expect(listMagicPolishVersions(as(actor), { requestId })).rejects.toBeInstanceOf(AccessDeniedError);
+    }
   });
 
   it("a flagged stored image is blocked and goes to the review queue", async () => {

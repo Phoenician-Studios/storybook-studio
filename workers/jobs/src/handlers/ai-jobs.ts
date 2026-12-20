@@ -1,4 +1,4 @@
-import { createServerAiClient, polishDrawing, serverImageModerator, type MagicPolishImageType } from "@storybook-studio/ai";
+import { createServerAiClient, polishDrawing, serverImageModerator, type MagicPolishImageType, type MagicPolishResult } from "@storybook-studio/ai";
 import {
   AccessDeniedError,
   InvalidInputError,
@@ -6,7 +6,7 @@ import {
   consumeMagicPolishQuota,
   createDatabase,
   finishMagicPolishRun,
-  magicPolishVersionsPerRequest,
+  listMagicPolishVersions,
   moderateMagicPolishVersion,
   readMagicPolishAiLevel,
   recordMagicPolishFlag,
@@ -47,8 +47,10 @@ import { queueSettings } from "../queues";
 //    through AI Gateway; the client moderates each image before releasing it.
 // 3. Each released image is stored as a `held` AI version next to the
 //    original, then its stored file is checked by image moderation
-//    (`moderateMagicPolishVersion`): shown only once it passed.
-// 4. The request is `done` (at least one version) or `failed`. If the
+//    (`moderateMagicPolishVersion`): shown only once it passed. A version
+//    still held (the check was unavailable) is checked again by the retry,
+//    first thing, and never regenerated.
+// 4. The request is `done` (at least one version shown) or `failed`. If the
 //    provider failed, or the quota was full that minute, and fewer than 2
 //    versions exist yet, the message is retried by the queue (few, short retries: a child is waiting), and the
 //    next run makes only the missing ones.
@@ -129,75 +131,86 @@ interface RunScope {
 
 async function runClaimed(start: Extract<MagicPolishRunStart, { kind: "run" }>, { ctx, deps, access, bucket, fields }: RunScope): Promise<void> {
   const { requestId, runId } = start;
-  const alreadySaved = magicPolishVersionsPerRequest - start.versionsWanted;
-  if (start.versionsWanted === 0) {
-    await finishMagicPolishRun(access, { requestId, runId, status: "done" });
-    return;
-  }
-
   const env = ctx.env as unknown as Readonly<Record<string, unknown>>;
   const flags = deps.flags ? await deps.flags(ctx) : await flagsFor(ctx.env, ctx.log);
-  const client = createServerAiClient({
-    env,
-    flags,
-    data: {
-      getAiLevelForPage: () => readMagicPolishAiLevel(access, { requestId }),
-      consumeAiQuota: ({ units }) => consumeMagicPolishQuota(access, { requestId, units }),
-      recordAiUse: (entry) => {
-        if (entry.feature !== "magic_polish") throw new InvalidInputError("feature");
-        return recordMagicPolishUse(access, { requestId, feature: "magic_polish", provider: entry.provider, model: entry.model, occurredAt: entry.occurredAt });
-      },
-      recordAiModerationFlag: (entry) => recordMagicPolishFlag(access, { requestId, category: entry.category, flaggedAt: entry.flaggedAt }),
-    },
-    ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
-    logger: ctx.log,
-  });
-
-  const result = await polishDrawing(client, {
-    context: { feature: "magic_polish", ...start.call },
-    drawing: { assetId: start.original.assetId, bytes: start.original.bytes, contentType: start.original.contentType as MagicPolishImageType },
-    style: start.style,
-    count: start.versionsWanted,
-  });
-
   // The stored files are checked by the same image moderator the client used.
   const moderator = serverImageModerator({ env, flags, ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }), logger: ctx.log });
-  let saved = 0;
-  let stopped = false;
-  for (const version of result.versions) {
-    let stored;
-    try {
-      stored = await saveMagicPolishVersion(access, bucket, {
-        requestId,
-        runId,
-        provenance: { feature: "magic_polish", provider: version.provenance.provider, model: version.provenance.model, generatedAt: new Date(version.provenance.generatedAt) },
-        image: { bytes: copyToArrayBuffer(version.image.bytes), contentType: version.image.contentType },
-      });
-    } catch (error) {
-      // The page changed under the run (a new drawing), or the request filled up: keep what is stored.
-      if (error instanceof InvalidInputError) {
-        stopped = true;
-        ctx.log.log("warn", "magic_polish.save_refused", { ...fields, field: error.field });
-        break;
-      }
-      throw error;
-    }
-    saved += 1;
+  const checkStored = async (assetId: string) => {
     // Without a moderator the version stays held: never shown until it passes.
-    if (moderator !== null) await moderateMagicPolishVersion(access, bucket, moderator, { requestId, assetId: stored.assetId });
+    if (moderator !== null) await moderateMagicPolishVersion(access, bucket, moderator, { requestId, assetId });
+  };
+
+  // Versions an earlier run stored but couldn't get checked (the check was unavailable) are checked again first.
+  for (const version of await listMagicPolishVersions(access, { requestId })) {
+    if (version.moderation === "held") await checkStored(version.assetId);
   }
 
-  const total = alreadySaved + saved;
-  const counts = { ...fields, saved, total, failed: result.failed, withheld: result.withheld };
+  let failed = 0;
+  let withheld = 0;
+  let refused: MagicPolishResult["refused"] = null;
+  let stopped = false;
+  if (start.versionsWanted > 0) {
+    const client = createServerAiClient({
+      env,
+      flags,
+      data: {
+        getAiLevelForPage: () => readMagicPolishAiLevel(access, { requestId }),
+        consumeAiQuota: ({ units }) => consumeMagicPolishQuota(access, { requestId, units }),
+        recordAiUse: (entry) => {
+          if (entry.feature !== "magic_polish") throw new InvalidInputError("feature");
+          return recordMagicPolishUse(access, { requestId, feature: "magic_polish", provider: entry.provider, model: entry.model, occurredAt: entry.occurredAt });
+        },
+        recordAiModerationFlag: (entry) => recordMagicPolishFlag(access, { requestId, category: entry.category, flaggedAt: entry.flaggedAt }),
+      },
+      ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
+      logger: ctx.log,
+    });
+
+    const result = await polishDrawing(client, {
+      context: { feature: "magic_polish", ...start.call },
+      drawing: { assetId: start.original.assetId, bytes: start.original.bytes, contentType: start.original.contentType as MagicPolishImageType },
+      style: start.style,
+      count: start.versionsWanted,
+    });
+    ({ failed, withheld, refused } = result);
+
+    for (const version of result.versions) {
+      let stored;
+      try {
+        stored = await saveMagicPolishVersion(access, bucket, {
+          requestId,
+          runId,
+          provenance: { feature: "magic_polish", provider: version.provenance.provider, model: version.provenance.model, generatedAt: new Date(version.provenance.generatedAt) },
+          image: { bytes: copyToArrayBuffer(version.image.bytes), contentType: version.image.contentType },
+        });
+      } catch (error) {
+        // The page changed under the run (a new drawing), or the request filled up: keep what is stored.
+        if (error instanceof InvalidInputError) {
+          stopped = true;
+          ctx.log.log("warn", "magic_polish.save_refused", { ...fields, field: error.field });
+          break;
+        }
+        throw error;
+      }
+      await checkStored(stored.assetId);
+    }
+  }
+
+  // Only versions that passed the stored-file check count as made: a held one can't be shown or chosen.
+  const versions = await listMagicPolishVersions(access, { requestId });
+  const shown = versions.filter((v) => v.moderation === "passed").length;
+  const held = versions.filter((v) => v.moderation === "held").length;
+  const counts = { ...fields, shown, held, failed, withheld };
   const retriesLeft = ctx.attempt <= queueSettings["ai-jobs"].maxRetries;
-  // Worth another try: the provider failed, or the quota was full this minute (the retry comes later).
-  const transient = result.failed > 0 || result.refused === "rate_limited";
-  if (!stopped && transient && total < magicPolishEnough && retriesLeft) {
-    ctx.log.log("warn", "magic_polish.retry", { ...counts, ...(result.refused === null ? {} : { reason: result.refused }) });
+  // Worth another try: the provider failed or the quota was full this minute (while too few
+  // are shown), or a stored version is still waiting on its check (the retry checks it again).
+  const transient = ((failed > 0 || refused === "rate_limited") && !stopped && shown < magicPolishEnough) || (held > 0 && moderator !== null);
+  if (transient && retriesLeft) {
+    ctx.log.log("warn", "magic_polish.retry", { ...counts, ...(refused === null ? {} : { reason: refused }) });
     throw new MagicPolishRetryError();
   }
-  if (result.refused !== null) ctx.log.log("warn", "magic_polish.refused", { ...counts, reason: result.refused });
-  await finishMagicPolishRun(access, { requestId, runId, status: total > 0 ? "done" : "failed" });
+  if (refused !== null) ctx.log.log("warn", "magic_polish.refused", { ...counts, reason: refused });
+  await finishMagicPolishRun(access, { requestId, runId, status: shown > 0 ? "done" : "failed" });
   ctx.log.log("info", "magic_polish.finished", counts);
 }
 

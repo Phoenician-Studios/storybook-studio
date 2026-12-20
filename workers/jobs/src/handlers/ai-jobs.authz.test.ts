@@ -69,7 +69,8 @@ function env(overrides: Partial<Env> = {}): Env {
 }
 
 /** The fake gateway: OpenAI's edit returns a synthetic image; Azure says every category is 0 (or `flag`). */
-function fakeGateway(opts: { openai?: () => Response; azureSeverity?: number } = {}) {
+function fakeGateway(opts: { openai?: () => Response; azureSeverity?: number; azure?: (n: number) => Response | null } = {}) {
+  let azureCalls = 0;
   const calls: { provider: string; body: unknown }[] = [];
   const fn = (async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
@@ -79,6 +80,9 @@ function fakeGateway(opts: { openai?: () => Response; azureSeverity?: number } =
     }
     if (u.includes("/custom-azure-content-safety/")) {
       calls.push({ provider: "azure", body: init?.body });
+      azureCalls += 1;
+      const answer = opts.azure?.(azureCalls) ?? null;
+      if (answer !== null) return answer;
       const severity = opts.azureSeverity ?? 0;
       return Response.json({ categoriesAnalysis: ["Hate", "SelfHarm", "Sexual", "Violence"].map((category) => ({ category, severity: category === "Violence" ? severity : 0 })) });
     }
@@ -351,6 +355,32 @@ describe("ai-jobs handler: Magic Polish (SS-83)", () => {
     await nextMinute();
     await handler(message(f.requestId), jobCtx(env(), 2));
     expect(await requestOf(f.requestId)).toMatchObject({ status: "done", versions_saved: 3 });
+  });
+
+  it("a stored version whose check was unavailable is checked again by the retry, never counted or regenerated (Codex review, PR #112)", async () => {
+    const f = await familyWithRequest();
+    // First run: each image passes the client's check, but the stored-file checks (after the 3 output checks) are down.
+    const first = fakeGateway({ azure: (n) => (n > 3 ? new Response("unavailable", { status: 503 }) : null) });
+    const handler = createAiJobHandler({ fetch: first.fetch, flags: async () => flags });
+    await expect(handler(message(f.requestId), jobCtx(env(), 1))).rejects.toBeInstanceOf(MagicPolishRetryError);
+    expect((await versionsOf(f.page)).map((v) => v.moderation_status)).toEqual(["held", "held", "held"]);
+    expect(await requestOf(f.requestId)).toMatchObject({ status: "running", versions_saved: 3 });
+
+    // The retry checks the held files again and makes no new image.
+    await nextMinute();
+    const second = fakeGateway();
+    await createAiJobHandler({ fetch: second.fetch, flags: async () => flags })(message(f.requestId), jobCtx(env(), 2));
+    expect(second.calls.filter((c) => c.provider === "openai")).toHaveLength(0);
+    expect(second.calls.filter((c) => c.provider === "azure")).toHaveLength(3);
+    expect((await versionsOf(f.page)).map((v) => v.moderation_status)).toEqual(["passed", "passed", "passed"]);
+    expect(await requestOf(f.requestId)).toMatchObject({ status: "done" });
+  });
+
+  it("on the last attempt, versions still held don't count: no version shown means failed", async () => {
+    const f = await familyWithRequest();
+    const down = fakeGateway({ azure: (n) => (n > 3 ? new Response("unavailable", { status: 503 }) : null) });
+    await createAiJobHandler({ fetch: down.fetch, flags: async () => flags })(message(f.requestId), jobCtx(env(), 3));
+    expect(await requestOf(f.requestId)).toMatchObject({ status: "failed" });
   });
 
   it("a retry makes only the missing versions", async () => {

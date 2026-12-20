@@ -263,6 +263,7 @@ export {
   consumeMagicPolishQuota,
   finishMagicPolishRun,
   getMagicPolishStatus,
+  listMagicPolishVersions,
   magicPolishAbandonedAfterMs,
   magicPolishLeaseMs,
   magicPolishMaxAttempts,

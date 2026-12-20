@@ -530,6 +530,33 @@ export async function moderateMagicPolishVersion(
   return moderateStoredAsset(ctx, { bucket }, moderator, assetIdParsed.data, row.familyId);
 }
 
+/**
+ * The request's stored versions and their moderation state (Codex review, PR
+ * #112): the job re-checks `held` ones and counts only `passed` ones as made.
+ * Authorized as `magicPolish.run`. Versions on the request's page, made from
+ * its original by Magic Polish since it was asked for.
+ */
+export async function listMagicPolishVersions(
+  ctx: AccessContext,
+  input: { readonly requestId: string },
+): Promise<readonly { readonly assetId: string; readonly moderation: AssetModerationOutcome["status"] }[]> {
+  const { row } = await authorizedRequest(ctx, input.requestId);
+  return ctx.db
+    .select({ assetId: aiVersion.assetId, moderation: asset.moderationStatus })
+    .from(aiVersion)
+    .innerJoin(asset, eq(asset.id, aiVersion.assetId))
+    .where(
+      and(
+        eq(aiVersion.pageId, row.pageId),
+        eq(aiVersion.familyId, row.familyId),
+        eq(aiVersion.sourceAssetId, row.sourceAssetId),
+        eq(aiVersion.feature, "magic_polish"),
+        sql`${aiVersion.createdAt} >= ${row.createdAt.getTime()}`,
+      ),
+    )
+    .orderBy(aiVersion.createdAt, aiVersion.id);
+}
+
 async function finishRow(ctx: AccessContext, requestId: string, status: "done" | "failed", now: Date, runId?: string): Promise<void> {
   await ctx.db
     .update(magicPolishRequest)
