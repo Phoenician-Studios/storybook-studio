@@ -66,7 +66,7 @@ It is a safety check, not an AI helper: the child's AI level and the `ai-helpers
 
 ## The vendor: Azure AI Content Safety
 
-The user's choice (Jira SS-107, 2026-12-17). Microsoft's Content Safety privacy page says inputs aren't stored, used for training or seen by staff, and stay in the chosen region. That is not a signed agreement, so the vendor is recorded **unsigned** in `vendorTerms` (`azure-content-safety`, all terms false, `signedOn: null`) and is enabled nowhere.
+The user's choice (Jira SS-107, 2026-12-17). Microsoft's Content Safety privacy page says inputs aren't stored, used for training or seen by staff, and stay in the chosen region. That is not a signed agreement, so the vendor is recorded **unsigned** in `vendorTerms` (`azure-content-safety`, all terms false, `signedOn: null`) and is enabled nowhere with signed terms. Since SS-199 (owner decision, 2026-12-20) staging's demo mode calls it unsigned, with synthetic data only, never in production ([ai-gateway.md](ai-gateway.md#demo-mode-dev-and-staging-ss-199)).
 
 **Still open before it can be switched on:**
 
@@ -76,7 +76,7 @@ The user's choice (Jira SS-107, 2026-12-17). Microsoft's Content Safety privacy 
 
 **Then, to switch it on in an environment:**
 
-1. In that environment's AI Gateway, create a custom provider with slug `azure-content-safety` and base URL the resource's endpoint, and store the resource key in the gateway (BYOK). Nothing about Azure goes in this repo or a Worker.
+1. Create the account's AI Gateway custom provider with slug `azure-content-safety`, base URL the resource's endpoint and the resource key in its headers as `Ocp-Apim-Subscription-Key` (the exact set-up is in [ai-gateway.md](ai-gateway.md#azure-ai-content-safety-through-the-gateway); our requests never carry the key). Nothing about Azure goes in this repo or a Worker.
 2. Add `azure-content-safety` to that environment's `AI_ENABLED_PROVIDERS` in `apps/web/wrangler.jsonc`.
 3. Turn on the `image-moderation` flag in that environment's Flagship app (by family cohort for a staged rollout).
 

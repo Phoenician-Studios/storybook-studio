@@ -1,7 +1,7 @@
 import { errorName, type Logger } from "@storybook-studio/observability";
 import type { AiGatewayConfig } from "../../config";
 import { buildGatewayRequest, isSafeProviderPath } from "../../gateway";
-import { isProviderEnabled, vendorTerms, type AiProviderId, type VendorTerms } from "../../providers";
+import { isProviderAllowed, vendorTerms, type AiProviderId, type VendorTerms } from "../../providers";
 import { azureContentSafetyPath, azureContentSafetyQuery, buildAzureImageBody, readAzureImageVerdict } from "./azure";
 import { imageModerationCategories, type ImageClassifierVerdict, type ImageToModerate } from "./categories";
 import { moderationSeverities } from "../categories";
@@ -65,7 +65,7 @@ export function createGatewayImageClassifier(deps: GatewayImageClassifierDeps): 
   const config = deps.config;
   if (config === null) return null;
   const provider = deps.provider ?? defaultImageModerationProvider;
-  if (!isProviderEnabled(provider, config.enabledProviders, deps.registry ?? vendorTerms)) return null;
+  if (!isProviderAllowed(provider, config, deps.registry ?? vendorTerms)) return null;
   if (provider !== "azure-content-safety" || !isSafeProviderPath(azureContentSafetyPath)) return null;
   const doFetch = deps.fetch ?? fetch;
   const timeoutMs = deps.timeoutMs ?? 10_000;

@@ -2,7 +2,7 @@ import { errorName, type Logger } from "@storybook-studio/observability";
 import type { AiGatewayConfig } from "../config";
 import { buildGatewayRequest, isSafeProviderPath } from "../gateway";
 import type { AiCallContext } from "../hooks";
-import { isProviderEnabled, vendorTerms, type AiProviderId, type VendorTerms } from "../providers";
+import { isProviderAllowed, vendorTerms, type AiProviderId, type VendorTerms } from "../providers";
 import { moderationSeverities, textModerationCategories, type ModerationSeverity, type TextModerationCategory } from "./categories";
 
 // The optional model-based classifier step (SS-159). It runs after the local
@@ -66,7 +66,7 @@ function isVerdict(value: unknown): value is ClassifierVerdict {
 export function createGatewayTextClassifier(deps: GatewayTextClassifierDeps): TextClassifier | null {
   const config = deps.config;
   if (config === null) return null;
-  if (!isProviderEnabled(deps.provider, config.enabledProviders, deps.registry ?? vendorTerms)) return null;
+  if (!isProviderAllowed(deps.provider, config, deps.registry ?? vendorTerms)) return null;
   if (!isSafeProviderPath(deps.path)) return null;
   const provider = deps.provider as AiProviderId;
   const doFetch = deps.fetch ?? fetch;

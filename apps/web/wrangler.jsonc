@@ -158,7 +158,11 @@
         // AI_GATEWAY_TOKEN are Worker secrets; until they are set the AI
         // client refuses every call.
         "AI_GATEWAY_ID": "storybook-studio-dev",
-        "AI_ENABLED_PROVIDERS": ""
+        "AI_ENABLED_PROVIDERS": "",
+        // AI demo mode (SS-199, owner decision 2026-12-20): unsigned vendors
+        // this environment may call with synthetic data only. Empty in dev.
+        // Read in dev and staging only; production ignores it.
+        "AI_DEMO_PROVIDERS": ""
       },
       "services": [
         {
@@ -247,6 +251,13 @@
         // client refuses every call.
         "AI_GATEWAY_ID": "storybook-studio-staging",
         "AI_ENABLED_PROVIDERS": "",
+        // AI demo mode (SS-199, owner decision 2026-12-20): the team's live
+        // demo with synthetic drawings and test accounts only, no real child
+        // data. These vendors' terms aren't signed (SS-116): OpenAI for Magic
+        // Polish (SS-83), Anthropic for Story Coach and the word helper, and
+        // Azure AI Content Safety to moderate AI output. Screens that call an
+        // AI feature show "Demo: synthetic data only" while this is set.
+        "AI_DEMO_PROVIDERS": "openai,anthropic,azure-content-safety",
         "APP_URL": "https://staging.storybookstudio.digital",
         // Public site key of the staging Turnstile widget (the staging hostnames only).
         // Its secret is the TURNSTILE_SECRET_KEY Worker secret.
@@ -330,7 +341,10 @@
         // AI_GATEWAY_TOKEN are Worker secrets; until they are set the AI
         // client refuses every call.
         "AI_GATEWAY_ID": "storybook-studio-production",
-        "AI_ENABLED_PROVIDERS": ""
+        "AI_ENABLED_PROVIDERS": "",
+        // Always empty. Production never reads it: an unsigned vendor is
+        // refused here whatever it says (SS-199, packages/ai/src/config.ts).
+        "AI_DEMO_PROVIDERS": ""
       },
       "services": [
         {

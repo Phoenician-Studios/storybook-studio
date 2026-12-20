@@ -1,4 +1,4 @@
-import { serverImageModerator, type ImageModerator } from "@storybook-studio/ai";
+import { imageModerationDemoMode, serverImageModerator, type ImageModerator } from "@storybook-studio/ai";
 import { moderateAsset, moderateBookPictures, type AccessContext, type AssetModerationStatus, type ReleasePictureOptions } from "@storybook-studio/db/access";
 import { createFlagEvaluatorFromEnv, flagshipProviderFromEnv } from "@storybook-studio/flags";
 import { getBindings } from "@/lib/bindings";
@@ -60,4 +60,20 @@ export async function releasePictureOptions(access: AccessContext, familyId: str
     serverLog.log("warn", "image_moderation.book_check_failed", { error: errorName(error) });
   }
   return { picturesMustPass: true };
+}
+
+/**
+ * Whether image moderation here goes to its vendor through AI demo mode
+ * (SS-199): dev or staging, with Azure AI Content Safety unsigned and on
+ * AI_DEMO_PROVIDERS. Pictures are checked whatever the child's AI level, so
+ * screens that save or check pictures show "Demo: synthetic data only" while
+ * this is true. Always false in production and locally; any failure: false.
+ */
+export async function imageModerationDemoOn(): Promise<boolean> {
+  try {
+    const { aiSettings } = await getBindings();
+    return imageModerationDemoMode(aiSettings);
+  } catch {
+    return false;
+  }
 }

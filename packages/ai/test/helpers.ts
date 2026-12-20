@@ -11,6 +11,7 @@ export const syntheticConfig: AiGatewayConfig = {
   gatewayId: "storybook-studio-staging",
   token: "test-gateway-token-not-real-000",
   enabledProviders: new Set(["anthropic"]),
+  demoProviders: new Set<string>(),
 };
 
 /** A registry where only Anthropic's terms are (pretend) signed, for tests. */

@@ -8,10 +8,10 @@ import type { AiFlagRecorder, AiModerator, AiRateLimiter, AiUseRecorder } from "
 import type { TextModerationCategory } from "./moderation/categories";
 import type { TextClassifier } from "./moderation/classifier";
 import { createTextModerator } from "./moderation/textModerator";
-import { createGatewayImageClassifier } from "./moderation/image/classifier";
+import { createGatewayImageClassifier, defaultImageModerationProvider } from "./moderation/image/classifier";
 import { createImageModerator, unavailableImageModerator, type ImageModerator } from "./moderation/image/moderator";
 import { createOutputModerator } from "./moderation/image/output";
-import { isProviderEnabled, vendorTerms, type AiProviderId, type VendorTerms } from "./providers";
+import { isDemoProvider, isProviderAllowed, vendorTerms, type AiProviderId, type VendorTerms } from "./providers";
 import { createGatewaySpeechTranscriber, createSpeechToText, unavailableSpeechToText, type SpeechToText } from "./speech";
 
 // The one way a boundary builds the AI client (SS-82). Every AI endpoint
@@ -177,7 +177,7 @@ export async function aiHelperOpen(deps: {
 }): Promise<boolean> {
   const config = readAiGatewayConfig(deps.env);
   if (config === null || deps.flags === null) return false;
-  if (!isProviderEnabled(deps.provider, config.enabledProviders, deps.registry ?? vendorTerms)) return false;
+  if (!isProviderAllowed(deps.provider, config, deps.registry ?? vendorTerms)) return false;
   try {
     const [killSwitchOn, featureOn] = await Promise.all([
       deps.flags.isEnabled(aiKillSwitchFlag, deps.familyId),
@@ -187,6 +187,35 @@ export async function aiHelperOpen(deps: {
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether this Worker is in AI demo mode (SS-199): the gateway is configured
+ * and at least one unsigned provider is on the dev or staging demo list. The
+ * screens that call an AI feature show "Demo: synthetic data only" while it
+ * is. Always false in production and locally.
+ */
+export function aiDemoMode(env: Readonly<Record<string, unknown>>, registry: Readonly<Record<AiProviderId, VendorTerms>> = vendorTerms): boolean {
+  const config = readAiGatewayConfig(env);
+  if (config === null) return false;
+  return [...config.demoProviders].some((provider) => isDemoProvider(provider, config, registry));
+}
+
+/**
+ * Whether image moderation here would send pictures to a vendor through demo
+ * mode (SS-199): dev or staging with the image moderation vendor (Azure AI
+ * Content Safety) unsigned and on the demo list. Image moderation runs on
+ * drawings and uploads whatever the child's AI level, so screens where
+ * pictures are saved or checked show the demo notice while this is true.
+ * Always false in production and locally.
+ */
+export function imageModerationDemoMode(
+  env: Readonly<Record<string, unknown>>,
+  registry: Readonly<Record<AiProviderId, VendorTerms>> = vendorTerms,
+): boolean {
+  const config = readAiGatewayConfig(env);
+  if (config === null) return false;
+  return isDemoProvider(defaultImageModerationProvider, config, registry);
 }
 
 export function createServerAiClient(deps: ServerAiClientDeps): AiClient {

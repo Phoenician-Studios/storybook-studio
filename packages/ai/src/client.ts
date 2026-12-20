@@ -15,7 +15,7 @@ import type {
 } from "./hooks";
 import { aiOutputLabel, type AiOutputLabel, type AiProvenance } from "./labels";
 import { safeTextFallback } from "./moderation/fallbacks";
-import { isProviderEnabled, vendorTerms, type AiProviderId, type VendorTerms } from "./providers";
+import { isDemoProvider, isProviderAllowed, vendorTerms, type AiProviderId, type VendorTerms } from "./providers";
 import { withinRateLimits } from "./rateLimits";
 import { isRealTimeSynthesisPath, readAloudSsml } from "./readAloud/azure";
 
@@ -175,7 +175,7 @@ export function createAiClient(deps: AiClientDeps): AiClient {
 
       const config = deps.config;
       if (config === null) refuse(feature, "not_configured");
-      if (!isProviderEnabled(provider, config.enabledProviders, registry)) refuse(feature, "provider_not_enabled");
+      if (!isProviderAllowed(provider, config, registry)) refuse(feature, "provider_not_enabled");
       const providerId = provider as AiProviderId;
 
       let access;
@@ -257,11 +257,11 @@ export function createAiClient(deps: AiClientDeps): AiClient {
       }
 
       if (fallback !== null) {
-        log.log("info", "ai.call.replaced", { feature, provider: providerId, model });
+        log.log("info", "ai.call.replaced", { feature, provider: providerId, model, demo: isDemoProvider(providerId, config, registry) });
         return { outcome: "replaced", content: { kind: "text", text: fallback }, label: aiOutputLabel(feature) };
       }
 
-      log.log("info", "ai.call.completed", { feature, provider: providerId, model });
+      log.log("info", "ai.call.completed", { feature, provider: providerId, model, demo: isDemoProvider(providerId, config, registry) });
       return {
         outcome: "released",
         content,

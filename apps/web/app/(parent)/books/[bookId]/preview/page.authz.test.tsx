@@ -17,7 +17,11 @@ const getBookPdf = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: { synthetic: "bucket" } };
 const releasePictureOptions = vi.fn<(...args: unknown[]) => Promise<object>>(async () => ({}));
-vi.mock("@/lib/moderation/server", () => ({ releasePictureOptions: (...args: unknown[]) => releasePictureOptions(...args) }));
+const imageModerationDemoOn = vi.fn(async () => false);
+vi.mock("@/lib/moderation/server", () => ({
+  releasePictureOptions: (...args: unknown[]) => releasePictureOptions(...args),
+  imageModerationDemoOn: () => imageModerationDemoOn(),
+}));
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, media, appEnv: "local" }) }));
 vi.mock("@/lib/preview/actions", () => ({ keepForPrivatePrintAction: async () => undefined }));
@@ -92,9 +96,27 @@ beforeEach(() => {
   getBookPreflight.mockResolvedValue(preflight);
   getBookPdf.mockReset();
   getBookPdf.mockResolvedValue({ kind: "none" });
+  imageModerationDemoOn.mockReset();
+  imageModerationDemoOn.mockResolvedValue(false);
+  releasePictureOptions.mockReset();
+  releasePictureOptions.mockResolvedValue({});
 });
 
 describe("/books/[bookId]/preview", () => {
+  it("shows 'Demo: synthetic data only' (SS-199) when the release check sent pictures to image moderation in demo mode, only then", async () => {
+    currentParent.mockResolvedValue(parentAPin);
+    releasePictureOptions.mockResolvedValue({ picturesMustPass: true });
+    imageModerationDemoOn.mockResolvedValue(true);
+    expect(renderToStaticMarkup(await Page(props()))).toContain("Demo: synthetic data only");
+    // Moderation not on for the family: no pictures were sent, no notice.
+    releasePictureOptions.mockResolvedValue({});
+    expect(renderToStaticMarkup(await Page(props()))).not.toContain("Demo: synthetic data only");
+    // A signed vendor (not demo mode): no notice.
+    releasePictureOptions.mockResolvedValue({ picturesMustPass: true });
+    imageModerationDemoOn.mockResolvedValue(false);
+    expect(renderToStaticMarkup(await Page(props()))).not.toContain("Demo: synthetic data only");
+  });
+
   it("allowed: the parent with the PIN sees the private-print checks and Keep it on each keepable notice", async () => {
     currentParent.mockResolvedValue(parentAPin);
     const html = renderToStaticMarkup(await Page(props()));

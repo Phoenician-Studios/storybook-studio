@@ -1,6 +1,6 @@
 # AI Gateway and the AI client
 
-Set up with Jira **SS-34** (2026-12-14). Every AI provider call goes through one server-side client, `packages/ai`, and through a Cloudflare AI Gateway per environment. Nothing calls an AI provider from the browser. No provider is enabled yet: none has signed no-training terms (SS-116).
+Set up with Jira **SS-34** (2026-12-14). Every AI provider call goes through one server-side client, `packages/ai`, and through a Cloudflare AI Gateway per environment. Nothing calls an AI provider from the browser. No provider is enabled with signed terms yet (SS-116). Since SS-199 (owner decision, 2026-12-20) dev and staging can run a **demo mode** with unsigned vendors and synthetic data only; production never does ([below](#demo-mode-dev-and-staging-ss-199)).
 
 ## The gateways
 
@@ -41,7 +41,7 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 
 1. Validates the request: a known feature, the child's own input (their words or their drawing), a provider path (never a full URL). Read-back (SS-78) is the one call whose body isn't JSON: it must be exactly our SSML around the child's own words, on the real-time synthesis path.
 2. Refuses if the Worker has no gateway config (`APP_ENV` local, or the secrets aren't set).
-3. Refuses a provider that isn't both on the environment's `AI_ENABLED_PROVIDERS` list **and** recorded with signed terms in `packages/ai/src/providers.ts`.
+3. Refuses a provider that isn't both on the environment's `AI_ENABLED_PROVIDERS` list **and** recorded with signed terms in `packages/ai/src/providers.ts`, unless (dev and staging only) it is an unsigned provider on `AI_DEMO_PROVIDERS` ([demo mode](#demo-mode-dev-and-staging-ss-199)). One check does both: `isProviderAllowed`.
 4. Asks the access check (SS-82: the family's `ai_features` consent and the AI level, from D1 through the policy layer, held to the lowest level of every child on the page and in the book; it also refuses a call whose context names another family, book or child than D1 gives the page), then checks the level against the feature itself. Off allows nothing; Light allows Story Coach, word help and read-aloud; Full adds Magic Polish.
 5. Checks the per-child (20 units a minute) and per-family (60 units a minute) rate limits, counted in D1 (`consumeAiQuota`, below). Magic Polish costs 5 units, read-aloud 2, the rest 1.
 6. Calls the gateway with payload logging off and the cache skipped.
@@ -65,7 +65,61 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 | `AI_GATEWAY_ACCOUNT_ID`, `AI_GATEWAY_TOKEN` secrets | Not set. Set them with `wrangler secret put <NAME> --env <env>` when the first provider is enabled |
 | Story Coach | Built (SS-77): see [below](#story-coach-the-question-coach-ss-77). Refused until a provider is enabled |
 | Word helper and read-back | Built (SS-78): see [word-helper-read-back.md](word-helper-read-back.md). Refused, and hidden in the editor, until Anthropic (word helper) and Azure AI Speech text-to-speech (read-back) are signed and enabled |
-| Providers | None enabled. Each needs signed terms (SS-116). Azure AI Content Safety (image moderation, SS-107) is recorded unsigned, reached through a gateway custom provider (`custom-azure-content-safety`) once signed. Azure AI Speech is recorded unsigned twice, one entry per use: `azure-speech` (voice typing, SS-72) and `azure-speech-tts` (read-back, SS-78), each its own gateway custom provider |
+| Providers | None enabled with signed terms (SS-116). Staging's demo mode (SS-199) reaches OpenAI, Anthropic and Azure AI Content Safety unsigned, with synthetic data only; production none. Azure AI Content Safety (image moderation, SS-107) is recorded unsigned, reached through a gateway custom provider (`custom-azure-content-safety`) once signed. Azure AI Speech is recorded unsigned twice, one entry per use: `azure-speech` (voice typing, SS-72) and `azure-speech-tts` (read-back, SS-78), each its own gateway custom provider |
+
+## Demo mode, dev and staging (SS-199)
+
+**Owner decision (2026-12-20, Jira SS-199).** The team runs a live demo on staging with synthetic drawings and test accounts only, so no real child data is collected and the vendor agreements (SS-116) aren't needed for it. This changes the CLAUDE.md rule "only use vendors whose terms rule out training…" **for dev and staging only**. Production stays gated on signed terms. Open for the attorney: whether any demo use needs more than synthetic data and test accounts **[ATTORNEY]**.
+
+**The gate** (`packages/ai/src/providers.ts`, `isProviderAllowed`). A provider is callable when either:
+
+1. its terms are recorded as signed in `vendorTerms` **and** it is on the environment's `AI_ENABLED_PROVIDERS` (unchanged), or
+2. its terms are **not** signed, the environment is `dev` or `staging` (`demoEnvironments`), **and** it is on that environment's `AI_DEMO_PROVIDERS`.
+
+Production and local can't take the second path: `readAiGatewayConfig` reads `AI_DEMO_PROVIDERS` only in dev and staging (production always gets an empty list, whatever the variable says), the provider check tests the environment again, and local has no gateway config at all. A signed provider isn't enabled by the demo list. Every caller uses the same check: the AI client, the text and image moderation classifiers, the speech transcriber and `aiHelperOpen`. Tests: `packages/ai/test/demoMode.test.ts` and `demoConfig.test.ts` (which also checks the committed lists).
+
+**What stays on.** Everything: AI Gateway (payload logging off, cache skipped), the family's `ai_features` consent and the per-child AI level, the kill switch and feature flags, the rate limits, moderation of every output, the labels and the per-book AI-use log. `ai.call.completed` and `ai.call.replaced` log `demo: true` for a call that went through demo mode.
+
+**The lists** (`apps/web/wrangler.jsonc`):
+
+| Environment | `AI_DEMO_PROVIDERS` |
+|---|---|
+| dev | empty |
+| staging | `openai,anthropic,azure-content-safety`: OpenAI (gpt-image for Magic Polish in the demo, SS-83 next; SS-59 still decides the launch model), Anthropic (Story Coach, the word helper, parent writing help) and Azure AI Content Safety (moderation of AI images, uploads and drawings) |
+| production | empty, and ignored |
+
+The jobs Worker makes no AI calls yet (`ai-jobs` is a stub and it doesn't depend on `packages/ai`), so it has no demo list. SS-83 adds one there if Magic Polish runs as a job.
+
+**The notice.** While a Worker is in demo mode (`aiDemoMode(env)`: dev or staging with an unsigned vendor on the list), a screen that offers an AI feature shows "Demo: synthetic data only" (`components/ai/AiDemoNotice.tsx`, through `aiDemoModeOn()` in `apps/web/lib/ai/server.ts`): the book page editor when Story Coach, the word helper, read-back, parent writing help or an AI version is on the page, and the flipbook viewer when read-aloud is offered. Image moderation runs on drawings and photos whatever the child's AI level, so while Azure AI Content Safety is reached through demo mode (`imageModerationDemoMode(env)`, `imageModerationDemoOn()` in `apps/web/lib/moderation/server.ts`) the notice also shows on the editor to anyone who draws there, AI level Off included, and on the parent's print checks when the release check sent the book's pictures to moderation. It is a `Notice`, so it takes the skin of the screen (kid in the editor; grown-up wherever a parent screen shows it, [skins.md](skins.md)), with an icon and words, never colour alone.
+
+**Owner set-up for the staging demo** (not agent work; keys never go in the repo, a Worker var, chat, Jira or a PR):
+
+1. Staging Worker secrets `AI_GATEWAY_ACCOUNT_ID` and `AI_GATEWAY_TOKEN` (the staging gateway's authentication token), and `PLUNK_SECRET_KEY` and `EMAIL_FROM` so demo parent accounts can sign up.
+2. In the `storybook-studio-staging` gateway, **Provider Keys**: an OpenAI key and an Anthropic key, alias `default`. Our requests send no provider key header, so the gateway adds the stored one.
+3. The Azure AI Content Safety custom provider, below.
+4. In staging's Flagship app, turn on what the demo shows: `ai-helpers` and each feature's flag (`ai-story-coach`, `ai-word-helper`, `ai-parent-writing-help`, and `ai-magic-polish` once SS-83 builds it), and `image-moderation`. Each test child still needs AI level Light or Full, set by the test parent with the family's `ai_features` consent.
+
+### Azure AI Content Safety through the gateway
+
+**How the request authenticates.** `createGatewayImageClassifier` posts to `https://gateway.ai.cloudflare.com/v1/<account>/storybook-studio-<env>/custom-azure-content-safety/contentsafety/image:analyze?api-version=2024-09-01` with only our gateway headers (`cf-aig-authorization` with the gateway token, payload logging off, cache skipped, the purpose as metadata) and `content-type: application/json`. It sends **no Azure credential**: `buildGatewayRequest` drops any provider header whose name contains `key`, `token` or `authorization`, so `Ocp-Apim-Subscription-Key` can never come from our code. The gateway has to add it. Azure AI Content Safety takes a resource key only in the `Ocp-Apim-Subscription-Key` header (an `Authorization: Bearer` header must be a Microsoft Entra token, not the key), so the key goes in the **custom provider's `headers`**, which the gateway sends to the provider on every request. A gateway **Provider Key (BYOK)** for the custom provider isn't the way: the docs don't say it would be sent as `Ocp-Apim-Subscription-Key`, and a key sent as a bearer token would be refused by Azure. Checked on 2026-12-20 through the Cloudflare API: no custom provider exists yet and the staging gateway has no provider keys.
+
+**Exact set-up** (account level, once; Cloudflare dashboard **AI → AI Gateway → Custom Providers → Add**, or `POST /accounts/{account_id}/ai-gateway/custom-providers` with an AI Gateway Edit token):
+
+| Field | Value |
+|---|---|
+| Name | `Azure AI Content Safety` |
+| Slug | `azure-content-safety` (requests use `custom-azure-content-safety`, as `vendorTerms` already does) |
+| Base URL | The Content Safety resource's endpoint, `https://<resource-name>.cognitiveservices.azure.com`, with no path and no trailing slash. The resource in a US region |
+| Headers | `{"Ocp-Apim-Subscription-Key": "<the resource's key 1>"}` (the API's `headers` field is a JSON object as a string; it is marked sensitive and not returned) |
+| Enable | On (`"enable": true`) |
+
+Don't add a Provider Key for it in any gateway, and don't put the key anywhere else. The upstream URL is then `<base URL>/contentsafety/image:analyze?api-version=2024-09-01`. Rotating the key: edit the custom provider's headers (Azure keeps two keys, so switch to key 2, then regenerate key 1).
+
+Because a custom provider belongs to the account, the dev and production gateways can address it too. Neither will: dev's demo list is empty and production refuses unsigned vendors in code. When Azure is signed for production (SS-116), use a separate Azure resource and custom provider for production if it needs its own key.
+
+**Check it works** (owner, on staging): sign in as a test parent, turn on `image-moderation` for the test family, and save a synthetic drawing. The drawing's moderation state changes from "not checked" to passed, and the staging gateway's logs show a `custom-azure-content-safety` request with status 200. A 401 from Azure means the header is missing or the key is wrong; the drawing then stays unchecked and `image_moderation.classifier_failed` is logged with the status.
+
+**Text moderation** of AI output stays local in demo mode (personal information and the word list, [above](#moderation-of-ai-text-ss-159)): no text classifier is wired, so no AI text goes to Azure.
 
 ## Rate limits (D1)
 
@@ -172,6 +226,8 @@ Product plan §3.3b: parents get stronger writing help (structure, rhyme, editin
 **Fails closed today.** No provider has signed terms (SS-116), so every ask is refused before anything leaves the Worker. Enabling Anthropic (below) and turning on `ai-helpers` and `ai-parent-writing-help` turns it on with no code change.
 
 ## Enabling the first provider
+
+For production this is the only way (demo mode never applies there).
 
 1. The founder signs the vendor's terms and DPA (no training, minimal or zero retention, use with minors permitted; Legal Workplan §2.4 and §2.8, SS-116).
 2. A PR records them in `vendorTerms` (`packages/ai/src/providers.ts`) with the date, and adds the provider to that environment's `AI_ENABLED_PROVIDERS` in `wrangler.jsonc`.

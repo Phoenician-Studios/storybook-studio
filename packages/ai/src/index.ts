@@ -3,7 +3,7 @@
 // provider. See this package's CLAUDE.md and docs/ai-gateway.md.
 export { aiFeatureFlags, aiKillSwitchFlag, createAiAccessCheck, type AiAccessCheckDeps, type AiLevelRead } from "./access";
 export { childInputSchema, createAiClient, type AiClient, type AiClientDeps, type AiRunRequest, type ChildInput, type LabeledAiOutput } from "./client";
-export { deployedEnvironments, readAiGatewayConfig, type AiGatewayConfig } from "./config";
+export { deployedEnvironments, demoEnvironments, isDemoEnvironment, readAiGatewayConfig, type AiGatewayConfig, type DeployedEnvironment } from "./config";
 export { aiRefusalReasons, AiOutputBlockedError, AiProviderError, AiRefusedError, AiUseLogError, type AiRefusalReason } from "./errors";
 export { aiFeatures, aiFeatureSpecs, aiLevelAllows, aiLevels, type AiFeature, type AiFeatureSpec, type AiLevel, type AiOutputKind } from "./features";
 export { buildGatewayRequest, gatewayContentTypes, gatewayOrigin, isSafeProviderPath, type GatewayContentType, type GatewayPurpose, type GatewayRequest } from "./gateway";
@@ -26,11 +26,25 @@ export {
   type ModerationVerdict,
 } from "./hooks";
 export { aiOutputLabel, type AiOutputLabel, type AiProvenance } from "./labels";
-export { aiProviderIds, isAiProviderId, isProviderEnabled, termsCleared, vendorTerms, type AiProviderId, type VendorTerms } from "./providers";
+export {
+  aiProviderIds,
+  isAiProviderId,
+  isDemoProvider,
+  isDemoProviderAllowed,
+  isProviderAllowed,
+  isProviderEnabled,
+  termsCleared,
+  vendorTerms,
+  type AiProviderId,
+  type ProviderGates,
+  type VendorTerms,
+} from "./providers";
 export { bindingRateLimiter, rateLimitKeys, withinRateLimits, type RateLimitBinding } from "./rateLimits";
 export * from "./moderation";
 export {
+  aiDemoMode,
   aiHelperOpen,
+  imageModerationDemoMode,
   createServerAiClient,
   d1FlagRecorder,
   d1RateLimiter,

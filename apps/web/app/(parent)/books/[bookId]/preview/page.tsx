@@ -21,7 +21,8 @@ import { PreflightChecks } from "@/components/preview/PreflightChecks";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { bookPreviewPathFor } from "@/lib/grownUp/paths";
-import { releasePictureOptions } from "@/lib/moderation/server";
+import { imageModerationDemoOn, releasePictureOptions } from "@/lib/moderation/server";
+import { AiDemoNotice } from "@/components/ai/AiDemoNotice";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
 import { TextLink } from "@/components/ui/TextLink";
@@ -117,6 +118,8 @@ export default async function BookPreviewPage({
       if (!(error instanceof AccessDeniedError)) throw error;
     }
   }
+  // SS-199: the release check sent the book's pictures to image moderation through AI demo mode.
+  const demoNotice = pictureOptions.picturesMustPass === true && (await imageModerationDemoOn());
   const pdfMessage = query.pdfError ? (pdfErrors[query.pdfError] ?? pdfErrors.failed ?? null) : null;
   const message = keepError ? (keepErrors[keepError] ?? keepErrors.failed ?? null) : null;
   const approvalMessage = query.approveError
@@ -134,6 +137,8 @@ export default async function BookPreviewPage({
         <h1 className="text-[32px] font-semibold">Print checks</h1>
         <p className="leading-relaxed text-ink-muted">{title}</p>
       </div>
+
+      {demoNotice ? <AiDemoNotice /> : null}
 
       {query.approved ? (
         <Notice role="status">
