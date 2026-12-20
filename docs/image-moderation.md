@@ -30,7 +30,7 @@ Every `asset` row has a `moderation_status` (migration 0030). `moderationAllowsD
 | Release gate (`checkBookForRelease`, `approveBook`) | A page or cover showing a hidden picture holds the book with the generic "being checked" message. With `picturesMustPass` (moderation on), an `unchecked` one holds it too, a chosen AI version included. Checked again in the approving write's SQL |
 | The book's content revision (trigger `book_content_on_asset_moderation`, migration 0030) | When an image the book shows (a page's drawing, the front cover's picture, a chosen AI version) moves between shown (`unchecked`, `passed`) and hidden (`held`, `blocked`), the book's `content_revision` goes up and an approved book goes back to review, like any other change to what it prints (migration 0024). So an approval or a PDF made before a block never counts afterwards. Passing an `unchecked` image changes nothing the book shows, so it doesn't count |
 | Open image flags (`openBookFlagsWhere`) | An image flag holds the book only while the book shows that image (a page's drawing, the front cover's picture or a chosen AI version). A redrawn page's old drawing can stay in the page history, still blocked and still in the staff queue, without holding the corrected book. Restoring it shows it again, and then the book is held again |
-| PDF (`requestBookPdf`, `getBookPdf`, `readBookPdf`, the PDF gate) and print (`startPrintRender`, `renderGate`) | Refused while a page or the cover shows a hidden picture (`picture_hidden` in the print job's log). Requesting, handing out and downloading a PDF also take `picturesMustPass`, so a PDF made while moderation was off isn't served once it is on until every picture passed |
+| PDF (`requestBookPdf`, `getBookPdf`, `readBookPdf`, the PDF gate) and print (`startPrintRender`, `savePrintRender`, `renderGate`) | Refused while a page or the cover shows a hidden picture (`picture_hidden` in the print job's log). Requesting, handing out and downloading a PDF also take `picturesMustPass`, so a PDF made while moderation was off isn't served once it is on until every picture passed. Print does the same (SS-184): while the family's `image-moderation` flag is on, an `unchecked` picture holds the job (`picture_unchecked`, which also alerts), checked when the job starts and again in the write that stores the PDFs |
 
 The editor's canvas is the child's own strokes (Yjs), not the stored PNG, so a blocked drawing's strokes stay in the editor for the people working on the book. What is hidden is the stored image: preview, PDF, print, version history and anything served from R2.
 
@@ -78,7 +78,7 @@ The user's choice (Jira SS-107, 2026-12-17). Microsoft's Content Safety privacy 
 
 1. Create the account's AI Gateway custom provider with slug `azure-content-safety`, base URL the resource's endpoint and the resource key in its headers as `Ocp-Apim-Subscription-Key` (the exact set-up is in [ai-gateway.md](ai-gateway.md#azure-ai-content-safety-through-the-gateway); our requests never carry the key). Nothing about Azure goes in this repo or a Worker.
 2. Add `azure-content-safety` to that environment's `AI_ENABLED_PROVIDERS` in `apps/web/wrangler.jsonc`.
-3. Turn on the `image-moderation` flag in that environment's Flagship app (by family cohort for a staged rollout).
+3. Turn on the `image-moderation` flag in that environment's Flagship app (by family cohort for a staged rollout). The web app and the jobs Worker read the same Flagship app; from then on print jobs for those families need every picture passed (SS-184).
 
 ## Review queue
 
@@ -96,7 +96,8 @@ Nothing new is stored: no copy of the image, no vendor response, no score. Logs 
 
 ## Known limits
 
-- **Print jobs** (SS-184). The print render gate runs in the jobs Worker and can't read the family's flag, so it blocks held and blocked pictures but not `unchecked` ones. Nothing creates print jobs yet: checkout, when built, must call the release check with `releasePictureOptions`.
+- **Print jobs** (SS-184). The print job (jobs Worker, `workers/jobs/src/print/pictureRule.ts`) reads the family's `image-moderation` flag and, while it is on, refuses to print a picture that hasn't passed. It reads the flag alone, not the vendor settings: it never checks an image, so it doesn't need them, and a flag turned on before the vendor is set up holds print jobs instead of printing unchecked pictures (fail closed; the switch-on steps above set up the vendor first). The job can't check a picture itself (`asset.moderate` is never a job's action), so a job held as `picture_unchecked` alerts and waits until the picture is checked: by the parent's release check or by staff.
+- **Checkout** (SS-98, not built yet). Checkout must call `checkBookForRelease` with `releasePictureOptions(...)` before it creates an order or a print job, so a book with an unchecked picture is refused at checkout, with its pictures checked first, instead of reaching the print job's hold above.
 - **A flag service outage.** The flags package treats a flag it can't evaluate as off (its fail-safe rule). For image moderation, off means canvas drawings go through unchecked, as in option A while moderation is off. Held and blocked images never do.
 
 ## Not in scope

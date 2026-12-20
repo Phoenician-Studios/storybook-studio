@@ -7,8 +7,9 @@ import type { Env } from "./runtime";
 // keyed by the opaque family key under FLAG_CONTEXT_SECRET, failing closed.
 // Without the binding, the secret or a known APP_ENV, every flag is off.
 //
-// No job reads a flag yet. The AI jobs that will (SS-116 onwards) get their
-// evaluator here, never from the binding directly.
+// The print job reads `image-moderation` (SS-184, src/print/pictureRule.ts).
+// The AI jobs that will read flags (SS-116 onwards) get their evaluator here
+// too, never from the binding directly.
 
 export function flagsFor(env: Env, logger?: Logger): Promise<FlagEvaluator> {
   const flagEnv = { APP_ENV: env.APP_ENV, FLAG_CONTEXT_SECRET: env.FLAG_CONTEXT_SECRET, FLAGS: env.FLAGS };

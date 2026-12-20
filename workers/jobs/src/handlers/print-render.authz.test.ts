@@ -239,6 +239,41 @@ describe("print-render handler (SS-97)", () => {
     }
   });
 
+  it("image moderation on for the family (SS-184): an unchecked drawing holds the job and alerts; a passed one prints", async () => {
+    const secret = "synthetic-test-secret-that-is-long-enough-0123456789";
+    const asked: string[] = [];
+    const flagsOn: Env = {
+      ...env(),
+      FLAG_CONTEXT_SECRET: secret,
+      FLAGS: {
+        getBooleanValue: async (flag: string) => {
+          asked.push(flag);
+          return flag === "image-moderation";
+        },
+      },
+    };
+    const renderer = createFakeRenderer();
+    const log = memoryLogger();
+    await createPrintRenderHandler(() => renderer)(message(fam.printJobId), { env: flagsOn, log, attempt: 1 });
+    expect(renderer.calls).toHaveLength(0);
+    expect(await statusOf(fam.printJobId)).toBe("queued");
+    expect(log.entries.find((e) => e.event === "print.render.blocked")).toMatchObject({ level: "error", fields: { reason: "picture_unchecked", alert: true } });
+    expect(asked).toContain("image-moderation");
+
+    // The same job prints once its drawing passed moderation, asking the flag again before the store.
+    await exec("UPDATE asset SET moderation_status = 'passed' WHERE id = ?", `drawing-pr${n}`);
+    asked.length = 0;
+    await createPrintRenderHandler(() => renderer)(message(fam.printJobId), { env: flagsOn, log: memoryLogger(), attempt: 2 });
+    expect(await statusOf(fam.printJobId)).toBe("rendered");
+    expect(asked.filter((f) => f === "image-moderation")).toHaveLength(2);
+  });
+
+  it("image moderation off (no FLAGS binding): the unchecked drawing prints, as before SS-184", async () => {
+    const renderer = createFakeRenderer();
+    await createPrintRenderHandler(() => renderer)(message(fam.printJobId), { env: env(), log: memoryLogger(), attempt: 1 });
+    expect(await statusOf(fam.printJobId)).toBe("rendered");
+  });
+
   it("denied (cross-family): a family that withdrew consent isn't rendered; another family's job still is", async () => {
     await exec(
       "INSERT INTO consent_record (id, family_id, parent_user_id, purpose, action, notice_version, recorded_at) VALUES (?, ?, ?, 'vpc', 'revoked', 'test-1', ?)",

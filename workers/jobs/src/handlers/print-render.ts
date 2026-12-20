@@ -10,8 +10,10 @@ import {
 } from "@storybook-studio/db/access";
 import type { JobContext, JobHandler } from "../consumer";
 import type { PrintRenderJob } from "../messages";
+import { flagsFor } from "../flags";
 import { buildPrintDocuments, PrintLayoutError } from "../print/html";
 import { blockingLayoutIssues } from "../print/layoutChecks";
+import { printPictureRule } from "../print/pictureRule";
 import { preflight, type PreflightFailure } from "../print/preflight";
 import { createBrowserRenderer, type PdfRenderer } from "../print/renderer";
 import { renderBookPdf } from "./book-pdf";
@@ -26,8 +28,11 @@ import type { Env } from "../runtime";
 //
 // 1. `startPrintRender` re-checks the render gate on the server (approved
 //    book, no open flag such as fan art or moderation, no review or legal
-//    hold) and claims the job. A blocked job is acked with a warning and a
-//    reason code; it stays queued for a later message once the book clears.
+//    hold; while image moderation is on for the family, every picture passed
+//    it: SS-184, src/print/pictureRule.ts) and claims the job. A blocked job
+//    is acked with a warning and a reason code; it stays queued for a later
+//    message once the book clears. A picture moderation hasn't checked
+//    (`picture_unchecked`) also alerts: nothing in the job can check it.
 // 2. Both documents are built from packages/book-layout (src/print/html.ts),
 //    the module the editor and the preview use, and rendered in ONE browser
 //    session, closed in `finally` (src/print/renderer.ts).
@@ -62,9 +67,13 @@ async function renderPrintJob(job: PrintRenderJob, ctx: JobContext, renderer: (e
   {
     const access = { db: createDatabase(ctx.env.DB as D1Client), actor: printActor };
     const fields = { jobId: job.jobId, printJobId: job.printJobId };
+    const gate = { pictureRule: printPictureRule(() => flagsFor(ctx.env, ctx.log)) };
     const blocked = (error: unknown): boolean => {
       if (error instanceof PrintRenderBlockedError) {
-        ctx.log.log("warn", "print.render.blocked", { ...fields, reason: error.reason });
+        // An unchecked picture won't clear by itself: the parent's release check or staff must check it.
+        // Error level, because that is what Workers Issues alerts on (docs/observability.md).
+        if (error.reason === "picture_unchecked") ctx.log.log("error", "print.render.blocked", { ...fields, reason: error.reason, alert: true });
+        else ctx.log.log("warn", "print.render.blocked", { ...fields, reason: error.reason });
         return true;
       }
       if (error instanceof AccessDeniedError) {
@@ -77,7 +86,7 @@ async function renderPrintJob(job: PrintRenderJob, ctx: JobContext, renderer: (e
 
     let start;
     try {
-      start = await startPrintRender(access, ctx.env.MEDIA, job.printJobId);
+      start = await startPrintRender(access, ctx.env.MEDIA, job.printJobId, gate);
     } catch (error) {
       if (blocked(error)) return;
       throw error;
@@ -134,7 +143,7 @@ async function renderPrintJob(job: PrintRenderJob, ctx: JobContext, renderer: (e
     }
 
     try {
-      await savePrintRender(access, ctx.env.MEDIA, job.printJobId, { interior: interior.pdf, cover: cover.pdf });
+      await savePrintRender(access, ctx.env.MEDIA, job.printJobId, { interior: interior.pdf, cover: cover.pdf }, gate);
     } catch (error) {
       if (blocked(error)) return;
       throw error;
