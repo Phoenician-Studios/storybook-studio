@@ -99,7 +99,7 @@ Nothing here is done yet. No Plunk account, project, key or sending domain exist
 
 ## Cloudflare Email Service: alternative under review (SS-194)
 
-**This is a review, not a change of provider.** The provider is still Plunk (above). The decision to switch or stay is the owner's and is recorded on SS-194; a switch would be its own ticket. No code, vendor or setting changes here.
+**This is a review, not a change of provider.** **Owner decision, 2026-12-20: stay with Plunk.** The provider is still Plunk (above), and no switch ticket exists. The decision is recorded on SS-194. This section stays as the record of the check, for when the question is looked at again. No code, vendor or setting changes here.
 
 Cloudflare Email Service (its outbound half is called Email Sending) sends from a Worker through a `send_email` binding, with no API key, and would keep parents' addresses with the vendor that already hosts the app.
 
@@ -200,7 +200,7 @@ Nothing below is done or started. It is the list a switch ticket would work from
 
 ### Recommendation (interim, not legal advice) **[ATTORNEY]**
 
-**Stay with Plunk as the decided provider for now, and look again when Email Sending is generally available or Cloudflare answers the questions below.** The decision is the owner's.
+**Stay with Plunk as the decided provider for now, and look again when Email Sending is generally available or Cloudflare answers the questions below.** The owner decided to stay with Plunk on 2026-12-20.
 
 Why Cloudflare is attractive:
 
@@ -237,9 +237,9 @@ For Cloudflare (support, or the account team):
 
 For the owner:
 
-1. Switch or stay (this ticket).
-2. Will the brand domain (SS-47) use Cloudflare DNS? Email Service needs it.
-3. If we switch: does launch news stay on a second provider, and do we clear suppression entries when an account is deleted?
+1. Switch or stay: **decided 2026-12-20, stay with Plunk.**
+2. Will the brand domain (SS-47) use Cloudflare DNS? Email Service needs it, so this matters only if the question is reopened.
+3. If we ever switch: does launch news stay on a second provider, and do we clear suppression entries when an account is deleted?
 
 Not read for this check: Cloudflare's Enterprise agreement (we are self-serve), the Data Localization Suite docs, the status page and any uptime record, and the full text of each docs page (the documentation search returns excerpts).
 
