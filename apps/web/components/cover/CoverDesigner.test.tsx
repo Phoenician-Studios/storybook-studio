@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { themes } from "@storybook-studio/book-layout";
-import type { SaveCoverResult } from "@/lib/cover/actions";
+import type { SaveCoverResult, SaveCoverThemeResult } from "@/lib/cover/actions";
 import { COVER_SAVE_DELAY_MS, CoverDesigner } from "./CoverDesigner";
 
 // The cover designer (SS-91). Synthetic text only.
@@ -12,7 +12,12 @@ const limits = { title: 120, backBlurb: 600, dedication: 300 };
 
 function setup(
   save = vi.fn(async (): Promise<SaveCoverResult> => ({ ok: true, personalInfo: false })),
-  extra: { credits?: string | null; peopleHref?: string } = {},
+  extra: {
+    credits?: string | null;
+    peopleHref?: string;
+    initialThemeId?: "night_sky" | "meadow" | "sunrise" | "marigold" | "berry";
+    saveTheme?: (input: { bookId: string; themeId: string }) => Promise<SaveCoverThemeResult>;
+  } = {},
 ) {
   render(
     <CoverDesigner
@@ -22,6 +27,8 @@ function setup(
       limits={limits}
       pageLayouts={["picture_top", "spread", "picture_top"]}
       save={save}
+      initialThemeId={extra.initialThemeId ?? "night_sky"}
+      saveTheme={extra.saveTheme ?? (async () => ({ ok: true }))}
       credits={extra.credits === undefined ? "Story and art by Kid Synth" : extra.credits}
       peopleHref={extra.peopleHref}
     />,
@@ -170,5 +177,55 @@ describe("CoverDesigner", () => {
       setup(undefined, { credits: null });
       expect(screen.queryByTestId("front-byline")).toBeNull();
     });
+  });
+});
+
+describe("CoverDesigner theme (SS-200)", () => {
+  it("opens on the saved theme and saves a new pick at once, as the book's theme", async () => {
+    const saveTheme = vi.fn(async (): Promise<SaveCoverThemeResult> => ({ ok: true }));
+    setup(undefined, { initialThemeId: "meadow", saveTheme });
+    expect(screen.getByRole("button", { name: "Meadow" }).getAttribute("aria-pressed")).toBe("true");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Berry" }));
+    });
+    expect(saveTheme).toHaveBeenCalledWith({ bookId: "book-a", themeId: "berry" });
+    expect(screen.getByRole("button", { name: "Berry" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByText(/The theme didn’t save/)).toBeNull();
+  });
+
+  it("saves one pick at a time and ends on the latest", async () => {
+    let release: () => void = () => undefined;
+    const saveTheme = vi.fn(
+      (input: { bookId: string; themeId: string }) =>
+        new Promise<SaveCoverThemeResult>((resolve) => {
+          release = () => resolve({ ok: true });
+          void input;
+        }),
+    );
+    setup(undefined, { saveTheme });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Meadow" }));
+      fireEvent.click(screen.getByRole("button", { name: "Sunrise" }));
+      fireEvent.click(screen.getByRole("button", { name: "Berry" }));
+    });
+    expect(saveTheme).toHaveBeenCalledTimes(1);
+    await act(async () => release());
+    await act(async () => release());
+    expect(saveTheme.mock.calls.map(([input]) => input.themeId)).toEqual(["meadow", "berry"]);
+  });
+
+  it("says so when the theme didn't save, and the next tap tries again", async () => {
+    const saveTheme = vi.fn(async (): Promise<SaveCoverThemeResult> => ({ ok: false, reason: "failed" }));
+    setup(undefined, { saveTheme });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Marigold" }));
+    });
+    expect(screen.getByText("The theme didn’t save. Tap it again to try once more.")).toBeTruthy();
+    saveTheme.mockResolvedValueOnce({ ok: true });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Marigold" }));
+    });
+    expect(saveTheme).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/The theme didn’t save/)).toBeNull();
   });
 });

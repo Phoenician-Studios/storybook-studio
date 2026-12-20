@@ -14,7 +14,7 @@ const getBookCredits = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
-vi.mock("@/lib/cover/actions", () => ({ saveCoverTextAction: vi.fn() }));
+vi.mock("@/lib/cover/actions", () => ({ saveCoverTextAction: vi.fn(), saveCoverThemeAction: vi.fn() }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   getCover: (...args: unknown[]) => getCover(...args),
@@ -42,7 +42,7 @@ const { default: Page } = await import("./page");
 const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } as const;
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
 const params = (bookId: string) => Promise.resolve({ bookId });
-const view = { bookId: "book-a", title: "Pip and the Synthetic Night", bookTitle: "Pip and the Synthetic Night", backBlurb: "A made-up blurb.", dedication: "For Testgran", pageLayouts: ["picture_top", "spread"] };
+const view = { bookId: "book-a", title: "Pip and the Synthetic Night", bookTitle: "Pip and the Synthetic Night", backBlurb: "A made-up blurb.", dedication: "For Testgran", pageLayouts: ["picture_top", "spread"], themeId: "meadow" };
 
 beforeEach(() => {
   for (const fn of [currentChild, currentParent, getCover, getBookCredits]) fn.mockReset();
@@ -64,6 +64,9 @@ describe("/books/[bookId]/cover", () => {
     expect(getBookCredits).toHaveBeenCalledWith({ db, actor: childA }, "book-a");
     expect(html).toContain("Story and art by Kid Synth");
     expect(html).not.toContain("/books/book-a/people");
+    // The saved theme (SS-200) is the one picked.
+    expect(html).toMatch(/aria-label="Meadow" aria-pressed="true"/);
+    expect(html).toMatch(/aria-label="Night sky" aria-pressed="false"/);
   });
 
   it("allowed: a parent opens a cover nobody has saved yet", async () => {

@@ -14,7 +14,7 @@ import {
   type TrimId,
 } from "@storybook-studio/book-layout";
 import { PersonalInfoPrompt } from "@/components/editor/PersonalInfoPrompt";
-import type { SaveCoverResult } from "@/lib/cover/actions";
+import type { SaveCoverResult, SaveCoverThemeResult } from "@/lib/cover/actions";
 import { CoverSpread } from "./CoverSpread";
 
 /** How long typing pauses before the cover is saved. */
@@ -58,8 +58,9 @@ const trimLabels: Readonly<Record<TrimId, string>> = {
  * The cover designer (SS-91): the front, spine and back cover and the
  * dedication, which prints on the back cover under the blurb. Words are saved as the family types, one save at a time,
  * always the latest; the story-text filter's gentle prompt shows when a save
- * finds personal information. The theme and the book size only change the
- * preview for now: they aren't stored yet.
+ * finds personal information. The theme saves as soon as it is picked (SS-200),
+ * one save at a time, always the latest. The book size only changes the
+ * preview for now: it isn't stored yet.
  */
 export function CoverDesigner({
   bookId,
@@ -68,6 +69,8 @@ export function CoverDesigner({
   limits,
   pageLayouts,
   save,
+  initialThemeId,
+  saveTheme,
   credits,
   peopleHref,
 }: {
@@ -79,13 +82,17 @@ export function CoverDesigner({
   /** Each story page's layout, in order: the printed page count (and so the spine) comes from them. */
   pageLayouts: readonly LayoutId[];
   save: (input: { bookId: string } & CoverText) => Promise<SaveCoverResult>;
+  /** The book's saved theme (the default until one is picked). */
+  initialThemeId: ThemeId;
+  saveTheme: (input: { bookId: string; themeId: ThemeId }) => Promise<SaveCoverThemeResult>;
   /** The book credit, generated from page credits (SS-92, `getBookCredits`); null until a page is credited. */
   credits: string | null;
   /** Where the family's parent reassigns pages; absent for a child, who can't. */
   peopleHref?: string;
 }) {
   const [text, setText] = useState<CoverText>(initial);
-  const [themeId, setThemeId] = useState<ThemeId>("night_sky");
+  const [themeId, setThemeId] = useState<ThemeId>(initialThemeId);
+  const [themeState, setThemeState] = useState<SaveState>("saved");
   const [trim, setTrim] = useState<TrimId>("hardcover_8_5x8_5");
   const [state, setState] = useState<SaveState>("saved");
   const [personalInfo, setPersonalInfo] = useState<"none" | "showing" | "dismissed">("none");
@@ -101,6 +108,8 @@ export function CoverDesigner({
   const running = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(true);
+  const pendingTheme = useRef<ThemeId | null>(null);
+  const themeRunning = useRef(false);
 
   async function flush() {
     if (running.current) return;
@@ -119,6 +128,31 @@ export function CoverDesigner({
       setState(pending.current ? "saving" : result.ok ? "saved" : "failed");
     }
     running.current = false;
+  }
+
+  async function flushTheme() {
+    if (themeRunning.current) return;
+    themeRunning.current = true;
+    while (pendingTheme.current) {
+      const next = pendingTheme.current;
+      pendingTheme.current = null;
+      let result: SaveCoverThemeResult = { ok: false, reason: "failed" };
+      try {
+        result = await saveTheme({ bookId, themeId: next });
+      } catch {
+        // Reported below as not saved.
+      }
+      if (!mounted.current) continue;
+      setThemeState(pendingTheme.current ? "saving" : result.ok ? "saved" : "failed");
+    }
+    themeRunning.current = false;
+  }
+
+  function pickTheme(id: ThemeId) {
+    setThemeId(id);
+    pendingTheme.current = id;
+    setThemeState("saving");
+    void flushTheme();
   }
 
   function change(field: keyof CoverText, value: string) {
@@ -144,7 +178,7 @@ export function CoverDesigner({
       if (document.visibilityState === "hidden") sendNow();
     };
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (pending.current === null && !running.current) return;
+      if (pending.current === null && !running.current && pendingTheme.current === null && !themeRunning.current) return;
       sendNow();
       event.preventDefault();
     };
@@ -217,7 +251,7 @@ export function CoverDesigner({
                 type="button"
                 aria-label={themes[id].name}
                 aria-pressed={id === themeId}
-                onClick={() => setThemeId(id)}
+                onClick={() => pickTheme(id)}
                 className="h-12 w-12 rounded-[12px] border-[3px] border-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink aria-pressed:shadow-[0_0_0_3px_#0B6E6A]"
                 style={{ background: themes[id].coverColor }}
               />
@@ -241,7 +275,13 @@ export function CoverDesigner({
           </div>
         </fieldset>
         <p role="status" aria-live="polite" className="text-[15px] text-ink-muted">
-          {state === "saved" ? "Saved" : state === "saving" ? "Saving…" : "Not saved yet. Your words are still here, and your next change tries again."}
+          {state === "failed"
+            ? "Not saved yet. Your words are still here, and your next change tries again."
+            : themeState === "failed"
+              ? "The theme didn’t save. Tap it again to try once more."
+              : state === "saving" || themeState === "saving"
+                ? "Saving…"
+                : "Saved"}
         </p>
         {personalInfo === "showing" ? <PersonalInfoPrompt onDismiss={() => setPersonalInfo("dismissed")} /> : null}
       </section>

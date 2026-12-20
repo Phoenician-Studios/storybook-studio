@@ -1,8 +1,10 @@
 import { asc, eq, sql } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
-import { book, cover, page, type pageLayouts } from "../schema";
+import type { ThemeId } from "@storybook-studio/book-layout";
+import { book, cover, page, theme, type pageLayouts } from "../schema";
 import { authorize } from "./authorize";
+import { themeIdFrom } from "./bookTheme";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
 import { loadBookResource } from "./loaders";
@@ -11,6 +13,7 @@ import { authorizeFlagging, checkFor, flagStatements, scanStoryText, type StoryT
 // The cover's words (product plan §3.4): the cover title, the back-cover
 // blurb and the dedication the family writes freely. Saved exactly as
 // written; the story-text filter (SS-106) scans each field in the same batch.
+// The theme is saved in ./bookTheme.ts and read here for the designer.
 
 export const maxCoverTitleLength = 120;
 export const maxBackBlurbLength = 600;
@@ -117,6 +120,8 @@ export interface CoverView {
    * spine width, as the print renderer does (SS-91).
    */
   readonly pageLayouts: readonly (typeof pageLayouts)[number][];
+  /** The book's theme (SS-200, `setBookTheme`): the default until one is picked, as print reads it. */
+  readonly themeId: ThemeId;
 }
 
 /**
@@ -126,13 +131,14 @@ export interface CoverView {
 export async function getCover(ctx: AccessContext, bookId: string): Promise<CoverView> {
   const resource = await loadBookResource(ctx.db, bookId);
   await authorize(ctx, "book.read", resource, { type: "book", id: bookId });
-  const [rows, bookRows, pageRows] = await ctx.db.batch([
+  const [rows, bookRows, pageRows, themeRows] = await ctx.db.batch([
     ctx.db
       .select({ title: cover.title, backBlurb: cover.backBlurb, dedication: cover.dedication })
       .from(cover)
       .where(eq(cover.bookId, bookId)),
     ctx.db.select({ title: book.title }).from(book).where(eq(book.id, bookId)),
     ctx.db.select({ layout: page.layout }).from(page).where(eq(page.bookId, bookId)).orderBy(asc(page.position)),
+    ctx.db.select({ paletteKey: theme.paletteKey }).from(theme).where(eq(theme.bookId, bookId)),
   ]);
   const row = rows[0];
   return {
@@ -142,5 +148,6 @@ export async function getCover(ctx: AccessContext, bookId: string): Promise<Cove
     backBlurb: row?.backBlurb ?? null,
     dedication: row?.dedication ?? null,
     pageLayouts: pageRows.map((p) => p.layout),
+    themeId: themeIdFrom(themeRows[0]?.paletteKey),
   };
 }
