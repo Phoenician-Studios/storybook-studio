@@ -69,8 +69,20 @@ function tables(dir) {
   );
 }
 
+// Every table's row count from one `wrangler d1 execute` (SS-197): each call
+// starts a new process and a local D1, about a second each, so one call per
+// table made the drill take minutes. One COUNT statement per table, sent
+// together (D1 caps UNION ALL terms); Wrangler returns one result per
+// statement, in order. Same counts, same table order.
 function counts(dir) {
-  return Object.fromEntries(tables(dir).map((t) => [t, query(dir, `SELECT count(*) AS n FROM "${t}"`)[0]?.n]));
+  const names = tables(dir);
+  if (names.length === 0) return {};
+  const sql = names.map((t) => `SELECT count(*) AS n FROM "${t.replaceAll('"', '""')}"`).join("; ");
+  const results = JSON.parse(wrangler(dir, ["d1", "execute", "DB", "--local", "--json", "--command", sql]));
+  if (!Array.isArray(results) || results.length !== names.length) {
+    throw new Error(`expected ${names.length} count results, got ${Array.isArray(results) ? results.length : typeof results}`);
+  }
+  return Object.fromEntries(names.map((t, i) => [t, results[i]?.results?.[0]?.n]));
 }
 
 function fail(message) {

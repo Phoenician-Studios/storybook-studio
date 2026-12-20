@@ -8,24 +8,41 @@ on:
 permissions:
   contents: read
 
+# SS-197: a new push to a pull request cancels that PR's older run. Runs on
+# main are never cancelled or replaced: each gets its own group.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
   WRANGLER_SEND_METRICS: "false"
 
+# SS-197: the slow suites (the data-access tests on a local D1, and E2E) are
+# split across parallel jobs. Each required check on main ("Protect main"
+# ruleset) keeps its name: it is a small gate job that needs the parts and
+# fails unless every one of them passed. A skipped required check would count
+# as passing, so the gates run whenever the workflow isn't cancelled
+# (`!cancelled()`), and fail on any part that failed, was cancelled or was
+# skipped. Keep the gate names stable; the ruleset matches them.
+
 jobs:
   # SS-28: the authorization gate. D1 has no row-level security, so family
   # and child isolation lives in the policy layer and the data-access modules.
-  # This job is a required status check on main (repository ruleset): a
-  # failing authorization test, or a route or data-access function without
-  # one, blocks the merge. Keep the job name stable; the ruleset matches it.
-  authz:
-    name: Authorization tests
+  # A failing authorization test, or a route or data-access function without
+  # one, blocks the merge.
+  #
+  # `npm run test:authz` is every workspace's test:authz, then the coverage
+  # check. Here the first half is split into shards (each test file runs in
+  # exactly one) and the coverage check runs in the gate.
+  authz-shard:
+    name: Authorization tests (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
 
@@ -38,14 +55,40 @@ jobs:
         run: npm ci
 
       # The policy matrix (every action × actor × situation, cross-family
-      # attempts included), the data-access tests on a local D1, each app's
-      # route authorization tests, then the coverage check (every route and
-      # data-access function has an authorization test).
-      - name: Authorization tests and coverage check
-        run: npm run test:authz
+      # attempts included), the data-access tests on a local D1 and each
+      # app's route authorization tests. scripts/run-test-shard.mjs runs the
+      # script in each workspace with --shard (and --passWithNoTests, for a
+      # small workspace with no file in a shard); `npm run check:test-shards`
+      # (in the lint job) fails if a workspace's tests went missing altogether.
+      - name: Authorization tests (shard ${{ matrix.shard }} of 3)
+        run: node scripts/run-test-shard.mjs test:authz ${{ matrix.shard }}/3
 
-  web:
-    name: Lint, typecheck, tests, migrations and Workers build
+  authz:
+    name: Authorization tests
+    if: ${{ !cancelled() }}
+    needs: [authz-shard]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every shard passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -e 'to_entries | map(select(.value.result != "success") | "\(.key): \(.value.result)\n") | if length == 0 then true else (.[] | stderr) | false end'
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      # Every route and data-access function has an authorization test. Plain
+      # Node, no dependencies, so no install.
+      - name: Authorization coverage check
+        run: npm run check:authz-coverage
+
+  lint:
+    name: Lint and typecheck
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -65,10 +108,51 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      # Unit tests, including the schema tests in packages/db (migrations
-      # applied to a fresh SQLite database).
-      - name: Test
-        run: npm test
+      # The unit and authorization shards pass when a shard gets no files;
+      # this fails if a workspace's sharded test script finds no tests at all.
+      - name: Check every sharded test script finds tests
+        run: npm run check:test-shards
+
+  unit:
+    name: Unit tests (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # `npm test` in every workspace that has tests, including the schema
+      # tests in packages/db (migrations applied to a fresh SQLite database),
+      # split into shards: each test file runs in exactly one. See the authz
+      # shards for scripts/run-test-shard.mjs.
+      - name: Test (shard ${{ matrix.shard }} of 4)
+        run: node scripts/run-test-shard.mjs test ${{ matrix.shard }}/4
+
+  migrations:
+    name: Migrations and restore drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
 
       # Fails if src/schema changed without a matching migration.
       - name: Check schema and migrations are in sync
@@ -86,6 +170,21 @@ jobs:
       - name: Restore drill (backup export to an empty D1)
         run: npm run db:restore-drill
 
+  build:
+    name: Workers build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
       # OpenNext adapter build: runs `next build`, then bundles the Worker
       # and its static assets into apps/web/.open-next.
       - name: Build for Cloudflare Workers
@@ -100,14 +199,32 @@ jobs:
       - name: Check Worker bundle (wrangler dry run)
         run: npm run check:worker
 
+  web:
+    name: Lint, typecheck, tests, migrations and Workers build
+    if: ${{ !cancelled() }}
+    needs: [lint, unit, migrations, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -e 'to_entries | map(select(.value.result != "success") | "\(.key): \(.value.result)\n") | if length == 0 then true else (.[] | stderr) | false end'
+
   # SS-61: end-to-end tests (Playwright) against `next dev` on a local D1,
   # with synthetic data. The first flow is verifiable parental consent. The
   # secrets are random per run and never leave the runner; Turnstile uses
-  # Cloudflare's published test keys.
-  e2e:
-    name: E2E tests
+  # Cloudflare's published test keys. Split by spec file into shards, each
+  # with its own dev server and local D1.
+  e2e-shard:
+    name: E2E tests (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
 
@@ -130,5 +247,20 @@ jobs:
           sed -i "s|^MEDIA_SIGNING_KEY=.*|MEDIA_SIGNING_KEY=$(openssl rand -base64 32)|" .dev.vars
           sed -i "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -base64 32)|" .dev.vars
 
-      - name: E2E tests
-        run: npm run test:e2e
+      - name: E2E tests (shard ${{ matrix.shard }} of 2)
+        # The workspace script directly: the root `test:e2e` is itself an
+        # `npm run`, which would swallow the --shard flag.
+        run: npm run test:e2e --workspace apps/web -- --shard=${{ matrix.shard }}/2
+
+  e2e:
+    name: E2E tests
+    if: ${{ !cancelled() }}
+    needs: [e2e-shard]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every shard passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -e 'to_entries | map(select(.value.result != "success") | "\(.key): \(.value.result)\n") | if length == 0 then true else (.[] | stderr) | false end'
