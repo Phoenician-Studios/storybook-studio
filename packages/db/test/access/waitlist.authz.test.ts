@@ -21,6 +21,7 @@ import {
 import { hashesMatch, hashSecret, parseToken } from "../../src/access/waitlist/tokens";
 import { auditLog, emailContact, waitlistEntry } from "../../src/schema";
 import { localD1 } from "./d1";
+import { expectNoChildWords, withoutTokens } from "./emailCopy";
 import { actors, seed } from "./seed";
 
 // The parent-only waitlist (SS-45), on a local D1 with a fake sender: no real
@@ -101,7 +102,13 @@ describe("joinWaitlist: double opt-in (SS-45)", () => {
     expect(message.text).toContain("delete the address after 7 days");
     expect(message.text).toContain("only email you news about our launch");
     expect(message.html).toContain("/waitlist/leave?token=");
-    for (const body of [message.text, message.html]) expect(body).not.toMatch(/child|kid|son|daughter|nickname/i);
+    // The word check runs on the copy with each random token replaced (SS-196),
+    // so a token that happens to spell "kid" can't fail it.
+    const tokens = [tokenIn(message, "/waitlist/confirm"), tokenIn(message, "/waitlist/leave")];
+    for (const body of [message.text, message.html]) {
+      for (const token of tokens) expect(withoutTokens(body)).not.toContain(token);
+      expectNoChildWords(body);
+    }
   });
 
   it("denied: no row and no email without the adult box, or with something that isn't an email address", async () => {
@@ -153,6 +160,11 @@ describe("joinWaitlist: double opt-in (SS-45)", () => {
     expect(await join(sender, "grown-up@example.test", now + 2)).toBe("already_joined_sent");
     expect(sent[1]!.subject).toBe("You’re already on the Storybook Studio waitlist");
     expect(sent[1]!.text).not.toContain("/waitlist/confirm");
+    const leaveToken = tokenIn(sent[1], "/waitlist/leave");
+    for (const body of [sent[1]!.text, sent[1]!.html]) {
+      expect(withoutTokens(body)).not.toContain(leaveToken);
+      expectNoChildWords(body);
+    }
     const [after] = await rows();
     expect(after).toMatchObject({ confirmedAt: confirmed!.confirmedAt, createdAt: confirmed!.createdAt, adultAttestedAt: confirmed!.adultAttestedAt });
     // The older email's leave link is replaced by the new one.
