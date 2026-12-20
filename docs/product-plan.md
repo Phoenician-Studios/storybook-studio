@@ -58,6 +58,7 @@ Plan story → Write pages → Illustrate → Design cover & layout → Preview 
 - **Explorer:** a character sheet, setting, beginning/middle/end plot board, and optional story structures (adventure, mystery, friendship, "how-to", poems).
 - **Parent mode:** the same structures plus templates such as bedtime story, first-day-of-school, new sibling, family-history and memory book.
   *Parent templates (SS-69, 2026-12-17):* the five templates are sets of prompts we wrote on the Explorer board (character and setting tips, a prompt per part). They fill in nothing and write nothing, so there is no one-click book. Only the family's parent can use them, on a book in parent mode; a child on that book sees that a grown-up is planning it.
+  *More story types and templates (SS-133, 2026-12-20, Phase 2):* four more Explorer story types (fairy tale, funny story, animal tale, big feelings) and four more parent templates (birthday story, a big first, family trip, our pet). Same rules: prompts only, nothing filled in. The kid prompts ask about the story's characters, never about the child, and the new parent tips say a made-up place name works as well as a real one, so nothing nudges a family to put where they live or go to school into a book.
 - The planner turns into a **page outline** (12, 16 or 24 story pages).
 
 ### 3.2 Page editor
@@ -99,7 +100,7 @@ Guardrails: the model only works from the child's own drawing or text. Child con
 ### 3.4 Cover and book design
 - Cover designer: title, back-cover blurb, author photo or drawing, and a dedication page the family writes freely.
 - **Author credits are generated automatically from page credits** ("Story by Mia, age 7 · Pictures by Mia and Dad · polished with AI helpers") and **parents can't edit them**, so "made by your child" claims stay honest (FTC/CARU). To change a credit, reassign the page itself.
-- Themes: fonts, color palettes and page borders, all checked to be print-safe.
+- Themes: fonts, color palettes and page borders, all checked to be print-safe. Nine themes: five for launch and four more from SS-133 (Ocean, Lavender, Bubblegum, Cocoa). All nine still need the vendor print test (SS-44).
 - Automatic "About the Author" page and copyright/date page as a keepsake.
 
 ### 3.5 Preview and approval

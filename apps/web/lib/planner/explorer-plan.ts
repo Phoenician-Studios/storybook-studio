@@ -9,7 +9,12 @@
 export const boardColumns = ["beginning", "middle", "end"] as const;
 export type BoardColumn = (typeof boardColumns)[number];
 
-export const storyTypes = ["adventure", "mystery", "friendship", "how_to", "poems"] as const;
+/**
+ * Saved plans store the ID (`explorerStoryTypes` in packages/db, kept the
+ * same): never rename or remove one. Fairy tale, funny story, animal tale and
+ * big feelings came with SS-133 (Phase 2).
+ */
+export const storyTypes = ["adventure", "mystery", "friendship", "how_to", "poems", "fairy_tale", "funny", "animal_tale", "big_feelings"] as const;
 export type StoryType = (typeof storyTypes)[number];
 
 /** The most cards a column holds (`maxBoardCards` in packages/db). */
@@ -81,6 +86,35 @@ export const storyTypeInfo: Readonly<Record<StoryType, StoryTypeInfo>> = {
   poems: {
     name: "Poems",
     prompts: { beginning: "What is the first poem about?", middle: "Which poems come next?", end: "How does the last poem finish the book?" },
+  },
+  // SS-133. Like the rest, these ask about the story's characters, never about the child.
+  fairy_tale: {
+    name: "Fairy tale",
+    prompts: {
+      beginning: "Once upon a time: who is the hero, and what magic is in their world?",
+      middle: "What spell, task or tricky creature stands in the way?",
+      end: "How is the problem solved? Do they live happily ever after?",
+    },
+  },
+  funny: {
+    name: "Funny story",
+    prompts: { beginning: "What silly thing starts it all?", middle: "How does it get sillier and sillier?", end: "What is the funniest way it could end?" },
+  },
+  animal_tale: {
+    name: "Animal tale",
+    prompts: {
+      beginning: "Which animal is the hero, and where in the wild do they live?",
+      middle: "What problem do they meet on land, in the sea or in the sky?",
+      end: "How do they fix it in a way only that animal could?",
+    },
+  },
+  big_feelings: {
+    name: "Big feelings",
+    prompts: {
+      beginning: "Who has a big feeling, and what made them feel that way?",
+      middle: "What do they try? What helps, and what doesn't?",
+      end: "How do they feel now, and what did they find out?",
+    },
   },
 };
 
