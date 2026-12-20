@@ -30,7 +30,7 @@ describe("isCountableVisit", () => {
   });
 
   it("skips bots, link previews, scripted clients, a missing user agent, and prefetches", () => {
-    for (const ua of ["Googlebot/2.1", "Slackbot-LinkExpanding 1.0", "facebookexternalhit/1.1 Preview", "curl/8.0", "python-requests/2.31", "HeadlessChrome/120", "UptimeRobot/2.0", ""]) {
+    for (const ua of ["Googlebot/2.1", "Slackbot-LinkExpanding 1.0", "facebookexternalhit/1.1", "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)", "meta-externalagent/1.1", "WhatsApp/2.23.20.0", "Mozilla/5.0 (compatible; Embedly/0.2)", "Iframely/1.3.1", "curl/8.0", "python-requests/2.31", "HeadlessChrome/120", "UptimeRobot/2.0", ""]) {
       expect(isCountableVisit(new Headers({ "user-agent": ua })), ua).toBe(false);
     }
     expect(isCountableVisit(new Headers({ "user-agent": browser, "next-router-prefetch": "1" }))).toBe(false);

@@ -10,7 +10,10 @@ import { errorName, serverLog } from "@/lib/log";
 // prefetches, never written anywhere. Never throws.
 
 /** Crawlers, link previews, uptime checks and scripted clients: not visitors. */
-const notAVisitor = /bot|crawl|spider|slurp|preview|monitor|uptime|lighthouse|headless|curl|wget|python|go-http|java\/|okhttp|axios|node-fetch/i;
+// Link-preview fetchers whose user agent says none of "bot", "crawl" or
+// "preview" are named one by one (Facebook, Meta, WhatsApp, Embedly, Iframely).
+const notAVisitor =
+  /bot|crawl|spider|slurp|preview|monitor|uptime|lighthouse|headless|curl|wget|python|go-http|java\/|okhttp|axios|node-fetch|facebookexternalhit|facebookcatalog|meta-externalagent|whatsapp|embedly|iframely/i;
 
 /** Whether a request for the landing page counts as a visit: a browser's own navigation, not a bot or a prefetch. */
 export function isCountableVisit(request: Headers): boolean {
