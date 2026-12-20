@@ -63,6 +63,7 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 | Rate limits | Done: `consumeAiQuota` in `@storybook-studio/db/access`, wired as the client's `AiRateLimiter` by `createServerAiClient` (`d1RateLimiter`, SS-82), so SS-77 and every later endpoint get it without wiring their own |
 | Nightly log deletion | Done (SS-168): the jobs Worker, 10:17 UTC. Needs the `AI_GATEWAY_LOGS_TOKEN` secret, not set yet: until then it alerts nightly |
 | `AI_GATEWAY_ACCOUNT_ID`, `AI_GATEWAY_TOKEN` secrets | Not set. Set them with `wrangler secret put <NAME> --env <env>` when the first provider is enabled |
+| Magic Polish | Built (SS-83): see [below](#magic-polish-ss-83). Refused until OpenAI is reachable (staging demo mode only) and the flags are on; no image is released until image moderation is on |
 | Story Coach | Built (SS-77): see [below](#story-coach-the-question-coach-ss-77). Refused until a provider is enabled |
 | Word helper and read-back | Built (SS-78): see [word-helper-read-back.md](word-helper-read-back.md). Refused, and hidden in the editor, until Anthropic (word helper) and Azure AI Speech text-to-speech (read-back) are signed and enabled |
 | Providers | None enabled with signed terms (SS-116). Staging's demo mode (SS-199) reaches OpenAI, Anthropic and Azure AI Content Safety unsigned, with synthetic data only; production none. Azure AI Content Safety (image moderation, SS-107) is recorded unsigned, reached through a gateway custom provider (`custom-azure-content-safety`) once signed. Azure AI Speech is recorded unsigned twice, one entry per use: `azure-speech` (voice typing, SS-72) and `azure-speech-tts` (read-back, SS-78), each its own gateway custom provider |
@@ -85,19 +86,19 @@ Production and local can't take the second path: `readAiGatewayConfig` reads `AI
 | Environment | `AI_DEMO_PROVIDERS` |
 |---|---|
 | dev | empty |
-| staging | `openai,anthropic,azure-content-safety`: OpenAI (gpt-image for Magic Polish in the demo, SS-83 next; SS-59 still decides the launch model), Anthropic (Story Coach, the word helper, parent writing help) and Azure AI Content Safety (moderation of AI images, uploads and drawings) |
+| staging | `openai,anthropic,azure-content-safety`: OpenAI (gpt-image for Magic Polish in the demo, SS-83; SS-59 still decides the launch model), Anthropic (Story Coach, the word helper, parent writing help) and Azure AI Content Safety (moderation of AI images, uploads and drawings) |
 | production | empty, and ignored |
 
-The jobs Worker makes no AI calls yet (`ai-jobs` is a stub and it doesn't depend on `packages/ai`), so it has no demo list. SS-83 adds one there if Magic Polish runs as a job.
+Magic Polish runs in the jobs Worker (SS-83, the `ai-jobs` queue), so `workers/jobs/wrangler.jsonc` has its own lists too: staging `AI_DEMO_PROVIDERS` is `openai,azure-content-safety` (the image model and the moderation of its images), dev and production empty. The same rules hold there: production never reads it.
 
 **The notice.** While a Worker is in demo mode (`aiDemoMode(env)`: dev or staging with an unsigned vendor on the list), a screen that offers an AI feature shows "Demo: synthetic data only" (`components/ai/AiDemoNotice.tsx`, through `aiDemoModeOn()` in `apps/web/lib/ai/server.ts`): the book page editor when Story Coach, the word helper, read-back, parent writing help or an AI version is on the page, and the flipbook viewer when read-aloud is offered. Image moderation runs on drawings and photos whatever the child's AI level, so while Azure AI Content Safety is reached through demo mode (`imageModerationDemoMode(env)`, `imageModerationDemoOn()` in `apps/web/lib/moderation/server.ts`) the notice also shows on the editor to anyone who draws there, AI level Off included, and on the parent's print checks when the release check sent the book's pictures to moderation. It is a `Notice`, so it takes the skin of the screen (kid in the editor; grown-up wherever a parent screen shows it, [skins.md](skins.md)), with an icon and words, never colour alone.
 
 **Owner set-up for the staging demo** (not agent work; keys never go in the repo, a Worker var, chat, Jira or a PR):
 
-1. Staging Worker secrets `AI_GATEWAY_ACCOUNT_ID` and `AI_GATEWAY_TOKEN` (the staging gateway's authentication token), and `PLUNK_SECRET_KEY` and `EMAIL_FROM` so demo parent accounts can sign up.
+1. Staging Worker secrets `AI_GATEWAY_ACCOUNT_ID` and `AI_GATEWAY_TOKEN` (the staging gateway's authentication token) on the web app **and on the jobs Worker** (`storybook-studio-jobs-staging`, which runs Magic Polish, SS-83), and `PLUNK_SECRET_KEY` and `EMAIL_FROM` so demo parent accounts can sign up. The jobs Worker also needs `FLAG_CONTEXT_SECRET` (the same value as the web app's) and its `FLAGS` binding to read the staging Flagship app.
 2. In the `storybook-studio-staging` gateway, **Provider Keys**: an OpenAI key and an Anthropic key, alias `default`. Our requests send no provider key header, so the gateway adds the stored one.
 3. The Azure AI Content Safety custom provider, below.
-4. In staging's Flagship app, turn on what the demo shows: `ai-helpers` and each feature's flag (`ai-story-coach`, `ai-word-helper`, `ai-parent-writing-help`, and `ai-magic-polish` once SS-83 builds it), and `image-moderation`. Each test child still needs AI level Light or Full, set by the test parent with the family's `ai_features` consent.
+4. In staging's Flagship app, turn on what the demo shows: `ai-helpers` and each feature's flag (`ai-story-coach`, `ai-word-helper`, `ai-parent-writing-help`, and `ai-magic-polish`), and `image-moderation` (without it no Magic Polish image is ever released). Each test child still needs AI level Light or Full (Full for Magic Polish), set by the test parent with the family's `ai_features` consent.
 
 ### Azure AI Content Safety through the gateway
 
@@ -185,7 +186,33 @@ The shared pieces Story Coach (SS-77), Magic Polish (SS-83) and the author credi
 
 **Retention** (`ai_versions` row, interim): the chosen version stays with the book; the others go 30 days after they were made or taken out of the book; any whose page or original is gone goes at the next nightly sweep. Book, family and child deletions take them like any book file (child deletion includes the AI versions of the child's pages).
 
-**Not yet built here:** C2PA manifests on polished images and the print PDF (SS-117, with SS-83 and print rendering), and the flipbook and print renderers' use of `getBookAiState` (SS-94, SS-97). Image moderation (SS-107): a saved AI version is `held` (not listed, shown or choosable) until `moderateAsset` passes its stored image; while moderation is switched off it stays held ([image-moderation.md](image-moderation.md)).
+**Not yet built here:** C2PA manifests on polished images and the print PDF (SS-117, with print rendering), and the flipbook and print renderers' use of `getBookAiState` (SS-94, SS-97). Image moderation (SS-107): a saved AI version is `held` (not listed, shown or choosable) until `moderateAsset` passes its stored image; while moderation is switched off it stays held ([image-moderation.md](image-moderation.md)).
+
+## Magic Polish (SS-83)
+
+Product plan §3.3a: from the child's own drawing, 2 to 3 polished versions **in the style of the drawing** (same shapes, colours and character). The child picks one or keeps the original; "Keep my drawing" is selected when the picker opens (SS-84). Built 2026-12-20 for the team-run staging demo with **OpenAI gpt-image** in demo mode (owner decision, SS-199). SS-59 still chooses the launch model and confirms its terms; production refuses OpenAI.
+
+**Asynchronous, through the `ai-jobs` queue.** Image edits take tens of seconds, so the child's tap records a request and the jobs Worker makes the versions.
+
+| Step | Where | What it guarantees |
+|---|---|---|
+| Ask | `requestMagicPolishAction` (`apps/web/lib/magicPolish/actions.ts`) → `requestMagicPolish` (`magicPolish.request`) | The page ID and a style step only: no prompt, no text box. The actor is the session (kid-mode child, else parent). The same people as `aiVersion.save` (may change the picture, VPC, ai_features), AI level **Full** checked on the server, and the page's **current original** drawing (ready, not hidden by moderation) as the only input. One open request per page. Then `{ v, jobId, enqueuedAt, kind: "ai-jobs.run", aiRequestId }` goes on `AI_JOBS_QUEUE` (IDs only). If it can't be queued, the request is given up |
+| Run | `workers/jobs/src/handlers/ai-jobs.ts`, as the `ai` system actor (`magicPolish.run` only, with VPC and ai_features on the page's family) | `startMagicPolishRun` re-checks the request (not finished, attempts left, the page still shows the drawing it was asked for) and reads the original from R2. The AI client is `createServerAiClient` with data functions keyed to the **requester**: their AI level and scope (`readMagicPolishAiLevel`), the family's and child's quota (`consumeMagicPolishQuota`), the AI-use log (`recordMagicPolishUse`) and moderation flags (`recordMagicPolishFlag`). So level, consent, the `ai-helpers` and `ai-magic-polish` flags, quota, moderation, the label and the log all apply again when the job runs |
+| Generate | `packages/ai/src/magicPolish/` (`polishDrawing`) | One client call per missing version (up to 3), each through AI Gateway (payload logging off, cache skipped, metadata = the feature). The client refuses a Magic Polish call that isn't its adapter's own multipart form: the drawing as the one file, our fixed fields, one of our fixed prompts |
+| Moderate and store | `saveMagicPolishVersion`, `moderateMagicPolishVersion` | The client releases an image only when image moderation passed it (`createOutputModerator`); a flagged one is dropped and flagged (`ai_output`), an unchecked one withheld. A released image is stored as a `held` AI version next to the original (never chosen, matched to its AI-use row), then its stored file is checked again (`moderateStoredAsset`, like `moderateAsset`). Only `passed` versions are listed or choosable |
+| Finish | `finishMagicPolishRun` | `done` with at least one version, else `failed`. A provider failure or a full quota with fewer than 2 versions is retried by the queue (2 retries, 30 s then 60 s); a retry makes only the missing versions. A refusal (level, consent, flags, provider) is not retried. `getMagicPolishStatus` / `magicPolishStatusAction` give the status and count, never a reason |
+
+**The provider adapter** (`MagicPolishImageProvider`, `src/magicPolish/provider.ts`). The pipeline talks to one interface: the provider, model and path, `buildForm` (the drawing and fixed fields), `isOwnForm` (what the client checks) and `readOutput` (one image, sniffed by its first bytes). OpenAI's adapter is `openai.ts`; SS-59 adds its vendor next to it in `adapters.ts`.
+
+**The OpenAI call** (checked on 2026-12-20 against OpenAI's published API definitions in the official `openai` package, 7.80.0; the docs site isn't reachable from the build environment): `POST v1/images/edits`, multipart, with `image` (the child's drawing, PNG/JPEG/WebP), `model` `gpt-image-2.6-flare` (OpenAI: "for quick iterations"; `gpt-image-2.6-sunburst` is "for fine detail"), `prompt`, `n` 1, `size` `auto`, `quality` `medium`, `output_format` `png` and `moderation` `auto` (OpenAI's standard filtering, on top of ours). No `user` or `safety_identifier` (nothing about the family or child goes to OpenAI) and no `input_fidelity` (legacy, "omit for GPT Image 2 and later"). The answer's `data[0].b64_json` is decoded and must be a real PNG, JPEG or WebP of at most 15 MB.
+
+**The style slider hook (SS-85).** `magicPolishStyles` (`close`, `balanced`, `storybook`; `close` is the "My drawing" end and the default) each map to fixed words added to the fixed prompt (`magicPolishPrompt`). OpenAI's edit API has no style-strength parameter, so the slider maps to these words. The request takes `style`; SS-85 only adds the control. Regenerating at another step makes a new request; the original is never touched.
+
+**Data and retention.** `magic_polish_request` (migration 0036): IDs, the style, status, attempts and a count; never the drawing, a prompt or an image. It goes with its page, book, original, requester or family (cascade), and the nightly `ai-versions` rule deletes it 30 days after it finished, or a day after it was asked for if it never did (the `ai_versions` row of the schedule). The versions follow the AI-version rules above.
+
+**Cost.** Each version is 5 rate-limit units (child 20 a minute) and, with image moderation on, two moderation calls (the output before release, the stored file after). Known; revisit if the moderation vendor charges per call.
+
+**Fails closed today.** Production: OpenAI is unsigned, so every request fails in the job before any call. Staging: nothing is called until the owner set-up above is done, and no image is released while `image-moderation` is off or Azure isn't reachable.
 
 ## Story Coach, the question coach (SS-77)
 

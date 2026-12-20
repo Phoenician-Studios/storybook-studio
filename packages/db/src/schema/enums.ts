@@ -271,6 +271,17 @@ export const aiVersionSlots = ["drawing"] as const;
 /** The AI features that make AI versions (SS-86). Each slot accepts only its own feature (src/access/aiVersions.ts). */
 export const aiVersionFeatures = ["magic_polish"] as const;
 
+/**
+ * How far Magic Polish may move from the child's drawing (SS-83; the style
+ * slider, SS-85, sets it): from "close" (the "My drawing" end, the default)
+ * to "storybook". Each maps to fixed wording in packages/ai
+ * (`magicPolishStyles`, which must list the same values).
+ */
+export const magicPolishStyles = ["close", "balanced", "storybook"] as const;
+
+/** Where a Magic Polish request is (SS-83): waiting in the ai-jobs queue, being run, finished, or given up. */
+export const magicPolishRequestStatuses = ["queued", "running", "done", "failed"] as const;
+
 /** Who made the AI call a log row records (SS-82): a parent (helping, or in parent mode) or a child in kid mode. */
 export const aiUseActorTypes = ["parent", "child"] as const;
 

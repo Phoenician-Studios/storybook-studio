@@ -2,7 +2,9 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { aiLevels, childProfile } from "../schema";
 import { authorize } from "./authorize";
+import type { PageResource } from "@storybook-studio/policy";
 import type { AccessContext } from "./context";
+import type { Database } from "./db";
 import { InvalidInputError } from "./errors";
 import { loadPageResource } from "./loaders";
 
@@ -73,8 +75,17 @@ export async function getAiLevelForPage(ctx: AccessContext, input: { readonly pa
   await authorize(ctx, "aiAccess.read", resource, { type: "page", id: pageId });
   if (resource === null) throw new Error("authorize() lets a missing page through");
 
-  const familyId = resource.book.family.familyId;
   const actingChild = ctx.actor.kind === "child" ? ctx.actor.childProfileId : null;
+  return aiLevelOnPage(ctx.db, resource, actingChild);
+}
+
+/**
+ * The AI level for a call on the page by `actingChild` (null for a parent),
+ * and the scope. Internal: callers authorize first. `getAiLevelForPage` uses
+ * the session's child; the Magic Polish job (SS-83) the request's child.
+ */
+export async function aiLevelOnPage(db: Database, resource: PageResource, actingChild: string | null): Promise<AiLevelForPage> {
+  const familyId = resource.book.family.familyId;
   const scope = { familyId, bookId: resource.book.bookId, childProfileId: actingChild };
   const childIds = new Set<string>();
   if (actingChild !== null) childIds.add(actingChild);
@@ -82,7 +93,7 @@ export async function getAiLevelForPage(ctx: AccessContext, input: { readonly pa
   for (const person of resource.book.contributors) if (person.kind === "child") childIds.add(person.childProfileId);
   if (childIds.size === 0) return { aiLevel: "full", scope };
 
-  const rows = await ctx.db
+  const rows = await db
     .select({ id: childProfile.id, aiLevel: childProfile.aiLevel })
     .from(childProfile)
     .where(and(eq(childProfile.familyId, familyId), inArray(childProfile.id, [...childIds])));

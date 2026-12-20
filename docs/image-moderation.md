@@ -47,7 +47,7 @@ In the app (`apps/web/lib/moderation/server.ts`):
 - The print-checks page, `approveBookAction` and the PDF routes (request, hand-out and download) call `releasePictureOptions`: while moderation is on for the family it checks the book's unchecked pictures, then asks the gate to require every picture passed. A failed check still holds the release.
 - `imageModeratorFor()` returns null while no vendor is configured, so today nothing is read from R2 for moderation and nothing is sent.
 
-Uploads (SS-74, built 2026-12-18, [paper-drawings.md](paper-drawings.md)) call `moderateAsset` on both stored pictures (the kept original and the cleaned-up one) right after processing; both are stored `held`, and the editor shows "Being checked" until they pass. Magic Polish (SS-83) will do the same when it is built. The AI client also moderates every AI image output before release (packages/ai `createOutputModerator`): a flagged one is dropped and flagged (source `ai_output`), an unchecked one withheld.
+Uploads (SS-74, built 2026-12-18, [paper-drawings.md](paper-drawings.md)) call `moderateAsset` on both stored pictures (the kept original and the cleaned-up one) right after processing; both are stored `held`, and the editor shows "Being checked" until they pass. Magic Polish (SS-83, built 2026-12-20) does the same: each released image is stored `held`, then the job checks the stored file (`moderateMagicPolishVersion`, the same check as `moderateAsset`, authorized as `magicPolish.run`) ([ai-gateway.md](ai-gateway.md#magic-polish-ss-83)). The AI client also moderates every AI image output before release (packages/ai `createOutputModerator`): a flagged one is dropped and flagged (source `ai_output`), an unchecked one withheld.
 
 ## The moderator
 

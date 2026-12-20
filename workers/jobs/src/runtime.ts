@@ -122,6 +122,16 @@ export interface Env {
   /** The environment's AI Gateway (SS-34), a var in wrangler.jsonc. Its old log entries are deleted nightly (SS-168). */
   readonly AI_GATEWAY_ID?: string;
   /**
+   * Magic Polish (SS-83, the ai-jobs queue): the AI client's provider lists,
+   * vars in wrangler.jsonc (packages/ai config.ts). AI_DEMO_PROVIDERS is read
+   * in dev and staging only (SS-199).
+   */
+  readonly AI_ENABLED_PROVIDERS?: string;
+  readonly AI_DEMO_PROVIDERS?: string;
+  /** Secrets (SS-83): the gateway's account ID and authentication token, as on the web app. Unset: every AI call is refused. */
+  readonly AI_GATEWAY_ACCOUNT_ID?: string;
+  readonly AI_GATEWAY_TOKEN?: string;
+  /**
    * Secret (SS-168): an API token with Account → AI Gateway → Edit only, on
    * this account, set with `wrangler secret put`. Until it is set, the
    * nightly AI Gateway log deletion fails and alerts.

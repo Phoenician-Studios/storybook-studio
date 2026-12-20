@@ -1,7 +1,7 @@
 import { createFamilyKeyer, createFlagEvaluator, createInMemoryFlagProvider, type FlagEvaluator } from "@storybook-studio/flags";
 import { describe, expect, it } from "vitest";
 import { aiFeatureFlags, aiKillSwitchFlag, createServerAiClient, type AiDataAccess, type AiLevelRead } from "../src";
-import { allowAll, recordingFetch, signedAnthropicRegistry, storyCoachRequest } from "./helpers";
+import { allowAll, magicPolishTestDeps, magicPolishTestRequest, recordingFetch, signedAnthropicRegistry, storyCoachRequest } from "./helpers";
 
 // createServerAiClient (SS-82): the D1 level read, quota and AI-use log
 // plugged into the client, with fakes for the data-access functions.
@@ -75,8 +75,17 @@ describe("createServerAiClient", () => {
   it("refuses a feature above the child's level (Light can't use Magic Polish)", async () => {
     const { data, calls } = fakeData("light");
     const http = recordingFetch();
-    const request = storyCoachRequest({ context: { ...storyCoachRequest().context, feature: "magic_polish" } });
-    await expect((await client(data, { fetch: http.fetch })).run(request)).rejects.toMatchObject({ reason: "ai_level_too_low" });
+    const mp = createServerAiClient({
+      env: { ...env, AI_ENABLED_PROVIDERS: "anthropic,openai" },
+      flags: await flagsWith(allOn),
+      data,
+      moderator: allowAll,
+      fetch: http.fetch,
+      now: () => at,
+      logger: quiet,
+      registry: magicPolishTestDeps.registry!,
+    });
+    await expect(mp.run(magicPolishTestRequest())).rejects.toMatchObject({ reason: "ai_level_too_low" });
     expect(calls.quota).toHaveLength(0);
     expect(http.calls).toHaveLength(0);
   });

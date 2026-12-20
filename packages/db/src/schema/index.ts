@@ -14,6 +14,7 @@ export { accountDeletion, emailContact, mediaDeletion, retentionWarning, withdra
 export { aiQuotaWindow, voiceQuotaWindow } from "./aiQuota";
 export { aiUseLog } from "./aiUse";
 export { aiVersion } from "./aiVersion";
+export { magicPolishRequest } from "./magicPolish";
 export { suggestion } from "./suggestion";
 export { bookTurn } from "./bookTurn";
 export { dataExport } from "./dataExport";

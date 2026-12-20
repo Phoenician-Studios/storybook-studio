@@ -11,7 +11,10 @@ import {
   type Action,
   type ConsentPurpose,
 } from "../src";
-import { parentAWithPin, retarget, samples, scope } from "./fixtures";
+import { aiJob, parentAWithPin, retarget, samples, scope } from "./fixtures";
+
+/** Who may take the action at all: the AI job runs Magic Polish requests (SS-83), a parent does the rest. */
+const actorFor = (action: Action) => (action === "magicPolish.run" ? aiJob : parentAWithPin);
 
 // The integral/separate-consent table (SS-62) and the gates it drives:
 // one toggle per non-integral purpose, each refusing its features on the
@@ -86,8 +89,8 @@ describe("features are refused on the server while their toggle is off", () => {
     for (const action of toggle.actions) {
       it(`${action} needs ${toggle.purpose}`, () => {
         const without = allPurposes.filter((p) => p !== toggle.purpose);
-        expect(decide(parentAWithPin, action, withConsents(action, without))).toEqual({ allowed: false, reason: "consent_required" });
-        expect(decide(parentAWithPin, action, withConsents(action, allPurposes))).toEqual({ allowed: true });
+        expect(decide(actorFor(action), action, withConsents(action, without))).toEqual({ allowed: false, reason: "consent_required" });
+        expect(decide(actorFor(action), action, withConsents(action, allPurposes))).toEqual({ allowed: true });
       });
     }
   }

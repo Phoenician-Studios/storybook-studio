@@ -257,7 +257,25 @@ export {
   type PageAiVersions,
   type ShownPicture,
 } from "./aiVersions";
-export { aiCreditFeatures, aiHelperFeatures, aiUseFeatures, moderationCategories, suggestionStickers, turnTasks } from "../schema/enums";
+export {
+  abandonMagicPolishRequest,
+  consumeMagicPolishQuota,
+  finishMagicPolishRun,
+  getMagicPolishStatus,
+  magicPolishMaxAttempts,
+  magicPolishVersionsPerRequest,
+  moderateMagicPolishVersion,
+  readMagicPolishAiLevel,
+  recordMagicPolishFlag,
+  recordMagicPolishUse,
+  requestMagicPolish,
+  saveMagicPolishVersion,
+  startMagicPolishRun,
+  type MagicPolishRequestView,
+  type MagicPolishRunStart,
+  type MagicPolishStyle,
+} from "./magicPolish";
+export { aiCreditFeatures, aiHelperFeatures, aiUseFeatures, magicPolishStyles, moderationCategories, suggestionStickers, turnTasks } from "../schema/enums";
 export {
   checkDeletionWindow,
   keepDraft,
