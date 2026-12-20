@@ -44,6 +44,7 @@ export * from "./moderation";
 export {
   aiDemoMode,
   aiHelperOpen,
+  imageModerationDemoMode,
   createServerAiClient,
   d1FlagRecorder,
   d1RateLimiter,

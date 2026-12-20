@@ -29,6 +29,7 @@ const authorizeDictation = vi.fn();
 const getScribeOptions = vi.fn();
 const voiceTypingOpen = vi.fn();
 const aiDemoModeOn = vi.fn();
+const imageModerationDemoOn = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: { synthetic: true }, signingSecret: "synthetic" };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
@@ -54,6 +55,10 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
 vi.mock("@/lib/ai/server", async (original) => ({
   ...(await original<typeof import("@/lib/ai/server")>()),
   aiDemoModeOn: () => aiDemoModeOn(),
+}));
+vi.mock("@/lib/moderation/server", async (original) => ({
+  ...(await original<typeof import("@/lib/moderation/server")>()),
+  imageModerationDemoOn: () => imageModerationDemoOn(),
 }));
 // Whether voice typing is on for the family (SS-72): the voice-to-text flag and a signed speech vendor.
 vi.mock("@/lib/voice/server", () => ({ voiceTypingOpen: (...args: unknown[]) => voiceTypingOpen(...args) }));
@@ -116,8 +121,9 @@ function propsOf(html: string) {
 }
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, loadPageHistory, listCharacters, listPaperDrawings, paperDrawingUploadOpen, getAiLevelForPage, getParentWritingHelpSource, authorizeDictation, getScribeOptions, voiceTypingOpen, aiDemoModeOn]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, loadPageHistory, listCharacters, listPaperDrawings, paperDrawingUploadOpen, getAiLevelForPage, getParentWritingHelpSource, authorizeDictation, getScribeOptions, voiceTypingOpen, aiDemoModeOn, imageModerationDemoOn]) fn.mockReset();
   aiDemoModeOn.mockResolvedValue(false);
+  imageModerationDemoOn.mockResolvedValue(false);
   authorizeDictation.mockResolvedValue({ familyId: "fam-a", bookId: "book-a" });
   getScribeOptions.mockResolvedValue({ available: false, children: [], creditedChild: null, lockedToOther: false });
   voiceTypingOpen.mockResolvedValue(false);
@@ -157,6 +163,21 @@ describe("/books/[bookId]/pages/[number]", () => {
     // No AI feature on the page (AI level Off): no notice, even in demo mode.
     aiDemoModeOn.mockResolvedValue(true);
     getAiLevelForPage.mockResolvedValue({ ...light, aiLevel: "off" });
+    expect(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).not.toContain("Demo: synthetic data only");
+  });
+
+  it("shows the demo notice (SS-199) at AI level Off too, to someone who draws here, while image moderation is a demo vendor (Codex, PR #107)", async () => {
+    currentChild.mockResolvedValue(childA);
+    getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "5-8" });
+    // AI level Off (the default here): no AI helper on the page.
+    imageModerationDemoOn.mockResolvedValue(true);
+    expect(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).toContain("Demo: synthetic data only");
+    // Someone who can't draw here saves no pictures: no notice.
+    getPageAbilities.mockResolvedValue({ write: true, illustrate: false, suggest: false, decideSuggestions: true, passTurn: true });
+    expect(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).not.toContain("Demo: synthetic data only");
+    // Image moderation not through demo mode: no notice.
+    getPageAbilities.mockResolvedValue({ write: true, illustrate: true, suggest: false, decideSuggestions: true, passTurn: true });
+    imageModerationDemoOn.mockResolvedValue(false);
     expect(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).not.toContain("Demo: synthetic data only");
   });
 

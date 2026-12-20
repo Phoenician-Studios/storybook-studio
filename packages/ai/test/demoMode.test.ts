@@ -4,7 +4,7 @@ import { readAiGatewayConfig, type AiGatewayConfig } from "../src/config";
 import { AiRefusedError } from "../src/errors";
 import { createGatewayImageClassifier } from "../src/moderation/image/classifier";
 import { aiProviderIds, isDemoProvider, isDemoProviderAllowed, isProviderAllowed, isProviderEnabled, vendorTerms } from "../src/providers";
-import { aiDemoMode, aiHelperOpen } from "../src/wiring";
+import { aiDemoMode, aiHelperOpen, imageModerationDemoMode } from "../src/wiring";
 import { baseDeps, recordingFetch, recordingLogger, signedAnthropicRegistry, storyCoachRequest, syntheticConfig } from "./helpers";
 
 // SS-199, owner decision 2026-12-20: demo mode lets dev and staging call AI
@@ -202,5 +202,25 @@ describe("aiHelperOpen in demo mode", () => {
   it("keeps it closed in production", async () => {
     const env = envFor("production", { AI_DEMO_PROVIDERS: "anthropic", AI_ENABLED_PROVIDERS: "anthropic" });
     expect(await aiHelperOpen({ env, flags, feature: "word_helper", provider: "anthropic", familyId: "fam_test_1" })).toBe(false);
+  });
+});
+
+describe("imageModerationDemoMode (SS-199): pictures to an unsigned moderation vendor", () => {
+  it("is on in dev or staging with azure-content-safety on the demo list", () => {
+    expect(imageModerationDemoMode(envFor("staging", { AI_DEMO_PROVIDERS: demoList }))).toBe(true);
+    expect(imageModerationDemoMode(envFor("dev", { AI_DEMO_PROVIDERS: "azure-content-safety" }))).toBe(true);
+  });
+
+  it("is off without it on the list, in production, locally, or once the vendor is signed", () => {
+    expect(imageModerationDemoMode(envFor("staging", { AI_DEMO_PROVIDERS: "openai,anthropic" }))).toBe(false);
+    expect(imageModerationDemoMode(envFor("production", { AI_DEMO_PROVIDERS: demoList }))).toBe(false);
+    expect(imageModerationDemoMode(envFor("local", { AI_DEMO_PROVIDERS: demoList }))).toBe(false);
+    const signedAzure = {
+      ...vendorTerms,
+      "azure-content-safety": { ...vendorTerms["azure-content-safety"], noTraining: true, minimalRetention: true, minorsPermitted: true, signedOn: "2026-12-01" },
+    };
+    expect(
+      imageModerationDemoMode(envFor("staging", { AI_DEMO_PROVIDERS: "azure-content-safety", AI_ENABLED_PROVIDERS: "azure-content-safety" }), signedAzure),
+    ).toBe(false);
   });
 });

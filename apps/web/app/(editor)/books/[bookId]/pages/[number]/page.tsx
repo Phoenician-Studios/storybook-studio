@@ -27,6 +27,7 @@ import { aiDemoModeOn } from "@/lib/ai/server";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { loadPagePictureView } from "@/lib/aiVersions/view";
+import { imageModerationDemoOn } from "@/lib/moderation/server";
 import { loadPageHistory } from "@/lib/editor/versionView";
 import { planToOutline } from "@/lib/planner/outline";
 import { plannerPlanFrom } from "@/lib/planner/plans";
@@ -130,14 +131,16 @@ export default async function BookPage({
   const scribe = await loadScribeView(ctx, page.id, abilities.write);
   const shownVersion = picture.versions.find((v) => v.id === picture.shownVersionId);
   // AI demo mode (SS-199, owner decision 2026-12-20): on dev or staging with an unsigned AI vendor on
-  // the demo list, a page that offers an AI feature says "Demo: synthetic data only". Never in production.
+  // the demo list, a page that offers an AI feature says "Demo: synthetic data only". So does a page
+  // where pictures are saved while image moderation is a demo vendor: drawings and photos are checked
+  // whatever the AI level (Codex, PR #107). Never in production.
   const offersAi =
     storyCoach !== undefined ||
     wordTools.wordHelper !== undefined ||
     wordTools.readBack !== undefined ||
     writingHelp !== undefined ||
     picture.versions.length > 0;
-  const demoNotice = offersAi && (await aiDemoModeOn());
+  const demoNotice = (offersAi && (await aiDemoModeOn())) || (abilities.illustrate && (await imageModerationDemoOn()));
 
   // The note keeps a parent template's prompts (SS-69) even if the book later leaves parent mode.
   const plan = await getStoryPlan(ctx, bookId);
