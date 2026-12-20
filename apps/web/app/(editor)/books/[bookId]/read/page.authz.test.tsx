@@ -18,11 +18,12 @@ const listPages = vi.fn();
 const getBookAiState = vi.fn();
 const issueAssetDownloadUrl = vi.fn();
 const aiHelperOpenFor = vi.fn();
+const aiDemoModeOn = vi.fn();
 const db = { synthetic: true };
 const media = { synthetic: "media" };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, media, appEnv: "local" }) }));
-vi.mock("@/lib/ai/server", () => ({ aiHelperOpenFor: (...args: unknown[]) => aiHelperOpenFor(...args) }));
+vi.mock("@/lib/ai/server", () => ({ aiHelperOpenFor: (...args: unknown[]) => aiHelperOpenFor(...args), aiDemoModeOn: () => aiDemoModeOn() }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   getBookForReading: (...args: unknown[]) => getBookForReading(...args),
@@ -71,7 +72,8 @@ const pageRow = (id: string, position: number, text: string) => ({ id, bookId: "
 const pageReads = [listPages, getBookAiState, issueAssetDownloadUrl, listReadAloudPages, getAiLevelForPage];
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, getBookForReading, aiHelperOpenFor, ...pageReads]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, getBookForReading, aiHelperOpenFor, aiDemoModeOn, ...pageReads]) fn.mockReset();
+  aiDemoModeOn.mockResolvedValue(false);
   currentChild.mockResolvedValue(null);
   currentParent.mockResolvedValue(null);
   getBookForReading.mockResolvedValue(bookRow("approved"));
@@ -143,6 +145,20 @@ describe("/books/[bookId]/read", () => {
   });
 
   describe("read-aloud", () => {
+    it("shows 'Demo: synthetic data only' with read-aloud in AI demo mode (SS-199), and not without it", async () => {
+      currentChild.mockResolvedValue(childA);
+      listReadAloudPages.mockResolvedValue(["page-1"]);
+      aiHelperOpenFor.mockResolvedValue(true);
+      aiDemoModeOn.mockResolvedValue(true);
+      expect(renderToStaticMarkup(await Page({ params: params("book-a") }))).toContain("Demo: synthetic data only");
+      aiDemoModeOn.mockResolvedValue(false);
+      expect(renderToStaticMarkup(await Page({ params: params("book-a") }))).not.toContain("Demo: synthetic data only");
+      // No AI feature on the screen: no notice, even in demo mode.
+      aiHelperOpenFor.mockResolvedValue(false);
+      aiDemoModeOn.mockResolvedValue(true);
+      expect(renderToStaticMarkup(await Page({ params: params("book-a") }))).not.toContain("Demo: synthetic data only");
+    });
+
     it("is not offered while read-aloud is switched off (today: no signed speech vendor)", async () => {
       currentChild.mockResolvedValue(childA);
       listReadAloudPages.mockResolvedValue(["page-1", "page-2"]);

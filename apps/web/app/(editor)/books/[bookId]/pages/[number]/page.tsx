@@ -17,11 +17,13 @@ import {
 } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { AiDemoNotice } from "@/components/ai/AiDemoNotice";
 import { BookPageEditor } from "@/components/editor/BookPageEditor";
 import type { EditorMode } from "@/components/editor/PageEditor";
 import { PageHistory } from "@/components/editor/PageHistory";
 import { PageSuggestions } from "@/components/editor/PageSuggestions";
 import { TurnPanel } from "@/components/editor/TurnPanel";
+import { aiDemoModeOn } from "@/lib/ai/server";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { loadPagePictureView } from "@/lib/aiVersions/view";
@@ -127,6 +129,15 @@ export default async function BookPage({
   // Scribe mode (SS-72): the family's parent on a co-authored book, writing for a child.
   const scribe = await loadScribeView(ctx, page.id, abilities.write);
   const shownVersion = picture.versions.find((v) => v.id === picture.shownVersionId);
+  // AI demo mode (SS-199, owner decision 2026-12-20): on dev or staging with an unsigned AI vendor on
+  // the demo list, a page that offers an AI feature says "Demo: synthetic data only". Never in production.
+  const offersAi =
+    storyCoach !== undefined ||
+    wordTools.wordHelper !== undefined ||
+    wordTools.readBack !== undefined ||
+    writingHelp !== undefined ||
+    picture.versions.length > 0;
+  const demoNotice = offersAi && (await aiDemoModeOn());
 
   // The note keeps a parent template's prompts (SS-69) even if the book later leaves parent mode.
   const plan = await getStoryPlan(ctx, bookId);
@@ -147,6 +158,7 @@ export default async function BookPage({
       <h1 className="sr-only">
         Page {position + 1} of {pages.length}
       </h1>
+      {demoNotice ? <AiDemoNotice className="mx-auto mb-4 max-w-3xl" /> : null}
       <TurnPanel
         bookId={bookId}
         number={position + 1}

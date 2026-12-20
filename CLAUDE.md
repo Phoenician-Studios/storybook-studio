@@ -40,6 +40,7 @@ These come from the plans. A PR that breaks one of them doesn't merge.
 - Label all AI output in the UI. Log AI use per book (feature, page, model, time).
 - Enforce the per-child AI level (Off / Light / Full) on the server, for every AI endpoint.
 - Only use vendors whose terms rule out training on our data and keep retention minimal. Route all AI calls through AI Gateway. Moderate all AI output.
+- Exception (owner decision 2026-12-20, SS-199): dev and staging may call unsigned vendors in demo mode (`AI_DEMO_PROVIDERS`), with synthetic data and test accounts only. Production never calls an unsigned vendor.
 - Adding a new AI vendor or feature needs a terms check first; see sections 2.4 and 2.8 of the Legal Workplan in Confluence.
 
 **Credits and approvals**

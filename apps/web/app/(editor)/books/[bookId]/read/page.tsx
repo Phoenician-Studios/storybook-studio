@@ -2,7 +2,9 @@ import { AccessDeniedError, InvalidInputError } from "@storybook-studio/db/acces
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { AiDemoNotice } from "@/components/ai/AiDemoNotice";
 import { BookReader } from "@/components/viewer/BookReader";
+import { aiDemoModeOn } from "@/lib/ai/server";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { loadBookViewerView, type BookViewerView } from "@/lib/viewer/bookViewerView";
@@ -38,12 +40,15 @@ export default async function BookReadPage({ params }: { readonly params: Promis
     if (error instanceof AccessDeniedError || error instanceof InvalidInputError) notFound();
     throw error;
   }
+  // SS-199: "Demo: synthetic data only" while read-aloud (an AI feature) is offered in AI demo mode.
+  const demoNotice = view.state !== "not_approved" && view.readAloud !== null && (await aiDemoModeOn());
   const preview = `/books/${encodeURIComponent(bookId)}/flipbook`;
 
   return (
     <div className="min-h-screen bg-paper-kid">
       <main className="mx-auto flex max-w-5xl flex-col gap-4 p-3 font-body text-ink sm:p-6">
         <h1 className="text-[28px] font-semibold">{view.title || "Your book"}</h1>
+        {demoNotice ? <AiDemoNotice /> : null}
         {view.state === "not_approved" ? (
           <section aria-label="Not ready to read yet" className="flex flex-col items-start gap-3 rounded-2xl border border-line bg-white p-4">
             <p role="status" className="text-lg leading-relaxed">

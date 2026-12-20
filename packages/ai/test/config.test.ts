@@ -99,7 +99,7 @@ describe("provider request headers", () => {
     (terms.anthropic as { requestHeaders: Record<string, string> }).requestHeaders = { "cf-aig-collect-log-payload": "true", "x-api-key": "nope", "anthropic-version": "2023-06-01" };
     try {
       const req = buildGatewayRequest(
-        { appEnv: "dev", accountId: "0123456789abcdef0123456789abcdef", gatewayId: "storybook-studio-dev", token: "test-gateway-token-not-real-000", enabledProviders: new Set() },
+        { appEnv: "dev", accountId: "0123456789abcdef0123456789abcdef", gatewayId: "storybook-studio-dev", token: "test-gateway-token-not-real-000", enabledProviders: new Set(), demoProviders: new Set() },
         "anthropic",
         "v1/messages",
         "story_coach",

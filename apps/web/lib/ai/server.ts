@@ -1,4 +1,4 @@
-import { aiHelperOpen, createServerAiClient, type AiClient, type AiFeature } from "@storybook-studio/ai";
+import { aiDemoMode, aiHelperOpen, createServerAiClient, type AiClient, type AiFeature } from "@storybook-studio/ai";
 import { consumeAiQuota, getAiLevelForPage, recordAiModerationFlag, recordAiUse, type AccessContext } from "@storybook-studio/db/access";
 import { createFlagEvaluatorFromEnv, flagshipProviderFromEnv } from "@storybook-studio/flags";
 import type { Actor } from "@storybook-studio/policy";
@@ -72,6 +72,22 @@ export async function aiHelperOpenFor(feature: AiFeature, provider: string, fami
       provider,
       familyId,
     });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether this Worker is in AI demo mode (SS-199, owner decision
+ * 2026-12-20): dev or staging, with an unsigned vendor on AI_DEMO_PROVIDERS.
+ * Screens that call an AI feature then show "Demo: synthetic data only".
+ * Always false in production and locally. Any failure: false (no notice is
+ * needed where no unsigned vendor can be reached).
+ */
+export async function aiDemoModeOn(): Promise<boolean> {
+  try {
+    const { aiSettings } = await getBindings();
+    return aiDemoMode(aiSettings);
   } catch {
     return false;
   }

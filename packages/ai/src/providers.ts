@@ -1,3 +1,5 @@
+import { isDemoEnvironment } from "./config";
+
 // The AI vendor registry and the provider allowlist (SS-34).
 //
 // CLAUDE.md: only use vendors whose terms rule out training on our data and
@@ -12,6 +14,20 @@
 //      the signed agreement), and
 //   2. the environment lists it in AI_ENABLED_PROVIDERS (wrangler vars, empty
 //      by default in every environment).
+//
+// Demo mode (SS-199, owner decision 2026-12-20). A provider whose terms are
+// NOT signed may still be called when ALL of these hold:
+//   1. the environment is dev or staging (`demoEnvironments`), never
+//      production or local (local has no gateway at all), and
+//   2. the environment lists it in AI_DEMO_PROVIDERS (a separate variable,
+//      read only in dev and staging: config.ts).
+// It is for a live demo run by the team with synthetic drawings and test
+// accounts only, so no real child data reaches an unsigned vendor. Every
+// other safeguard stays on: AI Gateway, consent and the per-child AI level,
+// flags, rate limits, moderation of the output, labels and the AI-use log.
+// A signed provider is unaffected: it still needs AI_ENABLED_PROVIDERS, and
+// the demo list doesn't enable it. In production an unsigned provider is
+// always refused, whatever the variables say.
 //
 // No provider API keys live in this repo or in the Workers: the gateways run
 // in BYOK-only mode, so keys are stored in AI Gateway itself once terms are
@@ -150,6 +166,17 @@ export function termsCleared(terms: VendorTerms): boolean {
   return terms.noTraining && terms.minimalRetention && terms.minorsPermitted && terms.signedOn !== null;
 }
 
+/**
+ * What an environment allows, from `readAiGatewayConfig`: its name, its
+ * allowlist of signed providers and its demo list (empty outside dev and
+ * staging).
+ */
+export interface ProviderGates {
+  readonly appEnv: string;
+  readonly enabledProviders: ReadonlySet<string>;
+  readonly demoProviders: ReadonlySet<string>;
+}
+
 export function isAiProviderId(value: string): value is AiProviderId {
   return (aiProviderIds as readonly string[]).includes(value);
 }
@@ -166,4 +193,46 @@ export function isProviderEnabled(
   if (!isAiProviderId(provider)) return false;
   if (!allowlist.has(provider)) return false;
   return termsCleared(registry[provider]);
+}
+
+/**
+ * Demo mode (SS-199): whether an unsigned `provider` may be called here.
+ * Only in dev or staging, only when listed in the demo list, and only for a
+ * provider whose terms are not signed (a signed one goes through
+ * `isProviderEnabled`). Production: always false.
+ */
+export function isDemoProviderAllowed(
+  provider: string,
+  gates: ProviderGates,
+  registry: Readonly<Record<AiProviderId, VendorTerms>> = vendorTerms,
+): boolean {
+  if (!isAiProviderId(provider)) return false;
+  if (!isDemoEnvironment(gates.appEnv)) return false;
+  if (termsCleared(registry[provider])) return false;
+  return gates.demoProviders.has(provider);
+}
+
+/**
+ * The one check every caller uses before a gateway call: a signed provider
+ * on the environment's allowlist (unchanged), or an unsigned one in dev or
+ * staging demo mode. An unknown provider never passes.
+ */
+export function isProviderAllowed(
+  provider: string,
+  gates: ProviderGates,
+  registry: Readonly<Record<AiProviderId, VendorTerms>> = vendorTerms,
+): boolean {
+  return isProviderEnabled(provider, gates.enabledProviders, registry) || isDemoProviderAllowed(provider, gates, registry);
+}
+
+/**
+ * Whether `provider` would only be reached through demo mode here, for the
+ * "Demo: synthetic data only" notice and the logs. False in production.
+ */
+export function isDemoProvider(
+  provider: string,
+  gates: ProviderGates,
+  registry: Readonly<Record<AiProviderId, VendorTerms>> = vendorTerms,
+): boolean {
+  return !isProviderEnabled(provider, gates.enabledProviders, registry) && isDemoProviderAllowed(provider, gates, registry);
 }

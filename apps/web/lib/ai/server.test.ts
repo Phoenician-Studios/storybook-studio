@@ -33,7 +33,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
 
 const { aiFeatures, textModerationCategories } = await import("@storybook-studio/ai");
 const { aiHelperFeatures, moderationCategories } = await import("@storybook-studio/db/access");
-const { aiClientFor, aiDataAccessFor } = await import("./server");
+const { aiClientFor, aiDataAccessFor, aiDemoModeOn } = await import("./server");
 
 const db = { synthetic: true };
 const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } as const;
@@ -119,5 +119,32 @@ describe("AI client wiring (SS-82)", () => {
     await aiClientFor(childA);
     const flags = (createServerAiClientSpy.mock.calls[0]?.[0] as { flags: { isEnabled(flag: string, familyId: string): Promise<boolean> } }).flags;
     expect(await flags.isEnabled("ai-helpers", "fam-a")).toBe(false);
+  });
+});
+
+describe("aiDemoModeOn (SS-199)", () => {
+  const withDemo = (appEnv: string, list: string) => ({
+    ...settings,
+    APP_ENV: appEnv,
+    AI_GATEWAY_ID: `storybook-studio-${appEnv}`,
+    AI_ENABLED_PROVIDERS: "",
+    AI_DEMO_PROVIDERS: list,
+  });
+
+  it("is on in staging with unsigned vendors on the demo list", async () => {
+    getBindings.mockResolvedValue({ db, aiSettings: withDemo("staging", "openai,anthropic,azure-content-safety"), flagSettings: {} });
+    expect(await aiDemoModeOn()).toBe(true);
+  });
+
+  it("is off in production whatever the demo list says, and with an empty list", async () => {
+    getBindings.mockResolvedValue({ db, aiSettings: withDemo("production", "openai,anthropic,azure-content-safety"), flagSettings: {} });
+    expect(await aiDemoModeOn()).toBe(false);
+    getBindings.mockResolvedValue({ db, aiSettings: withDemo("staging", ""), flagSettings: {} });
+    expect(await aiDemoModeOn()).toBe(false);
+  });
+
+  it("is off when the bindings can't be read", async () => {
+    getBindings.mockRejectedValue(new Error("no bindings"));
+    expect(await aiDemoModeOn()).toBe(false);
   });
 });

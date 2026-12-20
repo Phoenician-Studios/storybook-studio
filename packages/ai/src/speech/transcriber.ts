@@ -1,7 +1,7 @@
 import { errorName, type Logger } from "@storybook-studio/observability";
 import type { AiGatewayConfig } from "../config";
 import { buildGatewayRequest, isSafeProviderPath } from "../gateway";
-import { isProviderEnabled, vendorTerms, type AiProviderId, type VendorTerms } from "../providers";
+import { isProviderAllowed, vendorTerms, type AiProviderId, type VendorTerms } from "../providers";
 import { azureSpeechModel, azureSpeechPath, azureSpeechQuery, isRealTimeSpeechPath, isRealTimeSpeechQuery, readAzureTranscript, type AzureTranscript } from "./azure";
 
 // The speech-to-text call behind AI Gateway (SS-72). Built only for a
@@ -59,7 +59,7 @@ export function createGatewaySpeechTranscriber(deps: GatewaySpeechTranscriberDep
   if (config === null) return null;
   const provider = deps.provider ?? defaultSpeechProvider;
   if (provider !== "azure-speech") return null;
-  if (!isProviderEnabled(provider, config.enabledProviders, deps.registry ?? vendorTerms)) return null;
+  if (!isProviderAllowed(provider, config, deps.registry ?? vendorTerms)) return null;
   const path = deps.path ?? azureSpeechPath;
   const query = deps.query ?? azureSpeechQuery;
   if (!isRealTimeSpeechPath(path) || !isRealTimeSpeechQuery(query) || !isSafeProviderPath(path)) return null;
