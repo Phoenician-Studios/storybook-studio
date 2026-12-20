@@ -44,6 +44,16 @@ function linkIn(message: string, path: string): string {
   return link;
 }
 
+/**
+ * The message with each link token replaced by a fixed placeholder (SS-196).
+ * Tokens are random base64url and can spell "kid" in any letter case, so word
+ * checks run on this, never on the raw message. The same rule as
+ * packages/db/test/access/emailCopy.ts.
+ */
+function withoutTokens(message: string): string {
+  return message.replace(/([?&]token=)[^\s"'<>&]+/g, "$1TOKEN");
+}
+
 async function waitForEmail(email: string, subject: string, moreThan = 0): Promise<string> {
   await expect.poll(() => countEmails(email), { timeout: 20_000 }).toBeGreaterThan(moreThan);
   let message: string | null = null;
@@ -129,8 +139,10 @@ test("double opt-in: sign up, confirm from the email, open the link again, sign 
 
   const first = await waitForEmail(email, confirmSubject);
   expect(first).toContain("expires in 24 hours");
-  expect(first).not.toMatch(/child|kid/i);
   const confirmLink = linkIn(first, "/waitlist/confirm");
+  const copy = withoutTokens(first);
+  expect(copy).not.toContain(new URL(confirmLink).searchParams.get("token") ?? "missing token");
+  expect(copy).not.toMatch(/child|kid/i);
 
   // The confirm page: strict policy, our own origin only.
   const origin = "http://localhost:3000";
