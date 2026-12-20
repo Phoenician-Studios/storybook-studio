@@ -2,7 +2,7 @@
 
 The app has one set of design tokens (`apps/web/app/globals.css`) and two looks. The look is chosen by the `data-route-group` attribute each route group's layout already sets, so the screen changes when the device passes between a grown-up and a child.
 
-> **The UI mockups still show the old style on grown-up screens.** Until they are updated, this page wins for parent, account, marketing and staff screens: don't build the rounded, bold, coloured-outline style from the mockups there. Kid and editor screens still follow the mockups.
+> **The UI mockups show both skins (updated in SS-193).** The Foundations board has the kid look and the grown-up look, and the parent, account, checkout, settings, staff, landing and waitlist boards are drawn in the grown-up look. Two boards still show the old style: board 1 (the old launch landing page) and board 9 (the approval panel inside the kid flow). Where a board and this page disagree on a parent, account, marketing or staff screen, this page wins: don't build the rounded, bold, coloured-outline style there, and raise the difference. Kid and editor screens follow the mockups.
 
 ## Which route group gets which skin
 
