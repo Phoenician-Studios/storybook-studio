@@ -80,12 +80,12 @@ If any of these is missing, `/api/auth/*` answers **503** and the sign-up and si
 
 ### Staging (SS-162)
 
-Staging runs on `https://storybook-studio-web-staging.storybook-studio-app.workers.dev`, behind Cloudflare Access: only members of the Storybook Studio team Access group, managed in the Zero Trust dashboard, can reach it. Sign-in steps and the rules for test data are in [environments.md](environments.md#staging-access). **Synthetic data only.**
+Staging runs on `https://staging.storybookstudio.digital` (SS-195), behind Cloudflare Access: only members of the Storybook Studio team Access group, managed in the Zero Trust dashboard, can reach it. Sign-in steps and the rules for test data are in [environments.md](environments.md#staging-access). **Synthetic data only.**
 
 | Setting | Staging |
 |---|---|
-| `APP_URL` | The `workers.dev` URL above (`wrangler.jsonc`) |
-| `TURNSTILE_SITE_KEY` | The staging widget's site key (`wrangler.jsonc`). The widget allows that hostname only, Managed mode |
+| `APP_URL` | The staging URL above (`wrangler.jsonc`) |
+| `TURNSTILE_SITE_KEY` | The staging widget's site key (`wrangler.jsonc`). The widget allows the staging hostnames only, Managed mode |
 | `TURNSTILE_SECRET_KEY` | Set as a Worker secret on `storybook-studio-web-staging` |
 | `BETTER_AUTH_SECRET` | Set as a Worker secret |
 | Email sender | **Not configured** (`PLUNK_SECRET_KEY` and `EMAIL_FROM` unset). See below |

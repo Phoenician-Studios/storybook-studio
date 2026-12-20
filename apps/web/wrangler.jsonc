@@ -18,15 +18,15 @@
 // Object namespaces belong to the Worker that declares the class, so each
 // environment gets its own as soon as a class ships (workers/book-room).
 //
-// Public access (SS-162): only staging is reachable, on its workers.dev URL
-// (https://storybook-studio-web-staging.storybook-studio-app.workers.dev),
-// and only through the Cloudflare Access application in front of that
-// hostname, which lets in members of the Storybook Studio team Access group.
-// The Access application was created before workers_dev was turned on here;
-// never turn workers_dev on for an environment without one. Local, dev and
-// production keep workers_dev off, and preview_urls stay off everywhere
-// (preview hostnames aren't covered by the Access application). The
-// production domain is still open (SS-47). Secrets: `wrangler secret put <NAME> --env <env>`, a separate
+// Public access (SS-162, SS-195): only staging is reachable, on its custom
+// domain (https://staging.storybookstudio.digital), and only through the
+// Cloudflare Access application in front of that hostname, which lets in
+// members of the Storybook Studio team Access group. The Access application
+// was created before the hostname was attached; never give an environment a
+// route, a custom domain or workers_dev without one. workers_dev is off
+// everywhere, and preview_urls stay off everywhere (preview hostnames aren't
+// covered by an Access application). Production will be
+// storybookstudio.digital (SS-47) and has no route yet. Secrets: `wrangler secret put <NAME> --env <env>`, a separate
 // value per environment; locally, .dev.vars (gitignored).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
@@ -226,8 +226,16 @@
     "staging": {
       "name": "storybook-studio-web-staging",
       // Behind Cloudflare Access (SS-162): team only. Synthetic data only.
-      "workers_dev": true,
+      // Served on its custom domain only (SS-195); the Access application
+      // "Storybook Studio staging (custom domain)" covers that hostname.
+      "workers_dev": false,
       "preview_urls": false,
+      "routes": [
+        {
+          "pattern": "staging.storybookstudio.digital",
+          "custom_domain": true
+        }
+      ],
       "vars": {
         "APP_ENV": "staging",
         // The waitlist form (SS-45): see the top-level comment. Synthetic test inboxes only.
@@ -239,8 +247,8 @@
         // client refuses every call.
         "AI_GATEWAY_ID": "storybook-studio-staging",
         "AI_ENABLED_PROVIDERS": "",
-        "APP_URL": "https://storybook-studio-web-staging.storybook-studio-app.workers.dev",
-        // Public site key of the staging Turnstile widget (that hostname only).
+        "APP_URL": "https://staging.storybookstudio.digital",
+        // Public site key of the staging Turnstile widget (the staging hostnames only).
         // Its secret is the TURNSTILE_SECRET_KEY Worker secret.
         "TURNSTILE_SITE_KEY": "0x4AAAAAAGui3VR3umtvKJpz"
       },
