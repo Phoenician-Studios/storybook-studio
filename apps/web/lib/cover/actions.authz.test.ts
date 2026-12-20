@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const currentChild = vi.fn();
 const currentParent = vi.fn();
 const updateCoverText = vi.fn();
+const setBookTheme = vi.fn();
 const log = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
@@ -18,10 +19,11 @@ vi.mock("@/lib/log", () => ({ serverLog: { log: (...args: unknown[]) => log(...a
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   updateCoverText: (...args: unknown[]) => updateCoverText(...args),
+  setBookTheme: (...args: unknown[]) => setBookTheme(...args),
 }));
 
 const { AccessDeniedError, InvalidInputError } = await import("@storybook-studio/db/access");
-const { saveCoverTextAction } = await import("./actions");
+const { saveCoverTextAction, saveCoverThemeAction } = await import("./actions");
 
 const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } as const;
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
@@ -29,7 +31,7 @@ const input = { bookId: "book-a", title: "  Pip teh Brave ", backBlurb: "A made-
 const saved = (personalInfo: boolean) => ({ bookId: "book-a", title: input.title, backBlurb: input.backBlurb, dedication: input.dedication, textCheck: { personalInfo } });
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, updateCoverText, log]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, updateCoverText, setBookTheme, log]) fn.mockReset();
   currentChild.mockResolvedValue(null);
   currentParent.mockResolvedValue(null);
 });
@@ -77,5 +79,42 @@ describe("saveCoverTextAction", () => {
     currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c" });
     updateCoverText.mockRejectedValue(new AccessDeniedError("outside_family"));
     expect(await saveCoverTextAction(input)).toEqual({ ok: false, reason: "failed" });
+  });
+});
+
+describe("saveCoverThemeAction (SS-93)", () => {
+  it("allowed: the kid-mode child saves the theme, as that child", async () => {
+    currentChild.mockResolvedValue(childA);
+    currentParent.mockResolvedValue(parentA);
+    setBookTheme.mockResolvedValue({ bookId: "book-a", themeId: "meadow" });
+    expect(await saveCoverThemeAction({ bookId: "book-a", themeId: "meadow" })).toEqual({ ok: true });
+    expect(setBookTheme).toHaveBeenCalledWith({ db, actor: childA }, "book-a", "meadow");
+  });
+
+  it("allowed: a parent saves it", async () => {
+    currentParent.mockResolvedValue(parentA);
+    setBookTheme.mockResolvedValue({ bookId: "book-a", themeId: "berry" });
+    expect(await saveCoverThemeAction({ bookId: "book-a", themeId: "berry" })).toEqual({ ok: true });
+    expect(setBookTheme.mock.calls[0]?.[0]).toEqual({ db, actor: parentA });
+  });
+
+  it("denied: no session saves nothing", async () => {
+    expect(await saveCoverThemeAction({ bookId: "book-a", themeId: "meadow" })).toEqual({ ok: false, reason: "signed_out" });
+    expect(setBookTheme).not.toHaveBeenCalled();
+  });
+
+  it("denied: an unknown theme, extra fields or an actor in the input are refused before the session is read", async () => {
+    currentParent.mockResolvedValue(parentA);
+    for (const bad of [{ bookId: "book-a", themeId: "neon" }, { bookId: "book-a", themeId: "meadow", actor: parentA }, { bookId: "", themeId: "meadow" }, null]) {
+      expect(await saveCoverThemeAction(bad)).toEqual({ ok: false, reason: "failed" });
+    }
+    expect(setBookTheme).not.toHaveBeenCalled();
+  });
+
+  it("denied and cross-family: a policy refusal comes back generic, logging only the error name", async () => {
+    currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c" });
+    setBookTheme.mockRejectedValueOnce(new AccessDeniedError("outside_family"));
+    expect(await saveCoverThemeAction({ bookId: "book-a", themeId: "meadow" })).toEqual({ ok: false, reason: "failed" });
+    expect(log).toHaveBeenCalledWith("warn", "cover.theme_save_refused", { error: "AccessDeniedError" });
   });
 });

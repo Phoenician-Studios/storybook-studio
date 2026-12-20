@@ -303,6 +303,7 @@ export {
   type CoverTextView,
   type CoverView,
 } from "./cover";
+export { defaultThemeId, setBookTheme, type BookThemeView } from "./bookTheme";
 export { getBookPreflight, type BookPreflightView } from "./bookPreflight";
 export {
   approveBook,

@@ -14,7 +14,7 @@ import { notFound, redirect } from "next/navigation";
 import { CoverDesigner } from "@/components/cover/CoverDesigner";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
-import { saveCoverTextAction } from "@/lib/cover/actions";
+import { saveCoverTextAction, saveCoverThemeAction } from "@/lib/cover/actions";
 
 export const metadata: Metadata = { title: "Cover" };
 
@@ -23,9 +23,10 @@ export const dynamic = "force-dynamic";
 
 // One book's cover designer (SS-91). The actor is the verified session (the
 // kid-mode child first, else the parent); the cover is read through the
-// policy layer as the book (`book.read`), and saved as `book.update` by the
-// server action. The authors line comes from page credits (SS-92) and can't be
-// edited here. Someone else's book and a missing one both show "not found".
+// policy layer as the book (`book.read`), and the words and the theme (SS-93)
+// are saved as `book.update` by the server actions. The authors line comes
+// from page credits (SS-92) and can't be edited here. Someone else's book and
+// a missing one both show "not found".
 export default async function BookCoverPage({ params }: { params: Promise<{ bookId: string }> }) {
   const { bookId } = await params;
   const actor = (await currentChild()) ?? (await currentParent());
@@ -56,6 +57,8 @@ export default async function BookCoverPage({ params }: { params: Promise<{ book
           limits={{ title: maxCoverTitleLength, backBlurb: maxBackBlurbLength, dedication: maxDedicationLength }}
           pageLayouts={cover.pageLayouts}
           save={saveCoverTextAction}
+          initialThemeId={cover.themeId}
+          saveTheme={saveCoverThemeAction}
           credits={credits.line}
           // Only the family's parent reassigns pages (SS-88).
           peopleHref={actor.kind === "parent" ? `/books/${encodeURIComponent(bookId)}/people` : undefined}

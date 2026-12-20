@@ -44,9 +44,9 @@ beforeEach(async () => {
 });
 
 describe("getCover", () => {
-  it("shows the book's title and empty fields before the cover is saved, with the pages' layouts in order", async () => {
+  it("shows the book's title and empty fields before the cover is saved, with the pages' layouts in order and the default theme", async () => {
     const view = await getCover(as(actors.childA), ids.bookA);
-    expect(view).toEqual({ bookId: ids.bookA, title: "Synthetic Book A", bookTitle: "Synthetic Book A", backBlurb: null, dedication: null, pageLayouts: ["picture_top", "picture_top"] });
+    expect(view).toEqual({ bookId: ids.bookA, title: "Synthetic Book A", bookTitle: "Synthetic Book A", backBlurb: null, dedication: null, pageLayouts: ["picture_top", "picture_top"], themeId: "night_sky" });
   });
 
   it("returns the saved words exactly as written, to the child and the parent", async () => {
