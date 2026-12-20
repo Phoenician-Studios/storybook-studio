@@ -248,7 +248,9 @@ jobs:
           sed -i "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -base64 32)|" .dev.vars
 
       - name: E2E tests (shard ${{ matrix.shard }} of 2)
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/2
+        # The workspace script directly: the root `test:e2e` is itself an
+        # `npm run`, which would swallow the --shard flag.
+        run: npm run test:e2e --workspace apps/web -- --shard=${{ matrix.shard }}/2
 
   e2e:
     name: E2E tests
