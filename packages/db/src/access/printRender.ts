@@ -10,7 +10,7 @@ import { newMediaKey } from "./media/keys";
 import { notOnLegalHold } from "./childDeletion";
 import { purgeQueuedMedia, queueAssetMedia } from "./media/purge";
 import { loggedCreditFeatures } from "./aiVersions";
-import { hiddenPictureInBook } from "./media/moderation";
+import { hiddenPictureInBook, type ReleasePictureOptions } from "./media/moderation";
 import { shownPictures } from "./shownPictures";
 import { keptForPrivatePrint, openBookFlagsWhere } from "./storyText";
 
@@ -27,7 +27,12 @@ import { keptForPrivatePrint, openBookFlagsWhere } from "./storyText";
 // (fan art, unsafe images, story text, user reports: anything but a dropped
 // AI output or a personal-information flag the parent kept, SS-173, the same
 // rule as `approveBook`); no staff review hold (SS-110); and the family is
-// not on legal hold (SS-167).
+// not on legal hold (SS-167). While image moderation is switched on for the
+// family, every picture the book shows must also have passed it (SS-184): the
+// caller passes a `pictureRule` that asks the family's moderation switch, and
+// an `unchecked` picture then holds the job too, the same rule as the release
+// gate (`releasePictureOptions` in apps/web). It is asked again before the
+// store, so a switch-on while Chromium runs still stops it.
 //
 // The PDFs are book assets of kind `print_pdf`, so deleting the book, the
 // child (childDeletion.ts) or the account deletes them with their R2 objects;
@@ -49,6 +54,13 @@ export const printRenderBlockReasons = [
   "book_missing",
   /** SS-107: a page or the cover shows an image moderation holds or blocked. */
   "picture_hidden",
+  /**
+   * SS-184: image moderation is switched on for the family and a picture the
+   * book shows hasn't passed it yet (a drawing saved, or a book approved,
+   * before the switch-on). Nothing in the job can check it: the parent's
+   * release check (`releasePictureOptions`) does, or staff.
+   */
+  "picture_unchecked",
 ] as const;
 export type PrintRenderBlockReason = (typeof printRenderBlockReasons)[number];
 
@@ -66,19 +78,33 @@ const doneStatuses = ["rendered", "submitted", "in_production", "shipped", "deli
 /** Book statuses that may print: approved, or printed before (a reprint). */
 const printableBookStatuses = ["approved", "printed"] as const;
 
+/**
+ * Asks whether every picture must have passed image moderation for the
+ * family's book (SS-184): `{ picturesMustPass: true }` while moderation is
+ * switched on for the family, `{}` while it is off. The jobs Worker builds it
+ * from the same moderator and flag the web app's release gate uses. It may
+ * throw (the flag service is down): the job then retries.
+ */
+export type PrintPictureRule = (scope: { readonly familyId: string }) => Promise<ReleasePictureOptions>;
+
+export interface PrintRenderOptions {
+  /** Omitted: moderation counts as off, so held and blocked pictures stop the job but `unchecked` ones don't. */
+  readonly pictureRule?: PrintPictureRule;
+}
+
 /** SQL: the book may be printed now (see the gate above). */
-function renderGate(bookId: string): SQL {
+function renderGate(bookId: string, pictures: ReleasePictureOptions = {}): SQL {
   return sql`EXISTS (SELECT 1 FROM book gb JOIN family gf ON gf.id = gb.family_id
       WHERE gb.id = ${bookId}
         AND gb.status IN ('approved', 'printed')
         AND gb.review_hold IS NULL
         AND NOT gf.legal_hold)
     AND NOT EXISTS (SELECT 1 FROM ${moderationFlag} WHERE ${openBookFlagsWhere(bookId)} AND NOT ${keptForPrivatePrint})
-    AND NOT ${hiddenPictureInBook(bookId)}`;
+    AND NOT ${hiddenPictureInBook(bookId, pictures)}`;
 }
 
 /** Which part of the gate fails, for the log. Read after the gated write refused. */
-async function blockReason(ctx: AccessContext, bookId: string): Promise<PrintRenderBlockReason> {
+async function blockReason(ctx: AccessContext, bookId: string, pictures: ReleasePictureOptions = {}): Promise<PrintRenderBlockReason> {
   const [row] = await ctx.db
     .select({ status: book.status, hold: book.reviewHold, legalHold: family.legalHold })
     .from(book)
@@ -90,6 +116,10 @@ async function blockReason(ctx: AccessContext, bookId: string): Promise<PrintRen
   if (!printableBookStatuses.some((s) => s === row.status)) return "not_approved";
   const [hidden] = await ctx.db.select({ id: book.id }).from(book).where(and(eq(book.id, bookId), hiddenPictureInBook(bookId)));
   if (hidden) return "picture_hidden";
+  if (pictures.picturesMustPass === true) {
+    const [unchecked] = await ctx.db.select({ id: book.id }).from(book).where(and(eq(book.id, bookId), hiddenPictureInBook(bookId, pictures)));
+    if (unchecked) return "picture_unchecked";
+  }
   return "flagged";
 }
 
@@ -110,12 +140,17 @@ async function loadJob(ctx: AccessContext, printJobId: string): Promise<JobRow |
 }
 
 /** Load the job and authorize `printJob.render` on its book. A missing job or book is denied like someone else's. */
-async function authorizeJob(ctx: AccessContext, printJobId: string): Promise<JobRow & { readonly bookId: string }> {
+async function authorizeJob(ctx: AccessContext, printJobId: string): Promise<JobRow & { readonly bookId: string; readonly familyId: string }> {
   const job = await loadJob(ctx, printJobId);
   const resource = job?.bookId ? await loadBookResource(ctx.db, job.bookId) : null;
   await authorize(ctx, "printJob.render", resource, { type: "print_job", id: printJobId });
-  if (job === null || job.bookId === null) throw new Error("authorize() lets a missing print job through");
-  return { ...job, bookId: job.bookId };
+  if (job === null || job.bookId === null || resource === null) throw new Error("authorize() lets a missing print job through");
+  return { ...job, bookId: job.bookId, familyId: resource.family.familyId };
+}
+
+/** The picture rule for the job's family, asked fresh on every call (the switch may flip between start and store). */
+async function picturesFor(job: { readonly familyId: string }, options: PrintRenderOptions): Promise<ReleasePictureOptions> {
+  return options.pictureRule ? options.pictureRule({ familyId: job.familyId }) : {};
 }
 
 /** A picture to place on a page or the cover: the file's bytes, never a URL. */
@@ -188,21 +223,27 @@ export class PrintImageMissingError extends Error {
  * the book. A job already rendered returns `already_rendered`, so a repeat
  * delivery does nothing.
  */
-export async function startPrintRender(ctx: AccessContext, bucket: MediaBucket, printJobId: string): Promise<PrintRenderStart> {
+export async function startPrintRender(
+  ctx: AccessContext,
+  bucket: MediaBucket,
+  printJobId: string,
+  options: PrintRenderOptions = {},
+): Promise<PrintRenderStart> {
   const job = await authorizeJob(ctx, printJobId);
   if (doneStatuses.some((s) => s === job.status)) return { kind: "already_rendered" };
   if (!renderableStatuses.some((s) => s === job.status)) throw new PrintRenderBlockedError("job_closed");
+  const pictures = await picturesFor(job, options);
 
   const claimed = await ctx.db
     .update(printJob)
     .set({ status: "rendering", updatedAt: new Date() })
-    .where(and(eq(printJob.id, printJobId), inArray(printJob.status, renderableStatuses), renderGate(job.bookId)))
+    .where(and(eq(printJob.id, printJobId), inArray(printJob.status, renderableStatuses), renderGate(job.bookId, pictures)))
     .returning({ id: printJob.id });
   if (claimed.length === 0) {
     const current = await loadJob(ctx, printJobId);
     if (current && doneStatuses.some((s) => s === current.status)) return { kind: "already_rendered" };
     if (current && !renderableStatuses.some((s) => s === current.status)) throw new PrintRenderBlockedError("job_closed");
-    throw new PrintRenderBlockedError(await blockReason(ctx, job.bookId));
+    throw new PrintRenderBlockedError(await blockReason(ctx, job.bookId, pictures));
   }
 
   const content = await loadPrintBookContent(ctx, bucket, job.bookId);
@@ -307,10 +348,17 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
  * `PrintRenderBlockedError` is thrown. Files of an earlier render of the same
  * job are deleted in the same batch.
  */
-export async function savePrintRender(ctx: AccessContext, bucket: MediaBucket, printJobId: string, pdfs: RenderedPdfs): Promise<void> {
+export async function savePrintRender(
+  ctx: AccessContext,
+  bucket: MediaBucket,
+  printJobId: string,
+  pdfs: RenderedPdfs,
+  options: PrintRenderOptions = {},
+): Promise<void> {
   const job = await authorizeJob(ctx, printJobId);
   if (doneStatuses.some((s) => s === job.status)) return;
   if (job.status !== "rendering") throw new PrintRenderBlockedError("job_closed");
+  const pictures = await picturesFor(job, options);
 
   const [bookRow] = await ctx.db.select({ familyId: book.familyId }).from(book).where(eq(book.id, job.bookId));
   if (!bookRow) throw new PrintRenderBlockedError("book_missing");
@@ -362,7 +410,7 @@ export async function savePrintRender(ctx: AccessContext, bucket: MediaBucket, p
   // The earlier render's files: queued and deleted only if the job really moves to the new ones.
   const previous = sql`asset.kind = 'print_pdf' AND asset.id IN (SELECT pdf_asset_id FROM print_job WHERE id = ${printJobId} UNION SELECT cover_pdf_asset_id FROM print_job WHERE id = ${printJobId})
     AND asset.id NOT IN (${sql.join(newIds.map((id) => sql`${id}`), sql`, `)})`;
-  const stillRendering = and(eq(printJob.id, printJobId), eq(printJob.status, "rendering"), renderGate(job.bookId));
+  const stillRendering = and(eq(printJob.id, printJobId), eq(printJob.status, "rendering"), renderGate(job.bookId, pictures));
   const requestId = crypto.randomUUID();
   const [, , moved] = await ctx.db.batch([
     queueAssetMedia(ctx.db, requestId, sql`${previous} AND EXISTS (SELECT 1 FROM print_job WHERE ${stillRendering})`),
@@ -382,7 +430,7 @@ export async function savePrintRender(ctx: AccessContext, bucket: MediaBucket, p
     await discard();
     const current = await loadJob(ctx, printJobId);
     if (current && current.status !== "rendering") throw new PrintRenderBlockedError("job_closed");
-    throw new PrintRenderBlockedError(await blockReason(ctx, job.bookId));
+    throw new PrintRenderBlockedError(await blockReason(ctx, job.bookId, pictures));
   }
 }
 

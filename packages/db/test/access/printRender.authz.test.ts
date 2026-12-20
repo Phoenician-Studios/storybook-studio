@@ -1,7 +1,7 @@
 import type { Actor, SystemActor } from "@storybook-studio/policy";
 import { daysToMs, retentionPeriods } from "@storybook-studio/policy";
 import { eq, inArray } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   AccessDeniedError,
   PrintRenderBlockedError,
@@ -13,6 +13,7 @@ import {
   type AccessContext,
   type Database,
   type MediaBucket,
+  type PrintPictureRule,
 } from "../../src/access";
 import {
   aiUseLog,
@@ -22,6 +23,7 @@ import {
   book,
   childProfile,
   contributor,
+  cover,
   family,
   mediaDeletion,
   moderationFlag,
@@ -372,6 +374,91 @@ describe("savePrintRender", () => {
     await expectDenied(() => savePrintRender(as(parent(ids.parentC, ids.famC, true)), bucket, jobA, { interior: pdfA, cover: pdfB }), "system_only");
     await expectDenied(() => savePrintRender(as(retention), bucket, jobA, { interior: pdfA, cover: pdfB }), "system_not_allowed");
     expect(await printFiles()).toEqual([]);
+  });
+});
+
+describe("the picture rule while image moderation is on (SS-184)", () => {
+  const mustPass: PrintPictureRule = () => Promise.resolve({ picturesMustPass: true });
+  const off: PrintPictureRule = () => Promise.resolve({});
+
+  afterEach(async () => {
+    await db.delete(cover).where(eq(cover.bookId, ids.bookA));
+  });
+
+  /** Put a stored drawing on the child's page, then approve the book again (a new picture sends it back to review). */
+  async function drawingOnPage(id: string, moderationStatus: "unchecked" | "held" | "passed" | "blocked"): Promise<void> {
+    await drawing(id);
+    await db.update(asset).set({ moderationStatus }).where(eq(asset.id, id));
+    await db.update(page).set({ drawingAssetId: id }).where(eq(page.id, ids.childPage));
+    await approveAsIs();
+  }
+
+  it("blocked: an unchecked drawing holds the job while moderation is on for the family; the job stays queued", async () => {
+    await drawingOnPage("d-unchecked", "unchecked");
+    await expectBlocked(() => startPrintRender(as(printer), bucket, jobA, { pictureRule: mustPass }), "picture_unchecked");
+    expect(await statusOf(jobA)).toBe("queued");
+  });
+
+  it("allowed: the same drawing prints while moderation is off, and once it passed while moderation is on", async () => {
+    await drawingOnPage("d-unchecked", "unchecked");
+    expect((await startPrintRender(as(printer), bucket, jobA, { pictureRule: off })).kind).toBe("render");
+    await db.update(printJob).set({ status: "queued" }).where(eq(printJob.id, jobA));
+    expect((await startPrintRender(as(printer), bucket, jobA)).kind).toBe("render");
+    await db.update(printJob).set({ status: "queued" }).where(eq(printJob.id, jobA));
+    await db.update(asset).set({ moderationStatus: "passed" }).where(eq(asset.id, "d-unchecked"));
+    expect((await startPrintRender(as(printer), bucket, jobA, { pictureRule: mustPass })).kind).toBe("render");
+  });
+
+  it("blocked: an unchecked front-cover picture holds the job too", async () => {
+    await drawing("d-cover");
+    await db.insert(cover).values({ bookId: ids.bookA, title: "Synthetic cover", frontImageAssetId: "d-cover" });
+    await approveAsIs();
+    await expectBlocked(() => startPrintRender(as(printer), bucket, jobA, { pictureRule: mustPass }), "picture_unchecked");
+    await db.update(asset).set({ moderationStatus: "passed" }).where(eq(asset.id, "d-cover"));
+    expect((await startPrintRender(as(printer), bucket, jobA, { pictureRule: mustPass })).kind).toBe("render");
+  });
+
+  it("a held or blocked picture still says picture_hidden, whether moderation is on or off", async () => {
+    await drawingOnPage("d-held", "held");
+    await expectBlocked(() => startPrintRender(as(printer), bucket, jobA), "picture_hidden");
+    await expectBlocked(() => startPrintRender(as(printer), bucket, jobA, { pictureRule: mustPass }), "picture_hidden");
+    expect(await statusOf(jobA)).toBe("queued");
+  });
+
+  it("asks the rule for the job's own family, at the start and again before the store", async () => {
+    const asked: string[] = [];
+    const rule: PrintPictureRule = (scope) => {
+      asked.push(scope.familyId);
+      return Promise.resolve({});
+    };
+    await startPrintRender(as(printer), bucket, jobB, { pictureRule: rule });
+    await savePrintRender(as(printer), bucket, jobB, { interior: pdfA, cover: pdfB }, { pictureRule: rule });
+    expect(asked).toEqual([ids.famB, ids.famB]);
+  });
+
+  it("blocked: moderation switched on while Chromium ran stops the store, and the new files are deleted again", async () => {
+    await drawingOnPage("d-unchecked", "unchecked");
+    expect((await startPrintRender(as(printer), bucket, jobA, { pictureRule: off })).kind).toBe("render");
+    await expectBlocked(() => savePrintRender(as(printer), bucket, jobA, { interior: pdfA, cover: pdfB }, { pictureRule: mustPass }), "picture_unchecked");
+    expect(await printFiles()).toEqual([]);
+    expect(await statusOf(jobA)).toBe("rendering");
+  });
+
+  it("a rule that can't answer (the flag service is down) claims nothing, so the message retries", async () => {
+    const failing: PrintPictureRule = () => Promise.reject(new Error("flags unavailable"));
+    await expect(startPrintRender(as(printer), bucket, jobA, { pictureRule: failing })).rejects.toThrow("flags unavailable");
+    expect(await statusOf(jobA)).toBe("queued");
+  });
+
+  it("denied: the rule never runs for someone who may not render the job", async () => {
+    let asked = false;
+    const rule: PrintPictureRule = () => {
+      asked = true;
+      return Promise.resolve({ picturesMustPass: true });
+    };
+    await expectDenied(() => startPrintRender(as(parent(ids.parentA, ids.famA, true)), bucket, jobA, { pictureRule: rule }), "system_only");
+    await expectDenied(() => startPrintRender(as(parent(ids.parentB, ids.famB, true)), bucket, jobA, { pictureRule: rule }), "system_only");
+    expect(asked).toBe(false);
   });
 });
 
