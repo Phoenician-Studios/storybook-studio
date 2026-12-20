@@ -472,6 +472,11 @@ const cases: Case[] = [
   c("magicPolish.run", parentAWithPin, childPage, "system_only", "a parent, even with the PIN"),
   c("magicPolish.run", childA, childPage, "system_only", "a child"),
   c("magicPolish.run", admin, childPage, "system_only", "staff"),
+  c("magicPolish.cancel", aiJob, childPage, true, "the AI job closes a request it may not run"),
+  c("magicPolish.cancel", aiJob, { ...childPage, book: { ...bookA, family: scope("fam-a", []) } }, true, "even after consent is withdrawn: it processes no child data"),
+  c("magicPolish.cancel", printJob, childPage, "system_not_allowed", "the print job"),
+  c("magicPolish.cancel", parentAWithPin, childPage, "system_only", "a parent"),
+  c("magicPolish.cancel", childA, childPage, "system_only", "a child"),
   c("aiVersion.save", aiJob, childPage, "system_not_allowed", "the AI job saves only through magicPolish.run"),
   c("book.read", aiJob, bookA, "system_not_allowed", "the AI job reads only through magicPolish.run"),
   c("aiVersion.save", parentA, { ...childPage, book: { ...bookA, family: famANoConsent } }, "consent_required", "no VPC"),
@@ -677,6 +682,7 @@ describe("authorization matrix", () => {
     "retention.purgeClosedAccount",
     "printJob.render",
     "magicPolish.run",
+    "magicPolish.cancel",
   ];
   // Legal holds (SS-167): family-scoped but staff-only, so other families get staff_only too.
   const staffOnly: readonly Action[] = ["legalHold.read", "legalHold.set", "legalHold.clear", "staffView.start"];

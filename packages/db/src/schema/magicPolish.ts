@@ -17,6 +17,9 @@ import { childProfile, family, parentUser } from "./family";
  * - `versions_saved`: AI versions stored for it so far, so a retried job
  *   only makes the ones still missing.
  * - At most one open (`queued` or `running`) request per page.
+ * - `run_id` and `lease_until`: the one job run that may work on it. Another
+ *   delivery can't claim it until the lease ends or the run releases it, and
+ *   only that run can store versions or finish it.
  *
  * Retention (packages/policy retention.ts, `ai_versions`): deleted by the
  * nightly `ai-versions` rule once finished for `aiVersionUnchosenDays`, or a
@@ -48,6 +51,9 @@ export const magicPolishRequest = sqliteTable(
     createdAt: timestamp("created_at").notNull(),
     updatedAt: timestamp("updated_at").notNull(),
     finishedAt: timestamp("finished_at"),
+    /** The run that holds the request now (a random token from the claim), and until when. Null when no run holds it. */
+    runId: text("run_id"),
+    leaseUntil: timestamp("lease_until"),
   },
   (t) => [
     index("magic_polish_request_page_idx").on(t.pageId, t.createdAt),

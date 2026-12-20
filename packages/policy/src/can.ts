@@ -100,7 +100,7 @@ export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Ac
   backup: ["database.backup"],
   print: ["printJob.render"],
   // SS-83: the ai-jobs queue runs Magic Polish requests, nothing else.
-  ai: ["magicPolish.run"],
+  ai: ["magicPolish.run", "magicPolish.cancel"],
   retention: [
     "media.purge",
     "childData.remindWithdrawn",

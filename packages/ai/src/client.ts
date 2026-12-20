@@ -51,6 +51,9 @@ import type { MagicPolishForm } from "./magicPolish/provider";
 // Nothing here logs content, prompts, outputs or IDs: only the feature,
 // provider, model, refusal reason or block category, and error class names.
 
+/** The gateway timeout for one Magic Polish image edit. */
+export const magicPolishTimeoutMs = 120_000;
+
 const opaqueId = z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/);
 
 /** The child's own input every AI call starts from (CLAUDE.md: no "generate a book from a prompt"). */
@@ -154,6 +157,9 @@ export function createAiClient(deps: AiClientDeps): AiClient {
   const doFetch = deps.fetch ?? fetch;
   const now = deps.now ?? (() => new Date());
   const timeoutMs = deps.timeoutMs ?? 30_000;
+  // An image edit often takes longer than a text answer (SS-83); it runs in a
+  // background job, never while a request waits.
+  const timeoutFor = (feature: string) => deps.timeoutMs ?? (feature === "magic_polish" ? magicPolishTimeoutMs : timeoutMs);
   const registry = deps.registry ?? vendorTerms;
 
   function refuse(feature: string, reason: AiRefusedError["reason"]): never {
@@ -231,7 +237,7 @@ export function createAiClient(deps: AiClientDeps): AiClient {
           method: "POST",
           headers: gateway.headers,
           body: form !== undefined ? formData(form) : rawBody === undefined ? JSON.stringify(body) : rawBody.text,
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: AbortSignal.timeout(timeoutFor(feature)),
         });
         if (!response.ok) {
           log.log("error", "ai.call.failed", { feature, provider: providerId, status: response.status });

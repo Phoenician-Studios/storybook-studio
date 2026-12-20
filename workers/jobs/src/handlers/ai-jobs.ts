@@ -2,6 +2,7 @@ import { createServerAiClient, polishDrawing, serverImageModerator, type MagicPo
 import {
   AccessDeniedError,
   InvalidInputError,
+  cancelMagicPolishRequest,
   consumeMagicPolishQuota,
   createDatabase,
   finishMagicPolishRun,
@@ -10,10 +11,12 @@ import {
   readMagicPolishAiLevel,
   recordMagicPolishFlag,
   recordMagicPolishUse,
+  releaseMagicPolishRun,
   saveMagicPolishVersion,
   startMagicPolishRun,
   type AccessContext,
   type D1Client,
+  type MagicPolishRunStart,
   type MediaBucket,
 } from "@storybook-studio/db/access";
 import type { FlagEvaluator } from "@storybook-studio/flags";
@@ -29,9 +32,13 @@ import { queueSettings } from "../queues";
 // (packages/policy: `magicPolish.run` only, with VPC and ai_features on the
 // page's family), built here, never from the message. Flow:
 //
-// 1. `startMagicPolishRun` claims the request and reads the page's original
-//    from R2. A finished request, one whose drawing changed or whose
-//    attempts are used, is acked and left alone.
+// 1. `startMagicPolishRun` claims the request for this run (a token and a
+//    lease, so an overlapping delivery leaves it alone) and reads the page's
+//    original from R2. A finished request, one another run holds, one whose
+//    drawing changed or whose attempts are used, is acked and left alone. A
+//    request the job may no longer run (consent withdrawn) is closed with
+//    `cancelMagicPolishRequest`, which processes no child data, so the page
+//    can be asked again.
 // 2. The AI client (`createServerAiClient`) gets data functions keyed to the
 //    request's requester, so the requester's AI level (Full), the family's
 //    consent and flags, the family's and child's quota, the AI-use log and
@@ -83,13 +90,16 @@ async function runMagicPolish(job: AiJob, ctx: JobContext, deps: AiJobDeps): Pro
   try {
     start = await startMagicPolishRun(access, bucket, requestId);
   } catch (error) {
-    if (error instanceof AccessDeniedError) {
-      // Retrying can't change a denial (consent withdrawn, an unknown request): ack it.
-      ctx.log.log("warn", "magic_polish.denied", { ...fields, reason: error.reason });
-      return;
-    }
-    if (error instanceof InvalidInputError) {
-      ctx.log.log("warn", "magic_polish.invalid", { ...fields, field: error.field });
+    if (error instanceof AccessDeniedError || error instanceof InvalidInputError) {
+      // Retrying can't change a denial (consent withdrawn, an unknown request): close it and ack.
+      ctx.log.log("warn", error instanceof AccessDeniedError ? "magic_polish.denied" : "magic_polish.invalid", {
+        ...fields,
+        ...(error instanceof AccessDeniedError ? { reason: error.reason } : { field: error.field }),
+      });
+      await cancelMagicPolishRequest(access, { requestId }).catch((cancelError: unknown) => {
+        // A request that doesn't exist (or another family's ID) can't be cancelled either: nothing to close.
+        if (!(cancelError instanceof AccessDeniedError || cancelError instanceof InvalidInputError)) throw cancelError;
+      });
       return;
     }
     throw error;
@@ -98,9 +108,30 @@ async function runMagicPolish(job: AiJob, ctx: JobContext, deps: AiJobDeps): Pro
     ctx.log.log("info", "magic_polish.skipped", { ...fields, reason: start.reason });
     return;
   }
+  const runId = start.runId;
+  try {
+    await runClaimed(start, { job, ctx, deps, access, bucket, fields });
+  } catch (error) {
+    // Let go at once, so the queue's retry can claim it (the lease would otherwise hold it).
+    await releaseMagicPolishRun(access, { requestId, runId }).catch(() => undefined);
+    throw error;
+  }
+}
+
+interface RunScope {
+  readonly job: AiJob;
+  readonly ctx: JobContext;
+  readonly deps: AiJobDeps;
+  readonly access: AccessContext;
+  readonly bucket: MediaBucket;
+  readonly fields: Readonly<Record<string, string>>;
+}
+
+async function runClaimed(start: Extract<MagicPolishRunStart, { kind: "run" }>, { ctx, deps, access, bucket, fields }: RunScope): Promise<void> {
+  const { requestId, runId } = start;
   const alreadySaved = magicPolishVersionsPerRequest - start.versionsWanted;
   if (start.versionsWanted === 0) {
-    await finishMagicPolishRun(access, { requestId, status: "done" });
+    await finishMagicPolishRun(access, { requestId, runId, status: "done" });
     return;
   }
 
@@ -138,6 +169,7 @@ async function runMagicPolish(job: AiJob, ctx: JobContext, deps: AiJobDeps): Pro
     try {
       stored = await saveMagicPolishVersion(access, bucket, {
         requestId,
+        runId,
         provenance: { feature: "magic_polish", provider: version.provenance.provider, model: version.provenance.model, generatedAt: new Date(version.provenance.generatedAt) },
         image: { bytes: copyToArrayBuffer(version.image.bytes), contentType: version.image.contentType },
       });
@@ -165,7 +197,7 @@ async function runMagicPolish(job: AiJob, ctx: JobContext, deps: AiJobDeps): Pro
     throw new MagicPolishRetryError();
   }
   if (result.refused !== null) ctx.log.log("warn", "magic_polish.refused", { ...counts, reason: result.refused });
-  await finishMagicPolishRun(access, { requestId, status: total > 0 ? "done" : "failed" });
+  await finishMagicPolishRun(access, { requestId, runId, status: total > 0 ? "done" : "failed" });
   ctx.log.log("info", "magic_polish.finished", counts);
 }
 

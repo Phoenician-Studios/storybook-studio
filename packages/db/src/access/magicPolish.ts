@@ -43,6 +43,21 @@ export const magicPolishVersionsPerRequest = 3;
 /** The most times the job may try one request (the first run and the queue's retries). */
 export const magicPolishMaxAttempts = 3;
 
+/**
+ * How long one run holds a request (Codex review, PR #112): longer than a run
+ * takes (3 image calls in parallel, each at most 2 minutes, then storing and
+ * moderating). Another delivery can't claim the request while it is held. A
+ * run that ends early (a retry, an error) releases it at once.
+ */
+export const magicPolishLeaseMs = 10 * 60 * 1000;
+
+/**
+ * An open request untouched this long is given up when the page is asked
+ * again (a crashed run, or a job that was never delivered), so a page is
+ * never stuck behind it.
+ */
+export const magicPolishAbandonedAfterMs = 15 * 60 * 1000;
+
 export type MagicPolishStyle = (typeof magicPolishStyles)[number];
 
 const opaqueId = z.string().min(1).max(64);
@@ -115,6 +130,19 @@ export async function requestMagicPolish(
   const original = await currentOriginal(ctx, pageId, familyId);
   if (original === null) invalid("drawing");
 
+  // An open request nothing has touched for a while is given up, so the page can be asked again.
+  await ctx.db
+    .update(magicPolishRequest)
+    .set({ status: "failed", runId: null, leaseUntil: null, updatedAt: now, finishedAt: now })
+    .where(
+      and(
+        eq(magicPolishRequest.pageId, pageId),
+        inArray(magicPolishRequest.status, ["queued", "running"]),
+        lt(magicPolishRequest.updatedAt, new Date(now.getTime() - magicPolishAbandonedAfterMs)),
+        sql`(${magicPolishRequest.leaseUntil} IS NULL OR ${magicPolishRequest.leaseUntil} < ${now.getTime()})`,
+      ),
+    );
+
   const id = crypto.randomUUID();
   const inserted = await ctx.db
     .insert(magicPolishRequest)
@@ -185,13 +213,17 @@ export async function getMagicPolishStatus(ctx: AccessContext, input: { readonly
 
 type RequestRow = typeof magicPolishRequest.$inferSelect;
 
-/** Load the request and authorize `magicPolish.run` on its page. A missing request and a refused one look the same. */
-async function authorizedRequest(ctx: AccessContext, requestId: unknown): Promise<{ row: RequestRow; resource: PageResource }> {
+/** Load the request and authorize `action` on its page. A missing request and a refused one look the same. */
+async function authorizedRequest(
+  ctx: AccessContext,
+  requestId: unknown,
+  action: "magicPolish.run" | "magicPolish.cancel" = "magicPolish.run",
+): Promise<{ row: RequestRow; resource: PageResource }> {
   const id = opaqueId.safeParse(requestId);
   if (!id.success) invalid("requestId");
   const [found] = await ctx.db.select({ pageId: magicPolishRequest.pageId }).from(magicPolishRequest).where(eq(magicPolishRequest.id, id.data));
   const resource = found ? await loadPageResource(ctx.db, found.pageId) : null;
-  await authorize(ctx, "magicPolish.run", resource, { type: "magic_polish_request", id: id.data });
+  await authorize(ctx, action, resource, { type: "magic_polish_request", id: id.data });
   if (resource === null) throw new Error("authorize() lets a missing page through");
   const [row] = await ctx.db.select().from(magicPolishRequest).where(eq(magicPolishRequest.id, id.data));
   if (!row || row.familyId !== resource.book.family.familyId) invalid("requestId");
@@ -207,6 +239,8 @@ export type MagicPolishRunStart =
   | {
       readonly kind: "run";
       readonly requestId: string;
+      /** This run's token: storing versions, releasing and finishing need it. */
+      readonly runId: string;
       readonly style: MagicPolishStyle;
       /** Versions still to make (the request's total minus those already stored). */
       readonly versionsWanted: number;
@@ -215,8 +249,8 @@ export type MagicPolishRunStart =
       /** The child's own drawing, the only input. */
       readonly original: { readonly assetId: string; readonly bytes: Uint8Array; readonly contentType: string };
     }
-  /** Nothing to do: already finished, given up (too many attempts, the drawing changed), or its file is gone. */
-  | { readonly kind: "skip"; readonly reason: "finished" | "attempts_used" | "drawing_changed" | "original_unreadable" };
+  /** Nothing to do: already finished, held by another run, given up (too many attempts, the drawing changed), or its file is gone. */
+  | { readonly kind: "skip"; readonly reason: "finished" | "in_progress" | "attempts_used" | "drawing_changed" | "original_unreadable" };
 
 /**
  * Claim a queued request for one run (SS-83). Authorized as
@@ -229,6 +263,8 @@ export type MagicPolishRunStart =
 export async function startMagicPolishRun(ctx: AccessContext, bucket: MediaBucket, requestId: string, now: Date = new Date()): Promise<MagicPolishRunStart> {
   const { row } = await authorizedRequest(ctx, requestId);
   if (row.status === "done" || row.status === "failed") return { kind: "skip", reason: "finished" };
+  // Another delivery is working on it now: leave it to that run.
+  if (row.status === "running" && row.leaseUntil !== null && row.leaseUntil.getTime() > now.getTime()) return { kind: "skip", reason: "in_progress" };
   const giveUp = async (reason: "attempts_used" | "drawing_changed" | "original_unreadable"): Promise<MagicPolishRunStart> => {
     await finishRow(ctx, row.id, "failed", now);
     return { kind: "skip", reason };
@@ -244,17 +280,26 @@ export async function startMagicPolishRun(ctx: AccessContext, bucket: MediaBucke
   const bytes = new Uint8Array(await new Response(object.body).arrayBuffer());
   if (bytes.byteLength === 0 || bytes.byteLength > maxUploadBytes) return giveUp("original_unreadable");
 
+  // Claimed only while no other run holds it (queued, or running with no live lease), in one statement.
+  const runId = crypto.randomUUID();
   const claimed = await ctx.db
     .update(magicPolishRequest)
-    .set({ status: "running", attempts: sql`${magicPolishRequest.attempts} + 1`, updatedAt: now })
-    .where(and(eq(magicPolishRequest.id, row.id), inArray(magicPolishRequest.status, ["queued", "running"]), eq(magicPolishRequest.attempts, row.attempts)))
+    .set({ status: "running", attempts: sql`${magicPolishRequest.attempts} + 1`, runId, leaseUntil: new Date(now.getTime() + magicPolishLeaseMs), updatedAt: now })
+    .where(
+      and(
+        eq(magicPolishRequest.id, row.id),
+        eq(magicPolishRequest.attempts, row.attempts),
+        sql`(${magicPolishRequest.status} = 'queued' OR (${magicPolishRequest.status} = 'running' AND (${magicPolishRequest.leaseUntil} IS NULL OR ${magicPolishRequest.leaseUntil} <= ${now.getTime()})))`,
+      ),
+    )
     .returning({ id: magicPolishRequest.id });
   // Another delivery claimed it at the same moment: let that one run it.
-  if (claimed.length === 0) return { kind: "skip", reason: "finished" };
+  if (claimed.length === 0) return { kind: "skip", reason: "in_progress" };
 
   return {
     kind: "run",
     requestId: row.id,
+    runId,
     style: row.style,
     versionsWanted: Math.max(0, magicPolishVersionsPerRequest - row.versionsSaved),
     call: { familyId: row.familyId, bookId: row.bookId, pageId: row.pageId, childProfileId: requesterChild(row) },
@@ -351,6 +396,7 @@ export async function recordMagicPolishFlag(
 const saveSchema = z
   .object({
     requestId: opaqueId,
+    runId: opaqueId,
     provenance: z
       .object({
         feature: z.literal("magic_polish"),
@@ -372,7 +418,7 @@ const saveSchema = z
  * Store one released Magic Polish image as an AI version of the request's
  * page (SS-86), next to the original, never chosen and `held` until
  * `moderateMagicPolishVersion` passes the stored image (SS-107). Authorized as
- * `magicPolish.run`. Refused unless the request is running, still has room,
+ * `magicPolish.run`. Refused unless the request is running for this run, still has room,
  * the page still shows the drawing it was asked for, and the image matches
  * one of the page's AI-use log rows (so it was logged and counts). Writes
  * the image to R2 under a fresh random key, then the asset, the version and
@@ -384,6 +430,8 @@ export async function saveMagicPolishVersion(
   bucket: MediaBucket,
   input: {
     readonly requestId: string;
+    /** The run that claimed the request (`startMagicPolishRun`). Only it may store versions. */
+    readonly runId: string;
     readonly provenance: { readonly feature: "magic_polish"; readonly provider: string; readonly model: string; readonly generatedAt: Date };
     readonly image: { readonly bytes: ArrayBuffer; readonly contentType: (typeof uploadContentTypes)[number] };
   },
@@ -391,9 +439,9 @@ export async function saveMagicPolishVersion(
 ): Promise<{ readonly versionId: string; readonly assetId: string }> {
   const parsed = saveSchema.safeParse(input);
   if (!parsed.success) invalid(String(parsed.error.issues[0]?.path.join(".") ?? "input"));
-  const { requestId, provenance, image } = parsed.data;
+  const { requestId, runId, provenance, image } = parsed.data;
   const { row } = await authorizedRequest(ctx, requestId);
-  if (row.status !== "running" || row.versionsSaved >= magicPolishVersionsPerRequest) invalid("requestId");
+  if (row.status !== "running" || row.runId !== runId || row.versionsSaved >= magicPolishVersionsPerRequest) invalid("requestId");
   const original = await currentOriginal(ctx, row.pageId, row.familyId);
   if (original === null || original.assetId !== row.sourceAssetId) invalid("sourceAssetId");
 
@@ -421,7 +469,7 @@ export async function saveMagicPolishVersion(
   // Each write lands only while the request is still running with room and
   // the page still shows its original, checked again inside the batch.
   const stillOpen = sql`EXISTS (SELECT 1 FROM magic_polish_request r JOIN page p ON p.id = r.page_id
-    WHERE r.id = ${row.id} AND r.status = 'running' AND r.versions_saved < ${magicPolishVersionsPerRequest} AND p.drawing_asset_id = r.source_asset_id)`;
+    WHERE r.id = ${row.id} AND r.status = 'running' AND r.run_id = ${runId} AND r.versions_saved < ${magicPolishVersionsPerRequest} AND p.drawing_asset_id = r.source_asset_id)`;
   try {
     // insert().select() lists every column in schema order (schema/book.ts, schema/aiVersion.ts).
     const [, versions] = await ctx.db.batch([
@@ -482,22 +530,68 @@ export async function moderateMagicPolishVersion(
   return moderateStoredAsset(ctx, { bucket }, moderator, assetIdParsed.data, row.familyId);
 }
 
-async function finishRow(ctx: AccessContext, requestId: string, status: "done" | "failed", now: Date): Promise<void> {
+async function finishRow(ctx: AccessContext, requestId: string, status: "done" | "failed", now: Date, runId?: string): Promise<void> {
   await ctx.db
     .update(magicPolishRequest)
-    .set({ status, updatedAt: now, finishedAt: now })
-    .where(and(eq(magicPolishRequest.id, requestId), inArray(magicPolishRequest.status, ["queued", "running"])));
+    .set({ status, runId: null, leaseUntil: null, updatedAt: now, finishedAt: now })
+    .where(
+      and(
+        eq(magicPolishRequest.id, requestId),
+        inArray(magicPolishRequest.status, ["queued", "running"]),
+        ...(runId === undefined ? [] : [eq(magicPolishRequest.runId, runId)]),
+      ),
+    );
 }
 
 /**
  * Finish the request (SS-83): `done` once the run made what it could, or
- * `failed` when it gave up. Authorized as `magicPolish.run`. A finished
- * request stays finished.
+ * `failed` when it gave up. Authorized as `magicPolish.run`; only the run
+ * that holds it. A finished request stays finished.
  */
-export async function finishMagicPolishRun(ctx: AccessContext, input: { readonly requestId: string; readonly status: "done" | "failed" }, now: Date = new Date()): Promise<void> {
+export async function finishMagicPolishRun(
+  ctx: AccessContext,
+  input: { readonly requestId: string; readonly runId: string; readonly status: "done" | "failed" },
+  now: Date = new Date(),
+): Promise<void> {
   if (input.status !== "done" && input.status !== "failed") invalid("status");
+  if (!opaqueId.safeParse(input.runId).success) invalid("runId");
   const { row } = await authorizedRequest(ctx, input.requestId);
-  await finishRow(ctx, row.id, input.status, now);
+  await finishRow(ctx, row.id, input.status, now, input.runId);
+}
+
+/**
+ * Let go of the request without finishing it (the queue will retry it, or
+ * the run failed), so the next delivery can claim it at once. Authorized as
+ * `magicPolish.run`; only the run that holds it.
+ */
+export async function releaseMagicPolishRun(ctx: AccessContext, input: { readonly requestId: string; readonly runId: string }, now: Date = new Date()): Promise<void> {
+  if (!opaqueId.safeParse(input.runId).success) invalid("runId");
+  const { row } = await authorizedRequest(ctx, input.requestId);
+  await ctx.db
+    .update(magicPolishRequest)
+    .set({ runId: null, leaseUntil: null, updatedAt: now })
+    .where(and(eq(magicPolishRequest.id, row.id), eq(magicPolishRequest.status, "running"), eq(magicPolishRequest.runId, input.runId)));
+}
+
+/**
+ * Close a request the AI job may not run (Codex review, PR #112): the family
+ * withdrew VPC or ai_features after it was asked for. Authorized as
+ * `magicPolish.cancel`, which needs no consent because it reads and sends
+ * nothing: it only marks the request failed, so the page can be asked again
+ * once consent is back. A request another run holds is left to that run.
+ */
+export async function cancelMagicPolishRequest(ctx: AccessContext, input: { readonly requestId: string }, now: Date = new Date()): Promise<void> {
+  const { row } = await authorizedRequest(ctx, input.requestId, "magicPolish.cancel");
+  await ctx.db
+    .update(magicPolishRequest)
+    .set({ status: "failed", runId: null, leaseUntil: null, updatedAt: now, finishedAt: now })
+    .where(
+      and(
+        eq(magicPolishRequest.id, row.id),
+        inArray(magicPolishRequest.status, ["queued", "running"]),
+        sql`(${magicPolishRequest.leaseUntil} IS NULL OR ${magicPolishRequest.leaseUntil} <= ${now.getTime()})`,
+      ),
+    );
 }
 
 /**

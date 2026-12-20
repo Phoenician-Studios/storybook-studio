@@ -5,17 +5,21 @@ import {
   AccessDeniedError,
   InvalidInputError,
   abandonMagicPolishRequest,
+  cancelMagicPolishRequest,
   consumeMagicPolishQuota,
   deleteChildProfile,
   finishMagicPolishRun,
   getMagicPolishStatus,
   listAiVersions,
+  magicPolishAbandonedAfterMs,
+  magicPolishLeaseMs,
   magicPolishMaxAttempts,
   moderateMagicPolishVersion,
   purgeIdleAiVersions,
   readMagicPolishAiLevel,
   recordMagicPolishFlag,
   recordMagicPolishUse,
+  releaseMagicPolishRun,
   requestMagicPolish,
   saveMagicPolishVersion,
   startMagicPolishRun,
@@ -58,17 +62,22 @@ async function putOriginal(id: string, familyId: string = ids.famA, bookId: stri
   await db.insert(asset).values({ id, familyId, bookId, kind: "drawing", status: "ready", r2Key: key, contentType: "image/png", byteSize: 11 });
 }
 
+/** The run token each started request was claimed with. */
+const runs = new Map<string, string>();
+const runOf = (requestId: string) => runs.get(requestId) ?? "no-run";
+
 /** Ask as the child, then start the run as the AI job. */
 async function startedRequest(actor: Actor = actors.childA) {
   const { request } = await requestMagicPolish(as(actor), { pageId: ids.childPage, style: "close" });
   const start = await startMagicPolishRun(jobCtx(), bucket, request.requestId);
+  if (start.kind === "run") runs.set(request.requestId, start.runId);
   return { requestId: request.requestId, start };
 }
 
 /** The AI client's AI-use row for one call, then a stored version. */
 async function savedVersion(requestId: string, generatedAt: Date = new Date()) {
   await recordMagicPolishUse(jobCtx(), { requestId, feature: "magic_polish", provider: "openai", model: "synthetic-image-model", occurredAt: generatedAt });
-  return saveMagicPolishVersion(jobCtx(), bucket, { requestId, provenance: provenance(generatedAt), image: { bytes: syntheticPng().buffer, contentType: "image/png" } });
+  return saveMagicPolishVersion(jobCtx(), bucket, { requestId, runId: runOf(requestId), provenance: provenance(generatedAt), image: { bytes: syntheticPng().buffer, contentType: "image/png" } });
 }
 
 beforeAll(async () => {
@@ -237,6 +246,88 @@ describe("startMagicPolishRun: the AI job only", () => {
   });
 });
 
+describe("one run at a time (Codex review, PR #112)", () => {
+  it("a second delivery can't claim a request another run holds; it can once that run releases it or its lease ends", async () => {
+    const { requestId, start } = await startedRequest();
+    expect(start.kind).toBe("run");
+    await expect(startMagicPolishRun(jobCtx(), bucket, requestId)).resolves.toEqual({ kind: "skip", reason: "in_progress" });
+    let [row] = await db.select().from(magicPolishRequest).where(eq(magicPolishRequest.id, requestId));
+    expect(row?.attempts).toBe(1);
+
+    // The holder releases it (the queue will retry): the retry claims it with a new token.
+    await releaseMagicPolishRun(jobCtx(), { requestId, runId: runOf(requestId) });
+    const retry = await startMagicPolishRun(jobCtx(), bucket, requestId);
+    expect(retry.kind).toBe("run");
+    if (retry.kind !== "run") return;
+    expect(retry.runId).not.toBe(runOf(requestId));
+
+    // The old run can no longer store a version or finish it.
+    const at = new Date();
+    await recordMagicPolishUse(jobCtx(), { requestId, feature: "magic_polish", provider: "openai", model: "synthetic-image-model", occurredAt: at });
+    await expect(
+      saveMagicPolishVersion(jobCtx(), bucket, { requestId, runId: runOf(requestId), provenance: provenance(at), image: { bytes: syntheticPng().buffer, contentType: "image/png" } }),
+    ).rejects.toBeInstanceOf(InvalidInputError);
+    await finishMagicPolishRun(jobCtx(), { requestId, runId: runOf(requestId), status: "done" });
+    [row] = await db.select().from(magicPolishRequest).where(eq(magicPolishRequest.id, requestId));
+    expect(row?.status).toBe("running");
+
+    // A run whose lease ended (it crashed) can be taken over.
+    await db.update(magicPolishRequest).set({ leaseUntil: new Date(Date.now() - 1) }).where(eq(magicPolishRequest.id, requestId));
+    await expect(startMagicPolishRun(jobCtx(), bucket, requestId)).resolves.toMatchObject({ kind: "run" });
+    expect(magicPolishLeaseMs).toBeGreaterThanOrEqual(5 * 60_000);
+  });
+
+  it("only the AI job may release", async () => {
+    const { requestId } = await startedRequest();
+    await expect(releaseMagicPolishRun(as(actors.childA), { requestId, runId: runOf(requestId) })).rejects.toBeInstanceOf(AccessDeniedError);
+    await expect(releaseMagicPolishRun(as(printJob), { requestId, runId: runOf(requestId) })).rejects.toBeInstanceOf(AccessDeniedError);
+  });
+});
+
+describe("cancelMagicPolishRequest: closing a request the job may not run (Codex review, PR #112)", () => {
+  it("after consent is withdrawn the job can't run it but closes it, and once consent is back the page can be asked again", async () => {
+    const { request } = await requestMagicPolish(as(actors.childA), { pageId: ids.childPage, style: "close" });
+    await revoke(db, ids.famA, "ai_features", ids.parentA);
+    try {
+      await expect(startMagicPolishRun(jobCtx(), bucket, request.requestId)).rejects.toBeInstanceOf(AccessDeniedError);
+      await cancelMagicPolishRequest(jobCtx(), { requestId: request.requestId });
+    } finally {
+      await grant(db, ids.famA, ["ai_features"], ids.parentA);
+    }
+    await expect(getMagicPolishStatus(as(actors.childA), { pageId: ids.childPage })).resolves.toMatchObject({ status: "failed" });
+    await expect(requestMagicPolish(as(actors.childA), { pageId: ids.childPage, style: "close" })).resolves.toMatchObject({ created: true });
+  });
+
+  it("leaves a request another run holds to that run; only the AI job may cancel", async () => {
+    const { requestId } = await startedRequest();
+    await cancelMagicPolishRequest(jobCtx(), { requestId });
+    const [row] = await db.select().from(magicPolishRequest).where(eq(magicPolishRequest.id, requestId));
+    expect(row?.status).toBe("running");
+    for (const actor of [actors.childA, actors.parentA, printJob, retentionJob, admin]) {
+      await expect(cancelMagicPolishRequest(as(actor), { requestId })).rejects.toBeInstanceOf(AccessDeniedError);
+    }
+  });
+});
+
+describe("requestMagicPolish: an abandoned open request never blocks the page", () => {
+  it("gives up an open request untouched for 15 minutes when the page is asked again, but not a fresh or held one", async () => {
+    const first = await requestMagicPolish(as(actors.childA), { pageId: ids.childPage, style: "close" });
+    // Fresh: returned, not replaced.
+    await expect(requestMagicPolish(as(actors.childA), { pageId: ids.childPage, style: "close" })).resolves.toMatchObject({ created: false });
+    const old = new Date(Date.now() - magicPolishAbandonedAfterMs - 1000);
+    // Held by a live run: still not replaced, however old.
+    await db.update(magicPolishRequest).set({ status: "running", updatedAt: old, leaseUntil: new Date(Date.now() + 60_000) }).where(eq(magicPolishRequest.id, first.request.requestId));
+    await expect(requestMagicPolish(as(actors.childA), { pageId: ids.childPage, style: "close" })).resolves.toMatchObject({ created: false });
+    // Untouched and not held: given up, and a new request is made.
+    await db.update(magicPolishRequest).set({ leaseUntil: null }).where(eq(magicPolishRequest.id, first.request.requestId));
+    const again = await requestMagicPolish(as(actors.childA), { pageId: ids.childPage, style: "close" });
+    expect(again.created).toBe(true);
+    expect(again.request.requestId).not.toBe(first.request.requestId);
+    const [oldRow] = await db.select().from(magicPolishRequest).where(eq(magicPolishRequest.id, first.request.requestId));
+    expect(oldRow?.status).toBe("failed");
+  });
+});
+
 describe("the AI client's data functions, for the requester", () => {
   it("readMagicPolishAiLevel: the requester's level and scope; it drops when the parent lowers it", async () => {
     const { requestId } = await startedRequest();
@@ -310,14 +401,14 @@ describe("saveMagicPolishVersion and moderateMagicPolishVersion", () => {
   it("refuses an image with no AI-use row, a request that isn't running, a full request or a changed drawing", async () => {
     const { requestId } = await startedRequest();
     await expect(
-      saveMagicPolishVersion(jobCtx(), bucket, { requestId, provenance: provenance(new Date()), image: { bytes: syntheticPng().buffer, contentType: "image/png" } }),
+      saveMagicPolishVersion(jobCtx(), bucket, { requestId, runId: runOf(requestId), provenance: provenance(new Date()), image: { bytes: syntheticPng().buffer, contentType: "image/png" } }),
     ).rejects.toBeInstanceOf(InvalidInputError);
     for (let i = 0; i < 3; i += 1) await savedVersion(requestId, new Date(Date.now() + i));
     await expect(savedVersion(requestId, new Date(Date.now() + 10))).rejects.toBeInstanceOf(InvalidInputError);
     expect(await db.select().from(aiVersion)).toHaveLength(3);
 
     const other = await (async () => {
-      await finishMagicPolishRun(jobCtx(), { requestId, status: "done" });
+      await finishMagicPolishRun(jobCtx(), { requestId, runId: runOf(requestId), status: "done" });
       return startedRequest();
     })();
     await putOriginal("asset-mp-redrawn-2");
@@ -332,7 +423,7 @@ describe("saveMagicPolishVersion and moderateMagicPolishVersion", () => {
     const { requestId } = await startedRequest();
     await recordMagicPolishUse(jobCtx(), { requestId, feature: "magic_polish", provider: "openai", model: "synthetic-image-model", occurredAt: new Date(0) });
     await expect(
-      saveMagicPolishVersion(as(actors.childA), bucket, { requestId, provenance: provenance(new Date(0)), image: { bytes: syntheticPng().buffer, contentType: "image/png" } }),
+      saveMagicPolishVersion(as(actors.childA), bucket, { requestId, runId: runOf(requestId), provenance: provenance(new Date(0)), image: { bytes: syntheticPng().buffer, contentType: "image/png" } }),
     ).rejects.toBeInstanceOf(AccessDeniedError);
     await expect(moderateMagicPolishVersion(jobCtx(), bucket, moderatorSaying({ outcome: "passed" }), { requestId, assetId: original })).rejects.toBeInstanceOf(InvalidInputError);
     const saved = await savedVersion(requestId);
@@ -343,9 +434,9 @@ describe("saveMagicPolishVersion and moderateMagicPolishVersion", () => {
 describe("finishMagicPolishRun", () => {
   it("marks it done once; a finished request stays finished; only the AI job may", async () => {
     const { requestId } = await startedRequest();
-    await expect(finishMagicPolishRun(as(actors.childA), { requestId, status: "done" })).rejects.toBeInstanceOf(AccessDeniedError);
-    await finishMagicPolishRun(jobCtx(), { requestId, status: "done" });
-    await finishMagicPolishRun(jobCtx(), { requestId, status: "failed" });
+    await expect(finishMagicPolishRun(as(actors.childA), { requestId, runId: runOf(requestId), status: "done" })).rejects.toBeInstanceOf(AccessDeniedError);
+    await finishMagicPolishRun(jobCtx(), { requestId, runId: runOf(requestId), status: "done" });
+    await finishMagicPolishRun(jobCtx(), { requestId, runId: runOf(requestId), status: "failed" });
     const [row] = await db.select().from(magicPolishRequest).where(eq(magicPolishRequest.id, requestId));
     expect(row?.status).toBe("done");
     expect(row?.finishedAt).not.toBeNull();

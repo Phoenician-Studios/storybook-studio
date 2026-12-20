@@ -311,6 +311,8 @@ export const rules: Rules = {
   "magicPolish.request": (actor, resource, relation) => changePagePart(actor, resource.book, resource.credits, relation, ["illustrator", "editor"]),
   "magicPolish.run": (actor, _resource, relation) =>
     relation === "system" && actor.kind === "system" && actor.job === "ai" ? allow : deny("system_only"),
+  "magicPolish.cancel": (actor, _resource, relation) =>
+    relation === "system" && actor.kind === "system" && actor.job === "ai" ? allow : deny("system_only"),
 
   "asset.read": (actor, resource, relation) => {
     if (resource.book !== null) return readBook(resource.book, relation);

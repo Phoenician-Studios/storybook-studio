@@ -493,6 +493,15 @@ const expected: { readonly [A in Action]: Row } = {
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed", aiJob: "system_not_allowed",
     staffView: "view_only", staffViewChild: "view_only",
   },
+  // SS-83: only the AI job closes a request it may not run; no consent needed (it processes no child data).
+  "magicPolish.cancel": {
+    parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",
+    child: "system_only", sibling: "system_only", childNoVpc: "consent_required",
+    coAuthor: "system_only", coAuthorUninvited: "system_only", coAuthorRevoked: "consent_required",
+    otherParent: "system_only", otherChild: "system_only",
+    staff: "system_only", staffReview: "system_only", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed", aiJob: Y,
+    staffView: "view_only", staffViewChild: "view_only",
+  },
   // SS-83: only the AI job runs a queued request, with VPC and ai_features.
   "magicPolish.run": {
     parent: "system_only", parentPin: "system_only", parentNoVpc: "system_only",

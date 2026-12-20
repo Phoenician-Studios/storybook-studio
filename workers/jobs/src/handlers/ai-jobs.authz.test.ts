@@ -241,8 +241,27 @@ describe("ai-jobs handler: Magic Polish (SS-83)", () => {
     const ctx = jobCtx(env());
     await createAiJobHandler({ fetch: gateway.fetch, flags: async () => flags })(message(f.requestId), ctx);
     expect(gateway.calls).toHaveLength(0);
-    expect(await requestOf(f.requestId)).toMatchObject({ status: "queued", attempts: 0 });
+    // Closed without being run (Codex review, PR #112), so the page can be asked again once consent is back.
+    expect(await requestOf(f.requestId)).toMatchObject({ status: "failed", attempts: 0 });
     expect(ctx.log.entries.some((e) => e.event === "magic_polish.denied")).toBe(true);
+    expect(await versionsOf(f.page)).toHaveLength(0);
+  });
+
+  it("an overlapping delivery leaves a request another run holds alone (Codex review, PR #112)", async () => {
+    const f = await familyWithRequest();
+    await exec("UPDATE magic_polish_request SET status = 'running', attempts = 1, run_id = 'other-run', lease_until = ? WHERE id = ?", Date.now() + 60_000, f.requestId);
+    const gateway = fakeGateway();
+    const ctx = jobCtx(env());
+    await createAiJobHandler({ fetch: gateway.fetch, flags: async () => flags })(message(f.requestId), ctx);
+    expect(gateway.calls).toHaveLength(0);
+    expect(await requestOf(f.requestId)).toMatchObject({ status: "running", attempts: 1 });
+    expect(ctx.log.entries.find((e) => e.event === "magic_polish.skipped")?.fields).toMatchObject({ reason: "in_progress" });
+  });
+
+  it("an unknown request ID is acked and nothing is called", async () => {
+    const gateway = fakeGateway();
+    await createAiJobHandler({ fetch: gateway.fetch, flags: async () => flags })(message(crypto.randomUUID()), jobCtx(env()));
+    expect(gateway.calls).toHaveLength(0);
   });
 
   it("denied: a child below Full is refused on the server when the job runs", async () => {

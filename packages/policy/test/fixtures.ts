@@ -190,6 +190,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "aiVersion.read": childPage,
   "magicPolish.request": coAuthorPage,
   "magicPolish.run": coAuthorPage,
+  "magicPolish.cancel": coAuthorPage,
   "bookRoom.join": roomA,
   "bookRoom.edit": roomA,
   "bookRoom.purge": database,

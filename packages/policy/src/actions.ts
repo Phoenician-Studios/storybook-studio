@@ -240,6 +240,13 @@ export interface ActionResourceMap {
    * ai_features consent.
    */
   "magicPolish.run": PageResource;
+  /**
+   * Close a queued Magic Polish request the AI job may not run (SS-83: the
+   * family withdrew consent, or the page changed), so the page can be asked
+   * again. Reads and processes no child data: it only marks the request
+   * failed, so it needs no consent. The AI job only.
+   */
+  "magicPolish.cancel": PageResource;
 
   /**
    * Open the book's live editing room (SS-121): a WebSocket to the book's
@@ -513,6 +520,7 @@ const actionList = {
   "aiVersion.read": true,
   "magicPolish.request": true,
   "magicPolish.run": true,
+  "magicPolish.cancel": true,
   "bookRoom.join": true,
   "bookRoom.edit": true,
   "bookRoom.purge": true,
