@@ -24,15 +24,20 @@ import { loadBookResource } from "./loaders";
 export const storyPlanStructures = ["junior_spine", "explorer_board", "parent_board"] as const;
 export type StoryPlanStructure = (typeof storyPlanStructures)[number];
 
-/** The Explorer story types (product plan §3.1). Each is a set of prompts, never generated text. */
-export const explorerStoryTypes = ["adventure", "mystery", "friendship", "how_to", "poems"] as const;
+/**
+ * The Explorer story types (product plan §3.1). Each is a set of prompts,
+ * never generated text. Plans store the ID: never rename or remove one (the
+ * last four came with SS-133).
+ */
+export const explorerStoryTypes = ["adventure", "mystery", "friendship", "how_to", "poems", "fairy_tale", "funny", "animal_tale", "big_feelings"] as const;
 export type ExplorerStoryType = (typeof explorerStoryTypes)[number];
 
 /**
  * The parent-mode templates (SS-69, product plan §3.1). Each is a set of
- * prompts we wrote, never generated text: the parent writes every word.
+ * prompts we wrote, never generated text: the parent writes every word. Plans
+ * store the ID: never rename or remove one (the last four came with SS-133).
  */
-export const parentTemplates = ["bedtime", "first_day_of_school", "new_sibling", "family_history", "memory_book"] as const;
+export const parentTemplates = ["bedtime", "first_day_of_school", "new_sibling", "family_history", "memory_book", "birthday", "big_first", "family_trip", "our_pet"] as const;
 export type ParentTemplate = (typeof parentTemplates)[number];
 
 export const maxAnswerTextLength = 500;

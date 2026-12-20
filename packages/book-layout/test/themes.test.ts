@@ -24,6 +24,13 @@ describe("themes", () => {
     expect(isThemeId("neon")).toBe(false);
   });
 
+  it("keeps every stored theme ID, in order, with the Phase 2 themes added at the end (SS-133)", () => {
+    // Books store the ID (`theme.palette_key`): renaming or removing one would change a saved book's look.
+    expect(themeIds).toEqual(["night_sky", "meadow", "sunrise", "marigold", "berry", "ocean", "lavender", "bubblegum", "cocoa"]);
+    expect(new Set(themeIds.map((id) => themes[id].name)).size).toBe(themeIds.length);
+    expect(new Set(themeIds.map((id) => themes[id].coverColor)).size).toBe(themeIds.length);
+  });
+
   it.each(themeIds)("%s: cover text and page text meet WCAG AA contrast (4.5:1)", (id) => {
     const theme = themes[id];
     expect(theme.id).toBe(id);

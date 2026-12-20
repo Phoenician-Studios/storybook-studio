@@ -9,7 +9,12 @@ import { columnPrompt, emptyExplorerPlan, type BoardAnswers, type BoardColumn, t
  * one only for the family's parent, on a book in parent mode.
  */
 
-export const parentTemplates = ["bedtime", "first_day_of_school", "new_sibling", "family_history", "memory_book"] as const;
+/**
+ * Saved plans store the ID (`parentTemplates` in packages/db, kept the same):
+ * never rename or remove one. Birthday, a big first, family trip and our pet
+ * came with SS-133 (Phase 2).
+ */
+export const parentTemplates = ["bedtime", "first_day_of_school", "new_sibling", "family_history", "memory_book", "birthday", "big_first", "family_trip", "our_pet"] as const;
 export type ParentTemplate = (typeof parentTemplates)[number];
 
 export interface ParentPlan {
@@ -90,6 +95,52 @@ export const parentTemplateInfo: Readonly<Record<ParentTemplate, ParentTemplateI
       beginning: "The first memory, or how it all began.",
       middle: "The moments you don't want to forget, one card each.",
       end: "Looking back: what it meant, and a note for the future.",
+    },
+  },
+  // SS-133. The tips say a made-up name works as well as a real one, so nobody
+  // is nudged to print where the family lives or goes.
+  birthday: {
+    name: "Birthday story",
+    about: "Celebrates a birthday, or builds excitement for the next one.",
+    characterTip: "Whose birthday is it, and what makes them feel special?",
+    settingTip: "Where is the party? A real place or a made-up one both work.",
+    prompts: {
+      beginning: "The night before: what is the hero hoping for?",
+      middle: "The big day: games, a surprise, maybe a wobbly moment.",
+      end: "Blowing out the candles: what do they wish for next year?",
+    },
+  },
+  big_first: {
+    name: "A big first",
+    about: "Marks a milestone: a first bike ride, a lost tooth, a first swim.",
+    characterTip: "Who is trying something new, and how do they feel before they start?",
+    settingTip: "Where do they practise? Anywhere works, real or made up.",
+    prompts: {
+      beginning: "What do they want to try, and why does it feel so big?",
+      middle: "Practising: the wobbles, the tumbles, and who cheers them on.",
+      end: "They did it! How does it feel, and what will they try next?",
+    },
+  },
+  family_trip: {
+    name: "Family trip",
+    about: "Gets your child ready for a trip, or remembers one you took.",
+    characterTip: "Who is going? Your child can lead the way.",
+    settingTip: "Where are you going? A nickname for the place works too.",
+    prompts: {
+      beginning: "Packing up: what do they bring, and what are they looking forward to?",
+      middle: "Getting there and exploring: new sights, tastes and surprises.",
+      end: "Heading home: the best memory, and the thing they bring back.",
+    },
+  },
+  our_pet: {
+    name: "Our pet",
+    about: "Stars the family pet, or welcomes a new one.",
+    characterTip: "Who is the pet, and what are they like? Your child can be their best friend.",
+    settingTip: "Where does the pet love to be?",
+    prompts: {
+      beginning: "How did the pet join the family, or what is a normal day like?",
+      middle: "An adventure or a mix-up: what does the pet get into?",
+      end: "How does it end? What does everyone love most about the pet?",
     },
   },
 };

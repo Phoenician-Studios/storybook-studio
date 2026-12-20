@@ -94,13 +94,23 @@ describe("Explorer planner", () => {
 });
 
 describe("Parent board (SS-69)", () => {
-  it("shows the five templates only on the parent board", () => {
+  it("shows the templates only on the parent board", () => {
     render(<ExplorerPlanner newId={ids()} />);
     expect(screen.queryByRole("group", { name: /Start from a template/ })).toBeNull();
     cleanup();
     render(<ExplorerPlanner initialPlan={emptyParentPlan} newId={ids()} />);
     const group = screen.getByRole("group", { name: /Start from a template/ });
-    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual(["Bedtime story", "First day of school", "New sibling", "Family history", "Memory book"]);
+    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Bedtime story",
+      "First day of school",
+      "New sibling",
+      "Family history",
+      "Memory book",
+      "Birthday story",
+      "A big first",
+      "Family trip",
+      "Our pet",
+    ]);
   });
 
   it("a template gives prompts and tips but fills in nothing, and taps again to skip it", () => {

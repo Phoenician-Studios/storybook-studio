@@ -6,9 +6,34 @@ import { planToOutline } from "./outline";
 import { boardPrompt, emptyParentPlan, parentTemplateInfo, parentTemplates, setTemplate, templateOf } from "./parent-plan";
 
 describe("parent-mode templates (SS-69)", () => {
-  it("offers the five templates from the product plan, the same five the server saves", () => {
-    expect(parentTemplates.map((t) => parentTemplateInfo[t].name)).toEqual(["Bedtime story", "First day of school", "New sibling", "Family history", "Memory book"]);
+  it("offers the five templates from the product plan and the four from SS-133, the same ones the server saves", () => {
+    expect(parentTemplates.map((t) => parentTemplateInfo[t].name)).toEqual([
+      "Bedtime story",
+      "First day of school",
+      "New sibling",
+      "Family history",
+      "Memory book",
+      "Birthday story",
+      "A big first",
+      "Family trip",
+      "Our pet",
+    ]);
     expect([...parentTemplates]).toEqual([...storedTemplates]);
+  });
+
+  it("every template has an about line, both tips and a prompt for each part of the story", () => {
+    for (const t of parentTemplates) {
+      const info = parentTemplateInfo[t];
+      for (const line of [info.name, info.about, info.characterTip, info.settingTip, ...boardColumns.map((c) => info.prompts[c])]) expect(line.trim(), t).not.toBe("");
+    }
+  });
+
+  it("the SS-133 templates don't ask for a real address, school or full name", () => {
+    for (const t of ["birthday", "big_first", "family_trip", "our_pet"] as const) {
+      const info = parentTemplateInfo[t];
+      const text = [info.about, info.characterTip, info.settingTip, ...Object.values(info.prompts)].join(" ");
+      expect(text, t).not.toMatch(/address|street|school|surname|full name|last name|phone|email/i);
+    }
   });
 
   it("picking a template writes nothing: no field, no card, only the template changes", () => {
@@ -37,12 +62,14 @@ describe("parent-mode templates (SS-69)", () => {
   });
 
   it("no one-click book: a template alone makes an outline of notes only, never page text", () => {
-    for (const count of storyPageCounts) {
-      const outline = planToOutline(setTemplate(emptyParentPlan, "first_day_of_school"), count);
-      expect(outline).toHaveLength(count);
-      for (const page of outline) {
-        expect(Object.keys(page).sort()).toEqual(["beat", "label", "note", "position", "startsBeat"]);
-        expect(Object.values(parentTemplateInfo.first_day_of_school.prompts)).toContain(page.note);
+    for (const t of parentTemplates) {
+      for (const count of storyPageCounts) {
+        const outline = planToOutline(setTemplate(emptyParentPlan, t), count);
+        expect(outline).toHaveLength(count);
+        for (const page of outline) {
+          expect(Object.keys(page).sort()).toEqual(["beat", "label", "note", "position", "startsBeat"]);
+          expect(Object.values(parentTemplateInfo[t].prompts)).toContain(page.note);
+        }
       }
     }
   });
