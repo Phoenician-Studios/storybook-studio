@@ -6,6 +6,7 @@ import { eyebrowClass, MarketingFooter, marketingLinkClass, stateCardClass, Word
 import { SampleShelf } from "@/components/marketing/SampleShelf";
 import { WaitlistForm } from "@/components/marketing/WaitlistForm";
 import { buttonClass } from "@/components/ui/Button";
+import { recordLandingVisit } from "@/lib/marketing/metrics";
 import { openWaitlist } from "@/lib/waitlist/server";
 
 export const metadata: Metadata = {
@@ -24,7 +25,9 @@ export const dynamic = "force-dynamic";
 // "Storybook Studio" is a working name (SS-47).
 //
 // It reads nothing from the database: it only asks whether the waitlist is
-// open here (settings), and the form's server action does the rest.
+// open here (settings), and the form's server action does the rest. Each
+// visit is counted on the server (SS-48, `landing.viewed`: no IDs, no
+// cookie, no script); bots and prefetches aren't.
 
 const h2Class = "font-display text-[30px] leading-[1.08] md:text-[44px]";
 const h3Class = "font-display text-[22px] leading-tight md:text-[26px]";
@@ -81,7 +84,7 @@ const aiNotes = [
 ] as const;
 
 export default async function HomePage() {
-  const waitlist = await openWaitlist();
+  const [waitlist] = await Promise.all([openWaitlist(), recordLandingVisit()]);
   return (
     <div id="top" className="text-base leading-relaxed md:text-[17px]">
       <header className="border-b border-ink">

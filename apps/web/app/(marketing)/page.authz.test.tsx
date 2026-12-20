@@ -8,6 +8,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // at all. Synthetic data only.
 
 const openWaitlist = vi.fn();
+const recordLandingVisit = vi.fn();
+vi.mock("@/lib/marketing/metrics", () => ({ recordLandingVisit: () => recordLandingVisit() }));
 vi.mock("@/lib/waitlist/server", () => ({ openWaitlist: () => openWaitlist() }));
 vi.mock("@/lib/waitlist/actions", () => ({ joinWaitlistAction: vi.fn() }));
 vi.mock("next/script", () => ({ default: () => null }));
@@ -16,6 +18,8 @@ const { default: Page } = await import("./page");
 
 beforeEach(() => {
   openWaitlist.mockReset();
+  recordLandingVisit.mockReset();
+  recordLandingVisit.mockResolvedValue(undefined);
 });
 
 const open = { siteKey: "synthetic-site-key", db: { synthetic: true }, config: { turnstileSecretKey: "synthetic-turnstile-secret", baseURL: "https://app.example.test" } };
@@ -34,6 +38,17 @@ describe("/ (the landing page)", () => {
     expect(inputs[1]).not.toContain("checked");
     expect(html).toContain("I’m 18 or older, and I’m a parent or legal guardian.");
     expect(html).toContain('href="/privacy"');
+  });
+
+  it("counts the visit on the server (SS-48), open or closed, and adds no analytics script, pixel or beacon to the page", async () => {
+    for (const waitlist of [open, null]) {
+      openWaitlist.mockResolvedValue(waitlist);
+      const html = renderToStaticMarkup(await Page());
+      // The copy mentions analytics and pixels (to say there are none); what matters is that no script or beacon is added.
+      expect(html).not.toContain("<script");
+      expect(html).not.toMatch(/sendBeacon|gtag|<img[^>]+width="1"/i);
+    }
+    expect(recordLandingVisit).toHaveBeenCalledTimes(2);
   });
 
   it("denied: where the waitlist is closed there is no form, and the rest of the page still renders", async () => {

@@ -45,6 +45,47 @@ GROUP BY mode
 
 Analytics Engine keeps data points for 3 months, then drops them.
 
+## Landing page and waitlist counts (SS-48)
+
+The web app counts visits to the landing page and waitlist sign-ups in its own Analytics Engine dataset, `storybook_studio_<env>_marketing_metrics` (binding `MARKETING_METRICS`), separate from product events. Code: `packages/observability/src/marketingMetrics.ts` and `apps/web/lib/marketing/metrics.ts`.
+
+| Event | Recorded when | Dimensions | What it's for |
+|---|---|---|---|
+| `landing.viewed` | The landing page (`/`) is served to a browser. Bots, link previews, scripted clients and prefetches are skipped by their request headers, which are read and never stored | pricing variant | Visits; the denominator of the sign-up rate |
+| `waitlist.joined` | The waitlist form sends a new confirmation email (`confirmation_sent`; a second submit before confirming counts again). Not counted: an address already on the list, one past its email limit, or a refused form | pricing variant | Sign-ups started, per variant |
+| `waitlist.confirmed` | A confirmation link adds the address to the list. A used link opened again isn't counted | none | Sign-ups completed |
+
+Pricing variants: only `none` until the pricing test (SS-46) adds its variants to `pricingVariants`. Each new value needs a row here.
+
+**What a data point holds:** the event name, `APP_ENV` and the variant. **What it never holds:** an email address, any ID, an IP, user agent, URL, referrer, cookie or free text. The schema is strict. No script, pixel, cookie or beacon is added to the page: the count is written on the server while the page renders.
+
+**Consent.** Not consent-gated: a visitor has no family or account to hold a consent, and an ID-free count of page loads isn't information about anyone. The user's decision (2026-12-20), interim, pending attorney review. **[ATTORNEY]**
+
+Layout (`marketingMetricPoint`): index1 and blob1 the event name, blob2 `APP_ENV`, blob3 the variant (empty for `waitlist.confirmed`), double1 a count (1).
+
+**Pricing test dashboard.** Analytics Engine SQL API queries (sampling-weighted). Visits and sign-ups started per variant over the last 30 days, with the sign-up rate:
+
+```sql
+SELECT blob3 AS variant,
+  SUM(if(blob1 = 'landing.viewed', _sample_interval, 0)) AS visits,
+  SUM(if(blob1 = 'waitlist.joined', _sample_interval, 0)) AS signups,
+  SUM(if(blob1 = 'waitlist.joined', _sample_interval, 0)) / SUM(if(blob1 = 'landing.viewed', _sample_interval, 0)) AS signup_rate
+FROM storybook_studio_production_marketing_metrics
+WHERE blob1 IN ('landing.viewed', 'waitlist.joined') AND timestamp > NOW() - INTERVAL '30' DAY
+GROUP BY variant ORDER BY variant
+```
+
+Visits, sign-ups started and completed per day:
+
+```sql
+SELECT toStartOfDay(timestamp) AS day, blob1 AS event, SUM(_sample_interval * double1) AS count
+FROM storybook_studio_production_marketing_metrics
+WHERE timestamp > NOW() - INTERVAL '30' DAY
+GROUP BY day, event ORDER BY day, event
+```
+
+A confirmed sign-up can't be tied back to a variant (the confirmation link opens in another session, and nothing links the two), so completion is compared in total, not per variant. Analytics Engine keeps data points for 3 months.
+
 ## Logs
 
 Both Workers write structured JSON logs, one object per line, through `createLogger` (`apps/web/lib/log.ts`, `workers/jobs/src/log.ts`). Every line is **scrubbed** before it is written:

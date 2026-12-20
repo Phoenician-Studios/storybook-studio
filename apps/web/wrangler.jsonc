@@ -105,8 +105,9 @@
       "bucket_name": "storybook-studio-local-media"
     }
   ],
-  // First-party product analytics (SS-35) and the safety metrics (time to
-  // resolve flags, SS-110): Workers Analytics Engine, server side only, no IDs
+  // First-party product analytics (SS-35), the safety metrics (time to
+  // resolve flags, SS-110) and the landing page and waitlist counts (SS-48):
+  // Workers Analytics Engine, server side only, no IDs
   // (packages/observability). Each dataset is created on first write.
   // Feature flags (SS-169): the Cloudflare Flagship app for this environment.
   // Locally the binding uses an empty local flag store, never this app, so every
@@ -122,6 +123,10 @@
     {
       "binding": "SAFETY_METRICS",
       "dataset": "storybook_studio_local_safety_metrics"
+    },
+    {
+      "binding": "MARKETING_METRICS",
+      "dataset": "storybook_studio_local_marketing_metrics"
     }
   ],
   // Job producers (SS-33). Consumers, retries and dead-letter queues live in
@@ -208,6 +213,10 @@
         {
           "binding": "SAFETY_METRICS",
           "dataset": "storybook_studio_dev_safety_metrics"
+        },
+        {
+          "binding": "MARKETING_METRICS",
+          "dataset": "storybook_studio_dev_marketing_metrics"
         }
       ],
       "queues": {
@@ -307,6 +316,10 @@
         {
           "binding": "SAFETY_METRICS",
           "dataset": "storybook_studio_staging_safety_metrics"
+        },
+        {
+          "binding": "MARKETING_METRICS",
+          "dataset": "storybook_studio_staging_marketing_metrics"
         }
       ],
       "queues": {
@@ -390,6 +403,10 @@
         {
           "binding": "SAFETY_METRICS",
           "dataset": "storybook_studio_production_safety_metrics"
+        },
+        {
+          "binding": "MARKETING_METRICS",
+          "dataset": "storybook_studio_production_marketing_metrics"
         }
       ],
       "queues": {

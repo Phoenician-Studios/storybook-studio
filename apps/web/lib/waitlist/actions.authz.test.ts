@@ -15,6 +15,8 @@ const verifyTurnstile = vi.fn();
 const joinWaitlist = vi.fn();
 const leaveWaitlist = vi.fn();
 const log = vi.fn();
+const recordMarketing = vi.fn();
+vi.mock("@/lib/marketing/metrics", () => ({ recordMarketing: (...args: unknown[]) => recordMarketing(...args) }));
 vi.mock("./server", () => ({ openWaitlist: () => openWaitlist(), waitlistDatabase: () => waitlistDatabase() }));
 vi.mock("@/lib/security/turnstile", () => ({ verifyTurnstile: (...args: unknown[]) => verifyTurnstile(...args) }));
 vi.mock("@/lib/log", () => ({ serverLog: { log: (...args: unknown[]) => log(...args) }, errorName: (e: unknown) => (e instanceof Error ? e.name : "unknown") }));
@@ -44,7 +46,7 @@ const config = { appEnv: "staging", baseURL: "https://app.example.test", turnsti
 const valid = { email: "grown-up@example.test", adultAttested: true, turnstileToken: "synthetic-token" };
 
 beforeEach(() => {
-  for (const mock of [openWaitlist, waitlistDatabase, verifyTurnstile, joinWaitlist, leaveWaitlist, log]) mock.mockReset();
+  for (const mock of [openWaitlist, waitlistDatabase, verifyTurnstile, joinWaitlist, leaveWaitlist, log, recordMarketing]) mock.mockReset();
   openWaitlist.mockResolvedValue({ config, db, siteKey: "synthetic-site-key" });
   waitlistDatabase.mockResolvedValue(db);
   verifyTurnstile.mockResolvedValue("verified");
@@ -63,6 +65,29 @@ describe("joinWaitlistAction", () => {
       joinWaitlist.mockResolvedValue(outcome);
       expect(await joinWaitlistAction(valid)).toEqual({ status: "sent" });
     }
+  });
+
+  it("counts a new confirmation email only (SS-48): no address or ID in the count, whatever the visitor is told", async () => {
+    expect(await joinWaitlistAction(valid)).toEqual({ status: "sent" });
+    expect(recordMarketing).toHaveBeenCalledTimes(1);
+    expect(recordMarketing).toHaveBeenCalledWith({ name: "waitlist.joined", variant: "none" });
+    for (const outcome of ["already_joined_sent", "email_limit_reached"]) {
+      joinWaitlist.mockResolvedValue(outcome);
+      expect(await joinWaitlistAction(valid)).toEqual({ status: "sent" });
+    }
+    expect(recordMarketing).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(recordMarketing.mock.calls)).not.toContain("example.test");
+  });
+
+  it("counts nothing when the form is refused: closed, a failed check, a bad form or a data-layer refusal", async () => {
+    openWaitlist.mockResolvedValueOnce(null);
+    await joinWaitlistAction(valid);
+    verifyTurnstile.mockResolvedValueOnce("rejected");
+    await joinWaitlistAction(valid);
+    await joinWaitlistAction({ ...valid, adultAttested: false });
+    joinWaitlist.mockRejectedValueOnce(new WaitlistBusyError());
+    await joinWaitlistAction(valid);
+    expect(recordMarketing).not.toHaveBeenCalled();
   });
 
   it("denied: a closed waitlist refuses before anything else", async () => {

@@ -59,7 +59,7 @@ Sending the launch email is not built. It needs its own ticket: an operator or j
 
 - A link's token is `<row id>.<32 random bytes>`. Only the SHA-256 of the secret is stored. The confirm and leave pages send no referrer and aren't indexed.
 - Logs carry outcomes only (`waitlist.join`, `waitlist.confirm`, `waitlist.leave`), never an address or a token. The web Worker's invocation logs are off, so the link URLs aren't logged either.
-- No analytics event is recorded for the waitlist. Product analytics (`recordProductEvent`) are tied to a family's `analytics` consent, and a visitor has no family. No third-party analytics, pixels, fonts or embeds are on the page; the only other origin it loads is Turnstile.
+- No product analytics event is recorded for the waitlist: product analytics (`recordProductEvent`) are tied to a family's `analytics` consent, and a visitor has no family. Instead, ID-free counts of landing page visits, new confirmation emails and confirmed sign-ups go to their own dataset, written on the server (SS-48, [observability.md](observability.md#landing-page-and-waitlist-counts-ss-48)): no address, ID, IP, user agent or cookie. No third-party analytics, pixels, fonts or embeds are on the page; the only other origin it loads is Turnstile.
 
 ## The page
 

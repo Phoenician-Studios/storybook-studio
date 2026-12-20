@@ -24,6 +24,11 @@ export interface Bindings {
    */
   readonly safetyMetrics: AnalyticsDataset | undefined;
   /**
+   * The MARKETING_METRICS dataset (SS-48), for recordMarketingMetric:
+   * landing page and waitlist counts, no IDs. Undefined where it isn't bound.
+   */
+  readonly marketingMetrics: AnalyticsDataset | undefined;
+  /**
    * PRINT_RENDER_QUEUE (SS-33): the print-render queue's producer, for the
    * parent's screen PDF (SS-104). Undefined where it isn't bound.
    */
@@ -100,7 +105,7 @@ function isBucket(value: unknown): value is MediaBucket {
 /**
  * The request's bindings: DB (D1), MEDIA (the private R2 bucket), the
  * MEDIA_SIGNING_KEY secret, ANALYTICS (Analytics Engine, SS-35), SAFETY_METRICS
- * (Analytics Engine, SS-110) and the
+ * (Analytics Engine, SS-110), MARKETING_METRICS (Analytics Engine, SS-48) and the
  * parent-auth settings (SS-60). A missing secret isn't an error here: the media
  * functions then refuse to issue or serve anything (MediaNotConfiguredError).
  */
@@ -116,6 +121,7 @@ export async function getBindings(): Promise<Bindings> {
     media: { bucket: raw.MEDIA, signingSecret },
     analytics: isDataset(raw.ANALYTICS) ? raw.ANALYTICS : undefined,
     safetyMetrics: isDataset(raw.SAFETY_METRICS) ? raw.SAFETY_METRICS : undefined,
+    marketingMetrics: isDataset(raw.MARKETING_METRICS) ? raw.MARKETING_METRICS : undefined,
     printRenderQueue: isProducer(raw.PRINT_RENDER_QUEUE) ? raw.PRINT_RENDER_QUEUE : undefined,
     images: isImages(raw.IMAGES) ? raw.IMAGES : undefined,
     appEnv: typeof raw.APP_ENV === "string" ? raw.APP_ENV : "local",
