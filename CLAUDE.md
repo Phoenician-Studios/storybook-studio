@@ -109,7 +109,7 @@ When one of these directories is created, add it to the root `workspaces` list i
 
 ## Commands
 
-Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, typecheck, tests, the E2E tests, the schema drift check, the local D1 migration run, the restore drill, the Workers build and the Worker dry run on every PR.
+Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, typecheck, tests, the E2E tests, the schema drift check, the local D1 migration run, the restore drill, the Workers build and the Worker dry run on every PR. The slow suites run split across parallel jobs (`scripts/run-test-shard.mjs`, SS-197); each required check on `main` is a gate job with the same name that fails unless all its parts passed.
 
 | Task | Command |
 |---|---|
@@ -121,6 +121,7 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, type
 | Unit tests | `npm test` (Vitest, in each workspace that has tests; today `packages/db`, `packages/policy`, `packages/book-layout`, `packages/observability`, `packages/ai`, `packages/flags`, `packages/text-scan`, `packages/email`, `workers/jobs` and `workers/book-room`) |
 | Authorization tests only | `npm run test:authz` (policy matrix, data-access tests on a local D1, route tests, then the coverage check). A required check on `main`; see [docs/access-review.md](docs/access-review.md) |
 | Authorization coverage check only | `npm run check:authz-coverage` (every route and data-access function has an authorization test) |
+| Sharded test scripts find tests | `npm run check:test-shards` (CI runs `test` and `test:authz` in shards with `--passWithNoTests`; this fails if a workspace's script finds no test files at all) |
 | E2E tests | `npm run test:e2e` (Playwright against `next dev` on a local D1; needs `apps/web/.dev.vars` and access to `challenges.cloudflare.com`). First flow: consent, see [docs/consent.md](docs/consent.md) |
 | Lint | `npm run lint` (in `apps/web` it also runs the child-screen third-party check, see [docs/network-audit.md](docs/network-audit.md)) |
 | Typecheck | `npm run typecheck` |

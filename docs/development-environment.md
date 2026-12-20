@@ -62,7 +62,7 @@ Add a host only when a real request is blocked or a build file needs it (e.g. `a
 | Unit tests | `npm test` |
 | Apply DB migrations to a local D1 | `npm run db:migrate:local` |
 
-CI runs install, lint, typecheck, tests, the schema drift check, the local D1 migration run, the Workers build and the dry run on every PR (`.github/workflows/ci.yml`). None of it needs a Cloudflare account. Deploys and remote migrations run in `.github/workflows/deploy.yml`; see [environments.md](environments.md).
+CI runs install, lint, typecheck, tests, the E2E tests, the schema drift check, the local D1 migration run, the restore drill, the Workers build and the dry run on every PR (`.github/workflows/ci.yml`), with the slow suites split across parallel jobs. None of it needs a Cloudflare account. Deploys and remote migrations run in `.github/workflows/deploy.yml`; see [environments.md](environments.md).
 
 Set `NEXT_TELEMETRY_DISABLED=1` and `WRANGLER_SEND_METRICS=false` if you don't want Next.js or Wrangler to send usage telemetry (CI sets both). In a cloud session with limited network, Wrangler's telemetry and update checks are blocked; that's expected and harmless.
 
