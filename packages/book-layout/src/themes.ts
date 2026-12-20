@@ -3,11 +3,16 @@ import { BLEED_IN, SAFE_INSET_IN, trimSizes, type TrimId } from "./trim";
 
 /**
  * Book themes: fonts, colors and a page border, shared by the editor, the
- * preview and the print renderer. Names and cover colors follow the Preview
- * mockup. Each theme still needs a vendor print test before launch (SS-44):
- * screen colors can shift in print, so treat these values as starting points.
+ * preview and the print renderer. The first five follow the Preview mockup;
+ * Ocean, Lavender, Bubblegum and Cocoa came later (SS-133, Phase 2) and use
+ * the same fonts and border styles. Each theme still needs a vendor print test
+ * before launch (SS-44): screen colors can shift in print, so treat these
+ * values as starting points.
+ *
+ * A book stores its theme by ID (`theme.palette_key` in packages/db), so
+ * never rename or remove an ID: add new ones at the end.
  */
-export const themeIds = ["night_sky", "meadow", "sunrise", "marigold", "berry"] as const;
+export const themeIds = ["night_sky", "meadow", "sunrise", "marigold", "berry", "ocean", "lavender", "bubblegum", "cocoa"] as const;
 export type ThemeId = (typeof themeIds)[number];
 
 export const borderStyles = ["none", "line", "dots", "stars", "leaves", "scallop"] as const;
@@ -105,6 +110,53 @@ export const themes: Readonly<Record<ThemeId, Theme>> = {
     pageTextColor: INK,
     accentColor: "#8C2F5A",
     border: "line",
+    titleFont: "fredoka",
+    textFont: "atkinson",
+  },
+  ocean: {
+    id: "ocean",
+    name: "Ocean",
+    // The app's teal (Foundations board), which takes light text.
+    coverColor: "#0B6E6A",
+    coverTextColor: "#FFF9F0",
+    pageTextColor: INK,
+    accentColor: "#0B6E6A",
+    border: "scallop",
+    titleFont: "fredoka",
+    textFont: "fredoka",
+  },
+  lavender: {
+    id: "lavender",
+    name: "Lavender",
+    // A muted purple: bright purples fall outside what most print presses can reproduce.
+    coverColor: "#5E4A9C",
+    coverTextColor: "#FFF9F0",
+    pageTextColor: INK,
+    accentColor: "#5E4A9C",
+    border: "stars",
+    titleFont: "fredoka",
+    textFont: "atkinson",
+  },
+  bubblegum: {
+    id: "bubblegum",
+    name: "Bubblegum",
+    // Light, so it takes dark text, like Marigold.
+    coverColor: "#F4B6C8",
+    coverTextColor: INK,
+    pageTextColor: INK,
+    accentColor: "#C4486F",
+    border: "dots",
+    titleFont: "fredoka",
+    textFont: "fredoka",
+  },
+  cocoa: {
+    id: "cocoa",
+    name: "Cocoa",
+    coverColor: "#6B4A2E",
+    coverTextColor: "#FFF9F0",
+    pageTextColor: INK,
+    accentColor: "#6B4A2E",
+    border: "leaves",
     titleFont: "fredoka",
     textFont: "atkinson",
   },

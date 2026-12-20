@@ -1,4 +1,7 @@
+import { storyPageCounts } from "@storybook-studio/book-layout";
+import { explorerStoryTypes as storedStoryTypes } from "@storybook-studio/db/access";
 import { describe, expect, it } from "vitest";
+import { planToOutline } from "./outline";
 import {
   addCard,
   canAddCard,
@@ -11,6 +14,9 @@ import {
   removeCard,
   setCharacter,
   setStoryType,
+  boardColumns,
+  storyTypeInfo,
+  storyTypes,
   type ExplorerPlan,
 } from "./explorer-plan";
 
@@ -59,5 +65,48 @@ describe("Explorer board model", () => {
     for (const column of ["beginning", "middle", "end"] as const) plan = editCard(plan, column, "words");
     expect(isBoardReady(plan)).toBe(true);
     expect(isBoardReady(setCharacter(plan, "name", "   "))).toBe(false);
+  });
+});
+
+describe("story types (SS-68, more in SS-133)", () => {
+  it("offers the five from the product plan and the four from SS-133, the same ones the server saves", () => {
+    expect(storyTypes.map((t) => storyTypeInfo[t].name)).toEqual([
+      "Adventure",
+      "Mystery",
+      "Friendship",
+      "How-to",
+      "Poems",
+      "Fairy tale",
+      "Funny story",
+      "Animal tale",
+      "Big feelings",
+    ]);
+    expect([...storyTypes]).toEqual([...storedStoryTypes]);
+  });
+
+  it("picking a story type writes nothing: only the story type changes", () => {
+    for (const t of storyTypes) {
+      expect(setStoryType(emptyExplorerPlan, t)).toEqual({ ...emptyExplorerPlan, answers: { ...emptyExplorerPlan.answers, storyType: t } });
+    }
+  });
+
+  it("prompts ask about the story, never about the child (name, school, home, family)", () => {
+    for (const t of storyTypes) {
+      for (const column of boardColumns) {
+        const prompt = storyTypeInfo[t].prompts[column];
+        expect(prompt.trim(), t).not.toBe("");
+        expect(prompt, t).not.toMatch(/your (name|school|address|street|town|city|family|mum|dad|phone)|where you live|how old are you/i);
+      }
+    }
+  });
+
+  it("no one-click book: a story type alone makes an outline of its prompts only", () => {
+    for (const t of storyTypes) {
+      for (const count of storyPageCounts) {
+        const outline = planToOutline(setStoryType(emptyExplorerPlan, t), count);
+        expect(outline).toHaveLength(count);
+        for (const page of outline) expect(Object.values(storyTypeInfo[t].prompts)).toContain(page.note);
+      }
+    }
   });
 });

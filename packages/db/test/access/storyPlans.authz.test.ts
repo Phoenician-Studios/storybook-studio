@@ -1,7 +1,17 @@
 import type { Actor } from "@storybook-studio/policy";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { AccessDeniedError, getStoryPlan, InvalidInputError, saveStoryPlan, type AccessContext, type Database, type StoryPlanInput } from "../../src/access";
+import {
+  AccessDeniedError,
+  explorerStoryTypes,
+  getStoryPlan,
+  InvalidInputError,
+  parentTemplates,
+  saveStoryPlan,
+  type AccessContext,
+  type Database,
+  type StoryPlanInput,
+} from "../../src/access";
 import { auditLog, book, storyPlan } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, ids, revoke, seed } from "./seed";
@@ -120,6 +130,15 @@ describe("saveStoryPlan: the Explorer board (SS-68)", () => {
     expect(await getStoryPlan(as(actors.parentA), ids.bookA)).toMatchObject({ structure: "explorer_board", answers: board.answers });
   });
 
+  it("saves every story type, including the four from SS-133", async () => {
+    const a = board.answers as Extract<StoryPlanInput, { structure: "explorer_board" }>["answers"];
+    for (const storyType of explorerStoryTypes) {
+      const saved = await saveStoryPlan(as(actors.childA), ids.bookA, { structure: "explorer_board", answers: { ...a, storyType } });
+      expect(saved).toMatchObject({ structure: "explorer_board", answers: { storyType } });
+    }
+    expect(explorerStoryTypes).toEqual(expect.arrayContaining(["fairy_tale", "funny", "animal_tale", "big_feelings"]));
+  });
+
   it("refuses a malformed board, saving nothing", async () => {
     const a = board.answers as Extract<StoryPlanInput, { structure: "explorer_board" }>["answers"];
     const bad: unknown[] = [
@@ -159,6 +178,15 @@ describe("saveStoryPlan: the parent board with templates (SS-69)", () => {
   it("lets the family's parent save it on a parent-mode book, exactly as entered", async () => {
     expect(await saveStoryPlan(as(actors.parentA), ids.bookA2, parentBoard)).toMatchObject({ structure: "parent_board", answers: parentBoard.answers });
     expect(await getStoryPlan(as(actors.parentA), ids.bookA2)).toMatchObject({ structure: "parent_board", answers: parentBoard.answers });
+  });
+
+  it("saves every template, including the four from SS-133", async () => {
+    const a = parentBoard.answers as Extract<StoryPlanInput, { structure: "parent_board" }>["answers"];
+    for (const template of parentTemplates) {
+      const saved = await saveStoryPlan(as(actors.parentA), ids.bookA2, { structure: "parent_board", answers: { ...a, template } });
+      expect(saved).toMatchObject({ structure: "parent_board", answers: { template } });
+    }
+    expect(parentTemplates).toEqual(expect.arrayContaining(["birthday", "big_first", "family_trip", "our_pet"]));
   });
 
   it("refuses it on a book that isn't in parent mode, saving nothing", async () => {
