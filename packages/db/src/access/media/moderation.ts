@@ -145,6 +145,22 @@ export async function moderateAsset(
   await authorize(ctx, "asset.moderate", resource, { type: "asset", id: assetId });
   if (resource === null) throw new Error("authorize() lets a missing asset through");
 
+  return moderateStoredAsset(ctx, media, moderator, assetId, resource.family.familyId);
+}
+
+/**
+ * The check itself, for an asset of `familyId` the caller has authorized:
+ * `moderateAsset` (`asset.moderate`), or the Magic Polish job for the AI
+ * versions it stored (`magicPolish.run`, SS-83). Internal, not exported from
+ * the package.
+ */
+export async function moderateStoredAsset(
+  ctx: AccessContext,
+  media: Pick<MediaContext, "bucket">,
+  moderator: AssetImageModerator,
+  assetId: string,
+  familyId: string,
+): Promise<AssetModerationOutcome> {
   const [row] = await ctx.db
     .select({
       key: asset.r2Key,
@@ -160,7 +176,6 @@ export async function moderateAsset(
   if (row.bookId === null || row.status !== "ready" || !imageTypes.has(row.contentType)) throw new InvalidInputError("asset");
   if (row.moderation !== "unchecked" && row.moderation !== "held") return { status: row.moderation };
 
-  const familyId = resource.family.familyId;
   // Switched off: nothing is read or sent, and nothing changes.
   if (!(await moderator.enabledFor({ familyId }))) return { status: row.moderation };
   const bookId = row.bookId;

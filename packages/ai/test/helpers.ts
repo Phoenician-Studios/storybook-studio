@@ -1,4 +1,5 @@
 import type { AiClientDeps, AiRunRequest } from "../src/client";
+import { openAiMagicPolish } from "../src/magicPolish";
 import type { AiGatewayConfig } from "../src/config";
 import type { AiAccessCheck, AiFlagRecorder, AiModerationFlagEntry, AiModerator, AiRateLimiter, AiUseEntry, AiUseRecorder } from "../src/hooks";
 import { vendorTerms, type AiProviderId, type VendorTerms } from "../src/providers";
@@ -86,6 +87,30 @@ export function baseDeps(overrides: Partial<AiClientDeps> = {}): AiClientDeps {
     registry: signedAnthropicRegistry,
     now: () => new Date("2026-12-14T12:00:00Z"),
     logger: recordingLogger().logger,
+    ...overrides,
+  };
+}
+
+/** A synthetic PNG: the signature bytes and a few made-up ones. */
+export const syntheticPng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 5, 5, 5]);
+
+/** A registry and config where OpenAI is (pretend) signed and allowlisted, for tests of the generic image path. */
+export const magicPolishTestDeps: Pick<AiClientDeps, "config" | "registry"> = {
+  config: { ...syntheticConfig, enabledProviders: new Set(["anthropic", "openai"]) },
+  registry: { ...signedAnthropicRegistry, openai: { ...vendorTerms.openai, noTraining: true, minimalRetention: true, minorsPermitted: true, signedOn: "2026-12-01" } },
+};
+
+/** A valid Magic Polish request (SS-83): the child's drawing and the OpenAI adapter's fixed form. */
+export function magicPolishTestRequest(overrides: Partial<AiRunRequest> = {}): AiRunRequest {
+  return {
+    context: { feature: "magic_polish", familyId: "fam_test_1", childProfileId: "kid_test_1", bookId: "book_test_1", pageId: "page_test_1" },
+    childInput: { kind: "drawing", assetId: "asset_test_1" },
+    provider: "openai",
+    model: openAiMagicPolish.model,
+    path: openAiMagicPolish.path,
+    body: {},
+    form: openAiMagicPolish.buildForm({ assetId: "asset_test_1", bytes: syntheticPng, contentType: "image/png" }, "close"),
+    readOutput: async () => ({ kind: "image", bytes: syntheticPng, contentType: "image/png" }),
     ...overrides,
   };
 }

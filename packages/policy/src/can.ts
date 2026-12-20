@@ -53,6 +53,8 @@ export const childDataActions: readonly Action[] = [
   "aiVersion.save",
   "aiVersion.choose",
   "aiVersion.keepOriginal",
+  "magicPolish.request",
+  "magicPolish.run",
   "asset.upload",
   "character.list",
   "character.create",
@@ -97,6 +99,8 @@ export const staffViewActions: readonly Action[] = [
 export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Action[] } = {
   backup: ["database.backup"],
   print: ["printJob.render"],
+  // SS-83: the ai-jobs queue runs Magic Polish requests, nothing else.
+  ai: ["magicPolish.run", "magicPolish.cancel"],
   retention: [
     "media.purge",
     "childData.remindWithdrawn",

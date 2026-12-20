@@ -64,7 +64,7 @@ Logs carry the flag key and an error class name only, never the family ID or its
 | Worker | Where | How |
 |---|---|---|
 | Web app | `apps/web/lib/ai/server.ts`, through `lib/bindings.ts` (`flagSettings`) | `createFlagEvaluatorFromEnv(flagSettings, flagshipProviderFromEnv(flagSettings))` for every AI client |
-| Jobs Worker | `workers/jobs/src/flags.ts` | `flagsFor(env)`, the same call. No job reads a flag yet; the AI jobs will get their evaluator here |
+| Jobs Worker | `workers/jobs/src/flags.ts` | `flagsFor(env)`, the same call. The Magic Polish job (SS-83) reads `ai-helpers`, `ai-magic-polish` and `image-moderation` through it |
 
 `flagshipProviderFromEnv(env)` reads the `FLAGS` binding. It returns null, so every flag is off, when the Worker has no binding or it isn't a Flagship binding, and it builds one provider per binding (once per isolate).
 

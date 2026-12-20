@@ -24,7 +24,7 @@ import {
   type ImageModerator,
   type VendorTerms,
 } from "../src";
-import { recordingFetch, recordingLogger, syntheticConfig } from "./helpers";
+import { magicPolishTestRequest, recordingFetch, recordingLogger, syntheticConfig } from "./helpers";
 
 // Image moderation (SS-107), with test doubles only: no Azure, no gateway, no
 // real flag provider. The "images" are a few synthetic bytes with the right
@@ -299,15 +299,7 @@ describe("AI image output (moderate all AI output)", () => {
       registry: signedOpenAi,
     });
     await expect(
-      client.run({
-        context: { feature: "magic_polish", familyId: "fam_test_1", childProfileId: "kid_test_1", bookId: "book_test_1", pageId: "page_test_1" },
-        childInput: { kind: "drawing", assetId: "asset_test_1" },
-        provider: "openai",
-        model: "image-test-model",
-        path: "v1/images/edits",
-        body: { image: "asset_test_1" },
-        readOutput: async (r) => ({ kind: "image", bytes: new Uint8Array(await r.arrayBuffer()), contentType: "image/png" }),
-      }),
+      client.run(magicPolishTestRequest({ readOutput: async (r) => ({ kind: "image", bytes: new Uint8Array(await r.arrayBuffer()), contentType: "image/png" }) })),
     ).rejects.toMatchObject({ name: "AiOutputBlockedError" });
     expect(flagged).toHaveLength(0);
     expect(used).toHaveLength(0);

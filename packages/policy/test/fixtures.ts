@@ -109,6 +109,8 @@ export const backupJob: SystemActor = { kind: "system", job: "backup" };
 export const retentionJob: SystemActor = { kind: "system", job: "retention" };
 /** The print renderer (SS-97), the print-render queue's consumer. */
 export const printJob: SystemActor = { kind: "system", job: "print" };
+/** The AI job runner (SS-83): runs queued Magic Polish requests only. */
+export const aiJob: SystemActor = { kind: "system", job: "ai" };
 export const bookAssetByChild = assetOn(bookA, { kind: "child", childProfileId: "child-a" });
 
 /** Book A's live editing room (SS-121), family not on legal hold. */
@@ -186,6 +188,9 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "aiVersion.choose": coAuthorPage,
   "aiVersion.keepOriginal": coAuthorPage,
   "aiVersion.read": childPage,
+  "magicPolish.request": coAuthorPage,
+  "magicPolish.run": coAuthorPage,
+  "magicPolish.cancel": coAuthorPage,
   "bookRoom.join": roomA,
   "bookRoom.edit": roomA,
   "bookRoom.purge": database,

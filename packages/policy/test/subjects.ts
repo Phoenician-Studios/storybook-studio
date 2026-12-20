@@ -11,6 +11,7 @@ import {
   parentAWithPin,
   parentC,
   printJob,
+  aiJob,
   retarget,
   retentionJob,
   scope,
@@ -73,6 +74,7 @@ export const subjects = {
   system: { actor: backupJob, why: "the nightly backup job (SS-35), confined to database.backup" },
   retention: { actor: retentionJob, why: "the nightly retention job (SS-66), confined to its retention actions" },
   print: { actor: printJob, why: "the print renderer (SS-97), confined to printJob.render" },
+  aiJob: { actor: aiJob, why: "the AI job runner (SS-83), confined to magicPolish.run" },
 } satisfies Record<string, Subject>;
 
 export type SubjectKey = keyof typeof subjects;

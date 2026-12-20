@@ -2,6 +2,7 @@ import { and, eq, lt, sql } from "drizzle-orm";
 import { aiQuotaWindow, voiceQuotaWindow } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
+import type { Database } from "./db";
 import { InvalidInputError } from "./errors";
 import { loadPageResource } from "./loaders";
 
@@ -48,33 +49,42 @@ export async function consumeAiQuota(
   await authorize(ctx, "aiQuota.consume", resource, { type: "page", id: input.pageId });
   if (resource === null) return { allowed: false }; // unreachable: authorize throws on null
 
-  const familyId = resource.book.family.familyId;
   const childProfileId = ctx.actor.kind === "child" ? ctx.actor.childProfileId : null;
+  return takeAiQuota(ctx.db, resource.book.family.familyId, childProfileId, input.units, now);
+}
+
+/**
+ * Take `units` from the family's window and, for a child's call, the child's
+ * own. Internal: callers authorize first. `consumeAiQuota` uses the session's
+ * child; the Magic Polish job (SS-83) the request's child.
+ */
+export async function takeAiQuota(db: Database, familyId: string, childProfileId: string | null, units: number, now: Date): Promise<AiQuotaResult> {
+  if (!Number.isInteger(units) || units < 1 || units > aiQuotaLimits.child) throw new InvalidInputError("units");
   const windowStart = aiQuotaWindowStart(now);
 
   const take = (scope: "family" | "child", subjectId: string, limit: number) =>
-    ctx.db
+    db
       .insert(aiQuotaWindow)
-      .values({ familyId, childProfileId: scope === "child" ? subjectId : null, scope, subjectId, windowStart, units: input.units })
+      .values({ familyId, childProfileId: scope === "child" ? subjectId : null, scope, subjectId, windowStart, units: units })
       .onConflictDoUpdate({
         target: [aiQuotaWindow.scope, aiQuotaWindow.subjectId, aiQuotaWindow.windowStart],
-        set: { units: sql`${aiQuotaWindow.units} + ${input.units}` },
-        setWhere: sql`${aiQuotaWindow.units} + ${input.units} <= ${limit}`,
+        set: { units: sql`${aiQuotaWindow.units} + ${units}` },
+        setWhere: sql`${aiQuotaWindow.units} + ${units} <= ${limit}`,
       })
       .returning({ units: aiQuotaWindow.units });
 
   const giveBack = (scope: "family" | "child", subjectId: string) =>
-    ctx.db
+    db
       .update(aiQuotaWindow)
-      .set({ units: sql`max(${aiQuotaWindow.units} - ${input.units}, 0)` })
+      .set({ units: sql`max(${aiQuotaWindow.units} - ${units}, 0)` })
       .where(and(eq(aiQuotaWindow.scope, scope), eq(aiQuotaWindow.subjectId, subjectId), eq(aiQuotaWindow.windowStart, windowStart)));
 
   if (childProfileId === null) {
-    const [familyRows] = await ctx.db.batch([take("family", familyId, aiQuotaLimits.family)]);
+    const [familyRows] = await db.batch([take("family", familyId, aiQuotaLimits.family)]);
     return { allowed: familyRows.length > 0 };
   }
 
-  const [familyRows, childRows] = await ctx.db.batch([
+  const [familyRows, childRows] = await db.batch([
     take("family", familyId, aiQuotaLimits.family),
     take("child", childProfileId, aiQuotaLimits.child),
   ]);

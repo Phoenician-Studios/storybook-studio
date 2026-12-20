@@ -307,6 +307,12 @@ export const rules: Rules = {
   "aiVersion.choose": (actor, resource, relation) => changePagePart(actor, resource.book, resource.credits, relation, ["illustrator", "editor"]),
   "aiVersion.keepOriginal": (actor, resource, relation) => changePagePart(actor, resource.book, resource.credits, relation, ["illustrator", "editor"]),
   "aiVersion.read": (_actor, resource, relation) => readBook(resource.book, relation),
+  // SS-83: asking for Magic Polish stores its result as AI versions, so the same people as aiVersion.save.
+  "magicPolish.request": (actor, resource, relation) => changePagePart(actor, resource.book, resource.credits, relation, ["illustrator", "editor"]),
+  "magicPolish.run": (actor, _resource, relation) =>
+    relation === "system" && actor.kind === "system" && actor.job === "ai" ? allow : deny("system_only"),
+  "magicPolish.cancel": (actor, _resource, relation) =>
+    relation === "system" && actor.kind === "system" && actor.job === "ai" ? allow : deny("system_only"),
 
   "asset.read": (actor, resource, relation) => {
     if (resource.book !== null) return readBook(resource.book, relation);

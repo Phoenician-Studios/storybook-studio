@@ -69,9 +69,10 @@ export interface SystemActor {
   readonly kind: "system";
   /**
    * Which job: the nightly database backup (SS-35), the nightly retention
-   * sweep (SS-66), or the print renderer (SS-97, the print-render queue).
+   * sweep (SS-66), the print renderer (SS-97, the print-render queue), or the
+   * AI job runner (SS-83, the ai-jobs queue: Magic Polish).
    */
-  readonly job: "backup" | "retention" | "print";
+  readonly job: "backup" | "retention" | "print" | "ai";
 }
 
 export type Actor = ParentActor | ChildActor | AdminActor | SystemActor;

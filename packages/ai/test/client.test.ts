@@ -23,6 +23,8 @@ import {
   storyCoachRequest,
   syntheticChildWords,
   syntheticConfig,
+  magicPolishTestDeps,
+  magicPolishTestRequest,
 } from "./helpers";
 
 async function refusal(promise: Promise<unknown>): Promise<string> {
@@ -109,18 +111,19 @@ describe("createAiClient: refuses before any network call", () => {
     ["the default access check (until SS-82)", { accessCheck: denyAllAccessCheck }, {}, "access_denied"],
     ["an access check that throws", { accessCheck: { authorize: async () => Promise.reject(new Error("d1 down")) } }, {}, "access_denied"],
     ["AI level off", { accessCheck: { authorize: async () => ({ allowed: true, aiLevel: "off" }) } }, {}, "ai_level_too_low"],
-    [
-      "Magic Polish at Light",
-      {},
-      { context: { ...storyCoachRequest().context, feature: "magic_polish" }, childInput: { kind: "drawing", assetId: "asset_test_1" } },
-      "ai_level_too_low",
-    ],
     ["no child input", {}, { childInput: { kind: "text", text: "   " } }, "invalid_request"],
     ["a full URL as the path", {}, { path: "https://api.example.com/v1/messages" }, "invalid_request"],
     ["a path that climbs out", {}, { path: "v1/../../other-gateway/x" }, "invalid_request"],
     ["an unknown feature", {}, { context: { ...storyCoachRequest().context, feature: "write_my_book" as never } }, "invalid_request"],
     ["extra context fields (no client-supplied extras)", {}, { context: { ...storyCoachRequest().context, nickname: "Pip" } as never }, "invalid_request"],
   ];
+
+  it("refuses Magic Polish at Light", async () => {
+    const net = recordingFetch();
+    const client = createAiClient(baseDeps({ ...magicPolishTestDeps, fetch: net.fetch }));
+    expect(await refusal(client.run(magicPolishTestRequest()))).toBe("ai_level_too_low");
+    expect(net.calls).toHaveLength(0);
+  });
 
   it.each(cases)("refuses %s", async (_name, deps, req, reason) => {
     const net = recordingFetch();
@@ -145,13 +148,7 @@ describe("createAiClient: refuses before any network call", () => {
 
   it("allows Magic Polish at Full", async () => {
     const image = recordingFetch(() => new Response(new Uint8Array([137, 80, 78, 71])));
-    const out = await createAiClient(baseDeps({ accessCheck: allowFull, fetch: image.fetch })).run(
-      storyCoachRequest({
-        context: { ...storyCoachRequest().context, feature: "magic_polish" },
-        childInput: { kind: "drawing", assetId: "asset_test_1" },
-        readOutput: async (r) => ({ kind: "image", bytes: new Uint8Array(await r.arrayBuffer()), contentType: "image/png" }),
-      }),
-    );
+    const out = await createAiClient(baseDeps({ ...magicPolishTestDeps, accessCheck: allowFull, fetch: image.fetch })).run(magicPolishTestRequest());
     expect(out.content.kind).toBe("image");
   });
 });
@@ -166,13 +163,7 @@ describe("createAiClient: rate limits", () => {
     const seen: unknown[] = [];
     const limiter: AiRateLimiter = { consume: async (ctx, units) => (seen.push([ctx.childProfileId, units]), true) };
     const image = recordingFetch(() => new Response(new Uint8Array([1])));
-    await createAiClient(baseDeps({ rateLimiter: limiter, accessCheck: allowFull, fetch: image.fetch })).run(
-      storyCoachRequest({
-        context: { ...storyCoachRequest().context, feature: "magic_polish" },
-        childInput: { kind: "drawing", assetId: "asset_test_1" },
-        readOutput: async () => ({ kind: "image", bytes: new Uint8Array([1]), contentType: "image/png" }),
-      }),
-    );
+    await createAiClient(baseDeps({ ...magicPolishTestDeps, rateLimiter: limiter, accessCheck: allowFull, fetch: image.fetch })).run(magicPolishTestRequest());
     expect(seen).toEqual([["kid_test_1", 5]]);
   });
 
@@ -265,12 +256,8 @@ describe("createAiClient: flagged output is replaced and recorded (SS-159)", () 
   it("withholds flagged output of a feature with no text fallback (an image)", async () => {
     const flags = memoryFlagRecorder();
     const image = recordingFetch(() => new Response(new Uint8Array([1, 2, 3])));
-    const request = storyCoachRequest({
-      context: { ...storyCoachRequest().context, feature: "magic_polish" },
-      childInput: { kind: "drawing", assetId: "asset_test_1" },
-      readOutput: async (r) => ({ kind: "image", bytes: new Uint8Array(await r.arrayBuffer()), contentType: "image/png" }),
-    });
-    const client = createAiClient(baseDeps({ accessCheck: allowFull, moderator: flagging, flagRecorder: flags, fetch: image.fetch }));
+    const request = magicPolishTestRequest();
+    const client = createAiClient(baseDeps({ ...magicPolishTestDeps, accessCheck: allowFull, moderator: flagging, flagRecorder: flags, fetch: image.fetch }));
     await expect(client.run(request)).rejects.toMatchObject({ name: "AiOutputBlockedError", category: "personal_info" });
     expect(flags.entries).toHaveLength(1);
   });

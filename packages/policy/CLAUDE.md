@@ -6,7 +6,7 @@ The shared authorization layer: `can(actor, action, resource)`. D1 has no row-le
 
 | Path | What |
 |---|---|
-| `src/actors.ts` | Who is asking: `parent`, `child`, `admin`, `system` (a background job: the backup, SS-35, the retention sweep, SS-66, or the print renderer, SS-97). A co-author is a parent acting on another family's book they were invited to |
+| `src/actors.ts` | Who is asking: `parent`, `child`, `admin`, `system` (a background job: the backup, SS-35, the retention sweep, SS-66, the print renderer, SS-97, or the AI job runner, SS-83). A co-author is a parent acting on another family's book they were invited to |
 | `src/resources.ts` | What is acted on, with the attributes rules need (family and its current consents, book contributors, page credits...) |
 | `src/actions.ts` | Every action and the resource type it takes (`ActionResourceMap`) |
 | `src/relation.ts` | How an actor relates to a resource: `familyParent`, `familyChild`, `coAuthor`, `staff`, `system`, `outsider` |

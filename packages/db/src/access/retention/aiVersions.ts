@@ -1,17 +1,19 @@
-import { eq, sql } from "drizzle-orm";
-import { aiVersion, asset, family } from "../../schema";
+import { sql } from "drizzle-orm";
+import { aiVersion, asset, magicPolishRequest } from "../../schema";
 import { authorize } from "../authorize";
 import { notOnLegalHold } from "../childDeletion";
 import type { AccessContext } from "../context";
 import { loadFamilyScope } from "../loaders";
+import { dueMagicPolishRequest, magicPolishStaleAfterMs } from "../magicPolish";
 import type { MediaBucket } from "../media/context";
 import { purgeQueuedMedia, queueAssetMedia } from "../media/purge";
 import type { RetentionPurgeResult } from "./purge";
 import { cutoffs, nightlyLimit } from "./shared";
 
 // The `ai_versions` row of the retention schedule (SS-86): AI versions of a
-// page's picture, in D1 (`ai_version`, `asset`) and R2. The child's original
-// is never touched here.
+// page's picture, in D1 (`ai_version`, `asset`) and R2, and the Magic Polish
+// requests that made them (SS-83, `magic_polish_request`: IDs and a status
+// only). The child's original is never touched here.
 
 /**
  * SQL: the version is due for deletion. Its page or its original is gone
@@ -37,12 +39,12 @@ export async function purgeIdleAiVersions(ctx: AccessContext, bucket: MediaBucke
   const heldRow = await ctx.db.get<{ n: number } | undefined>(
     sql`SELECT count(*) AS n FROM ai_version JOIN family f ON f.id = ai_version.family_id WHERE ${due} AND f.legal_hold`,
   );
-  const families = await ctx.db
-    .selectDistinct({ familyId: aiVersion.familyId })
-    .from(aiVersion)
-    .innerJoin(family, eq(family.id, aiVersion.familyId))
-    .where(sql`${due} AND NOT ${family.legalHold}`)
-    .limit(nightlyLimit);
+  const requestsDue = dueMagicPolishRequest(cutoffs(now).aiVersionIdleBy, now - magicPolishStaleAfterMs);
+  const families = await ctx.db.all<{ familyId: string }>(sql`
+    SELECT family_id AS familyId FROM (
+      SELECT ai_version.family_id FROM ai_version WHERE ${due}
+      UNION SELECT magic_polish_request.family_id FROM magic_polish_request WHERE ${requestsDue}
+    ) d JOIN family f ON f.id = d.family_id WHERE NOT f.legal_hold LIMIT ${nightlyLimit}`);
   let deleted = 0;
   let filesPending = 0;
   for (const { familyId } of families) {
@@ -52,8 +54,16 @@ export async function purgeIdleAiVersions(ctx: AccessContext, bucket: MediaBucke
       AND ${notOnLegalHold(familyId)}
       AND NOT EXISTS (SELECT 1 FROM moderation_flag f WHERE f.asset_id = asset.id AND f.status = 'open')`;
     const requestId = crypto.randomUUID();
-    const [, removed] = await ctx.db.batch([queueAssetMedia(ctx.db, requestId, condition), ctx.db.delete(asset).where(condition).returning({ id: asset.id })]);
-    deleted += removed.length;
+    const [, removed, requests] = await ctx.db.batch([
+      queueAssetMedia(ctx.db, requestId, condition),
+      ctx.db.delete(asset).where(condition).returning({ id: asset.id }),
+      // SS-83: finished requests once their versions' period ends; never-finished ones after a day.
+      ctx.db
+        .delete(magicPolishRequest)
+        .where(sql`${magicPolishRequest.familyId} = ${familyId} AND ${requestsDue} AND ${notOnLegalHold(familyId)}`)
+        .returning({ id: magicPolishRequest.id }),
+    ]);
+    deleted += removed.length + requests.length;
     filesPending += await purgeQueuedMedia(ctx.db, bucket, requestId);
   }
   return { deleted, held: Number(heldRow?.n ?? 0), filesPending };

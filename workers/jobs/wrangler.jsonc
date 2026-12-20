@@ -198,6 +198,8 @@
         // client refuses every call.
         "AI_GATEWAY_ID": "storybook-studio-dev",
         "AI_ENABLED_PROVIDERS": "",
+        // Demo mode (SS-199): none in dev.
+        "AI_DEMO_PROVIDERS": "",
         "D1_DATABASE_ID": "b55af0f6-27d7-4f7f-a8f3-7fd0def514e3"
       },
       "triggers": {
@@ -337,6 +339,10 @@
         // client refuses every call.
         "AI_GATEWAY_ID": "storybook-studio-staging",
         "AI_ENABLED_PROVIDERS": "",
+        // Demo mode (SS-199, owner decision 2026-12-20): Magic Polish (SS-83)
+        // runs here, so OpenAI (gpt-image) and Azure AI Content Safety (moderation
+        // of its images) may be called unsigned, with synthetic data only.
+        "AI_DEMO_PROVIDERS": "openai,azure-content-safety",
         "D1_DATABASE_ID": "ef29a0da-2345-45dd-9eec-e07df5f99a34"
       },
       "triggers": {
@@ -476,6 +482,8 @@
         // client refuses every call.
         "AI_GATEWAY_ID": "storybook-studio-production",
         "AI_ENABLED_PROVIDERS": "",
+        // Always empty. Production never reads it (SS-199, packages/ai/src/config.ts).
+        "AI_DEMO_PROVIDERS": "",
         "D1_DATABASE_ID": "153a1e4b-3beb-4934-9703-3f85495fc332"
       },
       "triggers": {

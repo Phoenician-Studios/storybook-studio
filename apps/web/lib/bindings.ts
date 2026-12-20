@@ -34,6 +34,11 @@ export interface Bindings {
    */
   readonly printRenderQueue: QueueProducer | undefined;
   /**
+   * AI_JOBS_QUEUE (SS-33): the ai-jobs queue's producer, for Magic Polish
+   * requests (SS-83). Undefined where it isn't bound: then nothing is queued.
+   */
+  readonly aiJobsQueue: QueueProducer | undefined;
+  /**
    * IMAGES (SS-74): the Cloudflare Images binding, for the paper-drawing
    * clean-up. Undefined where it isn't bound: then photo upload is off.
    */
@@ -123,6 +128,7 @@ export async function getBindings(): Promise<Bindings> {
     safetyMetrics: isDataset(raw.SAFETY_METRICS) ? raw.SAFETY_METRICS : undefined,
     marketingMetrics: isDataset(raw.MARKETING_METRICS) ? raw.MARKETING_METRICS : undefined,
     printRenderQueue: isProducer(raw.PRINT_RENDER_QUEUE) ? raw.PRINT_RENDER_QUEUE : undefined,
+    aiJobsQueue: isProducer(raw.AI_JOBS_QUEUE) ? raw.AI_JOBS_QUEUE : undefined,
     images: isImages(raw.IMAGES) ? raw.IMAGES : undefined,
     appEnv: typeof raw.APP_ENV === "string" ? raw.APP_ENV : "local",
     authSettings: {

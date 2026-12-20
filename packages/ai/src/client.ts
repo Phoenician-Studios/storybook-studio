@@ -18,6 +18,9 @@ import { safeTextFallback } from "./moderation/fallbacks";
 import { isDemoProvider, isProviderAllowed, vendorTerms, type AiProviderId, type VendorTerms } from "./providers";
 import { withinRateLimits } from "./rateLimits";
 import { isRealTimeSynthesisPath, readAloudSsml } from "./readAloud/azure";
+import { magicPolishAdapterFor } from "./magicPolish/adapters";
+import { isAcceptedImage } from "./magicPolish/image";
+import type { MagicPolishForm } from "./magicPolish/provider";
 
 // The one AI client (SS-34). Every AI call in the product goes through
 // `AiClient.run`, on the server, and through AI Gateway. In order:
@@ -26,7 +29,9 @@ import { isRealTimeSynthesisPath, readAloudSsml } from "./readAloud/azure";
 //      provider path (never a URL). Read-back (SS-78) is the one call whose
 //      body isn't JSON: it must be exactly our SSML around the child's own
 //      words, on the real-time synthesis path, so the audio can only say
-//      the words the moderator checks (step 7);
+//      the words the moderator checks (step 7). Magic Polish (SS-83) is the
+//      one call with a multipart form: the child's drawing as the only file
+//      and its adapter's fixed fields (one of our prompts, never typed text);
 //   2. refuse if this Worker has no gateway config (local, or secrets unset);
 //   3. refuse a provider that isn't on the allowlist with signed terms;
 //   4. the access check (SS-82: consent and the child's AI level from D1),
@@ -45,6 +50,9 @@ import { isRealTimeSynthesisPath, readAloudSsml } from "./readAloud/azure";
 //
 // Nothing here logs content, prompts, outputs or IDs: only the feature,
 // provider, model, refusal reason or block category, and error class names.
+
+/** The gateway timeout for one Magic Polish image edit. */
+export const magicPolishTimeoutMs = 120_000;
 
 const opaqueId = z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/);
 
@@ -93,6 +101,12 @@ export interface AiRunRequest {
    * exactly `readAloudSsml(childInput.text)`; anything else is refused.
    */
   readonly rawBody?: { readonly contentType: "application/ssml+xml"; readonly text: string };
+  /**
+   * Magic Polish only (SS-83): the multipart form sent in place of the JSON
+   * body: the child's drawing and the provider adapter's fixed fields. Must
+   * be one its adapter built (`isOwnForm`); anything else is refused.
+   */
+  readonly form?: MagicPolishForm;
   /** Reads the provider's response into content. Supplied by the feature's adapter. */
   readonly readOutput: (response: Response) => Promise<AiOutputContent>;
 }
@@ -143,6 +157,9 @@ export function createAiClient(deps: AiClientDeps): AiClient {
   const doFetch = deps.fetch ?? fetch;
   const now = deps.now ?? (() => new Date());
   const timeoutMs = deps.timeoutMs ?? 30_000;
+  // An image edit often takes longer than a text answer (SS-83); it runs in a
+  // background job, never while a request waits.
+  const timeoutFor = (feature: string) => deps.timeoutMs ?? (feature === "magic_polish" ? magicPolishTimeoutMs : timeoutMs);
   const registry = deps.registry ?? vendorTerms;
 
   function refuse(feature: string, reason: AiRefusedError["reason"]): never {
@@ -157,7 +174,7 @@ export function createAiClient(deps: AiClientDeps): AiClient {
 
   return {
     async run(request) {
-      const { readOutput, ...fields } = request;
+      const { readOutput, form, ...fields } = request;
       const parsed = requestSchema.safeParse(fields);
       if (!parsed.success || typeof readOutput !== "function") refuse("unknown", "invalid_request");
       const { context, childInput, provider, model, path, body, rawBody } = parsed.data;
@@ -170,6 +187,25 @@ export function createAiClient(deps: AiClientDeps): AiClient {
           refuse(feature, "invalid_request");
         }
       } else if (rawBody !== undefined) {
+        refuse(feature, "invalid_request");
+      }
+      // Magic Polish works from the child's drawing only, with its adapter's
+      // fixed form: no prompt anyone typed, no other file, no JSON body.
+      if (feature === "magic_polish") {
+        const adapter = magicPolishAdapterFor(provider);
+        if (
+          form === undefined ||
+          adapter === null ||
+          childInput.kind !== "drawing" ||
+          path !== adapter.path ||
+          model !== adapter.model ||
+          Object.keys(body).length > 0 ||
+          !isWellFormedForm(form) ||
+          !adapter.isOwnForm(form, model)
+        ) {
+          refuse(feature, "invalid_request");
+        }
+      } else if (form !== undefined) {
         refuse(feature, "invalid_request");
       }
 
@@ -193,14 +229,15 @@ export function createAiClient(deps: AiClientDeps): AiClient {
         refuse(feature, "rate_limited");
       }
 
-      const gateway = buildGatewayRequest(config, providerId, path, feature, {}, rawBody?.contentType ?? "application/json");
+      const contentType = form !== undefined ? "multipart/form-data" : (rawBody?.contentType ?? "application/json");
+      const gateway = buildGatewayRequest(config, providerId, path, feature, {}, contentType);
       let content: AiOutputContent;
       try {
         const response = await doFetch(gateway.url, {
           method: "POST",
           headers: gateway.headers,
-          body: rawBody === undefined ? JSON.stringify(body) : rawBody.text,
-          signal: AbortSignal.timeout(timeoutMs),
+          body: form !== undefined ? formData(form) : rawBody === undefined ? JSON.stringify(body) : rawBody.text,
+          signal: AbortSignal.timeout(timeoutFor(feature)),
         });
         if (!response.ok) {
           log.log("error", "ai.call.failed", { feature, provider: providerId, status: response.status });
@@ -270,4 +307,26 @@ export function createAiClient(deps: AiClientDeps): AiClient {
       };
     },
   };
+}
+
+/** A form of plain string fields and one accepted image (bytes that are the type they claim, within the size limit). */
+function isWellFormedForm(form: unknown): form is MagicPolishForm {
+  if (typeof form !== "object" || form === null) return false;
+  const { fields, image } = form as { fields?: unknown; image?: unknown };
+  if (typeof fields !== "object" || fields === null || Array.isArray(fields)) return false;
+  if (Object.values(fields).some((v) => typeof v !== "string")) return false;
+  if (typeof image !== "object" || image === null) return false;
+  const { bytes, contentType } = image as { bytes?: unknown; contentType?: unknown };
+  return bytes instanceof Uint8Array && typeof contentType === "string" && isAcceptedImage(bytes, contentType);
+}
+
+const imageFileNames: Readonly<Record<string, string>> = { "image/png": "drawing.png", "image/jpeg": "drawing.jpg", "image/webp": "drawing.webp" };
+
+/** The multipart body: the fixed fields, then the drawing as the one file. No name or ID in the file name. */
+function formData(form: MagicPolishForm): FormData {
+  const data = new FormData();
+  for (const [name, value] of Object.entries(form.fields)) data.append(name, value);
+  const bytes = new Uint8Array(form.image.bytes);
+  data.append("image", new Blob([bytes], { type: form.image.contentType }), imageFileNames[form.image.contentType] ?? "drawing");
+  return data;
 }

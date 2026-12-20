@@ -226,6 +226,27 @@ export interface ActionResourceMap {
   "aiVersion.keepOriginal": PageResource;
   /** See the page's AI versions, their labels and which one is in the book (SS-86). Whoever may read the book. */
   "aiVersion.read": PageResource;
+  /**
+   * Ask for Magic Polish on the page's picture (SS-83): queue one request
+   * that starts from the child's own drawing (the page's current original).
+   * The same people as `aiVersion.save`, with VPC and the family's
+   * ai_features consent. The AI job re-checks everything when it runs.
+   */
+  "magicPolish.request": PageResource;
+  /**
+   * Run a queued Magic Polish request (SS-83): read the page's original,
+   * call the AI client, log AI use, record flags, store and moderate the AI
+   * versions. The AI job only, and only while the family has VPC and the
+   * ai_features consent.
+   */
+  "magicPolish.run": PageResource;
+  /**
+   * Close a queued Magic Polish request the AI job may not run (SS-83: the
+   * family withdrew consent, or the page changed), so the page can be asked
+   * again. Reads and processes no child data: it only marks the request
+   * failed, so it needs no consent. The AI job only.
+   */
+  "magicPolish.cancel": PageResource;
 
   /**
    * Open the book's live editing room (SS-121): a WebSocket to the book's
@@ -497,6 +518,9 @@ const actionList = {
   "aiVersion.choose": true,
   "aiVersion.keepOriginal": true,
   "aiVersion.read": true,
+  "magicPolish.request": true,
+  "magicPolish.run": true,
+  "magicPolish.cancel": true,
   "bookRoom.join": true,
   "bookRoom.edit": true,
   "bookRoom.purge": true,

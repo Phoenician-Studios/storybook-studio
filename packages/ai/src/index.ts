@@ -59,3 +59,4 @@ export * from "./parentWritingHelp";
 export * from "./speech";
 export * from "./readAloud";
 export * from "./wordHelper";
+export * from "./magicPolish";

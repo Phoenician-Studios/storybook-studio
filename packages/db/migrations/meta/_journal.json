@@ -253,6 +253,13 @@
       "when": 1797713243267,
       "tag": "0035_add_waitlist",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1797800679975,
+      "tag": "0036_add_magic_polish_request",
+      "breakpoints": true
     }
   ]
 }

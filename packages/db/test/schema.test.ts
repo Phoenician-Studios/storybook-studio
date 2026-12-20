@@ -41,6 +41,7 @@ const coreTables = [
   "voice_quota_window",
   "ai_use_log",
   "ai_version",
+  "magic_polish_request",
   "suggestion",
   "book_turn",
   "retention_warning",
