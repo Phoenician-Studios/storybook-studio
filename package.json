@@ -36,5 +36,11 @@
     "deploy:staging": "npm run deploy:staging --workspace workers/book-room && npm run deploy:staging --workspace apps/web && npm run deploy:staging --workspace workers/jobs",
     "deploy:production": "npm run deploy:production --workspace workers/book-room && npm run deploy:production --workspace apps/web && npm run deploy:production --workspace workers/jobs",
     "check:test-shards": "node scripts/check-test-shards.mjs"
+  },
+  "overrides": {
+    "terser": "^5.51.4",
+    "@esbuild-kit/core-utils": {
+      "esbuild": ">=0.25.0"
+    }
   }
 }
