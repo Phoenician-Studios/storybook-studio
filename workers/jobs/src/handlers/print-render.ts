@@ -71,7 +71,8 @@ async function renderPrintJob(job: PrintRenderJob, ctx: JobContext, renderer: (e
     const blocked = (error: unknown): boolean => {
       if (error instanceof PrintRenderBlockedError) {
         // An unchecked picture won't clear by itself: the parent's release check or staff must check it.
-        if (error.reason === "picture_unchecked") ctx.log.log("warn", "print.render.blocked", { ...fields, reason: error.reason, alert: true });
+        // Error level, because that is what Workers Issues alerts on (docs/observability.md).
+        if (error.reason === "picture_unchecked") ctx.log.log("error", "print.render.blocked", { ...fields, reason: error.reason, alert: true });
         else ctx.log.log("warn", "print.render.blocked", { ...fields, reason: error.reason });
         return true;
       }

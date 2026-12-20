@@ -257,7 +257,7 @@ describe("print-render handler (SS-97)", () => {
     await createPrintRenderHandler(() => renderer)(message(fam.printJobId), { env: flagsOn, log, attempt: 1 });
     expect(renderer.calls).toHaveLength(0);
     expect(await statusOf(fam.printJobId)).toBe("queued");
-    expect(log.entries.find((e) => e.event === "print.render.blocked")).toMatchObject({ level: "warn", fields: { reason: "picture_unchecked", alert: true } });
+    expect(log.entries.find((e) => e.event === "print.render.blocked")).toMatchObject({ level: "error", fields: { reason: "picture_unchecked", alert: true } });
     expect(asked).toContain("image-moderation");
 
     // The same job prints once its drawing passed moderation, asking the flag again before the store.
