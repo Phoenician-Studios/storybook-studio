@@ -201,12 +201,36 @@ describe("approveBook: the parent approval gate", () => {
       expect((await approvals())[0]?.metadata).toMatchObject({ product: hardcover, originalArt: true });
       await db.delete(auditLog).where(eq(auditLog.action, "book.approve"));
 
-      // Approving without it stores "no", and the choice alone isn't an edit: no new revision.
+      await db.delete(auditLog).where(eq(auditLog.action, "book.approve"));
+    });
+
+    // Regression (Codex review on PR #118): a book sent back to review without an edit (a staff
+    // decision) and approved again with the other choice kept its revision, so the parent's PDF,
+    // kept by revision, still showed the old choice.
+    it("moves the content revision on when the choice changes, and only then", async () => {
+      await aiOnPageOne(2625);
+      await submitBookForReview(as(actors.childA), ids.bookA);
+      const start = (await bookRow())?.revision ?? -1;
+      // The stored choice starts as "no": approving with "no" keeps the revision.
+      await approveBook(as(parentAPin), bucket, ids.bookA, hardcover);
+      expect((await bookRow())?.revision).toBe(start);
+
+      // Back to review with no edit, as a staff decision does it; approved again with the spread.
       await setStatus("review");
-      const { revision } = (await bookRow()) ?? { revision: -1 };
-      expect((await approveBook(as(parentAPin), bucket, ids.bookA, hardcover)).status).toBe("approved");
+      await approveBook(as(parentAPin), bucket, ids.bookA, hardcover, { originalArt: true });
+      expect(await spreadChoice()).toBe(true);
+      expect((await bookRow())?.revision).toBe(start + 1);
+      // The audit row names the revision the checks ran on.
+      expect((await approvals()).at(-1)?.metadata).toMatchObject({ contentRevision: start, originalArt: true });
+
+      // The same choice again keeps it; leaving it out moves it on again.
+      await setStatus("review");
+      await approveBook(as(parentAPin), bucket, ids.bookA, hardcover, { originalArt: true });
+      expect((await bookRow())?.revision).toBe(start + 1);
+      await setStatus("review");
+      await approveBook(as(parentAPin), bucket, ids.bookA, hardcover);
       expect(await spreadChoice()).toBe(false);
-      expect((await bookRow())?.revision).toBe(revision);
+      expect((await bookRow())?.revision).toBe(start + 2);
       await db.delete(auditLog).where(eq(auditLog.action, "book.approve"));
     });
 

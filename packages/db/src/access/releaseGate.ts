@@ -323,7 +323,15 @@ export async function approveBook(
   const [updated] = await ctx.db.batch([
     ctx.db
       .update(book)
-      .set({ status: "approved", originalArtSpread: originalArt, updatedAt: now })
+      .set({
+        status: "approved",
+        originalArtSpread: originalArt,
+        // A different "Original art" choice changes what the book prints, so
+        // the revision moves on with it: anything made for the old choice and
+        // kept by revision (the parent's PDF, SS-104) is stale (Codex, PR #118).
+        contentRevision: sql`CASE WHEN ${book.originalArtSpread} = ${originalArt ? 1 : 0} THEN ${book.contentRevision} ELSE ${book.contentRevision} + 1 END`,
+        updatedAt: now,
+      })
       .where(
         and(
           eq(book.id, bookId),
