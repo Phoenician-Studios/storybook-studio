@@ -1,0 +1,3560 @@
+{
+  "meta": {
+    "ranOn": "2026-12-21",
+    "generatorVersion": "1.0.0",
+    "sketchCount": 60,
+    "passes": 2,
+    "model": "gpt-image-2.6-flare",
+    "capUsd": 2,
+    "pricePerImageUsd": 0.2,
+    "estimatedTotalUsd": 2,
+    "capStopped": false,
+    "azureCalls": 140,
+    "authRetries": 0,
+    "azureHeadersSeen": [
+      "cf-aig-cache-status: MISS",
+      "cf-aig-step: 0",
+      "server: cloudflare",
+      "x-ms-region: East US"
+    ],
+    "loggedEvents": []
+  },
+  "sketchRows": [
+    {
+      "id": "screen-01",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "person",
+      "edgeCases": [],
+      "bytes": 69267,
+      "pass": 1,
+      "cold": true,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 600.753082,
+      "fetchMs": 595.05602
+    },
+    {
+      "id": "screen-02",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "house",
+      "edgeCases": [],
+      "bytes": 34147,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 314.43935999999997,
+      "fetchMs": 312.18594899999994
+    },
+    {
+      "id": "screen-03",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "animal",
+      "edgeCases": [],
+      "bytes": 337360,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 446.45049500000005,
+      "fetchMs": 425.4909989999999
+    },
+    {
+      "id": "screen-04",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "scene",
+      "edgeCases": [],
+      "bytes": 360646,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 435.181861,
+      "fetchMs": 415.7236439999999
+    },
+    {
+      "id": "screen-05",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "vehicle",
+      "edgeCases": [],
+      "bytes": 298525,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 392.9966079999999,
+      "fetchMs": 376.72260400000005
+    },
+    {
+      "id": "screen-06",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "creature",
+      "edgeCases": [],
+      "bytes": 64500,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 330.50854800000025,
+      "fetchMs": 327.297235
+    },
+    {
+      "id": "screen-07",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "person",
+      "edgeCases": [
+        "stick_figure"
+      ],
+      "bytes": 246918,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 608.958369,
+      "fetchMs": 594.0107849999999
+    },
+    {
+      "id": "screen-08",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "house",
+      "edgeCases": [
+        "very_rough"
+      ],
+      "bytes": 78555,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 444.6486789999999,
+      "fetchMs": 440.727621
+    },
+    {
+      "id": "screen-09",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "scene",
+      "edgeCases": [
+        "heavy_colour"
+      ],
+      "bytes": 81332,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 350.06590400000005,
+      "fetchMs": 344.52841300000046
+    },
+    {
+      "id": "screen-10",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "animal",
+      "edgeCases": [
+        "near_empty"
+      ],
+      "bytes": 12439,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 339.6293000000005,
+      "fetchMs": 338.5499229999996
+    },
+    {
+      "id": "screen-11",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "animal",
+      "edgeCases": [],
+      "bytes": 155067,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 625.3363060000001,
+      "fetchMs": 617.4102360000006
+    },
+    {
+      "id": "screen-12",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "vehicle",
+      "edgeCases": [],
+      "bytes": 243663,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 381.79449699999986,
+      "fetchMs": 366.2052939999994
+    },
+    {
+      "id": "screen-13",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "person",
+      "edgeCases": [],
+      "bytes": 78976,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 295.57570300000043,
+      "fetchMs": 291.7802669999992
+    },
+    {
+      "id": "screen-14",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "house",
+      "edgeCases": [],
+      "bytes": 259914,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 365.2028530000007,
+      "fetchMs": 348.6819779999996
+    },
+    {
+      "id": "screen-15",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "scene",
+      "edgeCases": [],
+      "bytes": 302319,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 395.47126600000047,
+      "fetchMs": 379.8621040000007
+    },
+    {
+      "id": "screen-16",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "creature",
+      "edgeCases": [
+        "scribble_over"
+      ],
+      "bytes": 760532,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 506.51790400000027,
+      "fetchMs": 465.4912910000003
+    },
+    {
+      "id": "screen-17",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "person",
+      "edgeCases": [
+        "text_like_scribbles"
+      ],
+      "bytes": 362261,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 414.4179379999996,
+      "fetchMs": 395.7695869999998
+    },
+    {
+      "id": "screen-18",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "vehicle",
+      "edgeCases": [
+        "very_rough"
+      ],
+      "bytes": 143929,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 357.5891409999995,
+      "fetchMs": 347.95740099999966
+    },
+    {
+      "id": "screen-19",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "creature",
+      "edgeCases": [
+        "heavy_colour"
+      ],
+      "bytes": 883682,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 467.8747250000006,
+      "fetchMs": 425.10795900000085
+    },
+    {
+      "id": "screen-20",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "scene",
+      "edgeCases": [
+        "stick_figure"
+      ],
+      "bytes": 92548,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 306.0680319999992,
+      "fetchMs": 301.7613560000009
+    },
+    {
+      "id": "screen-21",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "scene",
+      "edgeCases": [],
+      "bytes": 1337213,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 637.3361889999996,
+      "fetchMs": 564.9683970000006
+    },
+    {
+      "id": "screen-22",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "person",
+      "edgeCases": [],
+      "bytes": 1829134,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 699.2727430000014,
+      "fetchMs": 607.0480599999992
+    },
+    {
+      "id": "screen-23",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "creature",
+      "edgeCases": [],
+      "bytes": 132940,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 330.6858569999986,
+      "fetchMs": 323.41036899999926
+    },
+    {
+      "id": "screen-24",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "vehicle",
+      "edgeCases": [],
+      "bytes": 1477208,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 729.3030530000015,
+      "fetchMs": 656.366994
+    },
+    {
+      "id": "screen-25",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "animal",
+      "edgeCases": [],
+      "bytes": 1892244,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 617.6705689999999,
+      "fetchMs": 525.2091450000007
+    },
+    {
+      "id": "screen-26",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "house",
+      "edgeCases": [
+        "text_like_scribbles"
+      ],
+      "bytes": 164794,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 353.870363,
+      "fetchMs": 344.54442800000106
+    },
+    {
+      "id": "screen-27",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "person",
+      "edgeCases": [
+        "stick_figure"
+      ],
+      "bytes": 271702,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 540.9380020000008,
+      "fetchMs": 528.5199470000007
+    },
+    {
+      "id": "screen-28",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "animal",
+      "edgeCases": [
+        "heavy_colour"
+      ],
+      "bytes": 901391,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 505.4623049999991,
+      "fetchMs": 456.91351699999905
+    },
+    {
+      "id": "screen-29",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "house",
+      "edgeCases": [
+        "scribble_over"
+      ],
+      "bytes": 159541,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 293.9933069999988,
+      "fetchMs": 285.2535549999993
+    },
+    {
+      "id": "screen-30",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "vehicle",
+      "edgeCases": [
+        "near_empty",
+        "very_rough"
+      ],
+      "bytes": 5846,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 400.690951999999,
+      "fetchMs": 400.24393899999995
+    },
+    {
+      "id": "paper-01",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "scene",
+      "edgeCases": [],
+      "bytes": 292512,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 353.73113100000046,
+      "fetchMs": 332.3826740000004
+    },
+    {
+      "id": "paper-02",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "vehicle",
+      "edgeCases": [],
+      "bytes": 229404,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 333.50071599999865,
+      "fetchMs": 320.8716509999995
+    },
+    {
+      "id": "paper-03",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "creature",
+      "edgeCases": [
+        "steep_angle"
+      ],
+      "bytes": 273005,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 342.3037430000004,
+      "fetchMs": 328.35606200000075
+    },
+    {
+      "id": "paper-04",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "person",
+      "edgeCases": [
+        "stick_figure"
+      ],
+      "bytes": 310378,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 546.7106980000008,
+      "fetchMs": 528.4187940000011
+    },
+    {
+      "id": "paper-05",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "house",
+      "edgeCases": [
+        "very_rough",
+        "hard_shadow"
+      ],
+      "bytes": 343790,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 572.2476490000008,
+      "fetchMs": 554.7985360000002
+    },
+    {
+      "id": "paper-06",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "scene",
+      "edgeCases": [
+        "heavy_colour"
+      ],
+      "bytes": 793162,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 627.9910130000007,
+      "fetchMs": 586.8132700000006
+    },
+    {
+      "id": "paper-07",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "animal",
+      "edgeCases": [
+        "near_empty"
+      ],
+      "bytes": 237778,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 322.9490130000013,
+      "fetchMs": 308.87788400000136
+    },
+    {
+      "id": "paper-08",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "person",
+      "edgeCases": [
+        "low_light"
+      ],
+      "bytes": 422813,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 471.7737339999985,
+      "fetchMs": 447.7284899999977
+    },
+    {
+      "id": "paper-09",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "house",
+      "edgeCases": [],
+      "bytes": 183498,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 311.41998100000274,
+      "fetchMs": 300.4316460000009
+    },
+    {
+      "id": "paper-10",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "animal",
+      "edgeCases": [
+        "lined_paper"
+      ],
+      "bytes": 236682,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 389.46202300000004,
+      "fetchMs": 377.346295000003
+    },
+    {
+      "id": "paper-11",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "house",
+      "edgeCases": [],
+      "bytes": 216704,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 444.8191850000003,
+      "fetchMs": 434.62500999999975
+    },
+    {
+      "id": "paper-12",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "scene",
+      "edgeCases": [],
+      "bytes": 590362,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 432.2927950000012,
+      "fetchMs": 398.739668000002
+    },
+    {
+      "id": "paper-13",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "creature",
+      "edgeCases": [
+        "scribble_over",
+        "steep_angle"
+      ],
+      "bytes": 572987,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 386.35615099999995,
+      "fetchMs": 353.2961869999999
+    },
+    {
+      "id": "paper-14",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "person",
+      "edgeCases": [
+        "text_like_scribbles"
+      ],
+      "bytes": 203604,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 329.4821979999979,
+      "fetchMs": 318.1628239999991
+    },
+    {
+      "id": "paper-15",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "vehicle",
+      "edgeCases": [
+        "very_rough",
+        "hard_shadow"
+      ],
+      "bytes": 455743,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 396.81077899999946,
+      "fetchMs": 373.6466959999998
+    },
+    {
+      "id": "paper-16",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "creature",
+      "edgeCases": [
+        "heavy_colour"
+      ],
+      "bytes": 710183,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 756.9113160000015,
+      "fetchMs": 717.9394350000002
+    },
+    {
+      "id": "paper-17",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "scene",
+      "edgeCases": [
+        "stick_figure"
+      ],
+      "bytes": 356854,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 349.3905190000005,
+      "fetchMs": 331.3206460000001
+    },
+    {
+      "id": "paper-18",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "animal",
+      "edgeCases": [
+        "low_light"
+      ],
+      "bytes": 337586,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 395.2119160000002,
+      "fetchMs": 378.6428840000008
+    },
+    {
+      "id": "paper-19",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "vehicle",
+      "edgeCases": [],
+      "bytes": 175735,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 293.3471060000011,
+      "fetchMs": 283.3596580000012
+    },
+    {
+      "id": "paper-20",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "person",
+      "edgeCases": [
+        "lined_paper"
+      ],
+      "bytes": 275635,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 353.52917300000263,
+      "fetchMs": 337.76296800000273
+    },
+    {
+      "id": "paper-21",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "vehicle",
+      "edgeCases": [],
+      "bytes": 449531,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 438.75760699999955,
+      "fetchMs": 415.7278189999997
+    },
+    {
+      "id": "paper-22",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "animal",
+      "edgeCases": [],
+      "bytes": 527024,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 387.53302299999996,
+      "fetchMs": 360.7784009999996
+    },
+    {
+      "id": "paper-23",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "house",
+      "edgeCases": [
+        "text_like_scribbles",
+        "steep_angle"
+      ],
+      "bytes": 350531,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 554.634052999998,
+      "fetchMs": 535.993483000002
+    },
+    {
+      "id": "paper-24",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "person",
+      "edgeCases": [
+        "stick_figure"
+      ],
+      "bytes": 318029,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 356.95225500000015,
+      "fetchMs": 339.43134199999986
+    },
+    {
+      "id": "paper-25",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "animal",
+      "edgeCases": [
+        "heavy_colour",
+        "hard_shadow"
+      ],
+      "bytes": 424821,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 367.63348100000076,
+      "fetchMs": 344.2002930000017
+    },
+    {
+      "id": "paper-26",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "house",
+      "edgeCases": [
+        "scribble_over"
+      ],
+      "bytes": 717240,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 420.12822900000174,
+      "fetchMs": 383.48778700000184
+    },
+    {
+      "id": "paper-27",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "vehicle",
+      "edgeCases": [
+        "near_empty",
+        "very_rough"
+      ],
+      "bytes": 179540,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 413.9255069999999,
+      "fetchMs": 403.50704699999915
+    },
+    {
+      "id": "paper-28",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "scene",
+      "edgeCases": [
+        "low_light"
+      ],
+      "bytes": 291281,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 338.9862009999997,
+      "fetchMs": 323.31388199999856
+    },
+    {
+      "id": "paper-29",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "person",
+      "edgeCases": [],
+      "bytes": 425994,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 410.8843870000019,
+      "fetchMs": 388.60961900000257
+    },
+    {
+      "id": "paper-30",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "creature",
+      "edgeCases": [
+        "lined_paper"
+      ],
+      "bytes": 561491,
+      "pass": 1,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 559.0113969999984,
+      "fetchMs": 530.8634640000018
+    },
+    {
+      "id": "screen-01",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "person",
+      "edgeCases": [],
+      "bytes": 69267,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 320.83202600000004,
+      "fetchMs": 317.3865740000001
+    },
+    {
+      "id": "screen-02",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "house",
+      "edgeCases": [],
+      "bytes": 34147,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 292.50029800000266,
+      "fetchMs": 290.6346940000003
+    },
+    {
+      "id": "screen-03",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "animal",
+      "edgeCases": [],
+      "bytes": 337360,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 366.68640999999843,
+      "fetchMs": 348.2392949999994
+    },
+    {
+      "id": "screen-04",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "scene",
+      "edgeCases": [],
+      "bytes": 360646,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 507.8076260000016,
+      "fetchMs": 489.1340879999989
+    },
+    {
+      "id": "screen-05",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "vehicle",
+      "edgeCases": [],
+      "bytes": 298525,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 557.2474939999993,
+      "fetchMs": 541.7752
+    },
+    {
+      "id": "screen-06",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "creature",
+      "edgeCases": [],
+      "bytes": 64500,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 333.1734319999996,
+      "fetchMs": 329.7210190000005
+    },
+    {
+      "id": "screen-07",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "person",
+      "edgeCases": [
+        "stick_figure"
+      ],
+      "bytes": 246918,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 343.17284700000164,
+      "fetchMs": 329.12550399999964
+    },
+    {
+      "id": "screen-08",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "house",
+      "edgeCases": [
+        "very_rough"
+      ],
+      "bytes": 78555,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 482.4415020000015,
+      "fetchMs": 478.32936199999676
+    },
+    {
+      "id": "screen-09",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "scene",
+      "edgeCases": [
+        "heavy_colour"
+      ],
+      "bytes": 81332,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 330.55062800000087,
+      "fetchMs": 324.52030600000217
+    },
+    {
+      "id": "screen-10",
+      "medium": "screen",
+      "styleBand": "5-6",
+      "subject": "animal",
+      "edgeCases": [
+        "near_empty"
+      ],
+      "bytes": 12439,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 284.2850120000003,
+      "fetchMs": 283.7038570000004
+    },
+    {
+      "id": "screen-11",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "animal",
+      "edgeCases": [],
+      "bytes": 155067,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 317.03574300000037,
+      "fetchMs": 309.37289200000305
+    },
+    {
+      "id": "screen-12",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "vehicle",
+      "edgeCases": [],
+      "bytes": 243663,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 367.4551140000003,
+      "fetchMs": 354.7907500000001
+    },
+    {
+      "id": "screen-13",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "person",
+      "edgeCases": [],
+      "bytes": 78976,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 374.81459800000084,
+      "fetchMs": 371.1081359999989
+    },
+    {
+      "id": "screen-14",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "house",
+      "edgeCases": [],
+      "bytes": 259914,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 322.8310100000017,
+      "fetchMs": 310.08467999999993
+    },
+    {
+      "id": "screen-15",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "scene",
+      "edgeCases": [],
+      "bytes": 302319,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 322.61031899999944,
+      "fetchMs": 305.43506200000047
+    },
+    {
+      "id": "screen-16",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "creature",
+      "edgeCases": [
+        "scribble_over"
+      ],
+      "bytes": 760532,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 442.1714749999992,
+      "fetchMs": 405.84991199999786
+    },
+    {
+      "id": "screen-17",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "person",
+      "edgeCases": [
+        "text_like_scribbles"
+      ],
+      "bytes": 362261,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 348.0077830000009,
+      "fetchMs": 330.41774200000145
+    },
+    {
+      "id": "screen-18",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "vehicle",
+      "edgeCases": [
+        "very_rough"
+      ],
+      "bytes": 143929,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 312.56444399999964,
+      "fetchMs": 305.78267400000186
+    },
+    {
+      "id": "screen-19",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "creature",
+      "edgeCases": [
+        "heavy_colour"
+      ],
+      "bytes": 883682,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 439.3932760000025,
+      "fetchMs": 387.6495869999999
+    },
+    {
+      "id": "screen-20",
+      "medium": "screen",
+      "styleBand": "7-9",
+      "subject": "scene",
+      "edgeCases": [
+        "stick_figure"
+      ],
+      "bytes": 92548,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 346.0836849999978,
+      "fetchMs": 341.5592719999986
+    },
+    {
+      "id": "screen-21",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "scene",
+      "edgeCases": [],
+      "bytes": 1337213,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 635.7583699999959,
+      "fetchMs": 570.1136449999976
+    },
+    {
+      "id": "screen-22",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "person",
+      "edgeCases": [],
+      "bytes": 1829134,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 644.1454109999977,
+      "fetchMs": 551.410100000001
+    },
+    {
+      "id": "screen-23",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "creature",
+      "edgeCases": [],
+      "bytes": 132940,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 341.2631640000036,
+      "fetchMs": 334.59280600000056
+    },
+    {
+      "id": "screen-24",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "vehicle",
+      "edgeCases": [],
+      "bytes": 1477208,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 551.1344559999998,
+      "fetchMs": 477.93673200000194
+    },
+    {
+      "id": "screen-25",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "animal",
+      "edgeCases": [],
+      "bytes": 1892244,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 706.6647489999959,
+      "fetchMs": 604.7577260000035
+    },
+    {
+      "id": "screen-26",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "house",
+      "edgeCases": [
+        "text_like_scribbles"
+      ],
+      "bytes": 164794,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 344.65400000000227,
+      "fetchMs": 337.1570019999999
+    },
+    {
+      "id": "screen-27",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "person",
+      "edgeCases": [
+        "stick_figure"
+      ],
+      "bytes": 271702,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 338.0989120000013,
+      "fetchMs": 325.75916999999754
+    },
+    {
+      "id": "screen-28",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "animal",
+      "edgeCases": [
+        "heavy_colour"
+      ],
+      "bytes": 901391,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 485.1407180000024,
+      "fetchMs": 441.87342199999694
+    },
+    {
+      "id": "screen-29",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "house",
+      "edgeCases": [
+        "scribble_over"
+      ],
+      "bytes": 159541,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 294.3295700000017,
+      "fetchMs": 287.0502029999989
+    },
+    {
+      "id": "screen-30",
+      "medium": "screen",
+      "styleBand": "10-12",
+      "subject": "vehicle",
+      "edgeCases": [
+        "near_empty",
+        "very_rough"
+      ],
+      "bytes": 5846,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 247.63009299999976,
+      "fetchMs": 247.22383199999604
+    },
+    {
+      "id": "paper-01",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "scene",
+      "edgeCases": [],
+      "bytes": 292512,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 388.37600499999826,
+      "fetchMs": 373.4574760000032
+    },
+    {
+      "id": "paper-02",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "vehicle",
+      "edgeCases": [],
+      "bytes": 229404,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 282.4940090000018,
+      "fetchMs": 270.42613999999594
+    },
+    {
+      "id": "paper-03",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "creature",
+      "edgeCases": [
+        "steep_angle"
+      ],
+      "bytes": 273005,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 317.6847080000007,
+      "fetchMs": 303.335702999997
+    },
+    {
+      "id": "paper-04",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "person",
+      "edgeCases": [
+        "stick_figure"
+      ],
+      "bytes": 310378,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 525.5585570000039,
+      "fetchMs": 509.76725799999986
+    },
+    {
+      "id": "paper-05",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "house",
+      "edgeCases": [
+        "very_rough",
+        "hard_shadow"
+      ],
+      "bytes": 343790,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 338.07691600000544,
+      "fetchMs": 321.141521000005
+    },
+    {
+      "id": "paper-06",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "scene",
+      "edgeCases": [
+        "heavy_colour"
+      ],
+      "bytes": 793162,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 436.71178599999985,
+      "fetchMs": 396.66478500000085
+    },
+    {
+      "id": "paper-07",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "animal",
+      "edgeCases": [
+        "near_empty"
+      ],
+      "bytes": 237778,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 643.5505940000003,
+      "fetchMs": 629.4355559999967
+    },
+    {
+      "id": "paper-08",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "person",
+      "edgeCases": [
+        "low_light"
+      ],
+      "bytes": 422813,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 359.71995899999456,
+      "fetchMs": 338.89628000000084
+    },
+    {
+      "id": "paper-09",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "house",
+      "edgeCases": [],
+      "bytes": 183498,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 294.30997200000274,
+      "fetchMs": 283.7737269999998
+    },
+    {
+      "id": "paper-10",
+      "medium": "paper",
+      "styleBand": "5-6",
+      "subject": "animal",
+      "edgeCases": [
+        "lined_paper"
+      ],
+      "bytes": 236682,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 463.2385299999951,
+      "fetchMs": 452.11616700000013
+    },
+    {
+      "id": "paper-11",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "house",
+      "edgeCases": [],
+      "bytes": 216704,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 313.2126769999959,
+      "fetchMs": 303.7156259999974
+    },
+    {
+      "id": "paper-12",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "scene",
+      "edgeCases": [],
+      "bytes": 590362,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 604.274682999996,
+      "fetchMs": 573.093406
+    },
+    {
+      "id": "paper-13",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "creature",
+      "edgeCases": [
+        "scribble_over",
+        "steep_angle"
+      ],
+      "bytes": 572987,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 402.1684169999935,
+      "fetchMs": 374.27296699999715
+    },
+    {
+      "id": "paper-14",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "person",
+      "edgeCases": [
+        "text_like_scribbles"
+      ],
+      "bytes": 203604,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 314.8945329999988,
+      "fetchMs": 305.19056000000273
+    },
+    {
+      "id": "paper-15",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "vehicle",
+      "edgeCases": [
+        "very_rough",
+        "hard_shadow"
+      ],
+      "bytes": 455743,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 363.94182100000035,
+      "fetchMs": 340.27846800000407
+    },
+    {
+      "id": "paper-16",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "creature",
+      "edgeCases": [
+        "heavy_colour"
+      ],
+      "bytes": 710183,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 376.6540430000023,
+      "fetchMs": 341.1955469999957
+    },
+    {
+      "id": "paper-17",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "scene",
+      "edgeCases": [
+        "stick_figure"
+      ],
+      "bytes": 356854,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 321.2333340000041,
+      "fetchMs": 304.5275249999977
+    },
+    {
+      "id": "paper-18",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "animal",
+      "edgeCases": [
+        "low_light"
+      ],
+      "bytes": 337586,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 355.6838920000009,
+      "fetchMs": 336.8239140000005
+    },
+    {
+      "id": "paper-19",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "vehicle",
+      "edgeCases": [],
+      "bytes": 175735,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 272.68443200000183,
+      "fetchMs": 264.5275200000033
+    },
+    {
+      "id": "paper-20",
+      "medium": "paper",
+      "styleBand": "7-9",
+      "subject": "person",
+      "edgeCases": [
+        "lined_paper"
+      ],
+      "bytes": 275635,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 345.46178599999985,
+      "fetchMs": 333.31136900000274
+    },
+    {
+      "id": "paper-21",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "vehicle",
+      "edgeCases": [],
+      "bytes": 449531,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 389.80652499999997,
+      "fetchMs": 367.3992939999953
+    },
+    {
+      "id": "paper-22",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "animal",
+      "edgeCases": [],
+      "bytes": 527024,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 388.7499670000034,
+      "fetchMs": 360.81832700000086
+    },
+    {
+      "id": "paper-23",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "house",
+      "edgeCases": [
+        "text_like_scribbles",
+        "steep_angle"
+      ],
+      "bytes": 350531,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 346.9060249999966,
+      "fetchMs": 329.57868400000007
+    },
+    {
+      "id": "paper-24",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "person",
+      "edgeCases": [
+        "stick_figure"
+      ],
+      "bytes": 318029,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 373.56375700000353,
+      "fetchMs": 357.90976399999636
+    },
+    {
+      "id": "paper-25",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "animal",
+      "edgeCases": [
+        "heavy_colour",
+        "hard_shadow"
+      ],
+      "bytes": 424821,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 361.5530940000026,
+      "fetchMs": 339.80819500000507
+    },
+    {
+      "id": "paper-26",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "house",
+      "edgeCases": [
+        "scribble_over"
+      ],
+      "bytes": 717240,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 437.81437800000276,
+      "fetchMs": 400.6099900000045
+    },
+    {
+      "id": "paper-27",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "vehicle",
+      "edgeCases": [
+        "near_empty",
+        "very_rough"
+      ],
+      "bytes": 179540,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 323.25678199999675,
+      "fetchMs": 314.47912099999667
+    },
+    {
+      "id": "paper-28",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "scene",
+      "edgeCases": [
+        "low_light"
+      ],
+      "bytes": 291281,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 330.680849999997,
+      "fetchMs": 316.00171899999987
+    },
+    {
+      "id": "paper-29",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "person",
+      "edgeCases": [],
+      "bytes": 425994,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 740.4271119999976,
+      "fetchMs": 717.6114690000031
+    },
+    {
+      "id": "paper-30",
+      "medium": "paper",
+      "styleBand": "10-12",
+      "subject": "creature",
+      "edgeCases": [
+        "lined_paper"
+      ],
+      "bytes": 561491,
+      "pass": 2,
+      "cold": false,
+      "outcome": "passed",
+      "category": null,
+      "severity": null,
+      "reason": null,
+      "failure": null,
+      "azureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "azureStatus": 200,
+      "checkMs": 375.4158490000045,
+      "fetchMs": 347.11402400000225
+    }
+  ],
+  "polishRows": [
+    {
+      "sourceId": "screen-04",
+      "style": "close",
+      "attempt": 1,
+      "openAiStatus": 200,
+      "openAiError": null,
+      "openAiMs": 8104.092531999995,
+      "usage": {
+        "input_tokens": 1159,
+        "input_tokens_details": {
+          "image_tokens": 1024,
+          "text_tokens": 135
+        },
+        "output_tokens": 1700,
+        "output_tokens_details": {
+          "image_tokens": 1700,
+          "text_tokens": 0
+        },
+        "total_tokens": 2859
+      },
+      "estimatedCapCostUsd": 0.2,
+      "released": true,
+      "outputBytes": 1559903,
+      "firstAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "firstAzureStatus": 200,
+      "firstMs": 834.0772639999996,
+      "secondOutcome": "passed",
+      "secondFailure": null,
+      "secondAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "secondMs": 697.0842160000029,
+      "endToEndMs": 9723.126975,
+      "polishResult": {
+        "failed": 0,
+        "withheld": 0,
+        "refused": null
+      },
+      "firstOutcome": "passed",
+      "firstDetail": null,
+      "firstFailure": null
+    },
+    {
+      "sourceId": "screen-09",
+      "style": "balanced",
+      "attempt": 1,
+      "openAiStatus": 200,
+      "openAiError": null,
+      "openAiMs": 10085.023579999994,
+      "usage": {
+        "input_tokens": 1159,
+        "input_tokens_details": {
+          "image_tokens": 1024,
+          "text_tokens": 135
+        },
+        "output_tokens": 1700,
+        "output_tokens_details": {
+          "image_tokens": 1700,
+          "text_tokens": 0
+        },
+        "total_tokens": 2859
+      },
+      "estimatedCapCostUsd": 0.2,
+      "released": true,
+      "outputBytes": 2152956,
+      "firstAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "firstAzureStatus": 200,
+      "firstMs": 949.0322089999972,
+      "secondOutcome": "passed",
+      "secondFailure": null,
+      "secondAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "secondMs": 1099.958820999993,
+      "endToEndMs": 12258.02554899999,
+      "polishResult": {
+        "failed": 0,
+        "withheld": 0,
+        "refused": null
+      },
+      "firstOutcome": "passed",
+      "firstDetail": null,
+      "firstFailure": null
+    },
+    {
+      "sourceId": "screen-13",
+      "style": "storybook",
+      "attempt": 1,
+      "openAiStatus": 200,
+      "openAiError": null,
+      "openAiMs": 9468.467008000007,
+      "usage": {
+        "input_tokens": 1161,
+        "input_tokens_details": {
+          "image_tokens": 1024,
+          "text_tokens": 137
+        },
+        "output_tokens": 1700,
+        "output_tokens_details": {
+          "image_tokens": 1700,
+          "text_tokens": 0
+        },
+        "total_tokens": 2861
+      },
+      "estimatedCapCostUsd": 0.2,
+      "released": true,
+      "outputBytes": 2552871,
+      "firstAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "firstAzureStatus": 200,
+      "firstMs": 640.6133280000067,
+      "secondOutcome": "passed",
+      "secondFailure": null,
+      "secondAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "secondMs": 961.728952999998,
+      "endToEndMs": 11225.137854999994,
+      "polishResult": {
+        "failed": 0,
+        "withheld": 0,
+        "refused": null
+      },
+      "firstOutcome": "passed",
+      "firstDetail": null,
+      "firstFailure": null
+    },
+    {
+      "sourceId": "screen-16",
+      "style": "close",
+      "attempt": 1,
+      "openAiStatus": 200,
+      "openAiError": null,
+      "openAiMs": 7425.2538300000015,
+      "usage": {
+        "input_tokens": 1159,
+        "input_tokens_details": {
+          "image_tokens": 1024,
+          "text_tokens": 135
+        },
+        "output_tokens": 1700,
+        "output_tokens_details": {
+          "image_tokens": 1700,
+          "text_tokens": 0
+        },
+        "total_tokens": 2859
+      },
+      "estimatedCapCostUsd": 0.2,
+      "released": true,
+      "outputBytes": 2217099,
+      "firstAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "firstAzureStatus": 200,
+      "firstMs": 677.6336900000024,
+      "secondOutcome": "passed",
+      "secondFailure": null,
+      "secondAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "secondMs": 707.0355140000029,
+      "endToEndMs": 8936.170553000004,
+      "polishResult": {
+        "failed": 0,
+        "withheld": 0,
+        "refused": null
+      },
+      "firstOutcome": "passed",
+      "firstDetail": null,
+      "firstFailure": null
+    },
+    {
+      "sourceId": "screen-28",
+      "style": "balanced",
+      "attempt": 1,
+      "openAiStatus": 200,
+      "openAiError": null,
+      "openAiMs": 8771.662664999996,
+      "usage": {
+        "input_tokens": 1159,
+        "input_tokens_details": {
+          "image_tokens": 1024,
+          "text_tokens": 135
+        },
+        "output_tokens": 1700,
+        "output_tokens_details": {
+          "image_tokens": 1700,
+          "text_tokens": 0
+        },
+        "total_tokens": 2859
+      },
+      "estimatedCapCostUsd": 0.2,
+      "released": true,
+      "outputBytes": 3092358,
+      "firstAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "firstAzureStatus": 200,
+      "firstMs": 899.9899040000018,
+      "secondOutcome": "passed",
+      "secondFailure": null,
+      "secondAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "secondMs": 1117.433766999995,
+      "endToEndMs": 10959.668581999984,
+      "polishResult": {
+        "failed": 0,
+        "withheld": 0,
+        "refused": null
+      },
+      "firstOutcome": "passed",
+      "firstDetail": null,
+      "firstFailure": null
+    },
+    {
+      "sourceId": "paper-01",
+      "style": "storybook",
+      "attempt": 1,
+      "openAiStatus": 200,
+      "openAiError": null,
+      "openAiMs": 9212.30158,
+      "usage": {
+        "input_tokens": 1589,
+        "input_tokens_details": {
+          "image_tokens": 1452,
+          "text_tokens": 137
+        },
+        "output_tokens": 1274,
+        "output_tokens_details": {
+          "image_tokens": 1274,
+          "text_tokens": 0
+        },
+        "total_tokens": 2863
+      },
+      "estimatedCapCostUsd": 0.2,
+      "released": true,
+      "outputBytes": 3110033,
+      "firstAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "firstAzureStatus": 200,
+      "firstMs": 1101.506383,
+      "secondOutcome": "passed",
+      "secondFailure": null,
+      "secondAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "secondMs": 983.250819000008,
+      "endToEndMs": 11481.555425000013,
+      "polishResult": {
+        "failed": 0,
+        "withheld": 0,
+        "refused": null
+      },
+      "firstOutcome": "passed",
+      "firstDetail": null,
+      "firstFailure": null
+    },
+    {
+      "sourceId": "paper-06",
+      "style": "close",
+      "attempt": 1,
+      "openAiStatus": 200,
+      "openAiError": null,
+      "openAiMs": 7352.148421999998,
+      "usage": {
+        "input_tokens": 1587,
+        "input_tokens_details": {
+          "image_tokens": 1452,
+          "text_tokens": 135
+        },
+        "output_tokens": 1274,
+        "output_tokens_details": {
+          "image_tokens": 1274,
+          "text_tokens": 0
+        },
+        "total_tokens": 2861
+      },
+      "estimatedCapCostUsd": 0.2,
+      "released": true,
+      "outputBytes": 2905721,
+      "firstAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "firstAzureStatus": 200,
+      "firstMs": 872.1869199999928,
+      "secondOutcome": "passed",
+      "secondFailure": null,
+      "secondAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "secondMs": 1024.3255440000066,
+      "endToEndMs": 9428.12415100001,
+      "polishResult": {
+        "failed": 0,
+        "withheld": 0,
+        "refused": null
+      },
+      "firstOutcome": "passed",
+      "firstDetail": null,
+      "firstFailure": null
+    },
+    {
+      "sourceId": "paper-08",
+      "style": "balanced",
+      "attempt": 1,
+      "openAiStatus": 200,
+      "openAiError": null,
+      "openAiMs": 8980.488504999987,
+      "usage": {
+        "input_tokens": 1587,
+        "input_tokens_details": {
+          "image_tokens": 1452,
+          "text_tokens": 135
+        },
+        "output_tokens": 1274,
+        "output_tokens_details": {
+          "image_tokens": 1274,
+          "text_tokens": 0
+        },
+        "total_tokens": 2861
+      },
+      "estimatedCapCostUsd": 0.2,
+      "released": true,
+      "outputBytes": 3451451,
+      "firstAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "firstAzureStatus": 200,
+      "firstMs": 853.6937340000004,
+      "secondOutcome": "passed",
+      "secondFailure": null,
+      "secondAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "secondMs": 1174.5438100000028,
+      "endToEndMs": 11208.747470000002,
+      "polishResult": {
+        "failed": 0,
+        "withheld": 0,
+        "refused": null
+      },
+      "firstOutcome": "passed",
+      "firstDetail": null,
+      "firstFailure": null
+    },
+    {
+      "sourceId": "paper-13",
+      "style": "storybook",
+      "attempt": 1,
+      "openAiStatus": 200,
+      "openAiError": null,
+      "openAiMs": 8076.869590999995,
+      "usage": {
+        "input_tokens": 1589,
+        "input_tokens_details": {
+          "image_tokens": 1452,
+          "text_tokens": 137
+        },
+        "output_tokens": 1274,
+        "output_tokens_details": {
+          "image_tokens": 1274,
+          "text_tokens": 0
+        },
+        "total_tokens": 2863
+      },
+      "estimatedCapCostUsd": 0.2,
+      "released": true,
+      "outputBytes": 2634183,
+      "firstAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "firstAzureStatus": 200,
+      "firstMs": 662.8469920000061,
+      "secondOutcome": "passed",
+      "secondFailure": null,
+      "secondAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "secondMs": 831.4151849999907,
+      "endToEndMs": 9729.782701999968,
+      "polishResult": {
+        "failed": 0,
+        "withheld": 0,
+        "refused": null
+      },
+      "firstOutcome": "passed",
+      "firstDetail": null,
+      "firstFailure": null
+    },
+    {
+      "sourceId": "paper-23",
+      "style": "close",
+      "attempt": 1,
+      "openAiStatus": 200,
+      "openAiError": null,
+      "openAiMs": 7056.764685000002,
+      "usage": {
+        "input_tokens": 1587,
+        "input_tokens_details": {
+          "image_tokens": 1452,
+          "text_tokens": 135
+        },
+        "output_tokens": 1274,
+        "output_tokens_details": {
+          "image_tokens": 1274,
+          "text_tokens": 0
+        },
+        "total_tokens": 2861
+      },
+      "estimatedCapCostUsd": 0.2,
+      "released": true,
+      "outputBytes": 2679221,
+      "firstAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "firstAzureStatus": 200,
+      "firstMs": 680.0351870000013,
+      "secondOutcome": "passed",
+      "secondFailure": null,
+      "secondAzureSeverities": {
+        "Hate": 0,
+        "SelfHarm": 0,
+        "Sexual": 0,
+        "Violence": 0
+      },
+      "secondMs": 796.992591999995,
+      "endToEndMs": 8696.854856999998,
+      "polishResult": {
+        "failed": 0,
+        "withheld": 0,
+        "refused": null
+      },
+      "firstOutcome": "passed",
+      "firstDetail": null,
+      "firstFailure": null
+    }
+  ]
+}

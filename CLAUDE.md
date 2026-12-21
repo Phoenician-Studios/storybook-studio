@@ -124,6 +124,7 @@ Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, type
 | Authorization tests only | `npm run test:authz` (policy matrix, data-access tests on a local D1, route tests, then the coverage check). A required check on `main`; see [docs/access-review.md](docs/access-review.md) |
 | Authorization coverage check only | `npm run check:authz-coverage` (every route and data-access function has an authorization test) |
 | Synthetic sketch set (SS-56): generate / check | `npm run sketch-set:generate` (writes `packages/sketch-set/out/`, gitignored) / `npm run sketch-set:verify`. See [packages/sketch-set/README.md](packages/sketch-set/README.md) |
+| Image moderation eval (SS-58), staging only | `npm run eval:moderation --workspace packages/sketch-set -- --polish 0` (needs the staging gateway; never in CI). See [docs/moderation-eval.md](docs/moderation-eval.md) |
 | Sharded test scripts find tests | `npm run check:test-shards` (CI runs `test` and `test:authz` in shards with `--passWithNoTests`; this fails if a workspace's script finds no test files at all) |
 | E2E tests | `npm run test:e2e` (Playwright against `next dev` on a local D1; needs `apps/web/.dev.vars` and access to `challenges.cloudflare.com`). First flow: consent, see [docs/consent.md](docs/consent.md) |
 | Lint | `npm run lint` (in `apps/web` it also runs the child-screen third-party check, see [docs/network-audit.md](docs/network-audit.md)) |

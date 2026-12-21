@@ -100,6 +100,10 @@ Nothing new is stored: no copy of the image, no vendor response, no score. Logs 
 - **Checkout** (SS-98, not built yet). Checkout must call `checkBookForRelease` with `releasePictureOptions(...)` before it creates an order or a print job, so a book with an unchecked picture is refused at checkout, with its pictures checked first, instead of reaching the print job's hold above.
 - **A flag service outage.** The flags package treats a flag it can't evaluate as off (its fail-safe rule). For image moderation, off means canvas drawings go through unchecked, as in option A while moderation is off. Held and blocked images never do.
 
+## Evaluation (SS-58)
+
+The eval on the synthetic sketch set and on real Magic Polish outputs (staging, 2026-12-21) found no false holds and a check time of 375 ms at p50 and 644 ms at p95. See [moderation-eval.md](moderation-eval.md). True-positive recall was not tested there.
+
 ## Not in scope
 
 Matching against known child abuse image lists and NCMEC reporting (SS-108). Azure AI Content Safety does no hash matching. A blurred-by-default review viewer (SS-108's position for classifier hits) is SS-108's too.
