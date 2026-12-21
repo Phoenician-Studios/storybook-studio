@@ -1,8 +1,8 @@
 import type { Actor } from "@storybook-studio/policy";
-import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { eq, inArray } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AccessDeniedError, getCover, updateCoverText, type AccessContext, type Database } from "../../src/access";
-import { auditLog, book, cover } from "../../src/schema";
+import { aiVersion, asset, auditLog, book, cover, page } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, ids, revoke, seed } from "./seed";
 
@@ -46,7 +46,47 @@ beforeEach(async () => {
 describe("getCover", () => {
   it("shows the book's title and empty fields before the cover is saved, with the pages' layouts in order and the default theme", async () => {
     const view = await getCover(as(actors.childA), ids.bookA);
-    expect(view).toEqual({ bookId: ids.bookA, title: "Synthetic Book A", bookTitle: "Synthetic Book A", backBlurb: null, dedication: null, pageLayouts: ["picture_top", "picture_top"], themeId: "night_sky" });
+    expect(view).toEqual({ bookId: ids.bookA, title: "Synthetic Book A", bookTitle: "Synthetic Book A", backBlurb: null, dedication: null, pageLayouts: ["picture_top", "picture_top"], originalArtCount: 0, themeId: "night_sky" });
+  });
+
+  // SS-201: the cover designer plans the spine with the "Original art" spread (SS-131) when the
+  // book prints with it, counting the pages print would put in it. Only a count comes back.
+  describe("the Original art spread's size", () => {
+    async function aiVersionOnChildPage(): Promise<void> {
+      await db.insert(asset).values([
+        { id: "cover-d-child", familyId: ids.famA, bookId: ids.bookA, kind: "drawing", status: "ready", r2Key: "media/cover-d-child", contentType: "image/png" },
+        { id: "cover-d-ai", familyId: ids.famA, bookId: ids.bookA, kind: "drawing", status: "ready", r2Key: "media/cover-d-ai", contentType: "image/png" },
+      ]);
+      await db.update(page).set({ drawingAssetId: "cover-d-child" }).where(eq(page.id, ids.childPage));
+      const t = new Date();
+      await db.insert(aiVersion).values({ familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, slot: "drawing", assetId: "cover-d-ai", sourceAssetId: "cover-d-child", feature: "magic_polish", provider: "synthetic", model: "synthetic-model", generatedAt: t, chosenAt: t, idleSince: t });
+    }
+
+    afterEach(async () => {
+      await db.delete(aiVersion);
+      await db.update(page).set({ drawingAssetId: null, layout: "picture_top" }).where(eq(page.bookId, ids.bookA));
+      await db.delete(asset).where(inArray(asset.id, ["cover-d-child", "cover-d-ai"]));
+      await db.update(book).set({ originalArtSpread: false }).where(eq(book.id, ids.bookA));
+    });
+
+    it("counts each page that prints an AI version when the grown-up chose the spread, and nothing else", async () => {
+      await aiVersionOnChildPage();
+      expect((await getCover(as(actors.childA), ids.bookA)).originalArtCount).toBe(0);
+      await db.update(book).set({ originalArtSpread: true }).where(eq(book.id, ids.bookA));
+      const view = await getCover(as(actors.childA), ids.bookA);
+      expect(view.originalArtCount).toBe(1);
+      expect(JSON.stringify(view)).not.toContain("media/cover-d-");
+      // A words-only page prints no picture, so print leaves its original out of the spread too.
+      await db.update(page).set({ layout: "text_only" }).where(eq(page.id, ids.childPage));
+      expect((await getCover(as(actors.parentA), ids.bookA)).originalArtCount).toBe(0);
+    });
+
+    it("counts nothing for a page that shows the child's own drawing", async () => {
+      await aiVersionOnChildPage();
+      await db.update(aiVersion).set({ chosenAt: null });
+      await db.update(book).set({ originalArtSpread: true }).where(eq(book.id, ids.bookA));
+      expect((await getCover(as(actors.parentA), ids.bookA)).originalArtCount).toBe(0);
+    });
   });
 
   it("returns the saved words exactly as written, to the child and the parent", async () => {

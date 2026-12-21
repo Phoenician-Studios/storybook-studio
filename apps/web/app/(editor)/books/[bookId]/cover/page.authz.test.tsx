@@ -42,7 +42,7 @@ const { default: Page } = await import("./page");
 const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } as const;
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
 const params = (bookId: string) => Promise.resolve({ bookId });
-const view = { bookId: "book-a", title: "Pip and the Synthetic Night", bookTitle: "Pip and the Synthetic Night", backBlurb: "A made-up blurb.", dedication: "For Testgran", pageLayouts: ["picture_top", "spread"], themeId: "meadow" };
+const view = { bookId: "book-a", title: "Pip and the Synthetic Night", bookTitle: "Pip and the Synthetic Night", backBlurb: "A made-up blurb.", dedication: "For Testgran", pageLayouts: ["picture_top", "spread"], originalArtCount: 0, themeId: "meadow" };
 
 beforeEach(() => {
   for (const fn of [currentChild, currentParent, getCover, getBookCredits]) fn.mockReset();
