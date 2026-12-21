@@ -91,7 +91,7 @@ beforeEach(async () => {
   await db.update(childProfile).set({ nickname: "Kid S" }).where(eq(childProfile.id, ids.siblingA));
   await db.update(page).set({ illustratorContributorId: null }).where(eq(page.bookId, ids.bookA));
   await db.delete(contributor).where(and(eq(contributor.bookId, ids.bookA), eq(contributor.childProfileId, ids.siblingA)));
-  await db.update(book).set({ status: "draft", title: "Synthetic Book A", reviewHold: null }).where(eq(book.id, ids.bookA));
+  await db.update(book).set({ status: "draft", title: "Synthetic Book A", reviewHold: null, originalArtSpread: false }).where(eq(book.id, ids.bookA));
 });
 
 describe("submitBookForReview", () => {
@@ -180,6 +180,52 @@ describe("approveBook: the parent approval gate", () => {
     await db.update(page).set({ drawingAssetId: "sharp" }).where(eq(page.id, ids.childPage));
     expect((await approveBook(as(parentAPin), bucket, ids.bookA, hardcover)).status).toBe("approved");
     await db.delete(auditLog).where(eq(auditLog.action, "book.approve"));
+  });
+
+  describe("the Original art spread (SS-131)", () => {
+    const spreadChoice = async () => (await db.select({ on: book.originalArtSpread }).from(book).where(eq(book.id, ids.bookA)))[0]?.on;
+    // Page 1 prints a chosen AI version; its kept original goes in the spread.
+    async function aiOnPageOne(originalPx: number): Promise<void> {
+      await picture("orig", originalPx, originalPx);
+      await picture("ai", 4096, 4096);
+      await db.update(page).set({ drawingAssetId: "orig" }).where(eq(page.id, ids.childPage));
+      const t = new Date();
+      await db.insert(aiVersion).values({ familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, slot: "drawing", assetId: "ai", sourceAssetId: "orig", feature: "magic_polish", provider: "synthetic", model: "synthetic-model", generatedAt: t, chosenAt: t, idleSince: t });
+    }
+
+    it("stores the grown-up's choice with the approval, and audits it with IDs only", async () => {
+      await aiOnPageOne(2625);
+      await submitBookForReview(as(actors.childA), ids.bookA);
+      expect((await approveBook(as(parentAPin), bucket, ids.bookA, hardcover, { originalArt: true })).status).toBe("approved");
+      expect(await spreadChoice()).toBe(true);
+      expect((await approvals())[0]?.metadata).toMatchObject({ product: hardcover, originalArt: true });
+      await db.delete(auditLog).where(eq(auditLog.action, "book.approve"));
+
+      // Approving without it stores "no", and the choice alone isn't an edit: no new revision.
+      await setStatus("review");
+      const { revision } = (await bookRow()) ?? { revision: -1 };
+      expect((await approveBook(as(parentAPin), bucket, ids.bookA, hardcover)).status).toBe("approved");
+      expect(await spreadChoice()).toBe(false);
+      expect((await bookRow())?.revision).toBe(revision);
+      await db.delete(auditLog).where(eq(auditLog.action, "book.approve"));
+    });
+
+    it("checks the originals only when the spread is chosen", async () => {
+      // 120 px is far too small for its place in the spread, but without the spread it never prints.
+      await aiOnPageOne(120);
+      await submitBookForReview(as(actors.childA), ids.bookA);
+      const error = await approveBook(as(parentAPin), bucket, ids.bookA, hardcover, { originalArt: true }).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(error).toBeInstanceOf(BookNotPrintReadyError);
+      expect((error as BookNotPrintReadyError).result.issues).toContainEqual(expect.objectContaining({ code: "very_low_resolution", page: 1, part: "original_art" }));
+      expect(await status()).toBe("review");
+      expect(await spreadChoice()).toBe(false);
+
+      expect((await approveBook(as(parentAPin), bucket, ids.bookA, hardcover)).status).toBe("approved");
+      await db.delete(auditLog).where(eq(auditLog.action, "book.approve"));
+    });
   });
 
   it("refuses when the book changes while the gate checks it", async () => {

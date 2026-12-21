@@ -117,6 +117,24 @@ describe("getBookPreflight", () => {
     }
   });
 
+  it("with the Original art spread, checks the kept original of each page that prints an AI version (SS-131)", async () => {
+    await picture("d-1", pngHeader(2625, 2625));
+    // Page 2's kept original is tiny; the AI version it prints is full size.
+    await picture("d-orig", pngHeader(120, 120));
+    await picture("d-ai", pngHeader(4096, 4096));
+    await db.update(page).set({ drawingAssetId: "d-1" }).where(eq(page.id, ids.childPage));
+    await db.update(page).set({ drawingAssetId: "d-orig" }).where(eq(page.id, ids.coAuthorPage));
+    const t = new Date();
+    await db.insert(aiVersion).values({ familyId: ids.famA, bookId: ids.bookA, pageId: ids.coAuthorPage, slot: "drawing", assetId: "d-ai", sourceAssetId: "d-orig", feature: "magic_polish", provider: "synthetic", model: "synthetic-model", generatedAt: t, chosenAt: t, idleSince: t });
+
+    const without = await getBookPreflight(as(actors.parentA), bucket, ids.bookA, hardcover);
+    expect(without.result.issues).toEqual([]);
+    const withArt = await getBookPreflight(as(actors.parentA), bucket, ids.bookA, hardcover, { originalArt: true });
+    // Only page 2 has an original in the spread; page 1 shows its own drawing.
+    expect(withArt.result.issues).toEqual([expect.objectContaining({ check: "picture_resolution", code: "very_low_resolution", severity: "blocking", page: 2, part: "original_art" })]);
+    expect(withArt.result.approvable).toBe(false);
+  });
+
   it("refuses an unknown format", async () => {
     await expect(getBookPreflight(as(actors.parentA), bucket, ids.bookA, "poster" as never)).rejects.toBeInstanceOf(InvalidInputError);
   });

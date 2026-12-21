@@ -1,8 +1,9 @@
-import { pageGeometry, planInterior, printSpecs } from "@storybook-studio/book-layout";
+import { pageGeometry, planInterior, printSpecs, spineWidthIn } from "@storybook-studio/book-layout";
 import type { PrintRenderInput } from "@storybook-studio/db/access";
 import { PDFDict, PDFDocument, PDFName, StandardFonts } from "pdf-lib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildPrintDocuments, escapeHtml, PrintLayoutError, printAiLabel } from "../src/print/html";
+import { buildScreenDocument } from "../src/print/screen";
 import { blockingLayoutIssues } from "../src/print/layoutChecks";
 import { preflight } from "../src/print/preflight";
 import { createFakeRenderer, pageCountOf } from "./print-fakes";
@@ -31,6 +32,7 @@ function input(over: Partial<PrintRenderInput> = {}): PrintRenderInput {
     illustrators: [{ kind: "child", nickname: "Kid Synth", ageBand: "5-8" }],
     finishedOn: new Date("2026-12-01T00:00:00.000Z"),
     usedAiHelpers: true,
+    originalArt: [],
     ...over,
   };
 }
@@ -155,6 +157,49 @@ describe("print documents from the layout module", () => {
     expect(() => buildPrintDocuments(input({ authors: [] }))).toThrow(PrintLayoutError);
     expect(() => buildPrintDocuments(input({ pages: Array.from({ length: 24 }, () => ({ layout: "spread" as const, text: "", picture: null, aiPicture: false })) }))).toThrow(PrintLayoutError);
     expect(() => buildPrintDocuments(input(), printSpecs.hardcover_8_5x8_5)).toThrow(PrintLayoutError);
+  });
+});
+
+describe("the Original art spread (SS-131)", () => {
+  // Page 2 prints an AI version; its kept original goes in the spread.
+  const withArt = () => input({ originalArt: [{ page: 2, picture: png }] });
+
+  it("prints it after the story and before the keepsake pages, on facing pages, as the plan says", () => {
+    const docs = buildPrintDocuments(withArt());
+    const plan = planInterior(withArt().pages, printSpecs.softcover_8x8, { originalArt: 1 });
+    expect(docs.interior.pageCount).toBe(plan.pages.length);
+    const kinds = [...docs.interior.html.matchAll(/<section class="page[^"]*" data-kind="([a-z_]+)"/g)].map((m) => m[1]);
+    // The story fills pages 1 to 4 (page 2 is a two-page spread). Page 5 is a
+    // right-hand page, so a blank comes first and the spread opens on pages 6 and 7.
+    expect(kinds.slice(0, 8)).toEqual(["story", "story", "story", "story", "blank", "original_art", "original_art", "keepsake"]);
+    // The cover's spine is as thick as the whole interior, spread included.
+    expect(docs.cover.spineWidthIn).toBe(spineWidthIn(printSpecs.softcover_8x8, plan.pages.length));
+  });
+
+  it("shows each kept original fitted whole, captioned with its page, under the heading, with no AI label", () => {
+    const { html } = buildPrintDocuments(withArt()).interior;
+    const spread = html.slice(html.indexOf('data-kind="original_art"'), html.indexOf('data-kind="keepsake"'));
+    expect(spread).toContain("Original art");
+    expect(spread).toContain("The pictures as they were first drawn.");
+    expect(spread.split("data-original-art").length - 1).toBe(1);
+    expect(spread).toContain('<img class="art-pic"');
+    expect(spread).toContain(">Page 2<");
+    expect(spread).not.toContain("data-ai-label");
+  });
+
+  it("prints nothing extra when the grown-up didn't choose it", () => {
+    expect(buildPrintDocuments(input()).interior.html).not.toContain("original_art");
+  });
+
+  it("is in the parent's screen PDF too, without the press's blanks", () => {
+    const doc = buildScreenDocument(withArt());
+    expect(doc.html.split('data-kind="original_art"').length - 1).toBe(2);
+    expect(doc.html).not.toContain('data-kind="blank"');
+    expect(doc.pageCount).toBe(buildScreenDocument(input()).pageCount + 2);
+  });
+
+  it("refuses an unknown image type in the spread, like any other picture", () => {
+    expect(() => buildPrintDocuments(input({ originalArt: [{ page: 2, picture: { bytes: new Uint8Array([1]), contentType: "image/svg+xml" } }] }))).toThrow(PrintLayoutError);
   });
 });
 
@@ -356,6 +401,12 @@ describe("print checks on what is about to print (SS-95)", () => {
     expect(blockingLayoutIssues(input({ pages: [{ layout: "text_only", text: "x", picture: null, aiPicture: false }], cover: { ...input().cover, frontImage: sized(300, 300) } }), spec)).toEqual([
       "very_low_resolution",
     ]);
+  });
+
+  it("checks the Original art spread's drawings too (SS-131), each at its size in the spread", () => {
+    const pages = [{ layout: "picture_top" as const, text: "x", picture: sized(2475, 2475), aiPicture: true }];
+    expect(blockingLayoutIssues(input({ pages, originalArt: [{ page: 1, picture: sized(2475, 2475) }] }), spec)).toEqual([]);
+    expect(blockingLayoutIssues(input({ pages, originalArt: [{ page: 1, picture: sized(100, 100) }] }), spec)).toEqual(["very_low_resolution"]);
   });
 
   it("doesn't block on warnings: a softer picture or an empty page", () => {

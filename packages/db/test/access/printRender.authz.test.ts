@@ -137,7 +137,7 @@ beforeEach(async () => {
   await db.delete(asset);
   await db.delete(mediaDeletion);
   await db.update(family).set({ legalHold: false });
-  await db.update(book).set({ status: "approved", reviewHold: null });
+  await db.update(book).set({ status: "approved", reviewHold: null, originalArtSpread: false });
   await db.insert(printJob).values([
     { id: jobA, orderItemId: "item-a", vendor: "interim" },
     { id: jobB, orderItemId: "item-b", vendor: "interim" },
@@ -207,6 +207,37 @@ describe("startPrintRender", () => {
     if (start.kind !== "render") throw new Error("expected a render");
     expect(start.input.pages[0]?.aiPicture).toBe(true);
     expect(start.input.usedAiHelpers).toBe(true);
+  });
+
+  describe("the Original art spread (SS-131)", () => {
+    const aiBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9, 9, 9]);
+    // Page 1 prints a chosen AI version of the child's drawing; page 2 has no picture.
+    async function aiOnPageOne(): Promise<void> {
+      await drawing("d-child");
+      const aiKey = `media/${crypto.randomUUID()}`;
+      await db.insert(asset).values({ id: "d-ai", familyId: ids.famA, bookId: ids.bookA, kind: "drawing", status: "ready", r2Key: aiKey, contentType: "image/png" });
+      await bucket.put(aiKey, aiBytes.slice().buffer, { httpMetadata: { contentType: "image/png" }, onlyIf: { etagDoesNotMatch: "*" } });
+      await db.update(page).set({ drawingAssetId: "d-child" }).where(eq(page.id, ids.childPage));
+      const t = new Date();
+      await db.insert(aiVersion).values({ familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, slot: "drawing", assetId: "d-ai", sourceAssetId: "d-child", feature: "magic_polish", provider: "synthetic", model: "synthetic-model", generatedAt: t, chosenAt: t, idleSince: t });
+    }
+
+    it("loads each AI page's kept original, with its page number, when the grown-up chose the spread", async () => {
+      await aiOnPageOne();
+      await db.update(book).set({ status: "approved", originalArtSpread: true }).where(eq(book.id, ids.bookA));
+      const start = await startPrintRender(as(printer), bucket, jobA);
+      if (start.kind !== "render") throw new Error("expected a render");
+      expect(start.input.pages[0]?.picture?.bytes).toEqual(aiBytes);
+      expect(start.input.originalArt).toEqual([{ page: 1, picture: { bytes: png, contentType: "image/png" } }]);
+    });
+
+    it("loads nothing for it when the grown-up didn't choose it", async () => {
+      await aiOnPageOne();
+      await approveAsIs();
+      const start = await startPrintRender(as(printer), bucket, jobA);
+      if (start.kind !== "render") throw new Error("expected a render");
+      expect(start.input.originalArt).toEqual([]);
+    });
   });
 
   // Regression (Codex review on PR #57): the print credit claimed AI polishing after "Keep my drawing",

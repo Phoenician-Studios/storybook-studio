@@ -1,5 +1,6 @@
 import { contains, type Box } from "./box";
 import { isInSafeArea, type LayoutId } from "./layouts";
+import { originalArtPageLayout } from "./originalArt";
 import { planInterior } from "./printPlan";
 import { coverGeometry, type PrintSpec } from "./printSpec";
 
@@ -10,7 +11,7 @@ import { coverGeometry, type PrintSpec } from "./printSpec";
  * ones. Four checks:
  * - `page_count`: the printed pages (planInterior) fit the format;
  * - `picture_resolution`: every picture is at least the spec's DPI at the size
- *   it is placed;
+ *   it is placed, the drawings in the "Original art" spread (SS-131) included;
  * - `text_edge`: the page's words sit inside the safe area, and are printed at all;
  * - `empty_pages`: no story page is left with neither words nor a picture.
  *
@@ -81,9 +82,18 @@ export interface PreflightStoryPage {
   readonly picture: PreflightPicture | null;
 }
 
+/** A drawing in the "Original art" spread (SS-131): the original of a story page that prints an AI version. */
+export interface PreflightOriginalArt {
+  /** The story page it belongs to (1-based). */
+  readonly page: number;
+  readonly size: PreflightPicture["size"];
+}
+
 export interface PreflightInput {
   /** Story pages in print order. */
   readonly pages: readonly PreflightStoryPage[];
+  /** The "Original art" spread's drawings, in order (SS-131). Empty or absent: the book has no spread. */
+  readonly originalArt?: readonly PreflightOriginalArt[];
   /** The front cover picture, if there is one. Always `fit` to the front of the sheet. */
   readonly coverPicture?: { readonly size: PreflightPicture["size"] } | null;
 }
@@ -94,6 +104,8 @@ export interface PreflightIssue {
   readonly severity: PreflightSeverity;
   /** The story page (1-based, as the editor numbers it), "cover", or null for the whole book. */
   readonly page: number | "cover" | null;
+  /** Set when the issue is about that page's original drawing in the "Original art" spread (SS-131), not the page itself. */
+  readonly part?: "original_art";
   /** The picture's resolution at its placed size, rounded down, for the resolution codes that have one. */
   readonly dpi?: number;
 }
@@ -113,24 +125,44 @@ export function placedDpi(size: { readonly widthPx: number; readonly heightPx: n
   return Math.min(size.widthPx / box.width, size.heightPx / box.height);
 }
 
+/** Pixels per inch a picture gets when it is fitted whole inside `box` (the original art spread): the looser direction sets the scale. */
+export function containedDpi(size: { readonly widthPx: number; readonly heightPx: number }, box: Box): number {
+  return Math.max(size.widthPx / box.width, size.heightPx / box.height);
+}
+
 /** Half a pixel per inch of slack: sizes are whole pixels, rounded from inches. */
 const DPI_SLACK = 0.5;
 
-function issue(code: PreflightIssueCode, page: PreflightIssue["page"], dpi?: number): PreflightIssue {
-  return { check: checkOf[code], code, severity: severities[code], page, ...(dpi === undefined ? {} : { dpi: Math.floor(dpi + 1e-9) }) };
+function issue(code: PreflightIssueCode, page: PreflightIssue["page"], dpi?: number, part?: PreflightIssue["part"]): PreflightIssue {
+  return {
+    check: checkOf[code],
+    code,
+    severity: severities[code],
+    page,
+    ...(part === undefined ? {} : { part }),
+    ...(dpi === undefined ? {} : { dpi: Math.floor(dpi + 1e-9) }),
+  };
 }
 
-function resolutionIssue(size: PreflightPicture["size"], box: Box, spec: PrintSpec, page: PreflightIssue["page"]): PreflightIssue | null {
-  if (size === null) return issue("unknown_resolution", page);
-  const dpi = placedDpi(size, box);
+function resolutionIssue(
+  size: PreflightPicture["size"],
+  box: Box,
+  spec: PrintSpec,
+  page: PreflightIssue["page"],
+  fit: "cover" | "contain" = "cover",
+  part?: PreflightIssue["part"],
+): PreflightIssue | null {
+  if (size === null) return issue("unknown_resolution", page, undefined, part);
+  const dpi = fit === "contain" ? containedDpi(size, box) : placedDpi(size, box);
   if (dpi + DPI_SLACK >= spec.dpi) return null;
-  return issue(dpi + DPI_SLACK >= BLOCKING_DPI ? "low_resolution" : "very_low_resolution", page, dpi);
+  return issue(dpi + DPI_SLACK >= BLOCKING_DPI ? "low_resolution" : "very_low_resolution", page, dpi, part);
 }
 
 /** Run every check on a book laid out for `spec`. */
 export function preflightBook(input: PreflightInput, spec: PrintSpec): PreflightResult {
   const issues: PreflightIssue[] = [];
-  const plan = planInterior(input.pages, spec);
+  const originalArt = input.originalArt ?? [];
+  const plan = planInterior(input.pages, spec, { originalArt: originalArt.length });
   if (!plan.fits) issues.push(issue("too_many_pages", null));
 
   input.pages.forEach((p, i) => {
@@ -154,6 +186,19 @@ export function preflightBook(input: PreflightInput, spec: PrintSpec): Preflight
     const printsWords = words && g.text !== undefined;
     if (!printsWords && picture === null) issues.push(issue("empty_page", number));
   });
+
+  // The original art spread (SS-131): each drawing fitted whole into its grid cell, as print places it.
+  for (const planned of plan.pages) {
+    if (planned.kind !== "original_art") continue;
+    const layout = originalArtPageLayout(spec, planned.side, planned.items.length);
+    planned.items.forEach((item, j) => {
+      const drawing = originalArt[item];
+      const cell = layout.cells[j];
+      if (!drawing || !cell) return;
+      const found = resolutionIssue(drawing.size, cell.picture, spec, drawing.page, "contain", "original_art");
+      if (found) issues.push(found);
+    });
+  }
 
   if (input.coverPicture) {
     const c = coverGeometry(spec, plan.pages.length);

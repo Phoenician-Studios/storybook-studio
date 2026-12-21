@@ -71,6 +71,14 @@ export const book = sqliteTable(
      * `review`. `approveBook` approves only the revision it checked.
      */
     contentRevision: integer("content_revision").notNull().default(0),
+    /**
+     * Whether the printed book ends with the "Original art" spread (SS-131):
+     * the child's own drawing for each page that prints an AI version. The
+     * grown-up chooses it when approving, so only `approveBook` writes it, in
+     * the approving UPDATE: it always says what the approved book prints, and
+     * the content-revision triggers needn't watch it.
+     */
+    originalArtSpread: integer("original_art_spread", { mode: "boolean" }).notNull().default(false),
     lastEditedAt: timestamp("last_edited_at")
       .notNull()
       .$defaultFn(() => new Date()),

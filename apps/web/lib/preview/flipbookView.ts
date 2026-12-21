@@ -51,6 +51,8 @@ export async function loadFlipbookView(access: AccessContext, media: MediaContex
     if (p.kind === "blank") return { number, kind: "blank" };
     // The keepsake pages need the book's credits (SS-92) and its finished date (SS-96): shown as waiting until then.
     if (p.kind === "keepsake") return { number, kind: "keepsake", keepsake: p.keepsake, content: null };
+    // The preview plans without the "Original art" spread (SS-131), so there is none to show yet.
+    if (p.kind === "original_art") throw new Error("The plan has an Original art page the preview didn't ask for");
     const page = pages[p.storyIndex];
     if (!page) throw new Error("The plan names a story page the book doesn't have");
     const shown = aiByPage.get(page.id)?.picture;

@@ -327,9 +327,10 @@ export {
   type CoverView,
 } from "./cover";
 export { defaultThemeId, setBookTheme, type BookThemeView } from "./bookTheme";
-export { getBookPreflight, type BookPreflightView } from "./bookPreflight";
+export { getBookPreflight, type BookPreflightOptions, type BookPreflightView } from "./bookPreflight";
 export {
   approveBook,
+  type ApproveBookOptions,
   BookChangedError,
   BookNeedsReviewError,
   BookNotPrintReadyError,
@@ -427,6 +428,7 @@ export {
   startPrintRender,
   type PrintAuthor,
   type PrintBookContent,
+  type PrintOriginalArt,
   type PrintImage,
   type PrintPictureRule,
   type PrintRenderBlockReason,

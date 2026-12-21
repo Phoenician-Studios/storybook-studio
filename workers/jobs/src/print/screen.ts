@@ -11,7 +11,7 @@ import {
   type PrintSpec,
 } from "@storybook-studio/book-layout";
 import type { PrintBookContent } from "@storybook-studio/db/access";
-import { coverPieces, htmlDocument, inches, keepsakeBox, PrintLayoutError, storyCanvas, styles, themeOf } from "./html";
+import { coverPieces, htmlDocument, inches, keepsakeBox, originalArtBox, PrintLayoutError, storyCanvas, styles, themeOf } from "./html";
 
 // The parent's screen PDF of a book (SS-104; product plan §5 Digital). Built
 // from the same pieces as the print files (./html.ts, packages/book-layout),
@@ -22,8 +22,8 @@ import { coverPieces, htmlDocument, inches, keepsakeBox, PrintLayoutError, story
 // - the cover is two pages, the front first and the back last, not one
 //   sheet with a spine;
 // - the press's padding pages (blank pages to fill a signature) are left out;
-// - the AI labels, the credits and the keepsake pages stay exactly as in
-//   print (CLAUDE.md: label all AI output).
+// - the AI labels, the credits, the "Original art" spread (SS-131) and the
+//   keepsake pages stay exactly as in print (CLAUDE.md: label all AI output).
 //
 // Self-contained like the print files: pictures and fonts inline, nothing
 // fetched, the words escaped.
@@ -54,7 +54,7 @@ export function buildScreenDocument(input: PrintBookContent, spec: PrintSpec = p
   assertSpecMatchesLayout(spec);
   if (input.authors.length === 0) throw new PrintLayoutError("authors");
   const theme = themeOf(input.themeKey);
-  const plan = planInterior(input.pages, spec);
+  const plan = planInterior(input.pages, spec, { originalArt: input.originalArt.length });
   if (!plan.fits) throw new PrintLayoutError("too_many_pages");
 
   const authors: Author[] = input.authors.map((a) =>
@@ -80,6 +80,7 @@ export function buildScreenDocument(input: PrintBookContent, spec: PrintSpec = p
   pages.push(trimmedPage("cover-front", c.frontTrimBox.x, c.frontTrimBox.y, sheet.width, sheet.height, cover.background + cover.frontImage + cover.title + cover.byline));
   for (const p of plan.pages) {
     if (p.kind === "story") pages.push(trimmedPage("story", b, b, interior.widthIn, interior.heightIn, storyCanvas(p, input)));
+    else if (p.kind === "original_art") pages.push(trimmedPage("original_art", b, b, interior.widthIn, interior.heightIn, originalArtBox(p, input, spec)));
     else if (p.kind === "keepsake") pages.push(trimmedPage("keepsake", b, b, interior.widthIn, interior.heightIn, keepsakeBox(keepsakes[p.keepsake], spec, theme), "keepsake"));
     // "blank": the press's padding; a screen copy leaves it out.
   }

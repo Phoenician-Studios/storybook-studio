@@ -23,6 +23,23 @@ export interface ShownPicture {
   readonly ai: boolean;
 }
 
+/** A drawing in the "Original art" spread (SS-131). */
+export interface OriginalArtDrawing {
+  /** The story page it belongs to (1-based, in print order). */
+  readonly page: number;
+  readonly key: string;
+  readonly contentType: string | null;
+}
+
+/**
+ * The "Original art" spread's drawings (SS-131): the child's own drawing (the
+ * kept original) for each page that shows an AI version, in page order.
+ * `shown` is `shownPictures` for the same pages.
+ */
+export function originalArtDrawings(pages: readonly PageDrawingRef[], shown: readonly (ShownPicture | null)[]): OriginalArtDrawing[] {
+  return pages.flatMap((p, i) => (shown[i]?.ai === true && p.drawingKey !== null ? [{ page: i + 1, key: p.drawingKey, contentType: p.drawingType }] : []));
+}
+
 /** One entry per page, in the same order: what it shows, or null. */
 export async function shownPictures(db: Database, pages: readonly PageDrawingRef[]): Promise<(ShownPicture | null)[]> {
   const pageIds = pages.map((p) => p.id);

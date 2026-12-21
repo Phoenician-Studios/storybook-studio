@@ -72,7 +72,19 @@ export {
   SPINE_TEXT_MIN_IN,
   spineTextFits,
 } from "./printSpec";
-export { type PlannedPage, type InteriorPlan, planInterior } from "./printPlan";
+export { type PlannedPage, type InteriorPlan, type InteriorOptions, planInterior } from "./printPlan";
+export {
+  ORIGINAL_ART_TEXT,
+  ORIGINAL_ART_HEADING_BLOCK_IN,
+  ORIGINAL_ART_GAP_IN,
+  ORIGINAL_ART_CAPTION_IN,
+  ORIGINAL_ART_CAPTION_GAP_IN,
+  originalArtCaption,
+  originalArtPageLayout,
+  splitOriginalArt,
+  type OriginalArtCell,
+  type OriginalArtPageLayout,
+} from "./originalArt";
 export { backCoverText, COVER_TYPE, coverBylineBox, coverTitleBox } from "./coverText";
 export { type PixelSize, IMAGE_HEADER_BYTES, imagePixelSize } from "./imageSize";
 export {
@@ -85,9 +97,11 @@ export {
   type PreflightPicture,
   type PreflightStoryPage,
   type PreflightInput,
+  type PreflightOriginalArt,
   type PreflightIssue,
   type PreflightResult,
   placedDpi,
+  containedDpi,
   preflightBook,
 } from "./preflight";
 export { type PreflightAudience, formatNames, preflightMessage, preflightPassedMessage } from "./preflightMessages";

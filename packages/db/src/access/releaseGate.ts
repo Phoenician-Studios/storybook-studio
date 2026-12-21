@@ -288,12 +288,20 @@ export async function submitBookForReview(ctx: AccessContext, bookId: string): P
  * changes nothing. The format is the one the parent looked at; checkout runs
  * the print checks again for the format ordered.
  */
+export interface ApproveBookOptions extends ReleasePictureOptions {
+  /**
+   * The grown-up's choice of the "Original art" spread (SS-131), stored with
+   * the approval: the print checks run on the book as printed with it.
+   */
+  readonly originalArt?: boolean;
+}
+
 export async function approveBook(
   ctx: AccessContext,
   bucket: MediaBucket,
   bookId: string,
   product: PrintProduct,
-  options: ReleasePictureOptions = {},
+  options: ApproveBookOptions = {},
 ): Promise<BookView> {
   const resource = await authorizeRelease(ctx, bookId, "book.approve");
   // The revision is read before anything is checked, so an edit that lands
@@ -304,17 +312,18 @@ export async function approveBook(
   if (before.status !== "review") throw new InvalidInputError("status");
   const check = await scanForRelease(ctx, resource, bookId, "book.approve", options);
   if (!check.cleared) throw new BookNeedsReviewError(check);
-  const preflight = await getBookPreflight(ctx, bucket, bookId, product);
+  const originalArt = options.originalArt === true;
+  const preflight = await getBookPreflight(ctx, bucket, bookId, product, { originalArt });
   if (!preflight.result.approvable) throw new BookNotPrintReadyError(preflight.result);
 
   const actor = ctx.actor;
   if (actor.kind !== "parent") throw new Error("authorize() let a non-parent approve");
   const now = new Date();
-  const metadata = { product, contentRevision: before.revision };
+  const metadata = { product, contentRevision: before.revision, originalArt };
   const [updated] = await ctx.db.batch([
     ctx.db
       .update(book)
-      .set({ status: "approved", updatedAt: now })
+      .set({ status: "approved", originalArtSpread: originalArt, updatedAt: now })
       .where(
         and(
           eq(book.id, bookId),
