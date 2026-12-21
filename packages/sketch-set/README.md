@@ -74,6 +74,10 @@ No file carries metadata: the PNGs have only IHDR, IDAT and IEND chunks, and the
 
 `npm test` checks the counts and coverage (at least 50 pictures, both media, every age, band, subject and edge case), that the committed manifest matches the catalog, that six sample pictures render identically twice and match their `pixelSha256`, the PNG and JPEG files, and that nothing deployed imports this package. `npm run sketch-set:verify` checks all 60.
 
+## Image moderation eval (SS-58)
+
+`eval/` holds the image moderation eval: `moderation-eval.ts` runs the production moderation path (and, optionally, a capped number of real Magic Polish edits) on this set through the staging gateway, and `stats.ts` holds its statistics (Wilson intervals, nearest-rank percentiles, the spend cap), tested in `test/evalStats.test.ts`. The results are in `eval/results/` (no images, keys or IDs), and the report is [docs/moderation-eval.md](../../docs/moderation-eval.md), which also says how to re-run it. Polished outputs are kept in memory only and never written to disk.
+
 ## Limits
 
 These are pictures of how children tend to draw, made by rules; they are not children's drawings. They cover the shapes, colours, textures and capture problems Magic Polish will meet, but a model's scores on them say nothing certain about real drawings. Whether to also test on real, consented drawings later is a product and legal decision (see the PR for SS-56), not part of this set.

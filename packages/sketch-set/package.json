@@ -12,9 +12,13 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "generate": "tsx scripts/generate.ts",
-    "verify": "tsx scripts/generate.ts --verify"
+    "verify": "tsx scripts/generate.ts --verify",
+    "eval:moderation": "tsx eval/moderation-eval.ts"
   },
   "devDependencies": {
+    "@storybook-studio/ai": "0.0.0",
+    "@storybook-studio/flags": "0.0.0",
+    "@storybook-studio/observability": "0.0.0",
     "@types/node": "^22.20.8",
     "eslint": "^9.39.5",
     "jpeg-js": "^0.4.4",

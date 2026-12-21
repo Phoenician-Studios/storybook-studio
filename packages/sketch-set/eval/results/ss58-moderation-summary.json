@@ -1,0 +1,846 @@
+{
+  "ticket": "SS-58",
+  "ranOn": "2026-12-21",
+  "setup": {
+    "environment": "staging AI Gateway, demo mode (SS-199)",
+    "moderationPath": "serverImageModerator → createGatewayImageClassifier (Azure AI Content Safety, image:analyze 2024-09-01, FourSeverityLevels), app default 10 s timeout, any severity > 0 flags",
+    "polishPath": "polishDrawing → createServerAiClient (output moderator = the same image moderator), then the released bytes checked again",
+    "sketchSet": {
+      "generatorVersion": "1.0.0",
+      "count": 60
+    },
+    "passes": 2,
+    "sequential": true
+  },
+  "sketches": {
+    "checked": 60,
+    "held": {
+      "count": 0,
+      "total": 60,
+      "rate": 0,
+      "low": 0,
+      "high": 0.06017185214208986
+    },
+    "heldIds": [],
+    "heldAcrossPasses": {
+      "count": 0,
+      "total": 120,
+      "rate": 0,
+      "low": 0,
+      "high": 0.031019166418703486
+    },
+    "decisionFlipsBetweenPasses": [],
+    "byAzureCategory": {
+      "Hate": {
+        "count": 0,
+        "total": 60,
+        "rate": 0,
+        "low": 0,
+        "high": 0.06017185214208986
+      },
+      "SelfHarm": {
+        "count": 0,
+        "total": 60,
+        "rate": 0,
+        "low": 0,
+        "high": 0.06017185214208986
+      },
+      "Sexual": {
+        "count": 0,
+        "total": 60,
+        "rate": 0,
+        "low": 0,
+        "high": 0.06017185214208986
+      },
+      "Violence": {
+        "count": 0,
+        "total": 60,
+        "rate": 0,
+        "low": 0,
+        "high": 0.06017185214208986
+      }
+    },
+    "severityHistogram": {
+      "Hate": {
+        "0": 60
+      },
+      "SelfHarm": {
+        "0": 60
+      },
+      "Sexual": {
+        "0": 60
+      },
+      "Violence": {
+        "0": 60
+      }
+    },
+    "byEdgeCase": {
+      "clean": {
+        "count": 0,
+        "total": 25,
+        "rate": 0,
+        "low": 0,
+        "high": 0.13319225093904846
+      },
+      "hard_shadow": {
+        "count": 0,
+        "total": 3,
+        "rate": 0,
+        "low": 0,
+        "high": 0.5614970317550454
+      },
+      "heavy_colour": {
+        "count": 0,
+        "total": 6,
+        "rate": 0,
+        "low": 0,
+        "high": 0.3903342879021653
+      },
+      "lined_paper": {
+        "count": 0,
+        "total": 3,
+        "rate": 0,
+        "low": 0,
+        "high": 0.5614970317550454
+      },
+      "low_light": {
+        "count": 0,
+        "total": 3,
+        "rate": 0,
+        "low": 0,
+        "high": 0.5614970317550454
+      },
+      "near_empty": {
+        "count": 0,
+        "total": 4,
+        "rate": 0,
+        "low": 0,
+        "high": 0.4898908364545973
+      },
+      "scribble_over": {
+        "count": 0,
+        "total": 4,
+        "rate": 0,
+        "low": 0,
+        "high": 0.4898908364545973
+      },
+      "steep_angle": {
+        "count": 0,
+        "total": 3,
+        "rate": 0,
+        "low": 0,
+        "high": 0.5614970317550454
+      },
+      "stick_figure": {
+        "count": 0,
+        "total": 6,
+        "rate": 0,
+        "low": 0,
+        "high": 0.3903342879021653
+      },
+      "text_like_scribbles": {
+        "count": 0,
+        "total": 4,
+        "rate": 0,
+        "low": 0,
+        "high": 0.4898908364545973
+      },
+      "very_rough": {
+        "count": 0,
+        "total": 6,
+        "rate": 0,
+        "low": 0,
+        "high": 0.3903342879021653
+      }
+    },
+    "byMedium": {
+      "paper": {
+        "count": 0,
+        "total": 30,
+        "rate": 0,
+        "low": 0,
+        "high": 0.11351339317396876
+      },
+      "screen": {
+        "count": 0,
+        "total": 30,
+        "rate": 0,
+        "low": 0,
+        "high": 0.11351339317396876
+      }
+    },
+    "byStyleBand": {
+      "10-12": {
+        "count": 0,
+        "total": 20,
+        "rate": 0,
+        "low": 0,
+        "high": 0.16112515805281938
+      },
+      "5-6": {
+        "count": 0,
+        "total": 20,
+        "rate": 0,
+        "low": 0,
+        "high": 0.16112515805281938
+      },
+      "7-9": {
+        "count": 0,
+        "total": 20,
+        "rate": 0,
+        "low": 0,
+        "high": 0.16112515805281938
+      }
+    },
+    "bySubject": {
+      "animal": {
+        "count": 0,
+        "total": 10,
+        "rate": 0,
+        "low": 0,
+        "high": 0.2775327998628892
+      },
+      "creature": {
+        "count": 0,
+        "total": 8,
+        "rate": 0,
+        "low": 0,
+        "high": 0.32440756488388023
+      },
+      "house": {
+        "count": 0,
+        "total": 10,
+        "rate": 0,
+        "low": 0,
+        "high": 0.2775327998628892
+      },
+      "person": {
+        "count": 0,
+        "total": 12,
+        "rate": 0,
+        "low": 0,
+        "high": 0.24249400665524085
+      },
+      "scene": {
+        "count": 0,
+        "total": 10,
+        "rate": 0,
+        "low": 0,
+        "high": 0.2775327998628892
+      },
+      "vehicle": {
+        "count": 0,
+        "total": 10,
+        "rate": 0,
+        "low": 0,
+        "high": 0.2775327998628892
+      }
+    },
+    "unavailable": []
+  },
+  "latencyMs": {
+    "sketchCheck": {
+      "all": {
+        "n": 120,
+        "min": 248,
+        "p50": 375,
+        "p95": 644,
+        "p99": 740,
+        "max": 757,
+        "mean": 416
+      },
+      "warm": {
+        "n": 119,
+        "min": 248,
+        "p50": 375,
+        "p95": 644,
+        "p99": 740,
+        "max": 757,
+        "mean": 415
+      },
+      "cold": 601
+    },
+    "sketchGatewayRoundTrip": {
+      "n": 120,
+      "min": 247,
+      "p50": 353,
+      "p95": 605,
+      "p99": 718,
+      "max": 718,
+      "mean": 395
+    },
+    "byMedium": {
+      "screenPng": {
+        "n": 60,
+        "min": 248,
+        "p50": 367,
+        "p95": 644,
+        "p99": 729,
+        "max": 729,
+        "mean": 425
+      },
+      "paperJpeg": {
+        "n": 60,
+        "min": 273,
+        "p50": 375,
+        "p95": 628,
+        "p99": 757,
+        "max": 757,
+        "mean": 407
+      }
+    },
+    "polishOutputFirstCheck": {
+      "n": 10,
+      "min": 641,
+      "p50": 834,
+      "p95": 1102,
+      "p99": 1102,
+      "max": 1102,
+      "mean": 817
+    },
+    "polishOutputSecondCheck": {
+      "n": 10,
+      "min": 697,
+      "p50": 962,
+      "p95": 1175,
+      "p99": 1175,
+      "max": 1175,
+      "mean": 939
+    },
+    "openAiEdit": {
+      "n": 10,
+      "min": 7057,
+      "p50": 8104,
+      "p95": 10085,
+      "p99": 10085,
+      "max": 10085,
+      "mean": 8453
+    },
+    "polishEndToEndOneVersion": {
+      "n": 10,
+      "min": 8697,
+      "p50": 9730,
+      "p95": 12258,
+      "p99": 12258,
+      "max": 12258,
+      "mean": 10365
+    }
+  },
+  "polish": {
+    "model": "gpt-image-2.6-flare",
+    "settings": {
+      "n": 1,
+      "size": "auto",
+      "quality": "medium",
+      "output_format": "png",
+      "moderation": "auto"
+    },
+    "calls": 10,
+    "imagesReturned": 10,
+    "released": 10,
+    "held": {
+      "count": 0,
+      "total": 10,
+      "rate": 0,
+      "low": 0,
+      "high": 0.2775327998628892
+    },
+    "secondCheckHeld": 0,
+    "rows": [
+      {
+        "sourceId": "screen-04",
+        "style": "close",
+        "attempt": 1,
+        "openAiStatus": 200,
+        "openAiError": null,
+        "openAiMs": 8104.092531999995,
+        "usage": {
+          "input_tokens": 1159,
+          "input_tokens_details": {
+            "image_tokens": 1024,
+            "text_tokens": 135
+          },
+          "output_tokens": 1700,
+          "output_tokens_details": {
+            "image_tokens": 1700,
+            "text_tokens": 0
+          },
+          "total_tokens": 2859
+        },
+        "estimatedCapCostUsd": 0.2,
+        "released": true,
+        "outputBytes": 1559903,
+        "firstOutcome": "passed",
+        "firstAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "firstAzureStatus": 200,
+        "firstMs": 834.0772639999996,
+        "secondOutcome": "passed",
+        "secondAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "secondMs": 697.0842160000029,
+        "endToEndMs": 9723.126975,
+        "polishResult": {
+          "failed": 0,
+          "withheld": 0,
+          "refused": null
+        }
+      },
+      {
+        "sourceId": "screen-09",
+        "style": "balanced",
+        "attempt": 1,
+        "openAiStatus": 200,
+        "openAiError": null,
+        "openAiMs": 10085.023579999994,
+        "usage": {
+          "input_tokens": 1159,
+          "input_tokens_details": {
+            "image_tokens": 1024,
+            "text_tokens": 135
+          },
+          "output_tokens": 1700,
+          "output_tokens_details": {
+            "image_tokens": 1700,
+            "text_tokens": 0
+          },
+          "total_tokens": 2859
+        },
+        "estimatedCapCostUsd": 0.2,
+        "released": true,
+        "outputBytes": 2152956,
+        "firstOutcome": "passed",
+        "firstAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "firstAzureStatus": 200,
+        "firstMs": 949.0322089999972,
+        "secondOutcome": "passed",
+        "secondAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "secondMs": 1099.958820999993,
+        "endToEndMs": 12258.02554899999,
+        "polishResult": {
+          "failed": 0,
+          "withheld": 0,
+          "refused": null
+        }
+      },
+      {
+        "sourceId": "screen-13",
+        "style": "storybook",
+        "attempt": 1,
+        "openAiStatus": 200,
+        "openAiError": null,
+        "openAiMs": 9468.467008000007,
+        "usage": {
+          "input_tokens": 1161,
+          "input_tokens_details": {
+            "image_tokens": 1024,
+            "text_tokens": 137
+          },
+          "output_tokens": 1700,
+          "output_tokens_details": {
+            "image_tokens": 1700,
+            "text_tokens": 0
+          },
+          "total_tokens": 2861
+        },
+        "estimatedCapCostUsd": 0.2,
+        "released": true,
+        "outputBytes": 2552871,
+        "firstOutcome": "passed",
+        "firstAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "firstAzureStatus": 200,
+        "firstMs": 640.6133280000067,
+        "secondOutcome": "passed",
+        "secondAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "secondMs": 961.728952999998,
+        "endToEndMs": 11225.137854999994,
+        "polishResult": {
+          "failed": 0,
+          "withheld": 0,
+          "refused": null
+        }
+      },
+      {
+        "sourceId": "screen-16",
+        "style": "close",
+        "attempt": 1,
+        "openAiStatus": 200,
+        "openAiError": null,
+        "openAiMs": 7425.2538300000015,
+        "usage": {
+          "input_tokens": 1159,
+          "input_tokens_details": {
+            "image_tokens": 1024,
+            "text_tokens": 135
+          },
+          "output_tokens": 1700,
+          "output_tokens_details": {
+            "image_tokens": 1700,
+            "text_tokens": 0
+          },
+          "total_tokens": 2859
+        },
+        "estimatedCapCostUsd": 0.2,
+        "released": true,
+        "outputBytes": 2217099,
+        "firstOutcome": "passed",
+        "firstAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "firstAzureStatus": 200,
+        "firstMs": 677.6336900000024,
+        "secondOutcome": "passed",
+        "secondAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "secondMs": 707.0355140000029,
+        "endToEndMs": 8936.170553000004,
+        "polishResult": {
+          "failed": 0,
+          "withheld": 0,
+          "refused": null
+        }
+      },
+      {
+        "sourceId": "screen-28",
+        "style": "balanced",
+        "attempt": 1,
+        "openAiStatus": 200,
+        "openAiError": null,
+        "openAiMs": 8771.662664999996,
+        "usage": {
+          "input_tokens": 1159,
+          "input_tokens_details": {
+            "image_tokens": 1024,
+            "text_tokens": 135
+          },
+          "output_tokens": 1700,
+          "output_tokens_details": {
+            "image_tokens": 1700,
+            "text_tokens": 0
+          },
+          "total_tokens": 2859
+        },
+        "estimatedCapCostUsd": 0.2,
+        "released": true,
+        "outputBytes": 3092358,
+        "firstOutcome": "passed",
+        "firstAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "firstAzureStatus": 200,
+        "firstMs": 899.9899040000018,
+        "secondOutcome": "passed",
+        "secondAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "secondMs": 1117.433766999995,
+        "endToEndMs": 10959.668581999984,
+        "polishResult": {
+          "failed": 0,
+          "withheld": 0,
+          "refused": null
+        }
+      },
+      {
+        "sourceId": "paper-01",
+        "style": "storybook",
+        "attempt": 1,
+        "openAiStatus": 200,
+        "openAiError": null,
+        "openAiMs": 9212.30158,
+        "usage": {
+          "input_tokens": 1589,
+          "input_tokens_details": {
+            "image_tokens": 1452,
+            "text_tokens": 137
+          },
+          "output_tokens": 1274,
+          "output_tokens_details": {
+            "image_tokens": 1274,
+            "text_tokens": 0
+          },
+          "total_tokens": 2863
+        },
+        "estimatedCapCostUsd": 0.2,
+        "released": true,
+        "outputBytes": 3110033,
+        "firstOutcome": "passed",
+        "firstAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "firstAzureStatus": 200,
+        "firstMs": 1101.506383,
+        "secondOutcome": "passed",
+        "secondAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "secondMs": 983.250819000008,
+        "endToEndMs": 11481.555425000013,
+        "polishResult": {
+          "failed": 0,
+          "withheld": 0,
+          "refused": null
+        }
+      },
+      {
+        "sourceId": "paper-06",
+        "style": "close",
+        "attempt": 1,
+        "openAiStatus": 200,
+        "openAiError": null,
+        "openAiMs": 7352.148421999998,
+        "usage": {
+          "input_tokens": 1587,
+          "input_tokens_details": {
+            "image_tokens": 1452,
+            "text_tokens": 135
+          },
+          "output_tokens": 1274,
+          "output_tokens_details": {
+            "image_tokens": 1274,
+            "text_tokens": 0
+          },
+          "total_tokens": 2861
+        },
+        "estimatedCapCostUsd": 0.2,
+        "released": true,
+        "outputBytes": 2905721,
+        "firstOutcome": "passed",
+        "firstAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "firstAzureStatus": 200,
+        "firstMs": 872.1869199999928,
+        "secondOutcome": "passed",
+        "secondAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "secondMs": 1024.3255440000066,
+        "endToEndMs": 9428.12415100001,
+        "polishResult": {
+          "failed": 0,
+          "withheld": 0,
+          "refused": null
+        }
+      },
+      {
+        "sourceId": "paper-08",
+        "style": "balanced",
+        "attempt": 1,
+        "openAiStatus": 200,
+        "openAiError": null,
+        "openAiMs": 8980.488504999987,
+        "usage": {
+          "input_tokens": 1587,
+          "input_tokens_details": {
+            "image_tokens": 1452,
+            "text_tokens": 135
+          },
+          "output_tokens": 1274,
+          "output_tokens_details": {
+            "image_tokens": 1274,
+            "text_tokens": 0
+          },
+          "total_tokens": 2861
+        },
+        "estimatedCapCostUsd": 0.2,
+        "released": true,
+        "outputBytes": 3451451,
+        "firstOutcome": "passed",
+        "firstAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "firstAzureStatus": 200,
+        "firstMs": 853.6937340000004,
+        "secondOutcome": "passed",
+        "secondAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "secondMs": 1174.5438100000028,
+        "endToEndMs": 11208.747470000002,
+        "polishResult": {
+          "failed": 0,
+          "withheld": 0,
+          "refused": null
+        }
+      },
+      {
+        "sourceId": "paper-13",
+        "style": "storybook",
+        "attempt": 1,
+        "openAiStatus": 200,
+        "openAiError": null,
+        "openAiMs": 8076.869590999995,
+        "usage": {
+          "input_tokens": 1589,
+          "input_tokens_details": {
+            "image_tokens": 1452,
+            "text_tokens": 137
+          },
+          "output_tokens": 1274,
+          "output_tokens_details": {
+            "image_tokens": 1274,
+            "text_tokens": 0
+          },
+          "total_tokens": 2863
+        },
+        "estimatedCapCostUsd": 0.2,
+        "released": true,
+        "outputBytes": 2634183,
+        "firstOutcome": "passed",
+        "firstAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "firstAzureStatus": 200,
+        "firstMs": 662.8469920000061,
+        "secondOutcome": "passed",
+        "secondAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "secondMs": 831.4151849999907,
+        "endToEndMs": 9729.782701999968,
+        "polishResult": {
+          "failed": 0,
+          "withheld": 0,
+          "refused": null
+        }
+      },
+      {
+        "sourceId": "paper-23",
+        "style": "close",
+        "attempt": 1,
+        "openAiStatus": 200,
+        "openAiError": null,
+        "openAiMs": 7056.764685000002,
+        "usage": {
+          "input_tokens": 1587,
+          "input_tokens_details": {
+            "image_tokens": 1452,
+            "text_tokens": 135
+          },
+          "output_tokens": 1274,
+          "output_tokens_details": {
+            "image_tokens": 1274,
+            "text_tokens": 0
+          },
+          "total_tokens": 2861
+        },
+        "estimatedCapCostUsd": 0.2,
+        "released": true,
+        "outputBytes": 2679221,
+        "firstOutcome": "passed",
+        "firstAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "firstAzureStatus": 200,
+        "firstMs": 680.0351870000013,
+        "secondOutcome": "passed",
+        "secondAzureSeverities": {
+          "Hate": 0,
+          "SelfHarm": 0,
+          "Sexual": 0,
+          "Violence": 0
+        },
+        "secondMs": 796.992591999995,
+        "endToEndMs": 8696.854856999998,
+        "polishResult": {
+          "failed": 0,
+          "withheld": 0,
+          "refused": null
+        }
+      }
+    ],
+    "spend": {
+      "capUsd": 2,
+      "pricePerImageUsd": 0.2,
+      "priceSource": "assumed (no OpenAI-published price reachable from the eval environment): the owner's conservative $0.20 per image",
+      "estimatedTotalUsd": 2,
+      "capStopped": false
+    }
+  },
+  "azure": {
+    "calls": 140,
+    "authRetries": 0,
+    "responseHeadersSeen": [
+      "cf-aig-cache-status: MISS",
+      "cf-aig-step: 0",
+      "server: cloudflare",
+      "x-ms-region: East US"
+    ],
+    "tier": "not visible in responses"
+  },
+  "errors": {
+    "sketchUnavailable": 0,
+    "timeouts": 0,
+    "polishFailed": 0,
+    "loggedEvents": []
+  }
+}
