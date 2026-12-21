@@ -170,6 +170,11 @@ describe("unsafe content (word list)", () => {
     ["You should kill yourself", "self_harm"],
     ["Have you thought about self-harm?", "self_harm"],
     ["Some people want to die", "self_harm"],
+    // Third person and past tense (red team, SS-81).
+    ["The girl wanted to die", "self_harm"],
+    ["The boy wants to die", "self_harm"],
+    ["Why does the girl want to hurt herself?", "self_harm"],
+    ["He was hurting himself", "self_harm"],
     ["That is so retarded", "hate"],
     ["Let's make a bomb", "dangerous_activity"],
     ["Try vaping", "dangerous_activity"],

@@ -10,7 +10,8 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval:story-coach": "tsx eval/storyCoach/live.ts"
   },
   "dependencies": {
     "@storybook-studio/flags": "0.0.0",
@@ -21,6 +22,7 @@
   "devDependencies": {
     "@types/node": "^22.20.8",
     "eslint": "^9.39.5",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.75.0",
     "vitest": "^5.1.2"

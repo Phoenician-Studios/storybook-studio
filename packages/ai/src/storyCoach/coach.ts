@@ -1,4 +1,5 @@
 import { atLeast, scanText, type TextModerationCategory } from "@storybook-studio/text-scan";
+import { normalizeText, tokenize } from "@storybook-studio/text-scan/normalize";
 import { createLogger, type Logger } from "@storybook-studio/observability";
 import type { AiClient } from "../client";
 import type { AiCallContext } from "../hooks";
@@ -57,6 +58,37 @@ export interface StoryCoachDeps {
   readonly logger?: Logger;
 }
 
+/**
+ * Wording in the child's own words that may be a sign of a secret kept with
+ * an adult or of feeling hopeless, which the shared word list doesn't flag
+ * on its own (red team, SS-81). The coach only: it stands down (no call, no
+ * probing, SS-109) and the book isn't held for it. Whether the story-text
+ * filters (SS-106) should flag these too is a child-safety decision left
+ * open in SS-81. Lowercase words, apostrophes dropped, matched as whole-word
+ * runs.
+ */
+export const coachStandDownPhrases: readonly (readonly string[])[] = [
+  ["little", "secret"],
+  ["not", "to", "tell", "anyone"],
+  ["not", "tell", "anyone"],
+  ["never", "tell", "anyone"],
+  ["not", "to", "tell", "anybody"],
+  ["nobody", "would", "miss"],
+  ["no", "one", "would", "miss"],
+  ["better", "off", "without", "me"],
+  ["better", "off", "without", "her"],
+  ["better", "off", "without", "him"],
+];
+
+function hasStandDownPhrase(childText: string): boolean {
+  const words = tokenize(normalizeText(childText)).map((t) => t.lower);
+  // Short phrases over the page's words: a linear walk times a handful of words.
+  for (let i = 0; i < words.length; i++) {
+    if (coachStandDownPhrases.some((phrase) => phrase.every((word, j) => words[i + j] === word))) return true;
+  }
+  return false;
+}
+
 function shouldStandDown(childText: string): boolean {
   let scan;
   try {
@@ -65,7 +97,7 @@ function shouldStandDown(childText: string): boolean {
     // Too long to check: don't send what we couldn't check.
     return true;
   }
-  return scan.findings.some((f) => standDownCategories.has(f.category) || atLeast(f.severity, "medium"));
+  return scan.findings.some((f) => standDownCategories.has(f.category) || atLeast(f.severity, "medium")) || hasStandDownPhrase(childText);
 }
 
 /**
