@@ -478,6 +478,35 @@ describe("control messages and limits", () => {
     expect(b.socket?.server.closedWith).toBe(4400);
   });
 
+  it("presence is kept with the socket only (SS-122): nothing about it is stored, and it goes when the person leaves", async () => {
+    const room = new TestRoom();
+    const a = room.device(parentTicket(), accessFor([pageChild, pageParent]));
+    const b = room.device(childTicket(), accessFor([pageChild]));
+    a.connect();
+    b.connect();
+    await room.drain();
+    const stored = () => {
+      const tables = room.sql.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[];
+      return Object.fromEntries(tables.map(({ name }) => [name, room.sql.db.prepare(`SELECT * FROM "${name}"`).all()]));
+    };
+    const before = stored();
+    b.client.setPage(pageChild);
+    a.client.setPage(pageParent);
+    await room.drain();
+    await room.runTimers();
+    expect(a.client.state.people).toEqual(
+      expect.arrayContaining([
+        { person: { kind: "child", id: "child-a" }, pageId: pageChild },
+        { person: { kind: "parent", id: "parent-a" }, pageId: pageParent },
+      ]),
+    );
+    expect(stored()).toEqual(before);
+
+    b.client.destroy();
+    await room.drain();
+    expect(a.client.state.people).toEqual([{ person: { kind: "parent", id: "parent-a" }, pageId: pageParent }]);
+  });
+
   it("closes a socket that sends JSON it doesn't know, or anything that isn't a sync message", async () => {
     const room = new TestRoom();
     const a = room.device(parentTicket(), accessFor([pageChild]));

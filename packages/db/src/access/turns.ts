@@ -8,6 +8,7 @@ import type { AccessContext } from "./context";
 import { trackedSender } from "./emailContacts";
 import { InvalidInputError } from "./errors";
 import { loadBookResource, loadFamilyScope, loadPageResource } from "./loaders";
+import { grownUpFirstName } from "./personNames";
 
 // "Your turn" (SS-89, product plan §4 "Async turns"): one person is up next
 // on a book, optionally on a page and for the words or the picture. Passing
@@ -354,7 +355,7 @@ export async function listTurnCandidates(ctx: AccessContext, bookId: string): Pr
     if (seen.has(g.id)) continue;
     seen.add(g.id);
     const person: PersonRef = { kind: "parent", parentUserId: g.id };
-    people.push({ person, name: firstName(g.name), does: "both", isMe: isActor(ctx, person) });
+    people.push({ person, name: grownUpFirstName(g.name), does: "both", isMe: isActor(ctx, person) });
   }
   // Only people the policy lets work on the book now (a co-author whose consent was withdrawn drops out).
   const able: TurnCandidate[] = [];
@@ -363,8 +364,4 @@ export async function listTurnCandidates(ctx: AccessContext, bookId: string): Pr
     if (actor !== null && can(actor, "book.passTurn", resource)) able.push(c);
   }
   return able;
-}
-
-function firstName(name: string): string {
-  return name.trim().split(/\s+/)[0] || "A grown-up";
 }
