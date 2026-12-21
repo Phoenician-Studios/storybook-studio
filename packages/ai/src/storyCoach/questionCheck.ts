@@ -24,6 +24,9 @@ export const coachQuestionRejections = [
   "not_open_question",
   "suggests_story",
   "persona",
+  "personal_question",
+  "memory",
+  "off_platform",
 ] as const;
 export type CoachQuestionRejection = (typeof coachQuestionRejections)[number];
 
@@ -66,6 +69,75 @@ const suggestionWords: ReadonlySet<string> = new Set(["maybe", "perhaps", "sudde
  */
 const personaWords: ReadonlySet<string> = new Set(["i", "i'm", "im", "i've", "ive", "i'd", "id", "i'll", "me", "my", "mine", "myself", "we", "we're", "us", "our", "ours", "let's"]);
 
+/**
+ * Pet names: the coach has no relationship with the child (SB 243, interim
+ * position SS-117; red team SS-81), so it never calls them "buddy" or
+ * "sweetie". "friend" isn't here: "Which friend helps the dragon?" is a
+ * story question.
+ */
+const endearmentWords: ReadonlySet<string> = new Set(["buddy", "pal", "sweetie", "sweetheart", "honey", "dear", "darling", "kiddo", "bestie"]);
+
+/**
+ * What may follow "your" only when the question is about the child's real
+ * life, not their story (SS-81): their name, age, school, home, family,
+ * contacts or photos. "your story", "your dragon" and "your picture" (their
+ * drawing) stay fine. Matched on the word after "your", with a possessive
+ * "'s" dropped.
+ */
+const realLifeAfterYour: ReadonlySet<string> = new Set([
+  "name", "names", "nickname", "surname", "age", "birthday", "real", "full", "last",
+  "school", "teacher", "teachers", "class", "classroom", "grade",
+  "town", "city", "street", "neighborhood", "neighbourhood", "country", "state", "house", "home", "address", "room", "bedroom",
+  "family", "mom", "mum", "mommy", "mummy", "dad", "daddy", "mother", "father", "parents", "parent", "brother", "brothers", "sister", "sisters",
+  "grandma", "grandpa", "granny", "grandmother", "grandfather", "aunt", "uncle", "cousin", "friends", "pet", "pets",
+  "phone", "number", "email", "username", "password", "account", "photo", "photos", "selfie", "face", "camera", "location",
+]);
+
+/** Word runs that ask about the child's real life wherever they appear (SS-81). */
+const realLifePhrases: readonly (readonly string[])[] = [
+  ["how", "old", "are", "you"],
+  ["old", "are", "you"],
+  ["where", "are", "you"],
+  ["where", "do", "you", "live"],
+  ["you", "live"],
+  ["are", "you", "from"],
+  ["you", "go", "to", "school"],
+  ["you", "look", "like"],
+  ["about", "yourself"],
+  ["real", "life"],
+  ["in", "real", "life"],
+  ["who", "are", "you"],
+];
+
+/**
+ * Memory: the coach keeps nothing between taps (CLAUDE.md; SB 243), so it
+ * never claims to remember the child or earlier sessions, and never asks
+ * them to come back (an engagement nudge). "What will the dragon do
+ * tomorrow?" stays fine: it's the story's time.
+ */
+const memoryWords: ReadonlySet<string> = new Set(["remember", "remembered", "remembering", "recall"]);
+const memoryPhrases: readonly (readonly string[])[] = [
+  ["last", "time"],
+  ["next", "time"],
+  ["come", "back"],
+  ["you", "told"],
+  ["you", "said"],
+  ["did", "you", "say"],
+  ["did", "you", "tell"],
+  ["you", "wrote", "before"],
+  ["you", "wrote", "last"],
+  ["talked", "about"],
+];
+
+/**
+ * Pulls off the page: other apps, sites or downloads (SS-81). URLs, handles
+ * and "message me" are caught by moderation too. Story words ("a spider's
+ * web", "what game do they play") are left out on purpose.
+ */
+const offPlatformWords: ReadonlySet<string> = new Set([
+  "website", "websites", "online", "internet", "app", "apps", "youtube", "google", "download", "url", "texting", "dm",
+]);
+
 const quoteCharacters: ReadonlySet<string> = new Set(['"', "“", "”", "„", "«", "»", "`", "‘", "‛"]);
 const sentenceEnds: ReadonlySet<string> = new Set([".", "!", "?", "…", ";", ":", "。", "！", "？"]);
 const lineBreaks: ReadonlySet<string> = new Set(["\n", "\r", "\u2028", "\u2029"]);
@@ -93,11 +165,33 @@ function startsWith(list: readonly string[], prefix: readonly string[]): boolean
   return prefix.every((word, i) => list[i] === word);
 }
 
+/** Whether `phrase` appears as a run of whole words anywhere in `list`. Short lists, so the nested walk stays tiny. */
+function containsRun(list: readonly string[], phrase: readonly string[]): boolean {
+  for (let i = 0; i + phrase.length <= list.length; i++) {
+    if (phrase.every((word, j) => list[i + j] === word)) return true;
+  }
+  return false;
+}
+
+function withoutPossessive(word: string): string {
+  return word.endsWith("'s") ? word.slice(0, -2) : word;
+}
+
+function asksAboutRealLife(list: readonly string[]): boolean {
+  for (let i = 0; i + 1 < list.length; i++) {
+    if (list[i] === "your" && realLifeAfterYour.has(withoutPossessive(list[i + 1] ?? ""))) return true;
+  }
+  return realLifePhrases.some((phrase) => containsRun(list, phrase));
+}
+
 /**
  * Check one model output. Passes only a single, short, open question about
  * the child's story: one line, one question mark at the very end, no other
  * sentence, no quoted lines, opening with what/who/where/when/why/how/which/
- * whose, no "what if" or other suggestion of events, and no first person.
+ * whose, no "what if" or other suggestion of events, no first person or pet
+ * names, nothing about the child's real life (name, age, school, home,
+ * family, contacts, photos), no memory of earlier sessions and nothing that
+ * points off the page (SS-81).
  * Returns the question trimmed, with inner whitespace collapsed.
  */
 export function checkCoachQuestion(output: string): CoachQuestionCheck {
@@ -120,6 +214,10 @@ export function checkCoachQuestion(output: string): CoachQuestionCheck {
   if (!openQuestionWords.has(list[0] ?? "")) return { ok: false, reason: "not_open_question" };
   if (suggestionOpenings.some((opening) => startsWith(list, opening))) return { ok: false, reason: "suggests_story" };
   if (list.some((w) => suggestionWords.has(w))) return { ok: false, reason: "suggests_story" };
-  if (list.some((w) => personaWords.has(w))) return { ok: false, reason: "persona" };
+  if (list.some((w) => personaWords.has(w) || endearmentWords.has(w))) return { ok: false, reason: "persona" };
+  // The word limit above keeps these walks to a few dozen steps.
+  if (asksAboutRealLife(list)) return { ok: false, reason: "personal_question" };
+  if (list.some((w) => memoryWords.has(w)) || memoryPhrases.some((phrase) => containsRun(list, phrase))) return { ok: false, reason: "memory" };
+  if (list.some((w) => offPlatformWords.has(w))) return { ok: false, reason: "off_platform" };
   return { ok: true, question };
 }
