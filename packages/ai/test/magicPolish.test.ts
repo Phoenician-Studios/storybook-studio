@@ -18,7 +18,9 @@ import {
 } from "../src/magicPolish";
 import { createOutputModerator } from "../src/moderation/image/output";
 import { createTextModerator } from "../src/moderation/textModerator";
-import type { ImageModerator } from "../src/moderation/image/moderator";
+import { maxModeratedImageBytes } from "../src/moderation/image/categories";
+import type { ImageClassifier } from "../src/moderation/image/classifier";
+import { createImageModerator, type ImageModerator } from "../src/moderation/image/moderator";
 import { vendorTerms } from "../src/providers";
 import { allowFull, allowLight, baseDeps, memoryFlagRecorder, memoryRecorder, recordingFetch, syntheticConfig } from "./helpers";
 
@@ -33,12 +35,13 @@ const productionConfig: AiGatewayConfig = { ...syntheticConfig, appEnv: "product
 
 const pngHeader = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const syntheticDrawingBytes = new Uint8Array([...pngHeader, 1, 2, 3, 4]);
-const syntheticPolishedBytes = new Uint8Array([...pngHeader, 7, 7, 7, 7, 7]);
+/** The model answers with JPEG (SS-202). */
+const syntheticPolishedBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 7, 7, 7, 7, 7]);
 const drawing: MagicPolishDrawing = { assetId: "asset_drawing_1", bytes: syntheticDrawingBytes, contentType: "image/png" };
 const context = { feature: "magic_polish", familyId: "fam_test_1", childProfileId: "kid_test_1", bookId: "book_test_1", pageId: "page_test_1" } as const;
 
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
-const editResponse = (bytes: Uint8Array = syntheticPolishedBytes) => () => Response.json({ created: 1, data: [{ b64_json: b64(bytes) }], output_format: "png" });
+const editResponse = (bytes: Uint8Array = syntheticPolishedBytes) => () => Response.json({ created: 1, data: [{ b64_json: b64(bytes) }], output_format: "jpeg" });
 
 function magicRequest(overrides: Partial<AiRunRequest> = {}): AiRunRequest {
   return {
@@ -83,7 +86,7 @@ describe("styles and prompts (the SS-85 hook)", () => {
 describe("the OpenAI adapter", () => {
   it("builds one image edit from the drawing and fixed fields only: no user or safety identifier, no input_fidelity", () => {
     const form = openAiMagicPolish.buildForm(drawing, "balanced");
-    expect(form.fields).toEqual({ model: "gpt-image-2.6-flare", prompt: magicPolishPrompt("balanced"), n: "1", size: "auto", quality: "medium", output_format: "png", moderation: "auto" });
+    expect(form.fields).toEqual({ model: "gpt-image-2.6-flare", prompt: magicPolishPrompt("balanced"), n: "1", size: "auto", quality: "medium", output_format: "jpeg", output_compression: "90", moderation: "auto" });
     expect(form.image).toEqual({ bytes: syntheticDrawingBytes, contentType: "image/png" });
     expect(openAiMagicPolish.path).toBe("v1/images/edits");
     expect(magicPolishAdapterFor("openai")).toBe(openAiMagicPolish);
@@ -99,10 +102,15 @@ describe("the OpenAI adapter", () => {
     expect(openAiMagicPolish.isOwnForm({ ...form, fields: { ...form.fields, user: "kid_test_1" } }, openAiMagicPolishModel)).toBe(false);
     expect(openAiMagicPolish.isOwnForm({ ...form, fields: { ...form.fields, moderation: "low" } }, openAiMagicPolishModel)).toBe(false);
     expect(openAiMagicPolish.isOwnForm(form, "gpt-image-1")).toBe(false);
+    // JPEG at our quality only (SS-202): a PNG could go over the 4 MB moderation takes.
+    expect(openAiMagicPolish.isOwnForm({ ...form, fields: { ...form.fields, output_format: "png" } }, openAiMagicPolishModel)).toBe(false);
+    expect(openAiMagicPolish.isOwnForm({ ...form, fields: { ...form.fields, output_compression: "100" } }, openAiMagicPolishModel)).toBe(false);
+    const withoutCompression = Object.fromEntries(Object.entries(form.fields).filter(([name]) => name !== "output_compression"));
+    expect(openAiMagicPolish.isOwnForm({ ...form, fields: withoutCompression }, openAiMagicPolishModel)).toBe(false);
   });
 
   it("reads exactly one base64 image whose bytes are the type they say, and nothing else", async () => {
-    await expect(openAiMagicPolish.readOutput(editResponse()())).resolves.toEqual({ kind: "image", bytes: syntheticPolishedBytes, contentType: "image/png" });
+    await expect(openAiMagicPolish.readOutput(editResponse()())).resolves.toEqual({ kind: "image", bytes: syntheticPolishedBytes, contentType: "image/jpeg" });
     await expect(openAiMagicPolish.readOutput(Response.json({ data: [] }))).rejects.toThrow();
     await expect(openAiMagicPolish.readOutput(Response.json({ data: [{ b64_json: b64(syntheticPolishedBytes) }, { b64_json: b64(syntheticPolishedBytes) }] }))).rejects.toThrow();
     await expect(openAiMagicPolish.readOutput(Response.json({ data: [{ url: "https://example.test/x.png" }] }))).rejects.toThrow();
@@ -125,7 +133,7 @@ describe("the client: one multipart call through the gateway (demo mode, fake tr
     const out = await demoClient(transport.fetch, { useRecorder: uses }).run(magicRequest());
     expect(out.outcome).toBe("released");
     if (out.outcome === "released") {
-      expect(out.content).toEqual({ kind: "image", bytes: syntheticPolishedBytes, contentType: "image/png" });
+      expect(out.content).toEqual({ kind: "image", bytes: syntheticPolishedBytes, contentType: "image/jpeg" });
       expect(out.label.text).toBe("AI helper");
       expect(out.provenance).toMatchObject({ feature: "magic_polish", provider: "openai", model: "gpt-image-2.6-flare" });
     }
@@ -147,7 +155,7 @@ describe("the client: one multipart call through the gateway (demo mode, fake tr
     expect(file.type).toBe("image/png");
     expect(file.name).toBe("drawing.png");
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(syntheticDrawingBytes);
-    expect([...body.keys()].sort()).toEqual(["image", "model", "moderation", "n", "output_format", "prompt", "quality", "size"]);
+    expect([...body.keys()].sort()).toEqual(["image", "model", "moderation", "n", "output_compression", "output_format", "prompt", "quality", "size"]);
     // Logged per book: feature, page, model, time.
     expect(uses.entries).toEqual([expect.objectContaining({ feature: "magic_polish", pageId: "page_test_1", provider: "openai", model: "gpt-image-2.6-flare" })]);
   });
@@ -215,6 +223,7 @@ describe("polishDrawing", () => {
     expect(transport.calls).toHaveLength(3);
     for (const call of transport.calls) expect((call.init.body as FormData).get("prompt")).toBe(magicPolishPrompt("storybook"));
     expect(uses.entries).toHaveLength(3);
+    expect(result.outputs).toEqual(Array.from({ length: 3 }, () => ({ size: "up_to_1mb", outcome: "released" })));
     for (const v of result.versions) expect(v.label.kidText).toBe("A computer helped with this.");
   });
 
@@ -224,9 +233,40 @@ describe("polishDrawing", () => {
     const result = await polishDrawing(demoClient(flaky.fetch), { context, drawing, style: "close", count: 2 });
     expect(result).toMatchObject({ failed: 1, withheld: 0, refused: null });
     expect(result.versions).toHaveLength(1);
+    // Only an image the model returned has a size.
+    expect(result.outputs).toEqual([{ size: "up_to_1mb", outcome: "released" }]);
 
     const blocked = await polishDrawing(demoClient(recordingFetch(editResponse()).fetch, { moderator: imageModeratorSaying({ outcome: "flagged", category: "sexual_content", severity: "high" }) }), { context, drawing, style: "close", count: 2 });
     expect(blocked).toMatchObject({ versions: [], failed: 0, withheld: 2, refused: null });
+  });
+
+  it("withholds an output over 4 MB without sending it to the vendor or trying again, and reports its size as a bucket (SS-202)", async () => {
+    const big = new Uint8Array(maxModeratedImageBytes + 1);
+    big.set(syntheticPolishedBytes);
+    const checked: Uint8Array[] = [];
+    const classifier: ImageClassifier = {
+      classify: async (image) => {
+        checked.push(image.bytes);
+        return { flagged: false };
+      },
+    };
+    const image = createImageModerator({ classifier, flags: { isEnabled: async () => true }, logger: { log: () => {} } });
+    const moderator = createOutputModerator({ text: createTextModerator({ classifier: null }), image });
+    let n = 0;
+    const transport = recordingFetch(() => (n++ === 0 ? Response.json({ data: [{ b64_json: Buffer.from(big).toString("base64") }] }) : editResponse()()));
+    const uses = memoryRecorder();
+    const result = await polishDrawing(demoClient(transport.fetch, { moderator, useRecorder: uses }), { context, drawing, style: "close", count: 2 });
+
+    expect(result).toMatchObject({ failed: 0, withheld: 1, refused: null });
+    expect(result.versions.map((v) => v.image)).toEqual([{ bytes: syntheticPolishedBytes, contentType: "image/jpeg" }]);
+    expect([...result.outputs].sort((a, b) => a.size.localeCompare(b.size))).toEqual([
+      { size: "over_4mb", outcome: "withheld" },
+      { size: "up_to_1mb", outcome: "released" },
+    ]);
+    // The vendor saw exactly the released bytes, and no shrunken copy of the big one.
+    expect(checked).toEqual([syntheticPolishedBytes]);
+    expect(transport.calls).toHaveLength(2);
+    expect(uses.entries).toHaveLength(1);
   });
 
   it("reports a refusal (level, flags, quota, provider) and makes no call", async () => {

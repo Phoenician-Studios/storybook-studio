@@ -35,7 +35,9 @@ let media: MediaR2Binding;
 let dispose: () => Promise<void>;
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9, 9]);
-const polished = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4, 4, 4, 4]);
+/** The model answers with JPEG (SS-202). */
+const polished = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 4, 4, 4, 4]);
+const editAnswer = (bytes: Uint8Array) => Response.json({ data: [{ b64_json: Buffer.from(bytes).toString("base64") }] });
 const quiet = { log: () => {} };
 const allFlags = ["ai-helpers", "ai-magic-polish", "image-moderation"];
 
@@ -316,6 +318,70 @@ describe("ai-jobs handler: Magic Polish (SS-83)", () => {
     expect(flagsFiled).toHaveLength(3);
     for (const flag of flagsFiled) expect(flag).toEqual({ source: "ai_output", category: "violence", ai_feature: "magic_polish" });
     expect(await requestOf(f.requestId)).toMatchObject({ status: "failed" });
+  });
+
+  it("stores the model's JPEG as it is, and only bytes the vendor checked are ever passed (SS-202)", async () => {
+    const f = await familyWithRequest();
+    // Three different images, so each stored file can be matched to its own checks.
+    const images = [1, 2, 3].map((k) => new Uint8Array([...polished, k]));
+    let k = 0;
+    const gateway = fakeGateway({ openai: () => editAnswer(images[k++]!) });
+    const points: unknown[] = [];
+    const ctx = jobCtx(env({ AI_METRICS: { writeDataPoint: (p) => void points.push(p) } }));
+    await createAiJobHandler({ fetch: gateway.fetch, flags: async () => flags })(message(f.requestId), ctx);
+
+    const checked = gateway.calls.filter((c) => c.provider === "azure").map((c) => (JSON.parse(c.body as string) as { image: { content: string } }).image.content);
+    const files = await rows<{ r2_key: string; content_type: string; byte_size: number; moderation_status: string }>(
+      "SELECT a.r2_key, a.content_type, a.byte_size, a.moderation_status FROM ai_version v JOIN asset a ON a.id = v.asset_id WHERE v.page_id = ?",
+      f.page,
+    );
+    expect(files).toHaveLength(3);
+    const storedImages: string[] = [];
+    for (const file of files) {
+      expect(file).toMatchObject({ content_type: "image/jpeg", byte_size: images[0]!.byteLength, moderation_status: "passed" });
+      const object = (await media.get(file.r2_key)) as { readonly body: ReadableStream; readonly httpMetadata?: { readonly contentType?: string } } | null;
+      expect(object?.httpMetadata?.contentType).toBe("image/jpeg");
+      const stored = Buffer.from(await new Response(object!.body).arrayBuffer()).toString("base64");
+      // The exact stored bytes went to the vendor twice: before release and once stored.
+      expect(checked.filter((c) => c === stored)).toHaveLength(2);
+      storedImages.push(stored);
+    }
+    expect(storedImages.sort()).toEqual(images.map((i) => Buffer.from(i).toString("base64")).sort());
+    expect(ctx.log.entries.find((e) => e.event === "magic_polish.outputs")?.fields).toMatchObject({ outputSizes: { up_to_1mb: 3 } });
+    expect(points).toEqual(Array.from({ length: 3 }, () => ({ indexes: ["ai.image_output"], blobs: ["ai.image_output", "staging", "magic_polish", "up_to_1mb", "released"], doubles: [1] })));
+  });
+
+  it("withholds outputs over 4 MB: never sent, stored, flagged or retried, a plain failure, and only the size bucket recorded (SS-202)", async () => {
+    const f = await familyWithRequest();
+    const big = new Uint8Array(4 * 1024 * 1024 + 1);
+    big.set(polished);
+    const gateway = fakeGateway({ openai: () => editAnswer(big) });
+    const points: unknown[] = [];
+    const ctx = jobCtx(env({ AI_METRICS: { writeDataPoint: (p) => void points.push(p) } }));
+    // Resolves: the queue doesn't retry, so no more paid calls.
+    await createAiJobHandler({ fetch: gateway.fetch, flags: async () => flags })(message(f.requestId), ctx);
+
+    expect(gateway.calls.filter((c) => c.provider === "openai")).toHaveLength(3);
+    expect(gateway.calls.filter((c) => c.provider === "azure")).toHaveLength(0);
+    expect(await versionsOf(f.page)).toHaveLength(0);
+    expect(await rows("SELECT id FROM moderation_flag WHERE page_id = ?", f.page)).toHaveLength(0);
+    // The child sees the panel's friendly "failed" message; the status never says why.
+    expect(await requestOf(f.requestId)).toMatchObject({ status: "failed", versions_saved: 0 });
+    expect(ctx.log.entries.find((e) => e.event === "magic_polish.outputs")?.fields).toMatchObject({ outputSizes: { over_4mb: 3 } });
+    expect(ctx.log.entries.find((e) => e.event === "magic_polish.finished")?.fields).toMatchObject({ shown: 0, withheld: 3 });
+    expect(JSON.stringify(ctx.log.entries)).not.toContain(String(big.byteLength));
+    expect(points).toEqual(Array.from({ length: 3 }, () => ({ indexes: ["ai.image_output"], blobs: ["ai.image_output", "staging", "magic_polish", "over_4mb", "withheld"], doubles: [1] })));
+  });
+
+  it("one output over 4 MB doesn't cost the child the others (SS-202)", async () => {
+    const f = await familyWithRequest();
+    const big = new Uint8Array(4 * 1024 * 1024 + 1);
+    big.set(polished);
+    let k = 0;
+    const gateway = fakeGateway({ openai: () => editAnswer(k++ === 0 ? big : polished) });
+    await createAiJobHandler({ fetch: gateway.fetch, flags: async () => flags })(message(f.requestId), jobCtx(env()));
+    expect((await versionsOf(f.page)).map((v) => v.moderation_status)).toEqual(["passed", "passed"]);
+    expect(await requestOf(f.requestId)).toMatchObject({ status: "done", versions_saved: 2 });
   });
 
   it("without image moderation on, no image is released, so none is stored", async () => {

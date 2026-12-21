@@ -17,7 +17,7 @@ The background jobs Worker (SS-33): queue consumers for print rendering, vendor 
 | `src/runtime.ts` | Structural types for the Workers runtime pieces used (batches, messages, producers, `Env`) |
 | `src/log.ts` | Structured JSON logs, scrubbed by `@storybook-studio/observability`; error level is what alerts |
 | `.dev.vars.example` | Placeholder local secrets (`AI_GATEWAY_LOGS_TOKEN`, `D1_EXPORT_API_TOKEN`). Copy to `.dev.vars` (gitignored) |
-| `wrangler.jsonc` | Consumers, DLQs, the crons, the retention producer, the D1 binding, the backups bucket, the media bucket (SS-66) and the `RETENTION_METRICS` Analytics Engine dataset (SS-115), per environment (local, dev, staging, production) |
+| `wrangler.jsonc` | Consumers, DLQs, the crons, the retention producer, the D1 binding, the backups bucket, the media bucket (SS-66) and the `RETENTION_METRICS` (SS-115) and `AI_METRICS` (SS-202, image output size buckets) Analytics Engine datasets, per environment (local, dev, staging, production) |
 | `authz-exempt.json` | Entry points with no data access, so no authorization test yet (see below) |
 | `test/wrangler-config.test.ts` | Fails when `wrangler.jsonc` (here and in `apps/web`) drifts from `src/queues.ts` |
 

@@ -9,6 +9,7 @@ First-party product analytics (Workers Analytics Engine) and structured logs tha
 | `src/analytics.ts` | The closed list of product events (strict zod), the data point layout, and `recordProductEvent` (consent-gated, never throws) |
 | `src/jobMetrics.ts` | The retention sweep's per-rule counts (SS-115), its own dataset, not consent-gated |
 | `src/reviewMetrics.ts` | Time to resolve flags (SS-110, product plan §9): closed-set dimensions and a duration, its own dataset (`SAFETY_METRICS`), not consent-gated |
+| `src/aiImageMetrics.ts` | Size buckets of the image model's outputs (SS-202): feature, bucket and released or withheld, its own dataset (`AI_METRICS`), not consent-gated |
 | `src/marketingMetrics.ts` | Landing page and waitlist counts (SS-48): event name and a closed-set pricing variant, its own dataset (`MARKETING_METRICS`), not consent-gated (a visitor has no family) |
 | `src/scrub.ts` | `scrubFields`: redacts sensitive keys and masks emails, tokens, URLs and IPs in values; `errorName` |
 | `src/log.ts` | `createLogger`: one scrubbed JSON line per event, at the right console level |

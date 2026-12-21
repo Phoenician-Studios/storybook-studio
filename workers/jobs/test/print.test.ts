@@ -68,6 +68,13 @@ describe("print documents from the layout module", () => {
     expect(ai).not.toContain('class="page-pic"');
   });
 
+  it("prints a JPEG AI version from its own stored bytes, labelled (SS-202)", () => {
+    const jpeg = { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]), contentType: "image/jpeg" };
+    const { html } = buildPrintDocuments(input({ pages: [{ layout: "picture_top", text: "x", picture: jpeg, aiPicture: true }] })).interior;
+    expect(html).toContain(`<img class="pic" alt="" src="data:image/jpeg;base64,${Buffer.from(jpeg.bytes).toString("base64")}"`);
+    expect(html).toContain("data-ai-label");
+  });
+
   it("labels an AI picture, and says so on the copyright page", () => {
     const { html } = buildPrintDocuments(input()).interior;
     expect(html.split("data-ai-label").length - 1).toBe(2); // both halves of the AI spread

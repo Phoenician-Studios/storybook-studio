@@ -127,6 +127,17 @@ Anything that needs a person is logged at **error** level with `"alert": true`. 
 
 The jobs Worker writes one data point per retention rule per night to its own Analytics Engine dataset, `storybook_studio_<env>_retention_metrics` (binding `RETENTION_METRICS`), separate from product events. Layout (`packages/observability/src/jobMetrics.ts`): index1 and blob3 the rule name, blob1 `retention.rule`, blob2 `APP_ENV`, blob4 the outcome (`completed` or `failed`); double1 deleted, double2 warned, double3 held, double4 pending. No IDs, titles or content; the rule name is the Worker's own closed set. Not consent-gated: it describes our own job across the whole database, not any family's use of the product. Queries: [retention.md](retention.md#monitoring).
 
+## AI image output sizes (SS-202)
+
+Image moderation takes at most 4 MB per image, and a bigger Magic Polish output is withheld. To see how close outputs come to the limit, the jobs Worker writes one data point per image the model returned to its own Analytics Engine dataset, `storybook_studio_<env>_ai_metrics` (binding `AI_METRICS`), separate from product events. Layout (`packages/observability/src/aiImageMetrics.ts`): index1 and blob1 `ai.image_output`, blob2 `APP_ENV`, blob3 the feature (`magic_polish`), blob4 the size bucket (`up_to_1mb`, `1_to_2mb`, `2_to_3mb`, `3_to_4mb`, `over_4mb`), blob5 the outcome (`released` or `withheld`); double1 a count (1). Never the exact size, the image, a prompt or an ID; every dimension is a closed set. Not consent-gated: it measures our own safety pipeline across the service, not any family's use of the product. Interim, pending attorney review. **[ATTORNEY]** The job log has the same buckets as counts (`magic_polish.outputs`).
+
+```sql
+SELECT blob4 AS size, blob5 AS outcome, SUM(_sample_interval * double1) AS images
+FROM storybook_studio_staging_ai_metrics
+WHERE blob1 = 'ai.image_output' AND timestamp > NOW() - INTERVAL '30' DAY
+GROUP BY size, outcome ORDER BY size
+```
+
 ## Safety metrics: time to resolve flags (SS-110)
 
 Product plan §9 asks for "time to resolve flags". Each time a reviewer resolves a flag (approve or block) or clears a book's review hold, the web app writes one data point to its own Analytics Engine dataset, `storybook_studio_<env>_safety_metrics` (binding `SAFETY_METRICS`), separate from product events. Layout (`packages/observability/src/reviewMetrics.ts`): index1 and blob1 `review.resolved`, blob2 `APP_ENV`, blob3 the item (`flag` or `book_hold`), blob4 the source (or the hold), blob5 the category (`none` for a hold), blob6 the decision; double1 a count (1), double2 milliseconds from the flag being raised (or the hold set) to the decision. No IDs (flag, book, family or reviewer), titles or text; every dimension is a closed set. Not consent-gated: it measures our own review process across the service (security and integrity), not any family's use of the product. Interim, pending attorney review.

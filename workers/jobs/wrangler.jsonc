@@ -104,6 +104,11 @@
     {
       "binding": "RETENTION_METRICS",
       "dataset": "storybook_studio_local_retention_metrics"
+    },
+    // Size buckets of the image model's outputs (SS-202), no IDs. Created on first write.
+    {
+      "binding": "AI_METRICS",
+      "dataset": "storybook_studio_local_ai_metrics"
     }
   ],
   "queues": {
@@ -245,6 +250,11 @@
         {
           "binding": "RETENTION_METRICS",
           "dataset": "storybook_studio_dev_retention_metrics"
+        },
+        // Size buckets of the image model's outputs (SS-202), no IDs. Created on first write.
+        {
+          "binding": "AI_METRICS",
+          "dataset": "storybook_studio_dev_ai_metrics"
         }
       ],
       "queues": {
@@ -388,6 +398,11 @@
         {
           "binding": "RETENTION_METRICS",
           "dataset": "storybook_studio_staging_retention_metrics"
+        },
+        // Size buckets of the image model's outputs (SS-202), no IDs. Created on first write.
+        {
+          "binding": "AI_METRICS",
+          "dataset": "storybook_studio_staging_ai_metrics"
         }
       ],
       "queues": {
@@ -529,6 +544,11 @@
         {
           "binding": "RETENTION_METRICS",
           "dataset": "storybook_studio_production_retention_metrics"
+        },
+        // Size buckets of the image model's outputs (SS-202), no IDs. Created on first write.
+        {
+          "binding": "AI_METRICS",
+          "dataset": "storybook_studio_production_ai_metrics"
         }
       ],
       "queues": {

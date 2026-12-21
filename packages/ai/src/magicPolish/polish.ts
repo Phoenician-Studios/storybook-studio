@@ -1,3 +1,4 @@
+import { imageSizeBucket, type ImageSizeBucket } from "@storybook-studio/observability";
 import type { AiClient, LabeledAiOutput } from "../client";
 import { AiOutputBlockedError, AiProviderError, AiRefusedError, AiUseLogError, type AiRefusalReason } from "../errors";
 import type { AiCallContext } from "../hooks";
@@ -22,6 +23,12 @@ export interface PolishedVersion {
   readonly provenance: AiProvenance;
 }
 
+/** One image the model returned: its size as a bucket only (SS-202), never the image or its exact size. */
+export interface PolishOutputSize {
+  readonly size: ImageSizeBucket;
+  readonly outcome: "released" | "withheld";
+}
+
 export interface MagicPolishResult {
   /** Released versions: moderated, logged and labelled. */
   readonly versions: readonly PolishedVersion[];
@@ -31,6 +38,11 @@ export interface MagicPolishResult {
   readonly withheld: number;
   /** Set when the client refused before calling (AI level, consent, flags, quota, provider): nothing to retry now. */
   readonly refused: AiRefusalReason | null;
+  /**
+   * Every image the model returned, released or not, for the job's log and
+   * metrics. One over 4 MB can't be moderated, so it is always `withheld`.
+   */
+  readonly outputs: readonly PolishOutputSize[];
 }
 
 export interface PolishDrawingInput {
@@ -54,7 +66,8 @@ export async function polishDrawing(client: AiClient, input: PolishDrawingInput)
   if (count < 1 || count > 3) throw new RangeError("count must be 1 to 3");
   const adapter = input.adapter ?? defaultMagicPolishAdapter;
 
-  const one = () =>
+  const sizes: (ImageSizeBucket | null)[] = Array.from({ length: count }, () => null);
+  const one = (index: number) =>
     client.run({
       context: input.context,
       childInput: { kind: "drawing", assetId: input.drawing.assetId },
@@ -63,10 +76,14 @@ export async function polishDrawing(client: AiClient, input: PolishDrawingInput)
       path: adapter.path,
       body: {},
       form: adapter.buildForm(input.drawing, input.style),
-      readOutput: adapter.readOutput,
+      readOutput: async (response) => {
+        const output = await adapter.readOutput(response);
+        if (output.kind === "image") sizes[index] = imageSizeBucket(output.bytes.byteLength);
+        return output;
+      },
     });
 
-  const settled = await Promise.allSettled(Array.from({ length: count }, one));
+  const settled = await Promise.allSettled(Array.from({ length: count }, (_, index) => one(index)));
   const versions: PolishedVersion[] = [];
   let failed = 0;
   let withheld = 0;
@@ -87,5 +104,10 @@ export async function polishDrawing(client: AiClient, input: PolishDrawingInput)
     else if (error instanceof AiOutputBlockedError || error instanceof AiUseLogError) withheld += 1;
     else failed += 1;
   }
-  return { versions, failed, withheld, refused };
+  const outputs = settled.flatMap((result, index): PolishOutputSize[] => {
+    const size = sizes[index] ?? null;
+    if (size === null) return [];
+    return [{ size, outcome: result.status === "fulfilled" && isImage(result.value) ? "released" : "withheld" }];
+  });
+  return { versions, failed, withheld, refused, outputs };
 }
