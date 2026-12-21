@@ -52,8 +52,9 @@ export interface PolishRow {
   readonly firstFailure: CheckFailure | null;
   readonly firstAzureSeverities: Readonly<Record<string, number>> | null;
   readonly firstAzureStatus: number | null;
+  /** The first check's gateway round trip only (fetch to body read), not its encoding or the client's handling. */
   readonly firstMs: number | null;
-  /** Second moderation: the released bytes checked again (the stored-file check). */
+  /** Second moderation: the released bytes checked again (the stored-file check), timed as the moderator's whole check. */
   readonly secondOutcome: string | null;
   /** Why the second check was unavailable; null when it checked or never ran. */
   readonly secondFailure: CheckFailure | null;
@@ -159,6 +160,22 @@ export function countFailures(checks: readonly { failure: CheckFailure | null }[
   };
 }
 
+/**
+ * Time after the image edit for one released version: the first check as a
+ * whole (encoding, round trip, reading) plus the client's handling of the
+ * output, plus the second check. This is what moderation adds to the wait.
+ */
+export function afterEditMs(r: PolishRow): number | null {
+  if (!r.released || r.openAiMs === null) return null;
+  return r.endToEndMs - r.openAiMs;
+}
+
+/** The first check as a whole, with the client's output handling: `afterEditMs` less the second check. An upper bound. */
+export function firstCheckWithOverheadMs(r: PolishRow): number | null {
+  const after = afterEditMs(r);
+  return after === null || r.secondMs === null ? null : after - r.secondMs;
+}
+
 export function buildSummary(file: RowsFile) {
   const { meta, sketchRows, polishRows } = file;
   const isHeld = (r: { outcome: string }) => r.outcome === "flagged";
@@ -204,8 +221,11 @@ export function buildSummary(file: RowsFile) {
         screenPng: ms(allChecked.filter((r) => r.medium === "screen").map((r) => r.checkMs)),
         paperJpeg: ms(allChecked.filter((r) => r.medium === "paper").map((r) => r.checkMs)),
       },
-      polishOutputFirstCheck: ms(polishRows.map((r) => r.firstMs)),
+      // Check 1 as a whole is derived (the client runs it inside the edit call); its round trip is measured directly.
+      polishOutputFirstCheckWithOverhead: ms(polishRows.map(firstCheckWithOverheadMs)),
+      polishOutputFirstCheckRoundTrip: ms(polishRows.map((r) => r.firstMs)),
       polishOutputSecondCheck: ms(polishRows.map((r) => r.secondMs)),
+      polishAfterEditBothChecks: ms(polishRows.map(afterEditMs)),
       openAiEdit: ms(polishRows.map((r) => (r.openAiStatus === 200 ? r.openAiMs : null))),
       polishEndToEndOneVersion: ms(releasedPolish.map((r) => r.endToEndMs)),
     },

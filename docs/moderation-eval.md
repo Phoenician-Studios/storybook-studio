@@ -5,7 +5,7 @@ How well image moderation (Azure AI Content Safety through AI Gateway, SS-107) t
 **Answers to the acceptance criteria**
 
 - **False positives on kid art:** **0 of 60** synthetic sketches held (95% Wilson interval **0 to 6.0%**), and every sketch got the same decision when checked again (a stability check, not extra samples). **0 of 10** real Magic Polish outputs held (0 to 27.8%). Azure returned severity 0 in every category for every image.
-- **Latency of moderate-before-display:** one check is **p50 375 ms, p95 644 ms, p99 740 ms** on sketches, and **p50 0.83 s / 0.96 s, p95 1.10 s / 1.18 s** for the two checks of a Magic Polish output. The two checks add **about 1.8 s (p50) to 2.3 s (p95)** to a version that takes **8.1 s (p50), 10.1 s (p95)** to make. One version end to end, including both checks: **p50 9.7 s, p95 12.3 s**. That is well inside the editor's wait (it polls every 3 s for up to 5 minutes) and the app's 10 s timeout per check. **The budget is confirmed.**
+- **Latency of moderate-before-display:** one check is **p50 375 ms, p95 644 ms, p99 740 ms** on sketches, and **p50 0.92 s / 0.96 s, p95 1.29 s / 1.18 s** for the two checks of a Magic Polish output. The two checks add **about 1.8 s (p50) to 2.3 s (p95)**, measured as the whole time after the edit to a version that takes **8.1 s (p50), 10.1 s (p95)** to make. One version end to end, including both checks: **p50 9.7 s, p95 12.3 s**. That is well inside the editor's wait (it polls every 3 s for up to 5 minutes) and the app's 10 s timeout per check. **The budget is confirmed.**
 - **Errors and timeouts:** none. No 401/403, no 429, no timeout, no unreadable answer in 140 Azure calls or 10 OpenAI calls.
 
 The numbers are in [`packages/sketch-set/eval/results/ss58-moderation-summary.json`](../packages/sketch-set/eval/results/ss58-moderation-summary.json) (summary) and `ss58-moderation-rows.json` (one row per check: the sketch ID, Azure's severity per category, our decision and the times). Neither file holds an image, a key or an account ID.
@@ -83,12 +83,16 @@ Measured one call at a time from the eval session to the staging gateway (East U
 | Gateway round trip alone | 120 | 353 ms | 605 ms | 718 ms | 718 ms |
 | One check, screen PNG (~0.1–1.9 MB) | 60 | 367 ms | 644 ms | 729 ms | 729 ms |
 | One check, paper JPEG (~0.3–0.6 MB) | 60 | 375 ms | 628 ms | 757 ms | 757 ms |
-| Polish output, check 1 (before release, 1.6–3.5 MB PNG) | 10 | 834 ms | 1,102 ms | 1,102 ms | 1,102 ms |
-| Polish output, check 2 (after storing) | 10 | 962 ms | 1,175 ms | 1,175 ms | 1,175 ms |
+| Polish output, check 1, whole (before release, 1.6–3.5 MB PNG)† | 10 | 922 ms | 1,286 ms | 1,286 ms | 1,286 ms |
+| Polish output, check 1, gateway round trip only | 10 | 834 ms | 1,102 ms | 1,102 ms | 1,102 ms |
+| Polish output, check 2, whole (after storing) | 10 | 962 ms | 1,175 ms | 1,175 ms | 1,175 ms |
+| **Everything after the edit** (check 1 whole + client handling + check 2) | 10 | **1,757 ms** | **2,269 ms** | 2,269 ms | 2,269 ms |
 | OpenAI image edit (gpt-image, medium) | 10 | 8,104 ms | 10,085 ms | 10,085 ms | 10,085 ms |
 | **One Magic Polish version end to end** (edit + check 1 + check 2) | 10 | **9,730 ms** | **12,258 ms** | 12,258 ms | 12,258 ms |
 
 (With n = 10, p95 and p99 are the largest value.)
+
+† Check 1 runs inside the AI client's call, so the script can't time it on its own. Its whole time is derived as the end-to-end time, less the edit, less check 2. That makes it an upper bound: it also includes the client decoding and checking the output image. The gap from the round trip (about 100–200 ms) is mostly encoding a 1.6–3.5 MB image as base64 before the request. A whole "check" row times encoding, the round trip and reading the answer; a "round trip" row times the network call alone.
 
 **Cold versus warm.** The first call from a fresh process (new TLS connection through the proxy and the gateway) took **1.8 s**, in a one-call smoke run just before the main run. The main run's first call, on a new process a minute later, took 0.6 s; after that, calls were warm (p50 375 ms). In a Worker, a cold call adds roughly a second once in a while. It doesn't change the budget.
 
@@ -97,7 +101,7 @@ Measured one call at a time from the eval session to the staging gateway (East U
 | Budget item | p50 | p95 |
 |---|---|---|
 | Image edit | 8.1 s | 10.1 s |
-| Two moderation checks | 1.8 s | 2.3 s |
+| Two moderation checks (everything after the edit) | 1.8 s | 2.3 s |
 | One version, total | 9.7 s | 12.3 s |
 | Share of the time spent on moderation | ~18% | ~19% |
 

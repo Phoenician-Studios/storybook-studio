@@ -287,7 +287,16 @@
         "mean": 407
       }
     },
-    "polishOutputFirstCheck": {
+    "polishOutputFirstCheckWithOverhead": {
+      "n": 10,
+      "min": 795,
+      "p50": 922,
+      "p95": 1286,
+      "p99": 1286,
+      "max": 1286,
+      "mean": 972
+    },
+    "polishOutputFirstCheckRoundTrip": {
       "n": 10,
       "min": 641,
       "p50": 834,
@@ -304,6 +313,15 @@
       "p99": 1175,
       "max": 1175,
       "mean": 939
+    },
+    "polishAfterEditBothChecks": {
+      "n": 10,
+      "min": 1511,
+      "p50": 1757,
+      "p95": 2269,
+      "p99": 2269,
+      "max": 2269,
+      "mean": 1911
     },
     "openAiEdit": {
       "n": 10,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classifyCheckFailure, firstModerationOutcome, wasChecked, type CheckFailure } from "../eval/outcome";
-import { allCheckFailures, buildSummary, repeatPassStability, type ImageRow, type PolishRow, type RowsFile } from "../eval/summary";
+import { afterEditMs, allCheckFailures, buildSummary, firstCheckWithOverheadMs, repeatPassStability, type ImageRow, type PolishRow, type RowsFile } from "../eval/summary";
 
 // SS-58: how the eval reads the client's first moderation and what goes into
 // its intervals. Synthetic rows only.
@@ -133,6 +133,25 @@ const meta: RowsFile["meta"] = {
   azureHeadersSeen: [],
   loggedEvents: [],
 };
+
+describe("polish timing", () => {
+  it("derives what moderation adds after the edit from whole-call times, not the round trip", () => {
+    // Edit 8000 ms; end to end 9700 ms (edit + whole check 1 + check 2 of 900 ms).
+    const r = polish("x", "passed", { openAiMs: 8000, endToEndMs: 9700, secondMs: 900, firstMs: 650 });
+    expect(afterEditMs(r)).toBe(1700);
+    expect(firstCheckWithOverheadMs(r)).toBe(800);
+    expect(firstCheckWithOverheadMs(r)).toBeGreaterThan(r.firstMs ?? 0);
+    const s = buildSummary({ meta, sketchRows: [sketch("a", 1, "passed")], polishRows: [r] });
+    expect(s.latencyMs.polishAfterEditBothChecks).toMatchObject({ p50: 1700 });
+    expect(s.latencyMs.polishOutputFirstCheckWithOverhead).toMatchObject({ p50: 800 });
+    expect(s.latencyMs.polishOutputFirstCheckRoundTrip).toMatchObject({ p50: 650 });
+  });
+
+  it("has no after-edit time for an output that wasn't released", () => {
+    expect(afterEditMs(polish("y", "unavailable"))).toBeNull();
+    expect(firstCheckWithOverheadMs(polish("y", "unavailable"))).toBeNull();
+  });
+});
 
 describe("buildSummary", () => {
   it("counts each kind of failure from the row's classification", () => {
