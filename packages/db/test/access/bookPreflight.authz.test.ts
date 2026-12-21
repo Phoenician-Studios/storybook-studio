@@ -71,6 +71,7 @@ describe("getBookPreflight", () => {
         bookId: ids.bookA,
         product: hardcover,
         result: { issues: [], passed: ["page_count", "picture_resolution", "text_edge", "empty_pages"], printedPages: 24, approvable: true },
+        originalArtPages: [],
       });
     }
   });
@@ -129,6 +130,8 @@ describe("getBookPreflight", () => {
 
     const without = await getBookPreflight(as(actors.parentA), bucket, ids.bookA, hardcover);
     expect(without.result.issues).toEqual([]);
+    // The screen can offer the spread: page 2 prints an AI version.
+    expect(without.originalArtPages).toEqual([2]);
     const withArt = await getBookPreflight(as(actors.parentA), bucket, ids.bookA, hardcover, { originalArt: true });
     // Only page 2 has an original in the spread; page 1 shows its own drawing.
     expect(withArt.result.issues).toEqual([expect.objectContaining({ check: "picture_resolution", code: "very_low_resolution", severity: "blocking", page: 2, part: "original_art" })]);
@@ -139,6 +142,7 @@ describe("getBookPreflight", () => {
     await db.update(page).set({ layout: "text_only" }).where(eq(page.id, ids.coAuthorPage));
     const wordsOnly = await getBookPreflight(as(actors.parentA), bucket, ids.bookA, hardcover, { originalArt: true });
     expect(wordsOnly.result.issues.filter((i) => i.part === "original_art")).toEqual([]);
+    expect(wordsOnly.originalArtPages).toEqual([]);
   });
 
   it("refuses an unknown format", async () => {

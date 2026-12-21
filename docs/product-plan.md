@@ -84,6 +84,8 @@ Plan story → Write pages → Illustrate → Design cover & layout → Preview 
 | **Bring it to life** | Finishes the book | Light animation in the digital flipbook: blinking eyes, moving clouds, page-turn sounds |
 | **Before and after page** | – | Adds an optional "Original art" spread at the back of the printed book |
 
+*Original art spread (SS-131, built 2026-12-21):* when some pages print an AI version, the grown-up can add the spread at approval, behind the grown-up PIN. It is two facing pages after the story and before the keepsake pages, built from the kept originals of those pages ("Page N" under each, no AI label), checked by the print checks and counted in the page limits; the choice is stored with the approval. Details: [approval.md](approval.md#the-original-art-spread-ss-131).
+
 **Default is always the original:** Magic Polish opens with "Keep my drawing" selected, and the AI versions are offered alongside it, never chosen in advance.
 
 Guardrails: the model only works from the child's own drawing or text. Child content is never used for training (contracts must require this). All output passes image moderation. Every AI version is labeled and can be undone.

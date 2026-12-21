@@ -111,19 +111,35 @@ describe("approveBookAction", () => {
   it("allowed: approves as the session's parent for the format checked, whatever IDs the form adds", async () => {
     currentParent.mockResolvedValue(parentAPin);
     await expect(approveBookAction(form({ ...approval, familyId: "fam-z", parentUserId: "parent-z" }))).rejects.toEqual(
-      new Redirected("/books/book-a/preview?trim=hardcover_8_5x8_5&approved=1"),
+      new Redirected("/books/book-a/preview?trim=hardcover_8_5x8_5&art=0&approved=1"),
     );
-    expect(approveBook).toHaveBeenCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5", {});
+    expect(approveBook).toHaveBeenCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5", { originalArt: false });
     // SS-107: the picture rule comes from the session parent's family, never the form.
     expect(releasePictureOptions).toHaveBeenCalledWith({ db, actor: parentAPin }, parentAPin.familyId, "book-a");
+  });
+
+  it("approves with the Original art spread (SS-131) only when the form says yes, and comes back to the same checks", async () => {
+    currentParent.mockResolvedValue(parentAPin);
+    releasePictureOptions.mockResolvedValueOnce({ picturesMustPass: true });
+    await expect(approveBookAction(form({ ...approval, originalArt: "yes" }))).rejects.toEqual(
+      new Redirected("/books/book-a/preview?trim=hardcover_8_5x8_5&art=1&approved=1"),
+    );
+    expect(approveBook).toHaveBeenLastCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5", { picturesMustPass: true, originalArt: true });
+
+    // Anything else is no.
+    approveBook.mockRejectedValueOnce(new BookNotPrintReadyError({ issues: [], passed: [], printedPages: 24, approvable: false }));
+    await expect(approveBookAction(form({ ...approval, originalArt: "true" }))).rejects.toEqual(
+      new Redirected("/books/book-a/preview?trim=hardcover_8_5x8_5&art=0&approveError=print_checks"),
+    );
+    expect(approveBook).toHaveBeenLastCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5", { originalArt: false });
   });
 
   it("refuses without the 'looked through all the pages' box, or without a valid format, before the data layer", async () => {
     currentParent.mockResolvedValue(parentAPin);
     await expect(approveBookAction(form({ bookId: "book-a", trim: "hardcover_8_5x8_5" }))).rejects.toEqual(
-      new Redirected("/books/book-a/preview?trim=hardcover_8_5x8_5&approveError=not_looked"),
+      new Redirected("/books/book-a/preview?trim=hardcover_8_5x8_5&art=0&approveError=not_looked"),
     );
-    await expect(approveBookAction(form({ ...approval, trim: "poster_24x36" }))).rejects.toEqual(new Redirected("/books/book-a/preview?approveError=failed"));
+    await expect(approveBookAction(form({ ...approval, trim: "poster_24x36" }))).rejects.toEqual(new Redirected("/books/book-a/preview?art=0&approveError=failed"));
     expect(approveBook).not.toHaveBeenCalled();
   });
 
@@ -137,7 +153,7 @@ describe("approveBookAction", () => {
   it("denied: without the grown-up PIN asks for it again", async () => {
     currentParent.mockResolvedValue(parentA);
     approveBook.mockRejectedValueOnce(new AccessDeniedError("grown_up_pin_required"));
-    await expect(approveBookAction(form(approval))).rejects.toEqual(new Redirected("/books/book-a/preview?trim=hardcover_8_5x8_5&approveError=pin"));
+    await expect(approveBookAction(form(approval))).rejects.toEqual(new Redirected("/books/book-a/preview?trim=hardcover_8_5x8_5&art=0&approveError=pin"));
   });
 
   it("denied: another family's book (cross-family) looks like a missing one", async () => {
@@ -159,7 +175,7 @@ describe("approveBookAction", () => {
     ] as const;
     for (const [error, outcome] of refusals) {
       approveBook.mockRejectedValueOnce(error);
-      await expect(approveBookAction(form(approval)), outcome).rejects.toEqual(new Redirected(`/books/book-a/preview?trim=hardcover_8_5x8_5&approveError=${outcome}`));
+      await expect(approveBookAction(form(approval)), outcome).rejects.toEqual(new Redirected(`/books/book-a/preview?trim=hardcover_8_5x8_5&art=0&approveError=${outcome}`));
     }
   });
 

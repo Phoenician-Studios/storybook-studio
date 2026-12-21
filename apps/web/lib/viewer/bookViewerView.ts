@@ -21,7 +21,9 @@ import { loadFlipbookView } from "@/lib/preview/flipbookView";
 // is approved or printed. The pages are loaded only then, and the status is
 // read again afterwards: if the book changed meanwhile (any change sends an
 // approved book back to review and bumps its content revision), nothing is
-// shown. So the viewer never shows pages a parent hasn't approved.
+// shown. So the viewer never shows pages a parent hasn't approved. It shows
+// the "Original art" spread (SS-131) when the parent chose it at approval, as
+// the printed book has it.
 
 /** The viewer shows the hardcover's pages until checkout stores a format (as the flipbook preview does). */
 export const viewerTrim: TrimId = "hardcover_8_5x8_5";
@@ -42,11 +44,11 @@ export async function loadBookViewerView(access: AccessContext, media: MediaCont
   const waiting = (book: BookForReading): BookViewerView => ({ state: "not_approved", title: book.title, status: book.status });
   if (!before.approved) return waiting(before);
 
-  const flipbook = await loadFlipbookView(access, media, bookId, viewerTrim);
+  const flipbook = await loadFlipbookView(access, media, bookId, viewerTrim, { originalArt: before.originalArtSpread });
   const readAloud = await loadReadAloud(access, bookId, flipbook.pages);
 
   const after = await getBookForReading(access, bookId);
-  if (!after.approved || after.contentRevision !== before.contentRevision) return waiting(after);
+  if (!after.approved || after.contentRevision !== before.contentRevision || after.originalArtSpread !== before.originalArtSpread) return waiting(after);
   return {
     state: "ready",
     title: after.title,

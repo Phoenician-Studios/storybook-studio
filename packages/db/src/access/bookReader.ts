@@ -41,6 +41,7 @@ export async function getBookForReading(ctx: AccessContext, bookId: string): Pro
       mode: book.mode,
       status: book.status,
       lastEditedAt: book.lastEditedAt,
+      originalArtSpread: book.originalArtSpread,
       contentRevision: book.contentRevision,
     })
     .from(book)

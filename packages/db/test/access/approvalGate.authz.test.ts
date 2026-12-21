@@ -6,6 +6,8 @@ import {
   approveBook,
   BookChangedError,
   BookNotPrintReadyError,
+  getBook,
+  getBookForReading,
   InvalidInputError,
   setBookContributor,
   submitBookForReview,
@@ -198,6 +200,9 @@ describe("approveBook: the parent approval gate", () => {
       await submitBookForReview(as(actors.childA), ids.bookA);
       expect((await approveBook(as(parentAPin), bucket, ids.bookA, hardcover, { originalArt: true })).status).toBe("approved");
       expect(await spreadChoice()).toBe(true);
+      // The family reads the choice back: the print checks, the flipbook preview and the viewer show the spread.
+      expect((await getBook(as(actors.parentA), ids.bookA)).originalArtSpread).toBe(true);
+      expect((await getBookForReading(as(actors.childA), ids.bookA)).originalArtSpread).toBe(true);
       expect((await approvals())[0]?.metadata).toMatchObject({ product: hardcover, originalArt: true });
       await db.delete(auditLog).where(eq(auditLog.action, "book.approve"));
 

@@ -1,4 +1,5 @@
 import type { PersonalInfoSpot } from "@storybook-studio/db/access";
+import type { OriginalArtParam } from "@/lib/grownUp/paths";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { keepForPrivatePrintAction } from "@/lib/preview/actions";
@@ -59,11 +60,14 @@ export function PersonalInfoNotices({
   bookId,
   spots,
   trim,
+  art,
 }: {
   readonly bookId: string;
   readonly spots: readonly PersonalInfoSpot[];
   /** The print format being checked (SS-95), carried back after "Keep it". */
   readonly trim?: string;
+  /** The "Original art" choice being checked (SS-131), carried back after "Keep it" so it doesn't reset. */
+  readonly art?: OriginalArtParam;
 }) {
   if (spots.length === 0) return null;
   return (
@@ -93,6 +97,7 @@ export function PersonalInfoNotices({
               <form action={keepForPrivatePrintAction} className="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="bookId" value={bookId} />
                 {trim ? <input type="hidden" name="trim" value={trim} /> : null}
+                {art ? <input type="hidden" name="art" value={art} /> : null}
                 <input type="hidden" name="field" value={spot.field} />
                 <input type="hidden" name="pageId" value={spot.pageId ?? ""} />
                 <input type="hidden" name="revision" value={String(spot.revision)} />

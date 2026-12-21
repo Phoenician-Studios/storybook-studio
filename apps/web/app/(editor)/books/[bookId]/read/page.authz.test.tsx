@@ -58,7 +58,7 @@ const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", pa
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
 const params = (bookId: string) => Promise.resolve({ bookId });
 
-const bookRow = (status: "draft" | "review" | "approved" | "printed", contentRevision = 7) => ({
+const bookRow = (status: "draft" | "review" | "approved" | "printed", contentRevision = 7, originalArtSpread = false) => ({
   id: "book-a",
   familyId: "fam-a",
   title: "Synthetic Dragon Story",
@@ -66,6 +66,7 @@ const bookRow = (status: "draft" | "review" | "approved" | "printed", contentRev
   status,
   lastEditedAt: new Date(0),
   contentRevision,
+  originalArtSpread,
   approved: status === "approved" || status === "printed",
 });
 const pageRow = (id: string, position: number, text: string) => ({ id, bookId: "book-a", position, layout: "picture_top", text, writerContributorId: null, illustratorContributorId: null });
@@ -135,6 +136,43 @@ describe("/books/[bookId]/read", () => {
     expect(html).not.toContain("Synthetic words");
     expect(html).not.toContain("/media/");
     expect(html).toContain("waiting for a grown-up");
+  });
+
+  describe("the Original art spread (SS-131)", () => {
+    // Page 2 shows an AI version (asset-2) of the child's own drawing (asset-2-original).
+    beforeEach(() => {
+      listPages.mockResolvedValue([
+        { ...pageRow("page-1", 0, "Synthetic words on page one."), drawingAssetId: "asset-1" },
+        { ...pageRow("page-2", 1, "Synthetic words on page two."), drawingAssetId: "asset-2-original" },
+      ]);
+      getBookAiState.mockResolvedValue({
+        bookId: "book-a",
+        polishedWithAiHelpers: true,
+        pages: [
+          { pageId: "page-1", position: 0, usedAiHelpers: false, picture: { kind: "original", assetId: "asset-1" } },
+          { pageId: "page-2", position: 1, usedAiHelpers: true, picture: { kind: "ai_version", assetId: "asset-2", version: {} } },
+        ],
+      });
+    });
+    const signedOriginal = () => issueAssetDownloadUrl.mock.calls.some((call) => call[2] === "asset-2-original");
+
+    it("is in the book only when the parent chose it at approval, as in print", async () => {
+      currentChild.mockResolvedValue(childA);
+      getBookForReading.mockResolvedValue(bookRow("approved", 7, true));
+      renderToStaticMarkup(await Page({ params: params("book-a") }));
+      expect(issueAssetDownloadUrl).toHaveBeenCalledWith({ db, actor: childA }, media, "asset-2-original");
+
+      issueAssetDownloadUrl.mockClear();
+      getBookForReading.mockResolvedValue(bookRow("approved", 7, false));
+      renderToStaticMarkup(await Page({ params: params("book-a") }));
+      expect(signedOriginal()).toBe(false);
+    });
+
+    it("a choice that changed while the pages loaded shows no pages", async () => {
+      currentChild.mockResolvedValue(childA);
+      getBookForReading.mockResolvedValueOnce(bookRow("approved", 7, false)).mockResolvedValueOnce(bookRow("approved", 7, true));
+      expect(renderToStaticMarkup(await Page({ params: params("book-a") }))).not.toContain("Synthetic words");
+    });
   });
 
   it("a book changed and approved again while its pages loaded shows no pages either (another revision)", async () => {

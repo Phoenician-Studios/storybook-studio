@@ -82,12 +82,13 @@ const preflight = {
     printedPages: 24,
     approvable: false,
   },
+  originalArtPages: [],
 };
 
 beforeEach(() => {
   currentParent.mockReset();
   getBook.mockReset();
-  getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Book A", mode: "kid", status: "review", lastEditedAt: new Date(0) });
+  getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Book A", mode: "kid", status: "review", lastEditedAt: new Date(0), originalArtSpread: false });
   getGrownUpPinStatus.mockReset();
   getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: true });
   checkBookForRelease.mockReset();
@@ -136,7 +137,7 @@ describe("/books/[bookId]/preview", () => {
   it("allowed: the parent with the PIN sees the layout print checks (SS-95), blocking issues apart from warnings", async () => {
     currentParent.mockResolvedValue(parentAPin);
     const html = renderToStaticMarkup(await Page(props()));
-    expect(getBookPreflight).toHaveBeenCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5");
+    expect(getBookPreflight).toHaveBeenCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5", { originalArt: false });
     expect(html).toContain("2 passed · 2 to look at");
     expect(html).toContain("24 pages: fits the 8.5 × 8.5 in hardcover");
     expect(html).toContain("Fix before approving");
@@ -150,12 +151,12 @@ describe("/books/[bookId]/preview", () => {
     currentParent.mockResolvedValue(parentAPin);
     getBookPreflight.mockResolvedValue({ ...preflight, product: "softcover_8x8", result: { ...preflight.result, issues: [], passed: ["page_count"], approvable: true } });
     const html = renderToStaticMarkup(await Page(props("book-a", { trim: "softcover_8x8" })));
-    expect(getBookPreflight).toHaveBeenCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "softcover_8x8");
+    expect(getBookPreflight).toHaveBeenCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "softcover_8x8", { originalArt: false });
     expect(html).toContain("fits the 8 × 8 in softcover");
     // "Keep it" carries the format back.
     expect(html).toContain('name="trim" value="softcover_8x8"');
     await Page(props("book-a", { trim: "poster" }));
-    expect(getBookPreflight).toHaveBeenLastCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5");
+    expect(getBookPreflight).toHaveBeenLastCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5", { originalArt: false });
   });
 
   it("denied: without the PIN, shows the grown-up PIN gate and loads no checks", async () => {
@@ -222,14 +223,97 @@ describe("/books/[bookId]/preview", () => {
       currentParent.mockResolvedValue(parentAPin);
       checkBookForRelease.mockResolvedValue(ready);
       getBookPreflight.mockResolvedValue(passing);
-      getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Book A", mode: "kid", status: "draft", lastEditedAt: new Date(0) });
+      getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Book A", mode: "kid", status: "draft", lastEditedAt: new Date(0), originalArtSpread: false });
       const draft = renderToStaticMarkup(await Page(props()));
       expect(draft).toContain("Send for approval");
       expect(draft).not.toContain("Approve for print");
-      getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Book A", mode: "kid", status: "approved", lastEditedAt: new Date(0) });
+      getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Book A", mode: "kid", status: "approved", lastEditedAt: new Date(0), originalArtSpread: false });
       const approved = renderToStaticMarkup(await Page(props("book-a", { approved: "1" })));
       expect(approved).toContain("Approved for print.");
       expect(approved).not.toContain("Approve for print<");
+    });
+
+    describe("the Original art spread (SS-131)", () => {
+      const book = (status: string, originalArtSpread: boolean) => ({ id: "book-a", familyId: "fam-a", title: "Synthetic Book A", mode: "kid", status, lastEditedAt: new Date(0), originalArtSpread });
+      const withAiPages = { ...passing, originalArtPages: [2, 5] };
+      const lastPreflightOptions = () => getBookPreflight.mock.calls.at(-1)?.[4];
+
+      it("offers it on a book in review with AI pages, and the approval carries the choice the checks ran with", async () => {
+        currentParent.mockResolvedValue(parentAPin);
+        checkBookForRelease.mockResolvedValue(ready);
+        getBookPreflight.mockResolvedValue(withAiPages);
+        const off = renderToStaticMarkup(await Page(props()));
+        expect(lastPreflightOptions()).toEqual({ originalArt: false });
+        expect(off).toContain("Original art spread");
+        expect(off).toContain("Pages 2 and 5 print an AI helper’s version of your child’s drawing.");
+        expect(off).toContain('href="/books/book-a/preview?art=1"');
+        expect(off).toContain('name="originalArt" value="no"');
+
+        const on = renderToStaticMarkup(await Page(props("book-a", { art: "1", trim: "softcover_8x8" })));
+        expect(lastPreflightOptions()).toEqual({ originalArt: true });
+        expect(on).toContain("The print checks above include it.");
+        expect(on).toContain('href="/books/book-a/preview?trim=softcover_8x8&amp;art=0"');
+        expect(on).toContain('href="/books/book-a/flipbook?trim=softcover_8x8&amp;art=1"');
+        expect(on).toContain('name="originalArt" value="yes"');
+      });
+
+      it("starts from the choice stored at the last approval, until the address says otherwise", async () => {
+        currentParent.mockResolvedValue(parentAPin);
+        checkBookForRelease.mockResolvedValue(ready);
+        getBookPreflight.mockResolvedValue(withAiPages);
+        getBook.mockResolvedValue(book("review", true));
+        expect(renderToStaticMarkup(await Page(props()))).toContain('name="originalArt" value="yes"');
+        expect(renderToStaticMarkup(await Page(props("book-a", { art: "0" })))).toContain('name="originalArt" value="no"');
+        expect(lastPreflightOptions()).toEqual({ originalArt: false });
+      });
+
+      // Regression (Codex review on PR #120): "Keep it" reset the choice to the stored one.
+      it("'Keep it' carries the choice being checked back; an approved book's notices carry none", async () => {
+        currentParent.mockResolvedValue(parentAPin);
+        getBookPreflight.mockResolvedValue(withAiPages);
+        const added = renderToStaticMarkup(await Page(props("book-a", { art: "1" })));
+        expect(added).toContain("Keep it: Page 12");
+        expect(added).toContain('name="art" value="1"');
+        getBook.mockResolvedValue(book("review", true));
+        const leftOut = renderToStaticMarkup(await Page(props("book-a", { art: "0" })));
+        expect(leftOut).toContain('name="art" value="0"');
+        // No ?art=: the stored choice, carried explicitly.
+        expect(renderToStaticMarkup(await Page(props()))).toContain('name="art" value="1"');
+        getBook.mockResolvedValue(book("approved", true));
+        expect(renderToStaticMarkup(await Page(props("book-a", { art: "0" })))).not.toContain('name="art"');
+      });
+
+      it("the PIN brings the parent back to the choice being checked", async () => {
+        currentParent.mockResolvedValue(parentA);
+        getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: false });
+        const html = renderToStaticMarkup(await Page(props("book-a", { trim: "softcover_8x8", art: "1" })));
+        expect(html).toContain('value="/books/book-a/preview?trim=softcover_8x8&amp;art=1"');
+      });
+
+      it("still offers it while a check holds the book, so the parent can take it out again", async () => {
+        currentParent.mockResolvedValue(parentAPin);
+        getBookPreflight.mockResolvedValue({ ...preflight, originalArtPages: [3] });
+        const html = renderToStaticMarkup(await Page(props("book-a", { art: "1" })));
+        expect(html).toContain("Page 3 prints an AI helper’s version");
+        expect(html).toContain("Leave it out");
+        expect(html).not.toContain("Approve for print");
+      });
+
+      it("isn't offered without AI pages; an approved book shows the stored choice and ignores the address", async () => {
+        currentParent.mockResolvedValue(parentAPin);
+        checkBookForRelease.mockResolvedValue(ready);
+        getBookPreflight.mockResolvedValue(passing);
+        const none = renderToStaticMarkup(await Page(props("book-a", { art: "1" })));
+        expect(none).not.toContain("Original art spread");
+        expect(none).toContain('name="originalArt" value="no"');
+
+        getBookPreflight.mockResolvedValue(withAiPages);
+        getBook.mockResolvedValue(book("approved", true));
+        const approved = renderToStaticMarkup(await Page(props("book-a", { art: "0" })));
+        expect(lastPreflightOptions()).toEqual({ originalArt: true });
+        expect(approved).toContain("It ends with the Original art spread.");
+        expect(approved).not.toContain("Leave it out");
+      });
     });
 
     it("denied: without the PIN there is no approval panel", async () => {

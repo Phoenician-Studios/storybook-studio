@@ -24,7 +24,8 @@ import { releasePictureOptions } from "@/lib/moderation/server";
 //   family's parent moves a book from draft to review.
 // - "Approve for print": the parent, with the grown-up PIN open on this
 //   session, approves a book in review for the format they checked, after
-//   ticking "I've looked through all the pages".
+//   ticking "I've looked through all the pages", with or without the
+//   "Original art" spread (SS-131) the print checks showed.
 //
 // The actor always comes from the verified session, never from the form. The
 // data-access functions check the policy (own family, VPC, the grown-up PIN),
@@ -89,11 +90,12 @@ async function approve(bookId: string, formData: FormData): Promise<ApproveActio
   const trim = field(formData, "trim");
   if (!isTrimId(trim)) return "failed";
   if (field(formData, "looked") !== "yes") return "not_looked";
+  const originalArt = field(formData, "originalArt") === "yes";
   const { db, media } = await getBindings();
   try {
     const access = { db, actor: parent };
-    await approveBook(access, media.bucket, bookId, trim, await releasePictureOptions(access, parent.familyId, bookId));
-    serverLog.log("info", "approval.approved", { product: trim });
+    await approveBook(access, media.bucket, bookId, trim, { ...(await releasePictureOptions(access, parent.familyId, bookId)), originalArt });
+    serverLog.log("info", "approval.approved", { product: trim, originalArt });
     return "approved";
   } catch (error) {
     if (error instanceof InvalidInputError) return "status";
@@ -110,11 +112,16 @@ async function approve(bookId: string, formData: FormData): Promise<ApproveActio
   }
 }
 
-/** "Approve for print" (`book.approve`, grown-up PIN), then back to the book's print checks. */
+/**
+ * "Approve for print" (`book.approve`, grown-up PIN), then back to the book's
+ * print checks, with the "Original art" choice the form carried so a refusal
+ * shows the same checks.
+ */
 export async function approveBookAction(formData: FormData): Promise<void> {
   const bookId = field(formData, "bookId") ?? "";
-  const back = bookPreviewPathFor(bookId, field(formData, "trim"));
-  if (back === null) redirect("/family");
+  const path = bookPreviewPathFor(bookId, field(formData, "trim"));
+  if (path === null) redirect("/family");
+  const back = withQueryParam(path, "art", field(formData, "originalArt") === "yes" ? "1" : "0");
   const outcome = await approve(bookId, formData);
   if (outcome === "signed_out") redirect("/sign-in");
   if (outcome === "not_found") redirect("/family");

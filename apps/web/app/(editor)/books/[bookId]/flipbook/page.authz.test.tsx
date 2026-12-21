@@ -64,7 +64,7 @@ beforeEach(() => {
   for (const fn of [currentChild, currentParent, getBook, listPages, getBookAiState, issueAssetDownloadUrl]) fn.mockReset();
   currentChild.mockResolvedValue(null);
   currentParent.mockResolvedValue(null);
-  getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Dragon Story", mode: "kid", status: "draft", lastEditedAt: new Date(0) });
+  getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Dragon Story", mode: "kid", status: "draft", lastEditedAt: new Date(0), originalArtSpread: false });
   listPages.mockResolvedValue([pageRow("page-1", 0, "Synthetic words on page one."), pageRow("page-2", 1, "Synthetic words on page two.")]);
   getBookAiState.mockResolvedValue({
     bookId: "book-a",
@@ -118,6 +118,34 @@ describe("/books/[bookId]/flipbook", () => {
       getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Dragon Story", mode: "kid", status, lastEditedAt: new Date(0) });
       expect(renderToStaticMarkup(await Page({ params: params("book-a"), searchParams: noQuery }))).toContain(link);
     }
+  });
+
+  it("shows the Original art spread (SS-131) as last approved, or as ?art= says while a grown-up decides", async () => {
+    currentChild.mockResolvedValue(childA);
+    // Page 2 shows an AI version (asset-2) of the child's own drawing (asset-2-original).
+    listPages.mockResolvedValue([
+      { ...pageRow("page-1", 0, "Synthetic words on page one."), drawingAssetId: "asset-1" },
+      { ...pageRow("page-2", 1, "Synthetic words on page two."), drawingAssetId: "asset-2-original" },
+    ]);
+    const signedOriginal = () => issueAssetDownloadUrl.mock.calls.some((call) => call[2] === "asset-2-original");
+    const open = async (query: Record<string, string>) => {
+      issueAssetDownloadUrl.mockClear();
+      renderToStaticMarkup(await Page({ params: params("book-a"), searchParams: Promise.resolve(query) }));
+      return signedOriginal();
+    };
+    expect(await open({})).toBe(false);
+    expect(await open({ art: "1" })).toBe(true);
+    // The original is read as the session's child, through the policy layer.
+    expect(issueAssetDownloadUrl).toHaveBeenCalledWith({ db, actor: childA }, media, "asset-2-original");
+    getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Dragon Story", mode: "kid", status: "approved", lastEditedAt: new Date(0), originalArtSpread: true });
+    expect(await open({})).toBe(true);
+    expect(await open({ art: "0" })).toBe(false);
+    // A words-only page prints no picture, so its original isn't in the spread (as print).
+    listPages.mockResolvedValue([
+      { ...pageRow("page-1", 0, "Synthetic words on page one."), drawingAssetId: "asset-1" },
+      { ...pageRow("page-2", 1, "Synthetic words on page two.", "text_only"), drawingAssetId: "asset-2-original" },
+    ]);
+    expect(await open({ art: "1" })).toBe(false);
   });
 
   it("no Send for approval before the book has pages", async () => {
