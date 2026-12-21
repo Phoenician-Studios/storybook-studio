@@ -530,7 +530,7 @@ describe("/books/[bookId]/pages/[number]", () => {
     expect(html).toContain("Demo: synthetic data only");
   });
 
-  it("denied (SS-84): no Magic Polish below Full, while switched off, without a drawing, for someone who can't draw here, or without consent", async () => {
+  it("denied (SS-84): no Magic Polish below Full, while switched off, for someone who can't draw here, or without consent", async () => {
     currentParent.mockResolvedValue(parentA);
     const full = { aiLevel: "full", scope: { familyId: "fam-a", bookId: "book-a", childProfileId: null } };
     aiHelperOpenFor.mockResolvedValue(true);
@@ -542,8 +542,9 @@ describe("/books/[bookId]/pages/[number]", () => {
     aiHelperOpenFor.mockResolvedValue(false);
     expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).page.magicPolish).toBeUndefined();
     aiHelperOpenFor.mockResolvedValue(true);
-    // Page 2 has no drawing to polish.
-    expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "2") }))).page.magicPolish).toBeUndefined();
+    // Page 2 has no drawing yet: the entry waits for the first one (Codex, PR #114); the server refuses until then.
+    expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "2") }))).page.magicPolish).toMatchObject({ picture: { originalImageUrl: null } });
+    getMagicPolishStatus.mockClear();
     getPageAbilities.mockResolvedValue({ write: true, illustrate: false, suggest: false, decideSuggestions: true, passTurn: true });
     expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).page.magicPolish).toBeUndefined();
     getPageAbilities.mockResolvedValue({ write: true, illustrate: true, suggest: false, decideSuggestions: true, passTurn: true });

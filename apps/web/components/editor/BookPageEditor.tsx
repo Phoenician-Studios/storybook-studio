@@ -214,8 +214,13 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
     if (!result.ok) throw new Error("Page text not saved");
     return { personalInfo: result.personalInfo };
   };
-  const saveDrawing = (png: Blob) =>
-    saveDrawingPng(png, { bookId: page.bookId, pageId: page.pageId }, { startUpload: startDrawingUploadAction, setDrawing: setPageDrawingAction, put: putPng });
+  // Drawing saves that landed, for Magic Polish (SS-84): each one is a new original to polish.
+  const [drawingSaves, setDrawingSaves] = useState(0);
+  const saveDrawing = async (png: Blob) => {
+    const saved = await saveDrawingPng(png, { bookId: page.bookId, pageId: page.pageId }, { startUpload: startDrawingUploadAction, setDrawing: setPageDrawingAction, put: putPng });
+    if (saved) setDrawingSaves((n) => n + 1);
+    return saved;
+  };
   // The layout save in flight, and a layout the server doesn't have yet, so a
   // restore (SS-76) waits for the save and resends one that failed, stopping
   // only if it still doesn't land.
@@ -304,6 +309,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
           picture={page.magicPolish.picture}
           madeBy={page.magicPolish.madeBy}
           latest={page.magicPolish.latest}
+          drawingSaves={drawingSaves}
           actions={magicPolishActions}
           onPictureChange={showPicture}
         />

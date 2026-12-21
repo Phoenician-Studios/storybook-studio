@@ -131,9 +131,9 @@ export default async function BookPage({
   const voiceTyping = await loadVoiceTypingView(ctx, page.id, abilities.dictate && abilities.write);
   // Scribe mode (SS-72): the family's parent on a co-authored book, writing for a child.
   const scribe = await loadScribeView(ctx, page.id, abilities.write);
-  // Magic Polish (SS-84): for someone who may change the picture, on a page with a drawing, at AI
-  // level Full while the helper is switched on for the family.
-  const magicPolish = await loadMagicPolishView(ctx, page.id, abilities.illustrate, picture.originalImageUrl !== null);
+  // Magic Polish (SS-84): for someone who may change the picture, at AI level Full while the helper
+  // is switched on for the family. A page with no drawing yet waits for the first one.
+  const magicPolish = await loadMagicPolishView(ctx, page.id, abilities.illustrate);
   const shownVersion = picture.versions.find((v) => v.id === picture.shownVersionId);
   // AI demo mode (SS-199, owner decision 2026-12-20): on dev or staging with an unsigned AI vendor on
   // the demo list, a page that offers an AI feature says "Demo: synthetic data only". So does a page

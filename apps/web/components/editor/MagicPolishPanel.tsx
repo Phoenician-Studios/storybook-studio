@@ -55,6 +55,7 @@ export function MagicPolishPanel({
   picture,
   madeBy,
   latest,
+  drawingSaves = 0,
   actions,
   onPictureChange,
 }: {
@@ -65,6 +66,13 @@ export function MagicPolishPanel({
   madeBy: string;
   /** The page's latest request when the page loaded. */
   latest: MagicPolishStatus | null;
+  /**
+   * How many drawing saves have landed since the page loaded. A save makes a
+   * new original, so versions of the one before it are no longer offered
+   * (the server lists only versions of the current original), and a page
+   * that had no drawing has one now.
+   */
+  drawingSaves?: number;
   actions: MagicPolishActions;
   /** The picture the book shows after a choice (an AI version or the original). */
   onPictureChange: (picture: PagePictureView) => void;
@@ -73,7 +81,13 @@ export function MagicPolishPanel({
   const [phase, setPhase] = useState<Phase>(() => (latest !== null && open(latest.status) ? { kind: "working" } : { kind: "idle" }));
   // The picture after a choice, until the server sends a fresher one.
   const [chosen, setChosen] = useState<{ readonly from: PagePictureView; readonly picture: PagePictureView } | null>(null);
-  const shown = chosen !== null && chosen.from === picture ? chosen.picture : picture;
+  // The drawing saves counted when this picture came from the server (Codex, PR #114).
+  const [pictureAt, setPictureAt] = useState({ picture, saves: drawingSaves });
+  if (pictureAt.picture !== picture) setPictureAt({ picture, saves: drawingSaves });
+  const redrawn = drawingSaves > pictureAt.saves;
+  const fromServer = chosen !== null && chosen.from === picture ? chosen.picture : picture;
+  const shown: PagePictureView = redrawn ? { ...fromServer, versions: [], shownVersionId: null } : fromServer;
+  const hasDrawing = picture.originalImageUrl !== null || drawingSaves > 0;
   const opening = useRef(0);
   const nextOpening = () => (opening.current += 1);
 
@@ -143,8 +157,15 @@ export function MagicPolishPanel({
     async (versionId: string | null, opened: number) => {
       setPhase({ kind: "saving", opened });
       try {
+        // A drawing still saving would replace the original under the choice: let it land first.
+        if (!(await flushPendingSaves())) {
+          setPhase({ kind: "unavailable" });
+          return;
+        }
         const result = versionId === null ? await actions.keepOriginal({ pageId }) : await actions.choose({ pageId, versionId });
         if (!result.ok) {
+          // The versions may be of an older drawing now: fetch what the server offers.
+          router.refresh();
           setPhase({ kind: "unavailable" });
           return;
         }
@@ -155,7 +176,7 @@ export function MagicPolishPanel({
         setPhase({ kind: "unavailable" });
       }
     },
-    [actions, pageId, onPictureChange, picture],
+    [actions, pageId, onPictureChange, picture, router],
   );
 
   const busy = phase.kind === "asking" || phase.kind === "working";
@@ -186,6 +207,7 @@ export function MagicPolishPanel({
         {phase.kind === "saved" ? (
           <p className="text-[17px] font-bold">{phase.original ? "Your drawing is in your book." : "That one is in your book. Your drawing is always kept."}</p>
         ) : null}
+        {!hasDrawing && phase.kind === "idle" ? <p className="text-[17px]">Draw a picture first. Then Magic Polish can make shiny versions of it.</p> : null}
         {phase.kind === "none_made" ? <p className="text-[17px]">No magic versions this time. Your drawing is safe and still in your book.</p> : null}
         {phase.kind === "unavailable" ? (
           <p className="text-[17px]" data-testid="magic-polish-unavailable">
@@ -223,7 +245,7 @@ export function MagicPolishPanel({
             ) : null}
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || !hasDrawing}
               onClick={() => void tryMagic()}
               className={`min-h-14 flex-1 rounded-[14px] border-2 border-ai/30 bg-white px-5 text-[18px] font-bold text-ai disabled:opacity-60 ${focus}`}
             >

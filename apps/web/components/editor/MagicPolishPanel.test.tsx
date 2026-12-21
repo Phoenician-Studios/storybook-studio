@@ -44,17 +44,22 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function renderPanel(picture: PagePictureView, latest: { status: "queued" | "running" | "done" | "failed"; versionsSaved: number } | null = null) {
-  return render(
+function renderPanel(picture: PagePictureView, latest: { status: "queued" | "running" | "done" | "failed"; versionsSaved: number } | null = null, drawingSaves = 0) {
+  return render(panel(picture, latest, drawingSaves));
+}
+
+function panel(picture: PagePictureView, latest: { status: "queued" | "running" | "done" | "failed"; versionsSaved: number } | null = null, drawingSaves = 0) {
+  return (
     <MagicPolishPanel
       pageId="page-1"
       label={label}
       picture={picture}
       madeBy="Kid A"
       latest={latest}
+      drawingSaves={drawingSaves}
       actions={actions as unknown as MagicPolishActions}
       onPictureChange={onPictureChange}
-    />,
+    />
   );
 }
 
@@ -187,6 +192,75 @@ describe("MagicPolishPanel", () => {
     expect(within(original).getByText("Made by Kid A")).toBeTruthy();
     expect(within(original).getByText("Always kept")).toBeTruthy();
     expect(within(original).queryByText("AI helper")).toBeNull();
+  });
+
+  it("a page with no drawing yet waits for the first drawing save, without a reload (Codex, PR #114)", async () => {
+    actions.request.mockResolvedValue(ok("queued"));
+    const empty: PagePictureView = { ...noVersions, originalImageUrl: null };
+    const view = renderPanel(empty);
+    expect(screen.getByText(/Draw a picture first/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Try Magic Polish" }) as HTMLButtonElement).disabled).toBe(true);
+    view.rerender(panel(empty, null, 1));
+    expect(screen.queryByText(/Draw a picture first/)).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Try Magic Polish" }));
+    });
+    expect(actions.request).toHaveBeenCalledWith({ pageId: "page-1" });
+  });
+
+  it("saves a pending drawing before choosing, and stops if it doesn't land (Codex, PR #114)", async () => {
+    const order: string[] = [];
+    flushPendingSaves.mockImplementation(async () => {
+      order.push("flush");
+      return true;
+    });
+    actions.choose.mockImplementation(async () => {
+      order.push("choose");
+      return { ok: true, picture: withVersions("v1") };
+    });
+    renderPanel(withVersions());
+    fireEvent.click(screen.getByRole("button", { name: "Choose a picture" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Version 1/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Put this one in my book" }));
+    });
+    expect(order).toEqual(["flush", "choose"]);
+
+    cleanup();
+    flushPendingSaves.mockResolvedValue(false);
+    actions.choose.mockClear();
+    onPictureChange.mockClear();
+    renderPanel(withVersions());
+    fireEvent.click(screen.getByRole("button", { name: "Choose a picture" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Version 1/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Put this one in my book" }));
+    });
+    expect(actions.choose).not.toHaveBeenCalled();
+    expect(onPictureChange).not.toHaveBeenCalled();
+    expect(screen.getByTestId("magic-polish-unavailable")).toBeTruthy();
+  });
+
+  it("versions of an older drawing aren't offered once the drawing changed; a refused choice reloads the view (Codex, PR #114)", async () => {
+    // The same picture from the server, then a drawing save lands.
+    const loaded = withVersions();
+    const view = renderPanel(loaded);
+    expect(screen.getByRole("button", { name: "Choose a picture" })).toBeTruthy();
+    view.rerender(panel(loaded, null, 1));
+    expect(screen.queryByRole("button", { name: "Choose a picture" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Try Magic Polish" })).toBeTruthy();
+    // Fresh versions from the server are offered again.
+    view.rerender(panel({ ...withVersions(), versions: [{ id: "v3", name: "Version 1", imageUrl: "/media/v3-token", inBook: false, label }] }, null, 1));
+    fireEvent.click(screen.getByRole("button", { name: "Choose a picture" }));
+    // The server refuses a version that no longer matches the original.
+    actions.choose.mockResolvedValue({ ok: false, reason: "failed" });
+    fireEvent.click(screen.getByRole("radio", { name: /Version 1/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Put this one in my book" }));
+    });
+    expect(refresh).toHaveBeenCalled();
+    expect(onPictureChange).not.toHaveBeenCalled();
+    expect(screen.getByTestId("magic-polish-unavailable")).toBeTruthy();
   });
 
   it("uses kid-sized targets for its own buttons", () => {
