@@ -5,7 +5,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // The server actions are replaced: this checks the wiring, not the data layer
 // (tested in their own authz tests).
 const keepOriginalDrawingAction = vi.fn();
-vi.mock("@/lib/aiVersions/actions", () => ({ keepOriginalDrawingAction: (input: unknown) => keepOriginalDrawingAction(input) }));
+const chooseAiVersionAction = vi.fn();
+vi.mock("@/lib/aiVersions/actions", () => ({
+  keepOriginalDrawingAction: (input: unknown) => keepOriginalDrawingAction(input),
+  chooseAiVersionAction: (input: unknown) => chooseAiVersionAction(input),
+}));
+vi.mock("@/lib/magicPolish/actions", () => ({ requestMagicPolishAction: vi.fn(), magicPolishStatusAction: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 const savePageLayoutAction = vi.fn();
 const savePageTextAction = vi.fn(async (_input: unknown) => ({ ok: true, personalInfo: false }));
 vi.mock("@/lib/editor/pageActions", () => ({
@@ -40,6 +46,34 @@ describe("BookPageEditor", () => {
     });
     expect(keepOriginalDrawingAction).toHaveBeenCalledWith({ pageId: "page-1" });
     expect(screen.queryByRole("button", { name: /use my drawing/i })).toBeNull();
+  });
+
+  it("Magic Polish (SS-84): only when the server offers it; a choice in the picker shows on the page, labelled", async () => {
+    const { rerender } = render(<BookPageEditor trim="hardcover_8_5x8_5" mode="junior" page={{ ...page, aiPicture: undefined }} />);
+    expect(screen.queryByRole("heading", { name: "Magic Polish" })).toBeNull();
+    const aiLabel = { text: "AI helper", kidText: "A computer helped with this." };
+    const picture = (shownVersionId: string | null) => ({
+      pageId: "page-1",
+      originalImageUrl: "/media/original-1",
+      shownVersionId,
+      versions: [{ id: "v1", name: "Version 1", imageUrl: "/media/v1", inBook: shownVersionId === "v1", label: aiLabel }],
+    });
+    chooseAiVersionAction.mockResolvedValue({ ok: true, picture: picture("v1") });
+    rerender(
+      <BookPageEditor
+        trim="hardcover_8_5x8_5"
+        mode="junior"
+        page={{ ...page, aiPicture: undefined, magicPolish: { label: aiLabel, picture: picture(null), madeBy: "Kid A", latest: null } }}
+      />,
+    );
+    expect(screen.queryByTestId("ai-picture")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Choose a picture" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Version 1/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Put this one in my book" }));
+    });
+    expect(chooseAiVersionAction).toHaveBeenCalledWith({ pageId: "page-1", versionId: "v1" });
+    expect(screen.getByTestId("ai-picture")).toBeTruthy();
   });
 
   it("a flush resends a layout whose save failed, and reports whether it landed (SS-76)", async () => {

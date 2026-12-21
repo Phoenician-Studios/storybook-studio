@@ -27,6 +27,7 @@ import { aiDemoModeOn } from "@/lib/ai/server";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { loadPagePictureView } from "@/lib/aiVersions/view";
+import { loadMagicPolishView } from "@/lib/magicPolish/view";
 import { imageModerationDemoOn } from "@/lib/moderation/server";
 import { loadPageHistory } from "@/lib/editor/versionView";
 import { planToOutline } from "@/lib/planner/outline";
@@ -51,7 +52,8 @@ const DEFAULT_TRIM: TrimId = "hardcover_8_5x8_5";
 // `loadPagePictureView` (AI versions and signed URLs, each authorized), the
 // page's earlier versions when `?history=1` opens them (SS-76,
 // `loadPageHistory`), the family's characters (SS-75, `listCharacters`) for
-// those who may use them, Story Coach (SS-77, `loadStoryCoachView`) for
+// those who may use them, Magic Polish (SS-84, `loadMagicPolishView`) for
+// those who may change the picture at AI level Full, Story Coach (SS-77, `loadStoryCoachView`) for
 // those who write here at AI level Light or Full, the word helper and
 // "Hear my page" (SS-78, `loadWordToolsView`) for the same people while each
 // is switched on, parent-mode writing help
@@ -129,6 +131,9 @@ export default async function BookPage({
   const voiceTyping = await loadVoiceTypingView(ctx, page.id, abilities.dictate && abilities.write);
   // Scribe mode (SS-72): the family's parent on a co-authored book, writing for a child.
   const scribe = await loadScribeView(ctx, page.id, abilities.write);
+  // Magic Polish (SS-84): for someone who may change the picture, at AI level Full while the helper
+  // is switched on for the family. A page with no drawing yet waits for the first one.
+  const magicPolish = await loadMagicPolishView(ctx, page.id, abilities.illustrate);
   const shownVersion = picture.versions.find((v) => v.id === picture.shownVersionId);
   // AI demo mode (SS-199, owner decision 2026-12-20): on dev or staging with an unsigned AI vendor on
   // the demo list, a page that offers an AI feature says "Demo: synthetic data only". So does a page
@@ -139,6 +144,7 @@ export default async function BookPage({
     wordTools.wordHelper !== undefined ||
     wordTools.readBack !== undefined ||
     writingHelp !== undefined ||
+    magicPolish !== undefined ||
     picture.versions.length > 0;
   const demoNotice = (offersAi && (await aiDemoModeOn())) || (abilities.illustrate && (await imageModerationDemoOn()));
 
@@ -151,9 +157,12 @@ export default async function BookPage({
 
   // Layers are for Explorer mode (9 to 12) and for grown-ups (product plan §2).
   let mode: EditorMode = "explorer";
+  // "Made by Mia" in the Magic Polish picker: the signed-in child's nickname, else "you".
+  let madeBy = "you";
   if (actor.kind === "child") {
     const profile = await getChildProfile(ctx, actor.childProfileId);
     mode = profile.ageBand === "5-8" ? "junior" : "explorer";
+    madeBy = profile.nickname;
   }
 
   return (
@@ -188,6 +197,7 @@ export default async function BookPage({
           paperDrawings: paperDrawings ?? undefined,
           aiPicture: shownVersion ? { imageUrl: shownVersion.imageUrl, label: shownVersion.label } : undefined,
           note,
+          magicPolish: magicPolish ? { ...magicPolish, picture, madeBy } : undefined,
           storyCoach,
           wordHelper: wordTools.wordHelper,
           readBack: wordTools.readBack,

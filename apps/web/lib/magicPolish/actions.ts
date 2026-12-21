@@ -15,6 +15,7 @@ import { z } from "zod";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { errorName, serverLog } from "@/lib/log";
+import { magicPolishOpen } from "./open";
 
 // Server actions for Magic Polish (SS-83). The picker (SS-84) calls them:
 //
@@ -24,7 +25,10 @@ import { errorName, serverLog } from "@/lib/log";
 //   default): no prompt, no text box. The data-access layer checks the
 //   policy (own family, may change the picture, VPC, ai_features) and AI
 //   level Full on the server, records one request, and this action puts its
-//   ID on the ai-jobs queue. The job checks everything again when it runs.
+//   ID on the ai-jobs queue. First this action checks that Magic Polish is
+//   open on the page (SS-84, `magicPolishOpen`: level Full, the provider
+//   allowed, the kill switch and the `magic_polish` flag on), the same check
+//   that shows the editor's entry. The job checks everything again when it runs.
 // - `magicPolishStatusAction({ pageId })` says whether the page's latest
 //   request is queued, running, done or failed, and how many versions it
 //   stored. The versions themselves come from `listAiVersions` once image
@@ -66,6 +70,10 @@ export async function requestMagicPolishAction(input: unknown): Promise<MagicPol
 
   let asked;
   try {
+    if (!(await magicPolishOpen(access, pageId))) {
+      serverLog.log("warn", "magic_polish.request_refused", { error: "closed" });
+      return { ok: false, reason: "failed" };
+    }
     asked = await requestMagicPolish(access, { pageId, style: parsed.data.style ?? "close" });
   } catch (error) {
     return refused(error, "magic_polish.request_refused");

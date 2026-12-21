@@ -29,6 +29,8 @@ const authorizeDictation = vi.fn();
 const getScribeOptions = vi.fn();
 const voiceTypingOpen = vi.fn();
 const aiDemoModeOn = vi.fn();
+const aiHelperOpenFor = vi.fn();
+const getMagicPolishStatus = vi.fn();
 const imageModerationDemoOn = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: { synthetic: true }, signingSecret: "synthetic" };
@@ -50,11 +52,13 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   getParentWritingHelpSource: (...args: unknown[]) => getParentWritingHelpSource(...args),
   authorizeDictation: (...args: unknown[]) => authorizeDictation(...args),
   getScribeOptions: (...args: unknown[]) => getScribeOptions(...args),
+  getMagicPolishStatus: (...args: unknown[]) => getMagicPolishStatus(...args),
 }));
 // AI demo mode (SS-199): dev or staging with an unsigned vendor on the demo list (tested in packages/ai and lib/ai).
 vi.mock("@/lib/ai/server", async (original) => ({
   ...(await original<typeof import("@/lib/ai/server")>()),
   aiDemoModeOn: () => aiDemoModeOn(),
+  aiHelperOpenFor: (...args: unknown[]) => aiHelperOpenFor(...args),
 }));
 vi.mock("@/lib/moderation/server", async (original) => ({
   ...(await original<typeof import("@/lib/moderation/server")>()),
@@ -66,7 +70,10 @@ vi.mock("@/lib/voice/server", () => ({ voiceTypingOpen: (...args: unknown[]) => 
 vi.mock("@/lib/paperDrawing/server", () => ({ paperDrawingUploadsOpen }));
 // The picture state (SS-86): AI versions and signed URLs, each authorized by
 // its data-access function (tested in packages/db and lib/aiVersions).
-vi.mock("@/lib/aiVersions/view", () => ({ loadPagePictureView: (...args: unknown[]) => loadPagePictureView(...args) }));
+vi.mock("@/lib/aiVersions/view", async (original) => ({
+  ...(await original<typeof import("@/lib/aiVersions/view")>()),
+  loadPagePictureView: (...args: unknown[]) => loadPagePictureView(...args),
+}));
 // The editor itself is tested in components/editor; here only what the route hands it.
 vi.mock("@/components/editor/TurnPanel", () => ({
   TurnPanel: (props: unknown) => <output data-turn={JSON.stringify(props)} />,
@@ -121,7 +128,10 @@ function propsOf(html: string) {
 }
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, loadPageHistory, listCharacters, listPaperDrawings, paperDrawingUploadOpen, getAiLevelForPage, getParentWritingHelpSource, authorizeDictation, getScribeOptions, voiceTypingOpen, aiDemoModeOn, imageModerationDemoOn]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, loadPageHistory, listCharacters, listPaperDrawings, paperDrawingUploadOpen, getAiLevelForPage, getParentWritingHelpSource, authorizeDictation, getScribeOptions, voiceTypingOpen, aiDemoModeOn, imageModerationDemoOn, aiHelperOpenFor, getMagicPolishStatus]) fn.mockReset();
+  // Every AI helper is switched off unless a test says so (as today: no signed vendor).
+  aiHelperOpenFor.mockResolvedValue(false);
+  getMagicPolishStatus.mockResolvedValue(null);
   aiDemoModeOn.mockResolvedValue(false);
   imageModerationDemoOn.mockResolvedValue(false);
   authorizeDictation.mockResolvedValue({ familyId: "fam-a", bookId: "book-a" });
@@ -208,7 +218,9 @@ describe("/books/[bookId]/pages/[number]", () => {
     getPageAbilities.mockResolvedValue({ write: false, illustrate: true });
     props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
     expect(props.page.storyCoach).toBeUndefined();
-    expect(getAiLevelForPage).not.toHaveBeenCalled();
+    // The one read is Magic Polish's (SS-84): this person may still change the picture.
+    expect(getAiLevelForPage).toHaveBeenCalledTimes(1);
+    expect(props.page.magicPolish).toBeUndefined();
   });
 
   it("allowed: parent writing help (SS-80) for the family's parent on their parent-mode book, read as that parent", async () => {
@@ -492,6 +504,61 @@ describe("/books/[bookId]/pages/[number]", () => {
     currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c" });
     listPages.mockRejectedValue(new AccessDeniedError("outside_family"));
     await expect(Page({ params: params("book-a", "1") })).rejects.toBeInstanceOf(NotFound);
+  });
+
+  it("allowed (SS-84): Magic Polish for the kid-mode child who may draw, on a page with a drawing, at Full while it is switched on", async () => {
+    currentChild.mockResolvedValue(childA);
+    currentParent.mockResolvedValue(parentA);
+    getChildProfile.mockResolvedValue({ id: "child-a", nickname: "Kid A", ageBand: "5-8" });
+    getAiLevelForPage.mockResolvedValue({ aiLevel: "full", scope: { familyId: "fam-a", bookId: "book-a", childProfileId: "child-a" } });
+    aiHelperOpenFor.mockImplementation(async (feature: string) => feature === "magic_polish");
+    getMagicPolishStatus.mockResolvedValue({ requestId: "req-1", pageId: "page-0", style: "close", status: "running", versionsSaved: 1, createdAt: new Date(0) });
+    aiDemoModeOn.mockResolvedValue(true);
+    const html = renderToStaticMarkup(await Page({ params: params("book-a", "1") }));
+    const props = propsOf(html);
+    expect(aiHelperOpenFor).toHaveBeenCalledWith("magic_polish", "openai", "fam-a");
+    expect(getMagicPolishStatus).toHaveBeenCalledWith({ db, actor: childA }, { pageId: "page-0" });
+    expect(props.page.magicPolish).toEqual({
+      label: { text: "AI helper", kidText: expect.any(String) },
+      latest: { status: "running", versionsSaved: 1 },
+      picture: { pageId: "page-0", originalImageUrl: "/media/token-1", versions: [], shownVersionId: null },
+      madeBy: "Kid A",
+    });
+    // Never why a request failed, nor its ID.
+    expect(JSON.stringify(props.page.magicPolish)).not.toContain("req-1");
+    // Demo mode (SS-199) says so on the page.
+    expect(html).toContain("Demo: synthetic data only");
+  });
+
+  it("denied (SS-84): no Magic Polish below Full, while switched off, for someone who can't draw here, or without consent", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const full = { aiLevel: "full", scope: { familyId: "fam-a", bookId: "book-a", childProfileId: null } };
+    aiHelperOpenFor.mockResolvedValue(true);
+    for (const aiLevel of ["off", "light"]) {
+      getAiLevelForPage.mockResolvedValue({ ...full, aiLevel });
+      expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).page.magicPolish).toBeUndefined();
+    }
+    getAiLevelForPage.mockResolvedValue(full);
+    aiHelperOpenFor.mockResolvedValue(false);
+    expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).page.magicPolish).toBeUndefined();
+    aiHelperOpenFor.mockResolvedValue(true);
+    // Page 2 has no drawing yet: the entry waits for the first one (Codex, PR #114); the server refuses until then.
+    expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "2") }))).page.magicPolish).toMatchObject({ picture: { originalImageUrl: null } });
+    getMagicPolishStatus.mockClear();
+    getPageAbilities.mockResolvedValue({ write: true, illustrate: false, suggest: false, decideSuggestions: true, passTurn: true });
+    expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).page.magicPolish).toBeUndefined();
+    getPageAbilities.mockResolvedValue({ write: true, illustrate: true, suggest: false, decideSuggestions: true, passTurn: true });
+    getAiLevelForPage.mockRejectedValue(new AccessDeniedError("consent_required"));
+    expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).page.magicPolish).toBeUndefined();
+    expect(getMagicPolishStatus).not.toHaveBeenCalled();
+  });
+
+  it("cross-family (SS-84): another family's page offers no Magic Polish", async () => {
+    currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c" });
+    aiHelperOpenFor.mockResolvedValue(true);
+    getAiLevelForPage.mockRejectedValue(new AccessDeniedError("outside_family"));
+    expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).page.magicPolish).toBeUndefined();
+    expect(getMagicPolishStatus).not.toHaveBeenCalled();
   });
 
   it("denied: signed out reads nothing", async () => {
