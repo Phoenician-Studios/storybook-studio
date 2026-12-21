@@ -267,6 +267,29 @@ describe("/books/[bookId]/preview", () => {
         expect(lastPreflightOptions()).toEqual({ originalArt: false });
       });
 
+      // Regression (Codex review on PR #120): "Keep it" reset the choice to the stored one.
+      it("'Keep it' carries the choice being checked back; an approved book's notices carry none", async () => {
+        currentParent.mockResolvedValue(parentAPin);
+        getBookPreflight.mockResolvedValue(withAiPages);
+        const added = renderToStaticMarkup(await Page(props("book-a", { art: "1" })));
+        expect(added).toContain("Keep it: Page 12");
+        expect(added).toContain('name="art" value="1"');
+        getBook.mockResolvedValue(book("review", true));
+        const leftOut = renderToStaticMarkup(await Page(props("book-a", { art: "0" })));
+        expect(leftOut).toContain('name="art" value="0"');
+        // No ?art=: the stored choice, carried explicitly.
+        expect(renderToStaticMarkup(await Page(props()))).toContain('name="art" value="1"');
+        getBook.mockResolvedValue(book("approved", true));
+        expect(renderToStaticMarkup(await Page(props("book-a", { art: "0" })))).not.toContain('name="art"');
+      });
+
+      it("the PIN brings the parent back to the choice being checked", async () => {
+        currentParent.mockResolvedValue(parentA);
+        getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: false });
+        const html = renderToStaticMarkup(await Page(props("book-a", { trim: "softcover_8x8", art: "1" })));
+        expect(html).toContain('value="/books/book-a/preview?trim=softcover_8x8&amp;art=1"');
+      });
+
       it("still offers it while a check holds the book, so the parent can take it out again", async () => {
         currentParent.mockResolvedValue(parentAPin);
         getBookPreflight.mockResolvedValue({ ...preflight, originalArtPages: [3] });

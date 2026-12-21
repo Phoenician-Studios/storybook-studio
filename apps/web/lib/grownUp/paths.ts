@@ -6,19 +6,31 @@ import { isTrimId, trimIds, type TrimId } from "@storybook-studio/book-layout";
 
 export const gatedPaths = ["/family", "/family/children", "/consent", "/settings/consent", "/settings/grown-up-pin", "/settings/privacy"] as const;
 
+/** `?art=` on a book's print checks (SS-131): "1" adds the "Original art" spread, "0" leaves it out. */
+export type OriginalArtParam = "0" | "1";
+
 /**
  * A book's print checks (SS-173): `/books/<id>/preview`, with an opaque ID of
  * safe characters only, and optionally the print format being checked
- * (`?trim=<TrimId>`, SS-95), so the PIN and "Keep it" flows come back to it.
+ * (`?trim=<TrimId>`, SS-95) and the "Original art" choice being checked
+ * (`art=0|1`, SS-131), so the PIN and "Keep it" flows come back to them.
  */
-export type BookPreviewPath = `/books/${string}/preview` | `/books/${string}/preview?trim=${TrimId}`;
+export type BookPreviewPath =
+  | `/books/${string}/preview`
+  | `/books/${string}/preview?trim=${TrimId}`
+  | `/books/${string}/preview?art=${OriginalArtParam}`
+  | `/books/${string}/preview?trim=${TrimId}&art=${OriginalArtParam}`;
 
 export type GatedPath = (typeof gatedPaths)[number] | BookPreviewPath;
 
-const bookPreviewPath = new RegExp(`^/books/[A-Za-z0-9_-]{1,64}/preview(\\?trim=(${trimIds.join("|")}))?$`);
+const bookPreviewPath = new RegExp(`^/books/[A-Za-z0-9_-]{1,64}/preview(\\?(trim=(${trimIds.join("|")})(&art=[01])?|art=[01]))?$`);
 
-export function bookPreviewPathFor(bookId: string, trim?: unknown): BookPreviewPath | null {
-  const path = isTrimId(trim) ? `/books/${bookId}/preview?trim=${trim}` : `/books/${bookId}/preview`;
+const isOriginalArtParam = (value: unknown): value is OriginalArtParam => value === "0" || value === "1";
+
+/** A book's print checks, keeping `trim` and `art` only when each is a valid value. */
+export function bookPreviewPathFor(bookId: string, trim?: unknown, art?: unknown): BookPreviewPath | null {
+  const query = [isTrimId(trim) ? `trim=${trim}` : null, isOriginalArtParam(art) ? `art=${art}` : null].filter((part) => part !== null);
+  const path = `/books/${bookId}/preview${query.length > 0 ? `?${query.join("&")}` : ""}`;
   return bookPreviewPath.test(path) ? (path as BookPreviewPath) : null;
 }
 

@@ -23,6 +23,18 @@ describe("gated paths", () => {
     expect(withQueryParam("/books/a/preview?trim=softcover_8x8", "pinError", "wrong pin")).toBe("/books/a/preview?trim=softcover_8x8&pinError=wrong%20pin");
   });
 
+  it("keeps the Original art choice (SS-131) on a book's print checks, after the format, and nothing else", () => {
+    expect(bookPreviewPathFor("book-a", undefined, "1")).toBe("/books/book-a/preview?art=1");
+    expect(bookPreviewPathFor("book-a", "softcover_8x8", "0")).toBe("/books/book-a/preview?trim=softcover_8x8&art=0");
+    expect(bookPreviewPathFor("book-a", "poster", "yes")).toBe("/books/book-a/preview");
+    expect(bookPreviewPathFor("book-a", "softcover_8x8", ["1"])).toBe("/books/book-a/preview?trim=softcover_8x8");
+    expect(isGatedPath("/books/book-a/preview?art=1")).toBe(true);
+    expect(isGatedPath("/books/book-a/preview?trim=softcover_8x8&art=0")).toBe(true);
+    for (const bad of ["/books/a/preview?art=2", "/books/a/preview?art=1&trim=softcover_8x8", "/books/a/preview?art=1&x=1", "/books/a/preview?trim=softcover_8x8&art=", "/family?art=1"]) {
+      expect(isGatedPath(bad), bad).toBe(false);
+    }
+  });
+
   it("refuses anything else, so `next` can't be an open redirect", () => {
     for (const bad of ["https://evil.example.test", "//evil.example.test", "/books/../admin/preview", "/books/a/b/preview", "/books//preview", "/books/a/preview?x=1", "/books/a/preview/"]) {
       expect(isGatedPath(bad), bad).toBe(false);

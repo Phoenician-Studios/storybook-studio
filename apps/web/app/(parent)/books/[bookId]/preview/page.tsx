@@ -53,7 +53,7 @@ export const dynamic = "force-dynamic";
 // The approval panel offers the "Original art" spread (SS-131) when some
 // pages print an AI version: `?art=1` runs the print checks with it and the
 // approval stores it; `?art=0` leaves it out. Without either, the choice
-// stored at the last approval.
+// stored at the last approval. "Keep it" and the PIN carry the choice back.
 //
 // Under the approval, once the book is approved: "Download a PDF" (SS-104,
 // `getBookPdf`, `book.downloadPdf`), the parent's screen copy of the book.
@@ -81,8 +81,8 @@ export default async function BookPreviewPage({
   const parent = await currentParent();
   if (!parent) redirect("/sign-in");
   const query = await searchParams;
-  // The format being checked stays in the return path, so the PIN and "Keep it" come back to it.
-  const here = bookPreviewPathFor(bookId, query.trim);
+  // The format and the "Original art" choice being checked stay in the return path, so the PIN comes back to them.
+  const here = bookPreviewPathFor(bookId, query.trim, query.art);
   if (here === null) notFound();
   const { db, media } = await getBindings();
   const ctx = { db, actor: parent };
@@ -102,6 +102,8 @@ export default async function BookPreviewPage({
   const trim = explicitTrim ?? defaultTrim;
   // Only a book waiting for approval can change its choice; otherwise the checks show the book as approved.
   const originalArt = status === "review" ? originalArtChoice(query.art, storedOriginalArt) : storedOriginalArt;
+  // "Keep it" carries that choice back, so resolving a notice doesn't change what will be approved.
+  const artBack = status === "review" ? (originalArt ? "1" : "0") : undefined;
 
   let check: ReleaseCheck | null = null;
   let preflight: BookPreflightView | null = null;
@@ -186,7 +188,7 @@ export default async function BookPreviewPage({
           {check.personalInfo.length === 0 && check.changesRequested.length === 0 && !check.otherReview ? (
             <p className="leading-relaxed">Nothing to look at in the words.</p>
           ) : null}
-          <PersonalInfoNotices bookId={bookId} spots={check.personalInfo} trim={explicitTrim} />
+          <PersonalInfoNotices bookId={bookId} spots={check.personalInfo} trim={explicitTrim} art={artBack} />
           {check.changesRequested.length > 0 ? (
             <p className="leading-relaxed">Our team asked for a change in this book. Have a look at the pages they named.</p>
           ) : null}

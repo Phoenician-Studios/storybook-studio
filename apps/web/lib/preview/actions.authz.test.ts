@@ -70,6 +70,18 @@ describe("keepForPrivatePrintAction", () => {
     expect(keepForPrivatePrint).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ bookId: "book-a" }));
   });
 
+  // Regression (Codex review on PR #120): "Keep it" reset the Original art choice being checked.
+  it("goes back to the Original art choice being checked (SS-131), and ignores one that isn't 0 or 1", async () => {
+    currentParent.mockResolvedValue(parentAPin);
+    await expect(keepForPrivatePrintAction(form({ ...notice, trim: "softcover_8x8", art: "1" }))).rejects.toEqual(
+      new Redirected("/books/book-a/preview?trim=softcover_8x8&art=1&kept=1"),
+    );
+    await expect(keepForPrivatePrintAction(form({ ...notice, art: "0" }))).rejects.toEqual(new Redirected("/books/book-a/preview?art=0&kept=1"));
+    keepForPrivatePrint.mockRejectedValueOnce(new AccessDeniedError("grown_up_pin_required"));
+    await expect(keepForPrivatePrintAction(form({ ...notice, art: "1" }))).rejects.toEqual(new Redirected("/books/book-a/preview?art=1&keepError=pin"));
+    await expect(keepForPrivatePrintAction(form({ ...notice, art: "yes" }))).rejects.toEqual(new Redirected("/books/book-a/preview?kept=1"));
+  });
+
   it("a book-level field sends no page", async () => {
     currentParent.mockResolvedValue(parentAPin);
     await expect(keepForPrivatePrintAction(form({ ...notice, field: "dedication", pageId: "" }))).rejects.toEqual(new Redirected("/books/book-a/preview?kept=1"));
