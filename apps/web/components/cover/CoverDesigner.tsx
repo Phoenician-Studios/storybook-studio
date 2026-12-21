@@ -68,6 +68,7 @@ export function CoverDesigner({
   initial,
   limits,
   pageLayouts,
+  originalArtCount,
   save,
   initialThemeId,
   saveTheme,
@@ -81,6 +82,8 @@ export function CoverDesigner({
   limits: CoverLimits;
   /** Each story page's layout, in order: the printed page count (and so the spine) comes from them. */
   pageLayouts: readonly LayoutId[];
+  /** How many drawings the "Original art" spread holds when the book prints with it (SS-131, SS-201); 0 without it. */
+  originalArtCount: number;
   save: (input: { bookId: string } & CoverText) => Promise<SaveCoverResult>;
   /** The book's saved theme (the default until one is picked). */
   initialThemeId: ThemeId;
@@ -97,11 +100,11 @@ export function CoverDesigner({
   const [state, setState] = useState<SaveState>("saved");
   const [personalInfo, setPersonalInfo] = useState<"none" | "showing" | "dismissed">("none");
 
-  // The same plan and spec the print renderer uses, so the spine matches print.
+  // The same plan and spec the print renderer uses, with the "Original art" spread when the book has it, so the spine matches print.
   const geometry = useMemo(() => {
     const spec = printSpecs[trim];
-    return coverGeometry(spec, planInterior(pageLayouts.map((layout) => ({ layout })), spec).pages.length);
-  }, [trim, pageLayouts]);
+    return coverGeometry(spec, planInterior(pageLayouts.map((layout) => ({ layout })), spec, { originalArt: originalArtCount }).pages.length);
+  }, [trim, pageLayouts, originalArtCount]);
   const theme = themes[themeId];
 
   const pending = useRef<CoverText | null>(null);

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { themes } from "@storybook-studio/book-layout";
+import { coverGeometry, planInterior, printSpecs, themes, type LayoutId } from "@storybook-studio/book-layout";
 import type { SaveCoverResult, SaveCoverThemeResult } from "@/lib/cover/actions";
 import { COVER_SAVE_DELAY_MS, CoverDesigner } from "./CoverDesigner";
 
@@ -17,6 +17,8 @@ function setup(
     peopleHref?: string;
     initialThemeId?: "night_sky" | "meadow" | "sunrise" | "marigold" | "berry";
     saveTheme?: (input: { bookId: string; themeId: string }) => Promise<SaveCoverThemeResult>;
+    pageLayouts?: readonly LayoutId[];
+    originalArtCount?: number;
   } = {},
 ) {
   render(
@@ -25,7 +27,8 @@ function setup(
       bookTitle="Synthetic Book Name"
       initial={initial}
       limits={limits}
-      pageLayouts={["picture_top", "spread", "picture_top"]}
+      pageLayouts={extra.pageLayouts ?? ["picture_top", "spread", "picture_top"]}
+      originalArtCount={extra.originalArtCount ?? 0}
       save={save}
       initialThemeId={extra.initialThemeId ?? "night_sky"}
       saveTheme={extra.saveTheme ?? (async () => ({ ok: true }))}
@@ -68,6 +71,28 @@ describe("CoverDesigner", () => {
     expect(screen.queryByTestId("spine-title")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Softcover/ }));
     expect(screen.queryByTestId("spine-title")).toBeNull();
+  });
+
+  // SS-201: print adds the "Original art" spread (and an alignment blank when needed) before the keepsakes,
+  // so the spine counts it. A book long enough to pass the minimum page count, where the pages show.
+  it("counts the Original art spread in the spine, as print does", () => {
+    const layouts: LayoutId[] = Array.from({ length: 24 }, () => "picture_top");
+    const spec = printSpecs.hardcover_8_5x8_5;
+    // The browser keeps four decimals of a percentage.
+    const spineShare = () => Number.parseFloat((screen.getByTestId("cover-spread").querySelector('[data-panel="spine"]') as HTMLElement).style.width);
+    const expectedShare = (originalArt: number) => {
+      const g = coverGeometry(spec, planInterior(layouts.map((layout) => ({ layout })), spec, { originalArt }).pages.length);
+      return (g.spineBox.width / g.sheetBox.width) * 100;
+    };
+
+    setup(undefined, { pageLayouts: layouts });
+    const without = spineShare();
+    expect(without).toBeCloseTo(expectedShare(0), 3);
+    cleanup();
+
+    setup(undefined, { pageLayouts: layouts, originalArtCount: 2 });
+    expect(spineShare()).toBeCloseTo(expectedShare(2), 3);
+    expect(spineShare()).toBeGreaterThan(without);
   });
 
   it("changes the preview's theme", () => {

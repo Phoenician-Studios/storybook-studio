@@ -56,6 +56,7 @@ export default async function BookCoverPage({ params }: { params: Promise<{ book
           initial={{ title: cover.title, backBlurb: cover.backBlurb ?? "", dedication: cover.dedication ?? "" }}
           limits={{ title: maxCoverTitleLength, backBlurb: maxBackBlurbLength, dedication: maxDedicationLength }}
           pageLayouts={cover.pageLayouts}
+          originalArtCount={cover.originalArtCount}
           save={saveCoverTextAction}
           initialThemeId={cover.themeId}
           saveTheme={saveCoverThemeAction}
