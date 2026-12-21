@@ -475,6 +475,7 @@ export {
   type SuggestionView,
 } from "./suggestions";
 export { getBookCredits, type BookCreditsView } from "./bookCredits";
+export { listBookPeople, type BookPersonName } from "./bookPeople";
 export { getTurn, listFamilyTurns, listTurnCandidates, passTurn, type TurnCandidate, type PassTurnInput, type TurnAlerts, type TurnOnBook, type TurnTask, type TurnView } from "./turns";
 export { listPageCredits, reassignPageCredit, type CreditPart, type PageCreditsView } from "./credits";
 export {

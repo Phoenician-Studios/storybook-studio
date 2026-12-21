@@ -6,7 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // pages are read as the book (`book.read`), the drawing through a signed URL
 // (`asset.read`), the plan for the page's note (`book.read`), all tested
 // against a local D1 in packages/db. Someone else's book, a missing one and
-// a page out of range are "not found". Synthetic data only.
+// a page out of range are "not found". Presence (SS-122): the names for the
+// book's room (`listBookPeople`, `book.read`), never in a staff view.
+// Synthetic data only.
 
 const currentChild = vi.fn();
 const currentParent = vi.fn();
@@ -18,6 +20,7 @@ const getPageAbilities = vi.fn();
 const listSuggestions = vi.fn();
 const getTurn = vi.fn();
 const listTurnCandidates = vi.fn();
+const listBookPeople = vi.fn();
 const loadPageHistory = vi.fn();
 const listCharacters = vi.fn();
 const listPaperDrawings = vi.fn();
@@ -45,6 +48,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   listSuggestions: (...args: unknown[]) => listSuggestions(...args),
   getTurn: (...args: unknown[]) => getTurn(...args),
   listTurnCandidates: (...args: unknown[]) => listTurnCandidates(...args),
+  listBookPeople: (...args: unknown[]) => listBookPeople(...args),
   listCharacters: (...args: unknown[]) => listCharacters(...args),
   listPaperDrawings: (...args: unknown[]) => listPaperDrawings(...args),
   paperDrawingUploadOpen: (...args: unknown[]) => paperDrawingUploadOpen(...args),
@@ -80,6 +84,10 @@ vi.mock("@/components/editor/TurnPanel", () => ({
 }));
 // Version history (SS-76): listPageVersions and a signed URL per earlier drawing, each authorized (packages/db pageVersions.authz).
 vi.mock("@/lib/editor/versionView", () => ({ loadPageHistory: (...args: unknown[]) => loadPageHistory(...args) }));
+// Presence (SS-122): the room connection and the names are tested in components/editor and lib/bookRoom.
+vi.mock("@/components/editor/BookPresence", () => ({
+  BookPresence: (props: unknown) => <output data-presence={JSON.stringify(props)} />,
+}));
 vi.mock("@/components/editor/PageHistory", () => ({
   PageHistory: (props: unknown) => <output data-history={JSON.stringify(props)} />,
 }));
@@ -122,13 +130,19 @@ const pages = Array.from({ length: 12 }, (_, i) => ({
   drawingAssetId: i === 0 ? "asset-1" : null,
 }));
 
+function presenceOf(html: string) {
+  const match = /data-presence="([^"]*)"/.exec(html);
+  const encoded = match?.[1];
+  return encoded === undefined ? null : JSON.parse(encoded.replaceAll("&quot;", '"').replaceAll("&amp;", "&"));
+}
+
 function propsOf(html: string) {
   const match = /data-props="([^"]*)"/.exec(html);
   return JSON.parse((match?.[1] ?? "{}").replaceAll("&quot;", '"').replaceAll("&amp;", "&"));
 }
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, loadPageHistory, listCharacters, listPaperDrawings, paperDrawingUploadOpen, getAiLevelForPage, getParentWritingHelpSource, authorizeDictation, getScribeOptions, voiceTypingOpen, aiDemoModeOn, imageModerationDemoOn, aiHelperOpenFor, getMagicPolishStatus]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, listBookPeople, loadPageHistory, listCharacters, listPaperDrawings, paperDrawingUploadOpen, getAiLevelForPage, getParentWritingHelpSource, authorizeDictation, getScribeOptions, voiceTypingOpen, aiDemoModeOn, imageModerationDemoOn, aiHelperOpenFor, getMagicPolishStatus]) fn.mockReset();
   // Every AI helper is switched off unless a test says so (as today: no signed vendor).
   aiHelperOpenFor.mockResolvedValue(false);
   getMagicPolishStatus.mockResolvedValue(null);
@@ -146,6 +160,7 @@ beforeEach(() => {
   getPageAbilities.mockResolvedValue({ write: true, illustrate: true, suggest: false, decideSuggestions: true, passTurn: true });
   getTurn.mockResolvedValue(null);
   listTurnCandidates.mockResolvedValue([]);
+  listBookPeople.mockResolvedValue([]);
   listSuggestions.mockResolvedValue([]);
   currentChild.mockResolvedValue(null);
   currentParent.mockResolvedValue(null);
@@ -559,6 +574,33 @@ describe("/books/[bookId]/pages/[number]", () => {
     getAiLevelForPage.mockRejectedValue(new AccessDeniedError("outside_family"));
     expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).page.magicPolish).toBeUndefined();
     expect(getMagicPolishStatus).not.toHaveBeenCalled();
+  });
+
+  it("allowed (SS-122): who else is in the book, named for the session actor, with the book's page numbers", async () => {
+    const names = [{ kind: "child", id: "child-a", name: "Kid A", avatar: "avatar-fox" }];
+    listBookPeople.mockResolvedValue(names);
+    for (const actor of [childA, parentA]) {
+      currentChild.mockResolvedValue(actor.kind === "child" ? actor : null);
+      currentParent.mockResolvedValue(parentA);
+      getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "5-8" });
+      const presence = presenceOf(renderToStaticMarkup(await Page({ params: params("book-a", "3") })));
+      expect(presence).toEqual({ pageId: "page-2", names, pageNumbers: Object.fromEntries(pages.map((p) => [p.id, p.position + 1])) });
+      expect(listBookPeople).toHaveBeenLastCalledWith({ db, actor }, "book-a");
+    }
+  });
+
+  it("denied (SS-122): a staff view never joins the book's room, so no names are loaded", async () => {
+    currentParent.mockResolvedValue({ ...parentA, staffView: { staffId: "staff-1", viewId: "view-1" } });
+    const html = renderToStaticMarkup(await Page({ params: params("book-a", "1") }));
+    expect(presenceOf(html)).toBeNull();
+    expect(listBookPeople).not.toHaveBeenCalled();
+  });
+
+  it("cross-family (SS-122): another family's book loads no names", async () => {
+    currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c" });
+    listPages.mockRejectedValue(new AccessDeniedError("outside_family"));
+    await expect(Page({ params: params("book-a", "1") })).rejects.toBeInstanceOf(NotFound);
+    expect(listBookPeople).not.toHaveBeenCalled();
   });
 
   it("denied: signed out reads nothing", async () => {

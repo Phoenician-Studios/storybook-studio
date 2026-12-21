@@ -9,5 +9,6 @@
   "app/(marketing)/privacy/page.tsx": "Public privacy notice (SS-115): renders the retention schedules (children's information, and the waitlist's, SS-45) from @storybook-studio/policy, no data access",
   "app/(staff)/layout.tsx": "Staff sign-in layout (SS-171): static shell, no data access; each page checks the staff session",
   "app/(staff)/admin/enroll/page.tsx": "Staff enrollment page (SS-171): static shell; the form posts the link's token to /admin/api/enroll, which has its own authorization test",
+  "app/(editor)/books/[bookId]/pages/layout.tsx": "Book pages layout (SS-122): holds the client-side connection to the book's live editing room, no data access; each page loads and authorizes its own data, and the room's upgrade authorizes every socket (lib/bookRoom/upgrade.authz.test.ts)",
   "app/(marketing)/account-deleted/page.tsx": "Shown after a parent deletes the whole account (SS-165): static, signed out, renders the kept-records list from @storybook-studio/policy, no data access"
 }

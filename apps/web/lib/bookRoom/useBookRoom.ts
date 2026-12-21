@@ -4,11 +4,11 @@ import { BookRoomClient, bookRoomPath, type BookRoomState } from "@storybook-stu
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Y from "yjs";
 
-// The editor's way into a book's live editing room (SS-121). Not wired into
-// the editor yet: the editor adopts it in its own ticket, by binding each
-// page's TipTap editor to `doc` with TipTap Collaboration
-// (`field: pageRootName(pageId)`), calling `setPage` when a page opens, and
-// showing a page read-only unless its ID is in `state.editablePageIds`. See
+// The editor's way into a book's live editing room (SS-121). The page editor
+// uses it for presence through `BookRoomProvider` (SS-122). The words aren't
+// bound yet: that means binding each page's TipTap editor to `doc` with
+// TipTap Collaboration (`field: pageRootName(pageId)`) and showing a page
+// read-only unless its ID is in `state.editablePageIds`. See
 // docs/live-editing.md for the mapping to the page table.
 //
 // Presence is the person IDs in `state.people` and the page they have open;

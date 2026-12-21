@@ -13,6 +13,7 @@ Added 2026-12-14. Positions marked **interim** follow the interim legal position
 | Data access | `@storybook-studio/db/access/book-room` (`packages/db/src/access/bookRoom/`) | `openBookRoom`, `checkBookRoomAccess`, `writeBackPageText`, `purgeDeletedBookRooms`. The room never queries D1 itself |
 | Policy | `packages/policy`: `bookRoom` resource, `bookRoom.join`, `bookRoom.edit`, `bookRoom.purge` | Who may join, edit and wipe |
 | Client | `@storybook-studio/book-room/client` (`BookRoomClient`), `apps/web/lib/bookRoom/useBookRoom.ts` | Keeps a `Y.Doc` in sync over one WebSocket, reconnects with backoff, reports access and presence |
+| Presence (SS-122) | `apps/web/lib/bookRoom/BookRoomProvider.tsx`, `apps/web/components/editor/BookPresence.tsx`, `listBookPeople` (packages/db) | The page editor joins the room and shows who else is in the book and on which page |
 | Wipe | `book_room_deletion` outbox (D1 triggers, migration 0021), the jobs Worker's `book-rooms` retention rule | Deletes a deleted book's room, or a deleted page from its room |
 
 The web app and the jobs Worker reach the room through a `BOOK_ROOM` binding (`script_name: storybook-studio-book-room-<env>`). The book-room Worker has no route and workers.dev is off.
@@ -83,14 +84,19 @@ Retention schedule row `live_editing` (packages/policy `retention.ts`, direct no
 
 ## For the editor (integration points)
 
-The editor adopts the room in its own ticket. Nothing in the editor changed here.
+The editor adopts the room step by step. Presence (step 4) is in since SS-122; the words (steps 1 to 3) still save through the page's own autosave, and no ticket binds them to the room yet.
 
 1. `const { doc, state, setPage } = useBookRoom(bookId)` (`apps/web/lib/bookRoom/useBookRoom.ts`) in the book editor. The hook's `Y.Doc` is created with `{ gc: false }`, and `BookRoomClient` refuses any other: the room only accepts history it can place on a page, so deleted offline content must stay as tombstones, not GC ranges.
 2. Bind each page's TipTap editor to `doc` with TipTap Collaboration, `field: pageRootName(pageId)` (`@storybook-studio/book-room/client`), and drop the page's own text autosave (`updatePageText` through the server action) while the room is connected: the room writes back.
 3. Make a page read-only unless `state.editablePageIds` includes it; show a gentle message for `state.notice`.
    - When the room refuses an editor's change, it sends the notice and closes the socket with 4409: the sender's document now holds history the room will never accept, so every later change would be refused or left pending. The client stops (`status: "out_of_step"`) and `useBookRoom` starts again with a fresh `doc`, which the editor rebinds to. The refused words are lost; the notice says why.
    - After 8 failed opens in a row (a refused upgrade is a bare 404, so the browser can't tell it from being offline), the client stops (`status: "unavailable"`) instead of asking the server every 30 s. Call `retry()` when the person comes back to the tab or taps "Try again".
-4. Call `setPage(pageId)` when a page opens; show `state.people` with the names and avatars the family already sees ("Dad is on page 4").
+4. Call `setPage(pageId)` when a page opens; show `state.people` with the names and avatars the family already sees ("Dad is on page 4"). **Done (SS-122):**
+   - `app/(editor)/books/[bookId]/pages/layout.tsx` wraps the book's pages in `BookRoomProvider`, which holds one `useBookRoom` while the person moves from page to page (each open is an authorized upgrade, so a page change only sends `setPage`). It connects only once a page has rendered and called `usePageInRoom(pageId)`, so a "not found" page never opens a socket, and leaves when no page of the book is open. After the client gives up (`unavailable`), it retries when the tab becomes visible again.
+   - The page loads the names with `listBookPeople` (`book.read`): children by nickname and avatar, grown-ups by first name. The book's people (the family's parents and everyone with a role on it) are named to everyone who may read it; the family's other children only to the family, so an invited co-author never learns a nickname the book doesn't show. Someone the page has no name for is "Someone".
+   - `BookPresence` shows "Kid A is on page 4", "… is on this page too" or "… is in the book", with the child's avatar or a grown-up icon and "Hear it", in a polite live region. Nothing when alone, connecting or unavailable.
+   - A staff view (SS-190) loads no names and renders no presence: it never joins a room.
+   - Presence is never stored: the room keeps the open page in each socket's attachment only (a room test checks its SQLite is unchanged by presence), and it goes when the socket closes.
 5. Page version history is in D1 since SS-76 ([version-history.md](version-history.md)): the room's write-back goes through `updatePageText`, which saves versions, and a restore changes `page.text` in D1, which the room takes at its next re-check (D1 wins). The room's own snapshots are stored (`RoomStore.readSnapshot`) but nothing reads them yet.
 
 Local development: `npm run dev` (next dev) doesn't serve the upgrade. Use `npm run build:worker && npm run preview` with the book-room Worker running in `wrangler dev` alongside.

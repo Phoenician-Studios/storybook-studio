@@ -5,6 +5,7 @@ import {
   getPageAbilities,
   getStoryPlan,
   getTurn,
+  listBookPeople,
   listCharacters,
   listPaperDrawings,
   paperDrawingUploadOpen,
@@ -19,6 +20,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { AiDemoNotice } from "@/components/ai/AiDemoNotice";
 import { BookPageEditor } from "@/components/editor/BookPageEditor";
+import { BookPresence } from "@/components/editor/BookPresence";
 import type { EditorMode } from "@/components/editor/PageEditor";
 import { PageHistory } from "@/components/editor/PageHistory";
 import { PageSuggestions } from "@/components/editor/PageSuggestions";
@@ -58,8 +60,9 @@ const DEFAULT_TRIM: TrimId = "hardcover_8_5x8_5";
 // "Hear my page" (SS-78, `loadWordToolsView`) for the same people while each
 // is switched on, parent-mode writing help
 // (SS-80, `loadParentWritingHelpView`) for the family's parent on their
-// parent-mode book (never a child), and saving goes through
-// the page server actions (`page.update`). Someone else's book, a missing book and a page number out
+// parent-mode book (never a child), who else is in the book and on which page
+// (SS-122, `listBookPeople`; never in a staff view, which doesn't join the
+// book's room), and saving goes through the page server actions (`page.update`). Someone else's book, a missing book and a page number out
 // of range all show "not found".
 export default async function BookPage({
   params,
@@ -92,13 +95,15 @@ export default async function BookPage({
   // over the drawing with its label and the one-tap "Keep my drawing".
   // Version history (SS-76) loads only when opened: its earlier drawings each need a signed URL.
   const historyOpen = query.history === "1";
-  const [picture, abilities, suggestions, turn, candidates, history] = await Promise.all([
+  // Presence (SS-122): names for the person IDs the book's room sends. A staff view (SS-190) never joins a room.
+  const [picture, abilities, suggestions, turn, candidates, history, presenceNames] = await Promise.all([
     loadPagePictureView(ctx, media, page.id),
     getPageAbilities(ctx, page.id),
     listSuggestions(ctx, page.id),
     getTurn(ctx, bookId),
     listTurnCandidates(ctx, bookId),
     historyOpen ? loadPageHistory(ctx, media, page.id) : Promise.resolve(null),
+    actor.staffView ? Promise.resolve(null) : listBookPeople(ctx, bookId),
   ]);
   const savedPictureUrl = picture.originalImageUrl ?? undefined;
   // The family's character library (SS-75), only for those who may use it and draw here.
@@ -148,6 +153,8 @@ export default async function BookPage({
     picture.versions.length > 0;
   const demoNotice = (offersAi && (await aiDemoModeOn())) || (abilities.illustrate && (await imageModerationDemoOn()));
 
+  const pageNumbers = Object.fromEntries(pages.map((p) => [p.id, p.position + 1]));
+
   // The note keeps a parent template's prompts (SS-69) even if the book later leaves parent mode.
   const plan = await getStoryPlan(ctx, bookId);
   const note =
@@ -171,6 +178,7 @@ export default async function BookPage({
         Page {position + 1} of {pages.length}
       </h1>
       {demoNotice ? <AiDemoNotice className="mx-auto mb-4 max-w-3xl" /> : null}
+      {presenceNames ? <BookPresence pageId={page.id} names={presenceNames} pageNumbers={pageNumbers} /> : null}
       <TurnPanel
         bookId={bookId}
         number={position + 1}
