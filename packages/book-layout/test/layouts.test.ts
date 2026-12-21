@@ -10,6 +10,7 @@ import {
   isInSafeArea,
   isLayoutId,
   isTrimId,
+  layoutHasPicture,
   layoutIds,
   pageGeometry,
   trimIds,
@@ -37,6 +38,12 @@ describe("every trim and layout", () => {
     expect(g.trimBox.y).toBe(BLEED_IN);
     expect(g.bleedBox.width - g.trimBox.width).toBeCloseTo(2 * BLEED_IN);
     expect(g.bleedBox.height - g.trimBox.height).toBeCloseTo(2 * BLEED_IN);
+  });
+});
+
+describe("layoutHasPicture (SS-131)", () => {
+  it.each(combos)("%s %s: says whether the page prints a picture, as its geometry does", (trim, layout) => {
+    expect(layoutHasPicture(layout)).toBe(pageGeometry(trim, layout).picture !== undefined);
   });
 });
 

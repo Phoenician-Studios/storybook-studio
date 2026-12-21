@@ -17,6 +17,7 @@ export {
   PICTURE_TOP_SPLIT,
   PICTURE_TEXT_GAP_IN,
   isLayoutId,
+  layoutHasPicture,
   pageGeometry,
   isInSafeArea,
 } from "./layouts";

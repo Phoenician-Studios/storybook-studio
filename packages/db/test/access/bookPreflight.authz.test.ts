@@ -133,6 +133,12 @@ describe("getBookPreflight", () => {
     // Only page 2 has an original in the spread; page 1 shows its own drawing.
     expect(withArt.result.issues).toEqual([expect.objectContaining({ check: "picture_resolution", code: "very_low_resolution", severity: "blocking", page: 2, part: "original_art" })]);
     expect(withArt.result.approvable).toBe(false);
+
+    // Regression (Codex review on PR #118): a words-only page keeps its pictures but prints none,
+    // so its original isn't in the spread, and can't block the approval.
+    await db.update(page).set({ layout: "text_only" }).where(eq(page.id, ids.coAuthorPage));
+    const wordsOnly = await getBookPreflight(as(actors.parentA), bucket, ids.bookA, hardcover, { originalArt: true });
+    expect(wordsOnly.result.issues.filter((i) => i.part === "original_art")).toEqual([]);
   });
 
   it("refuses an unknown format", async () => {

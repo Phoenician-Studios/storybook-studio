@@ -231,6 +231,21 @@ describe("startPrintRender", () => {
       expect(start.input.originalArt).toEqual([{ page: 1, picture: { bytes: png, contentType: "image/png" } }]);
     });
 
+    // Regression (Codex review on PR #118): print shows no picture on a words-only page, so its
+    // original has no place in the spread either.
+    it("leaves out a page switched to words only, which prints no picture", async () => {
+      await aiOnPageOne();
+      await db.update(page).set({ layout: "text_only" }).where(eq(page.id, ids.childPage));
+      await db.update(book).set({ status: "approved", originalArtSpread: true }).where(eq(book.id, ids.bookA));
+      try {
+        const start = await startPrintRender(as(printer), bucket, jobA);
+        if (start.kind !== "render") throw new Error("expected a render");
+        expect(start.input.originalArt).toEqual([]);
+      } finally {
+        await db.update(page).set({ layout: "picture_top" }).where(eq(page.id, ids.childPage));
+      }
+    });
+
     it("loads nothing for it when the grown-up didn't choose it", async () => {
       await aiOnPageOne();
       await approveAsIs();
