@@ -40,3 +40,6 @@ playwright-report/
 
 # Written by `next dev` on each start; not ours to keep
 apps/web/AGENTS.md
+
+# Synthetic sketch set output (SS-56): regenerate with npm run sketch-set:generate
+packages/sketch-set/out/
