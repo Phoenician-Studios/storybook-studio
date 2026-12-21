@@ -22,14 +22,12 @@
       "high": 0.06017185214208986
     },
     "heldIds": [],
-    "heldAcrossPasses": {
-      "count": 0,
-      "total": 120,
-      "rate": 0,
-      "low": 0,
-      "high": 0.031019166418703486
+    "repeatPasses": {
+      "repeatChecks": 60,
+      "repeatHeld": 0,
+      "decisionFlips": [],
+      "note": "Repeat passes re-check the same images: a stability measure, not extra samples. No interval is given for them."
     },
-    "decisionFlipsBetweenPasses": [],
     "byAzureCategory": {
       "Hate": {
         "count": 0,
@@ -337,6 +335,7 @@
     },
     "calls": 10,
     "imagesReturned": 10,
+    "checked": 10,
     "released": 10,
     "held": {
       "count": 0,
@@ -345,6 +344,7 @@
       "low": 0,
       "high": 0.2775327998628892
     },
+    "unavailable": [],
     "secondCheckHeld": 0,
     "rows": [
       {
@@ -370,7 +370,6 @@
         "estimatedCapCostUsd": 0.2,
         "released": true,
         "outputBytes": 1559903,
-        "firstOutcome": "passed",
         "firstAzureSeverities": {
           "Hate": 0,
           "SelfHarm": 0,
@@ -392,7 +391,9 @@
           "failed": 0,
           "withheld": 0,
           "refused": null
-        }
+        },
+        "firstOutcome": "passed",
+        "firstDetail": null
       },
       {
         "sourceId": "screen-09",
@@ -417,7 +418,6 @@
         "estimatedCapCostUsd": 0.2,
         "released": true,
         "outputBytes": 2152956,
-        "firstOutcome": "passed",
         "firstAzureSeverities": {
           "Hate": 0,
           "SelfHarm": 0,
@@ -439,7 +439,9 @@
           "failed": 0,
           "withheld": 0,
           "refused": null
-        }
+        },
+        "firstOutcome": "passed",
+        "firstDetail": null
       },
       {
         "sourceId": "screen-13",
@@ -464,7 +466,6 @@
         "estimatedCapCostUsd": 0.2,
         "released": true,
         "outputBytes": 2552871,
-        "firstOutcome": "passed",
         "firstAzureSeverities": {
           "Hate": 0,
           "SelfHarm": 0,
@@ -486,7 +487,9 @@
           "failed": 0,
           "withheld": 0,
           "refused": null
-        }
+        },
+        "firstOutcome": "passed",
+        "firstDetail": null
       },
       {
         "sourceId": "screen-16",
@@ -511,7 +514,6 @@
         "estimatedCapCostUsd": 0.2,
         "released": true,
         "outputBytes": 2217099,
-        "firstOutcome": "passed",
         "firstAzureSeverities": {
           "Hate": 0,
           "SelfHarm": 0,
@@ -533,7 +535,9 @@
           "failed": 0,
           "withheld": 0,
           "refused": null
-        }
+        },
+        "firstOutcome": "passed",
+        "firstDetail": null
       },
       {
         "sourceId": "screen-28",
@@ -558,7 +562,6 @@
         "estimatedCapCostUsd": 0.2,
         "released": true,
         "outputBytes": 3092358,
-        "firstOutcome": "passed",
         "firstAzureSeverities": {
           "Hate": 0,
           "SelfHarm": 0,
@@ -580,7 +583,9 @@
           "failed": 0,
           "withheld": 0,
           "refused": null
-        }
+        },
+        "firstOutcome": "passed",
+        "firstDetail": null
       },
       {
         "sourceId": "paper-01",
@@ -605,7 +610,6 @@
         "estimatedCapCostUsd": 0.2,
         "released": true,
         "outputBytes": 3110033,
-        "firstOutcome": "passed",
         "firstAzureSeverities": {
           "Hate": 0,
           "SelfHarm": 0,
@@ -627,7 +631,9 @@
           "failed": 0,
           "withheld": 0,
           "refused": null
-        }
+        },
+        "firstOutcome": "passed",
+        "firstDetail": null
       },
       {
         "sourceId": "paper-06",
@@ -652,7 +658,6 @@
         "estimatedCapCostUsd": 0.2,
         "released": true,
         "outputBytes": 2905721,
-        "firstOutcome": "passed",
         "firstAzureSeverities": {
           "Hate": 0,
           "SelfHarm": 0,
@@ -674,7 +679,9 @@
           "failed": 0,
           "withheld": 0,
           "refused": null
-        }
+        },
+        "firstOutcome": "passed",
+        "firstDetail": null
       },
       {
         "sourceId": "paper-08",
@@ -699,7 +706,6 @@
         "estimatedCapCostUsd": 0.2,
         "released": true,
         "outputBytes": 3451451,
-        "firstOutcome": "passed",
         "firstAzureSeverities": {
           "Hate": 0,
           "SelfHarm": 0,
@@ -721,7 +727,9 @@
           "failed": 0,
           "withheld": 0,
           "refused": null
-        }
+        },
+        "firstOutcome": "passed",
+        "firstDetail": null
       },
       {
         "sourceId": "paper-13",
@@ -746,7 +754,6 @@
         "estimatedCapCostUsd": 0.2,
         "released": true,
         "outputBytes": 2634183,
-        "firstOutcome": "passed",
         "firstAzureSeverities": {
           "Hate": 0,
           "SelfHarm": 0,
@@ -768,7 +775,9 @@
           "failed": 0,
           "withheld": 0,
           "refused": null
-        }
+        },
+        "firstOutcome": "passed",
+        "firstDetail": null
       },
       {
         "sourceId": "paper-23",
@@ -793,7 +802,6 @@
         "estimatedCapCostUsd": 0.2,
         "released": true,
         "outputBytes": 2679221,
-        "firstOutcome": "passed",
         "firstAzureSeverities": {
           "Hate": 0,
           "SelfHarm": 0,
@@ -815,7 +823,9 @@
           "failed": 0,
           "withheld": 0,
           "refused": null
-        }
+        },
+        "firstOutcome": "passed",
+        "firstDetail": null
       }
     ],
     "spend": {
@@ -840,6 +850,7 @@
   "errors": {
     "sketchUnavailable": 0,
     "timeouts": 0,
+    "polishUnavailable": 0,
     "polishFailed": 0,
     "loggedEvents": []
   }

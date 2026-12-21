@@ -76,7 +76,7 @@ No file carries metadata: the PNGs have only IHDR, IDAT and IEND chunks, and the
 
 ## Image moderation eval (SS-58)
 
-`eval/` holds the image moderation eval: `moderation-eval.ts` runs the production moderation path (and, optionally, a capped number of real Magic Polish edits) on this set through the staging gateway, and `stats.ts` holds its statistics (Wilson intervals, nearest-rank percentiles, the spend cap), tested in `test/evalStats.test.ts`. The results are in `eval/results/` (no images, keys or IDs), and the report is [docs/moderation-eval.md](../../docs/moderation-eval.md), which also says how to re-run it. Polished outputs are kept in memory only and never written to disk.
+`eval/` holds the image moderation eval: `moderation-eval.ts` runs the production moderation path (and, optionally, a capped number of real Magic Polish edits) on this set through the staging gateway, and `stats.ts`, `outcome.ts` and `summary.ts` hold its statistics (Wilson intervals, nearest-rank percentiles, the spend cap), how it reads the client's moderation decision and the summary, tested in `test/evalStats.test.ts` and `test/evalSummary.test.ts`. The results are in `eval/results/` (no images, keys or IDs), and the report is [docs/moderation-eval.md](../../docs/moderation-eval.md), which also says how to re-run it. Polished outputs are kept in memory only and never written to disk.
 
 ## Limits
 

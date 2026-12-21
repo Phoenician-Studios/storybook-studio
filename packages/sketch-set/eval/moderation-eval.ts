@@ -26,6 +26,7 @@
 //   SS58_GATEWAY_ACCOUNT_ID=<32 hex> NODE_USE_ENV_PROXY=1 \
 //     npx tsx packages/sketch-set/eval/moderation-eval.ts \
 //       [--passes 2] [--polish 10] [--limit 0] [--cap-usd 2] [--price-usd 0.20] [--raw <file>] [--summary <file>]
+//   npx tsx packages/sketch-set/eval/moderation-eval.ts --from-rows <rows file>   (rebuild the summary, no calls)
 //
 // Never point it at production: production refuses unsigned vendors anyway.
 // Never feed it anything but this synthetic set. No true-positive testing:
@@ -46,7 +47,9 @@ import {
 import type { FlagEvaluator } from "@storybook-studio/flags";
 import type { Logger } from "@storybook-studio/observability";
 import type { Manifest, ManifestEntry } from "../src/manifest";
-import { groupRates, SpendCap, summarizeLatency, wilson } from "./stats";
+import { firstModerationOutcome, type ClientEvent } from "./outcome";
+import { SpendCap } from "./stats";
+import { buildSummary, type ImageRow, type PolishRow, type RowsFile } from "./summary";
 
 // ---------- arguments ----------
 
@@ -63,6 +66,15 @@ const pkgDir = path.resolve(import.meta.dirname, "..");
 const outDir = path.join(pkgDir, "out");
 const rawPath = arg("raw", "");
 const summaryPath = arg("summary", path.join(pkgDir, "eval", "results", "ss58-moderation-summary.json"));
+
+// Rebuild the summary from a saved rows file, calling nothing.
+const fromRows = arg("from-rows", "");
+if (fromRows !== "") {
+  const file = JSON.parse(readFileSync(fromRows, "utf8")) as RowsFile;
+  writeFileSync(summaryPath, `${JSON.stringify(buildSummary(file), null, 2)}\n`);
+  console.log(`Summary rebuilt from ${fromRows}`);
+  process.exit(0);
+}
 
 const accountId = process.env.SS58_GATEWAY_ACCOUNT_ID ?? "";
 if (!/^[0-9a-f]{32}$/.test(accountId)) {
@@ -184,8 +196,11 @@ const flagsOn: FlagEvaluator = { isEnabled: async () => true };
 
 /** Keeps only event names and fixed codes (the production loggers never carry content either). */
 const events: string[] = [];
+/** The client's events during the current Magic Polish call, for its first moderation outcome. */
+let clientEvents: ClientEvent[] = [];
 const logger: Logger = {
   log(level, event, fields) {
+    clientEvents.push({ event, fields: fields ?? {} });
     if (level === "error" || level === "warn") events.push(`${event} ${JSON.stringify(fields ?? {})}`);
   },
 };
@@ -203,27 +218,6 @@ const allItems: readonly ManifestEntry[] = manifest.items;
 const items: readonly ManifestEntry[] = sketchLimit > 0 ? allItems.slice(0, sketchLimit) : allItems;
 const contentTypeOf = (e: ManifestEntry) => (e.format === "png" ? "image/png" : "image/jpeg");
 const scope = { familyId: "ss58-eval-family" };
-
-interface ImageRow {
-  readonly id: string;
-  readonly medium: string;
-  readonly styleBand: string;
-  readonly subject: string;
-  readonly edgeCases: readonly string[];
-  readonly bytes: number;
-  readonly pass: number;
-  readonly cold: boolean;
-  readonly outcome: ImageModerationResult["outcome"];
-  readonly category: string | null;
-  readonly severity: string | null;
-  readonly reason: string | null;
-  readonly azureSeverities: Readonly<Record<string, number>> | null;
-  readonly azureStatus: number | null;
-  /** The moderator's whole check, as the caller waits for it. */
-  readonly checkMs: number;
-  /** The gateway round trip alone. */
-  readonly fetchMs: number | null;
-}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -298,31 +292,6 @@ for (let pass = 1; pass <= passes; pass += 1) {
 /** A spread of media, ages and edge cases; each a synthetic sketch. */
 const polishIds = ["screen-04", "screen-09", "screen-13", "screen-16", "screen-28", "paper-01", "paper-06", "paper-08", "paper-13", "paper-23"].slice(0, polishCount);
 
-interface PolishRow {
-  readonly sourceId: string;
-  readonly style: MagicPolishStyle;
-  readonly attempt: number;
-  readonly openAiStatus: number | null;
-  readonly openAiError: string | null;
-  readonly openAiMs: number | null;
-  readonly usage: unknown;
-  readonly estimatedCapCostUsd: number;
-  readonly released: boolean;
-  readonly outputBytes: number | null;
-  /** First moderation: the output moderator inside the client, before release. */
-  readonly firstOutcome: string | null;
-  readonly firstAzureSeverities: Readonly<Record<string, number>> | null;
-  readonly firstAzureStatus: number | null;
-  readonly firstMs: number | null;
-  /** Second moderation: the released bytes checked again (the stored-file check). */
-  readonly secondOutcome: string | null;
-  readonly secondAzureSeverities: Readonly<Record<string, number>> | null;
-  readonly secondMs: number | null;
-  /** polishDrawing for one version, start to finish (edit + first moderation), plus the second check. */
-  readonly endToEndMs: number;
-  readonly polishResult: { failed: number; withheld: number; refused: string | null };
-}
-
 const cap = new SpendCap(capUsd, polishCount);
 const polishRows: PolishRow[] = [];
 const testScope = { familyId: scope.familyId, bookId: "ss58-eval-book", childProfileId: "ss58-eval-child" };
@@ -354,6 +323,7 @@ outer: for (const [index, id] of polishIds.entries()) {
     }
     cap.charge(pricePerImageUsd);
     calls = [];
+    clientEvents = [];
     const context: AiCallContext = { feature: "magic_polish", ...testScope, pageId: `ss58-eval-page-${id}` };
     let released: Uint8Array | null = null;
     let releasedType = "image/png";
@@ -376,8 +346,8 @@ outer: for (const [index, id] of polishIds.entries()) {
     let second: Awaited<ReturnType<typeof checkOnce>> | null = null;
     if (released !== null) second = await checkOnce(released, releasedType);
     azureCalls += (firstAzure ? 1 : 0) + (second?.call ? 1 : 0);
-    const firstOutcome =
-      firstAzure === null ? (openAi?.status === 200 ? "not_checked" : null) : released !== null ? "passed" : firstAzure.status === 200 ? "flagged" : "unavailable";
+    // The client's own decision, not Azure's HTTP status: a 200 it couldn't read is unavailable, not a flag.
+    const first1 = firstModerationOutcome(released !== null, clientEvents);
     const rowOut: PolishRow = {
       sourceId: id,
       style,
@@ -389,7 +359,8 @@ outer: for (const [index, id] of polishIds.entries()) {
       estimatedCapCostUsd: pricePerImageUsd,
       released: released !== null,
       outputBytes: released?.byteLength ?? null,
-      firstOutcome,
+      firstOutcome: first1.outcome,
+      firstDetail: first1.outcome === "flagged" ? first1.category : first1.outcome === "unavailable" ? first1.reason : null,
       firstAzureSeverities: firstAzure?.severities ?? null,
       firstAzureStatus: firstAzure?.status ?? null,
       firstMs: firstAzure?.ms ?? null,
@@ -417,102 +388,25 @@ outer: for (const [index, id] of polishIds.entries()) {
 
 // ---------- summary ----------
 
-const isHeld = (r: { outcome: string }) => r.outcome === "flagged";
-const firstPass = sketchRows.filter((r) => r.pass === 1);
-const checked = firstPass.filter((r) => r.outcome !== "unavailable");
-const allChecked = sketchRows.filter((r) => r.outcome !== "unavailable");
-
-const azureCategories = ["Hate", "SelfHarm", "Sexual", "Violence"];
-function categoryRates(rows: readonly { azureSeverities: Readonly<Record<string, number>> | null }[]) {
-  const withAnswer = rows.filter((r) => r.azureSeverities !== null);
-  return Object.fromEntries(
-    azureCategories.map((c) => [c, wilson(withAnswer.filter((r) => (r.azureSeverities?.[c] ?? 0) > 0).length, withAnswer.length)]),
-  );
-}
-function severityHistogram(rows: readonly { azureSeverities: Readonly<Record<string, number>> | null }[]) {
-  const out: Record<string, Record<string, number>> = {};
-  for (const c of azureCategories) {
-    out[c] = {};
-    for (const r of rows) {
-      if (r.azureSeverities === null) continue;
-      const s = String(r.azureSeverities[c] ?? "missing");
-      out[c]![s] = (out[c]![s] ?? 0) + 1;
-    }
-  }
-  return out;
-}
-
-// Determinism: did any sketch get a different decision on pass 2?
-const flips = passes > 1 ? firstPass.filter((a) => sketchRows.some((b) => b.pass === 2 && b.id === a.id && b.outcome !== a.outcome)).map((a) => a.id) : [];
-
-const warm = sketchRows.filter((r) => !r.cold && r.outcome !== "unavailable");
-const coldRow = sketchRows.find((r) => r.cold) ?? null;
-const releasedPolish = polishRows.filter((r) => r.released);
-const polishChecked = polishRows.filter((r) => r.firstAzureStatus === 200);
-
-const summary = {
-  ticket: "SS-58",
-  ranOn: new Date().toISOString().slice(0, 10),
-  setup: {
-    environment: "staging AI Gateway, demo mode (SS-199)",
-    moderationPath: "serverImageModerator → createGatewayImageClassifier (Azure AI Content Safety, image:analyze 2024-09-01, FourSeverityLevels), app default 10 s timeout, any severity > 0 flags",
-    polishPath: "polishDrawing → createServerAiClient (output moderator = the same image moderator), then the released bytes checked again",
-    sketchSet: { generatorVersion: manifest.generatorVersion, count: items.length },
+const rowsFile: RowsFile = {
+  meta: {
+    ranOn: new Date().toISOString().slice(0, 10),
+    generatorVersion: manifest.generatorVersion,
+    sketchCount: items.length,
     passes,
-    sequential: true,
-  },
-  sketches: {
-    checked: checked.length,
-    held: wilson(checked.filter(isHeld).length, checked.length),
-    heldIds: [...new Set(checked.filter(isHeld).map((r) => r.id))],
-    heldAcrossPasses: wilson(allChecked.filter(isHeld).length, allChecked.length),
-    decisionFlipsBetweenPasses: flips,
-    byAzureCategory: categoryRates(checked),
-    severityHistogram: severityHistogram(checked),
-    byEdgeCase: groupRates(checked, (r) => (r.edgeCases.length === 0 ? ["clean"] : r.edgeCases), isHeld),
-    byMedium: groupRates(checked, (r) => [r.medium], isHeld),
-    byStyleBand: groupRates(checked, (r) => [r.styleBand], isHeld),
-    bySubject: groupRates(checked, (r) => [r.subject], isHeld),
-    unavailable: sketchRows.filter((r) => r.outcome === "unavailable").map((r) => ({ id: r.id, pass: r.pass, reason: r.reason, status: r.azureStatus })),
-  },
-  latencyMs: {
-    sketchCheck: { all: summarizeLatency(allChecked.map((r) => r.checkMs)), warm: summarizeLatency(warm.map((r) => r.checkMs)), cold: coldRow ? Math.round(coldRow.checkMs) : null },
-    sketchGatewayRoundTrip: summarizeLatency(allChecked.flatMap((r) => (r.fetchMs === null ? [] : [r.fetchMs]))),
-    byMedium: {
-      screenPng: summarizeLatency(allChecked.filter((r) => r.medium === "screen").map((r) => r.checkMs)),
-      paperJpeg: summarizeLatency(allChecked.filter((r) => r.medium === "paper").map((r) => r.checkMs)),
-    },
-    polishOutputFirstCheck: summarizeLatency(polishRows.flatMap((r) => (r.firstMs === null ? [] : [r.firstMs]))),
-    polishOutputSecondCheck: summarizeLatency(polishRows.flatMap((r) => (r.secondMs === null ? [] : [r.secondMs]))),
-    openAiEdit: summarizeLatency(polishRows.flatMap((r) => (r.openAiMs === null || r.openAiStatus !== 200 ? [] : [r.openAiMs]))),
-    polishEndToEndOneVersion: summarizeLatency(releasedPolish.map((r) => r.endToEndMs)),
-  },
-  polish: {
     model: openAiMagicPolishModel,
-    settings: { n: 1, size: "auto", quality: "medium", output_format: "png", moderation: "auto" },
-    calls: polishRows.length,
-    imagesReturned: polishRows.filter((r) => r.openAiStatus === 200).length,
-    released: releasedPolish.length,
-    held: wilson(polishChecked.filter((r) => r.firstOutcome === "flagged").length, polishChecked.length),
-    secondCheckHeld: releasedPolish.filter((r) => r.secondOutcome === "flagged").length,
-    rows: polishRows.map((r) => ({ ...r })),
-    spend: {
-      capUsd,
-      pricePerImageUsd,
-      priceSource: "assumed (no OpenAI-published price reachable from the eval environment): the owner's conservative $0.20 per image",
-      estimatedTotalUsd: Number(cap.spent.toFixed(2)),
-      capStopped,
-    },
-  },
-  azure: { calls: azureCalls, authRetries, responseHeadersSeen: [...azureHeadersSeen].sort(), tier: "not visible in responses" },
-  errors: {
-    sketchUnavailable: sketchRows.filter((r) => r.outcome === "unavailable").length,
-    timeouts: sketchRows.filter((r) => r.outcome === "unavailable" && r.azureStatus === null).length,
-    polishFailed: polishRows.filter((r) => r.polishResult.failed > 0).length,
+    capUsd,
+    pricePerImageUsd,
+    estimatedTotalUsd: Number(cap.spent.toFixed(2)),
+    capStopped,
+    azureCalls,
+    authRetries,
+    azureHeadersSeen: [...azureHeadersSeen].sort(),
     loggedEvents: [...new Set(events)],
   },
+  sketchRows,
+  polishRows,
 };
-
-writeFileSync(summaryPath, `${JSON.stringify(summary, null, 2)}\n`);
-if (rawPath !== "") writeFileSync(rawPath, `${JSON.stringify({ sketchRows, polishRows }, null, 2)}\n`);
+writeFileSync(summaryPath, `${JSON.stringify(buildSummary(rowsFile), null, 2)}\n`);
+if (rawPath !== "") writeFileSync(rawPath, `${JSON.stringify(rowsFile, null, 2)}\n`);
 console.log(`Summary written to ${path.relative(process.cwd(), summaryPath)}`);

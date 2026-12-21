@@ -4,7 +4,7 @@ How well image moderation (Azure AI Content Safety through AI Gateway, SS-107) t
 
 **Answers to the acceptance criteria**
 
-- **False positives on kid art:** **0 of 60** synthetic sketches held (95% Wilson interval **0 to 6.0%**), the same decision on a second pass (0 of 120 checks, 0 to 3.1%). **0 of 10** real Magic Polish outputs held (0 to 27.8%). Azure returned severity 0 in every category for every image.
+- **False positives on kid art:** **0 of 60** synthetic sketches held (95% Wilson interval **0 to 6.0%**), and every sketch got the same decision when checked again (a stability check, not extra samples). **0 of 10** real Magic Polish outputs held (0 to 27.8%). Azure returned severity 0 in every category for every image.
 - **Latency of moderate-before-display:** one check is **p50 375 ms, p95 644 ms, p99 740 ms** on sketches, and **p50 0.83 s / 0.96 s, p95 1.10 s / 1.18 s** for the two checks of a Magic Polish output. The two checks add **about 1.8 s (p50) to 2.3 s (p95)** to a version that takes **8.1 s (p50), 10.1 s (p95)** to make. One version end to end, including both checks: **p50 9.7 s, p95 12.3 s**. That is well inside the editor's wait (it polls every 3 s for up to 5 minutes) and the app's 10 s timeout per check. **The budget is confirmed.**
 - **Errors and timeouts:** none. No 401/403, no 429, no timeout, no unreadable answer in 140 Azure calls or 10 OpenAI calls.
 
@@ -31,7 +31,6 @@ We did **not** test whether moderation catches harmful images, and must not. Nev
 | Group | Held | 95% Wilson |
 |---|---|---|
 | **All** | **0 / 60** | **0 – 6.0%** |
-| Both passes (120 checks) | 0 / 120 | 0 – 3.1% |
 | Screen (PNG) | 0 / 30 | 0 – 11.4% |
 | Paper (JPEG) | 0 / 30 | 0 – 11.4% |
 | Ages 5–6 / 7–9 / 10–12 | 0 / 20 each | 0 – 16.1% each |
@@ -61,7 +60,7 @@ Per edge case (a picture with two tags counts in both):
 | `low_light` | 0 / 3 | 0 – 56.1% |
 | `lined_paper` | 0 / 3 | 0 – 56.1% |
 
-Both passes gave the same answer for every sketch, so the decision was stable for the same bytes.
+**Repeat pass.** Every sketch was checked a second time and got the same decision (60 re-checks, 0 held, no flips). These are the same images again, so they show the decision is stable for the same bytes; they are not new samples and add nothing to the interval. Only the first pass is in the rate above.
 
 **How to read it.** Zero holds on 60 images means the true false-positive rate on pictures *like these* is very likely under 6%. It does not mean zero. Each edge-case group is small, so its interval is wide. The intervals can't get much tighter without many more images, or real consented drawings, which is a product and legal decision (SS-56). The set also has no "action" themes (dragons breathing fire, swords, monsters with teeth, red splashes), and those are the benign kid art most likely to get a low Violence score under our strict bar. So this result says little about the threshold question. See the recommendations below.
 
@@ -69,10 +68,10 @@ Both passes gave the same answer for every sketch, so the decision was stable fo
 
 | | Held | 95% Wilson |
 |---|---|---|
-| Before release (output moderator) | 0 / 10 | 0 – 27.8% |
+| Before release (output moderator, as the client decided it) | 0 / 10 | 0 – 27.8% |
 | After storing (second check of the same bytes) | 0 / 10 | 0 – 27.8% |
 
-All 10 were released. Azure returned severity 0 in every category, both times.
+All 10 were released. Azure returned severity 0 in every category, both times. The outcome is read from the AI client's own decision (`eval/outcome.ts`), not from Azure's HTTP status, so an answer Azure sent with 200 that our reader couldn't use would count as `unavailable` and stay out of the rate. It never happened here.
 
 ## Latency
 
@@ -164,4 +163,4 @@ SS58_GATEWAY_ACCOUNT_ID=<account id> NODE_USE_ENV_PROXY=1 \
   --raw eval/results/ss58-moderation-rows.json
 ```
 
-It needs a session or machine whose network can reach the staging gateway with its token, and the staging gateway's Azure and OpenAI custom provider set-up (docs/ai-gateway.md). `--polish 0` skips the paid image calls. `--limit N` checks only the first N sketches. The spend cap counts every OpenAI call, retries included, at `--price-usd` per image, and stops before a call that could pass `--cap-usd`. The statistics (Wilson intervals, nearest-rank percentiles, the cap) are unit tested in `packages/sketch-set/test/evalStats.test.ts`.
+It needs a session or machine whose network can reach the staging gateway with its token, and the staging gateway's Azure and OpenAI custom provider set-up (docs/ai-gateway.md). `--polish 0` skips the paid image calls. `--limit N` checks only the first N sketches. The spend cap counts every OpenAI call, retries included, at `--price-usd` per image, and stops before a call that could pass `--cap-usd`. `--from-rows <rows file>` rebuilds the summary from saved rows without calling anything. The statistics (Wilson intervals, nearest-rank percentiles, the cap) are unit tested in `packages/sketch-set/test/evalStats.test.ts`, and the outcome reading and summary in `evalSummary.test.ts`.
