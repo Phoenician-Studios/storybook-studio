@@ -107,6 +107,8 @@ export interface Env {
    * (SS-115, no IDs). Optional: local runs and tests have none.
    */
   readonly RETENTION_METRICS?: AnalyticsDataset;
+  /** Size buckets of the image model's outputs (SS-202), no IDs. Optional: tests and local runs may have none. */
+  readonly AI_METRICS?: AnalyticsDataset;
   /**
    * Browser Rendering (SS-97), for the print renderer (src/print/renderer.ts).
    * Optional: local runs and tests have none, and the print job then retries

@@ -31,3 +31,12 @@ export {
   type MarketingMetricName,
   type PricingVariant,
 } from "./marketingMetrics";
+export {
+  aiImageMetricPoint,
+  aiImageMetricSchema,
+  imageSizeBucket,
+  imageSizeBuckets,
+  recordAiImageMetric,
+  type AiImageMetric,
+  type ImageSizeBucket,
+} from "./aiImageMetrics";

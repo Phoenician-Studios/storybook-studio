@@ -16,7 +16,8 @@ import { magicPolishPrompt, magicPolishPrompts, type MagicPolishStyle } from "./
 //     `gpt-image-2.6-sunburst` "for fine detail"; the API says to name it;
 //   - `n` 1 to 10; `size` `auto` or a standard size; `quality` `low`,
 //     `medium`, `high` or `auto`; `output_format` `png`, `webp` or `jpeg`;
-//     `moderation` `auto` (standard filtering) or `low`;
+//     `output_compression` 0 to 100, for `webp` and `jpeg` (checked again
+//     2026-12-21, SS-202); `moderation` `auto` (standard filtering) or `low`;
 //   - `input_fidelity` is legacy: "Omit this parameter for GPT Image 2 and later";
 //   - GPT image models "always return base64-encoded images": `data[].b64_json`.
 //
@@ -29,6 +30,16 @@ import { magicPolishPrompt, magicPolishPrompts, type MagicPolishStyle } from "./
 export const openAiMagicPolishModel = "gpt-image-2.6-flare";
 export const openAiMagicPolishPath = "v1/images/edits";
 
+/**
+ * JPEG, not PNG (SS-202): image moderation takes at most 4 MB, and PNG
+ * outputs came close to it (up to 3.45 MB in SS-58). The vendor's own JPEG is
+ * what we moderate, store, show and print: never re-encode or shrink a copy
+ * for moderation, or it would check other bytes than the ones shown.
+ */
+const outputFormat = "jpeg";
+/** High enough for print (300 DPI), far smaller than PNG. */
+const outputCompression = "90";
+
 /** The fixed form fields, whatever the drawing. */
 function fixedFields(style: MagicPolishStyle): Readonly<Record<string, string>> {
   return {
@@ -37,7 +48,8 @@ function fixedFields(style: MagicPolishStyle): Readonly<Record<string, string>> 
     n: "1",
     size: "auto",
     quality: "medium",
-    output_format: "png",
+    output_format: outputFormat,
+    output_compression: outputCompression,
     moderation: "auto",
   };
 }
@@ -57,7 +69,8 @@ function isOpenAiForm(form: MagicPolishForm, model: string): boolean {
     f.n === "1" &&
     f.size === "auto" &&
     f.quality === "medium" &&
-    f.output_format === "png" &&
+    f.output_format === outputFormat &&
+    f.output_compression === outputCompression &&
     f.moderation === "auto"
   );
 }

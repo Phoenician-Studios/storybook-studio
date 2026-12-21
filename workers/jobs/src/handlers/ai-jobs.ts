@@ -20,6 +20,7 @@ import {
   type MediaBucket,
 } from "@storybook-studio/db/access";
 import type { FlagEvaluator } from "@storybook-studio/flags";
+import { recordAiImageMetric } from "@storybook-studio/observability";
 import type { SystemActor } from "@storybook-studio/policy";
 import type { JobContext, JobHandler } from "../consumer";
 import { flagsFor } from "../flags";
@@ -55,8 +56,13 @@ import { queueSettings } from "../queues";
 //    versions exist yet, the message is retried by the queue (few, short retries: a child is waiting), and the
 //    next run makes only the missing ones.
 //
-// Logs carry the request and job IDs, counts, reason codes and error class
-// names only: never the drawing, a prompt or an image.
+// An image over 4 MB can't be moderated, so the client withholds it (SS-202):
+// it is never stored, never retried and the child sees the usual friendly
+// failure if no other version was made. The quota it used isn't given back.
+//
+// Logs carry the request and job IDs, counts, reason codes, size buckets and
+// error class names only: never the drawing, a prompt, an image or its exact
+// size. The size metric (AI_METRICS) carries no ID at all.
 
 /** The AI job runner as the policy sees it. Built here, never from a message. */
 export const aiActor: SystemActor = { kind: "system", job: "ai" };
@@ -173,6 +179,8 @@ async function runClaimed(start: Extract<MagicPolishRunStart, { kind: "run" }>, 
       count: start.versionsWanted,
     });
     ({ failed, withheld, refused } = result);
+    // Before anything is stored, so a failed save can't lose it.
+    logOutputSizes(result.outputs, ctx, fields);
 
     for (const version of result.versions) {
       let stored;
@@ -212,6 +220,17 @@ async function runClaimed(start: Extract<MagicPolishRunStart, { kind: "run" }>, 
   if (refused !== null) ctx.log.log("warn", "magic_polish.refused", { ...counts, reason: refused });
   await finishMagicPolishRun(access, { requestId, runId, status: shown > 0 ? "done" : "failed" });
   ctx.log.log("info", "magic_polish.finished", counts);
+}
+
+/** How big the model's images were (SS-202): counts per size bucket in the log, and one metric per image. */
+function logOutputSizes(outputs: MagicPolishResult["outputs"], ctx: JobContext, fields: Readonly<Record<string, string>>): void {
+  if (outputs.length === 0) return;
+  const outputSizes: Partial<Record<(typeof outputs)[number]["size"], number>> = {};
+  for (const { size, outcome } of outputs) {
+    outputSizes[size] = (outputSizes[size] ?? 0) + 1;
+    recordAiImageMetric(ctx.env.AI_METRICS, ctx.env.APP_ENV, { feature: "magic_polish", size, outcome }, ctx.log);
+  }
+  ctx.log.log("info", "magic_polish.outputs", { ...fields, outputSizes });
 }
 
 /** A fresh ArrayBuffer holding exactly `bytes` (the store takes an ArrayBuffer, never a shared view). */

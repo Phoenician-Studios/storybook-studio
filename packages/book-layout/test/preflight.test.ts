@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BLOCKING_DPI,
   exportPixelSize,
+  IMAGE_HEADER_BYTES,
   imagePixelSize,
   pageGeometry,
   preflightBook,
@@ -195,6 +196,10 @@ describe("imagePixelSize", () => {
     // A DHT segment (C4) is not a frame.
     const dht = [0xff, 0xc4, 0, 4, 0, 0];
     expect(imagePixelSize(new Uint8Array([0xff, 0xd8, ...dht, ...sof0]))).toEqual({ widthPx: 768, heightPx: 1024 });
+    // OpenAI's JPEGs carry about 22 KB of provenance (APP11, C2PA) before the frame (SS-202): still within the header we read.
+    const app11 = [0xff, 0xeb, 22_000 >> 8, 22_000 & 255, ...Array.from({ length: 21_998 }, () => 0)];
+    const withProvenance = new Uint8Array([0xff, 0xd8, ...app0, ...app11, ...sof0, ...Array.from({ length: 100_000 }, () => 0)]);
+    expect(imagePixelSize(withProvenance.subarray(0, IMAGE_HEADER_BYTES))).toEqual({ widthPx: 768, heightPx: 1024 });
     // Truncated before the frame.
     expect(imagePixelSize(new Uint8Array([0xff, 0xd8, ...app0]))).toBeNull();
   });
