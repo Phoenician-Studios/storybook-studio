@@ -8,6 +8,7 @@ import { RefreshingFlipbook } from "@/components/preview/RefreshingFlipbook";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { loadFlipbookView, type FlipbookView } from "@/lib/preview/flipbookView";
+import { originalArtChoice } from "@/lib/preview/originalArtChoice";
 
 export const metadata: Metadata = { title: "Flipbook preview" };
 
@@ -27,12 +28,15 @@ const defaultTrim: TrimId = "hardcover_8_5x8_5";
 // show "not found". `?preflight=1` shows the trim, bleed and safe-area guides.
 // Under the book, "Send for approval" (SS-96) moves a draft to review, for a
 // grown-up to approve on the print checks.
+// The "Original art" spread (SS-131) shows as the grown-up last chose it at
+// approval; `?art=1` or `?art=0` shows the book with or without it while they
+// decide (the print checks link here with it).
 export default async function BookFlipbookPage({
   params,
   searchParams,
 }: {
   readonly params: Promise<{ bookId: string }>;
-  readonly searchParams: Promise<{ trim?: string | string[]; preflight?: string | string[]; sent?: string; sendError?: string }>;
+  readonly searchParams: Promise<{ trim?: string | string[]; preflight?: string | string[]; art?: string | string[]; sent?: string; sendError?: string }>;
 }) {
   const { bookId } = await params;
   const actor = (await currentChild()) ?? (await currentParent());
@@ -48,8 +52,9 @@ export default async function BookFlipbookPage({
   let status: "draft" | "review" | "approved" | "printed";
   let view: FlipbookView;
   try {
-    ({ title, status } = await getBook(access, bookId));
-    view = await loadFlipbookView(access, media, bookId, trim);
+    const book = await getBook(access, bookId);
+    ({ title, status } = book);
+    view = await loadFlipbookView(access, media, bookId, trim, { originalArt: originalArtChoice(query.art, book.originalArtSpread) });
   } catch (error) {
     if (error instanceof AccessDeniedError || error instanceof InvalidInputError) notFound();
     throw error;

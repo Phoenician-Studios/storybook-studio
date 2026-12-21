@@ -1,4 +1,4 @@
-import { PAGE_TEXT, type Box, type TrimId } from "@storybook-studio/book-layout";
+import { ORIGINAL_ART_TEXT, originalArtCaption, originalArtPageLayout, PAGE_TEXT, printSpecs, type Box, type TrimId } from "@storybook-studio/book-layout";
 import type { AiLabelView } from "@/components/ai/types";
 import type { FlipbookPageView } from "./flipbookTypes";
 import { boxInView, pageFrame } from "./pageFrame";
@@ -16,7 +16,9 @@ const keepsakeWaiting = {
  * clipped to the picture box, and an AI version fills the box (cover); the
  * AI label sits at the picture's corner inside this page's safe area (on each
  * half of a spread), the words use `PAGE_TEXT`, and the keepsake pages use
- * print's type sizes. In preflight mode the bleed shows outside the trim
+ * print's type sizes. The "Original art" spread (SS-131) uses print's grid:
+ * each kept original fitted whole into its box, captioned with its page, and
+ * no AI label (they are the child's own drawings). In preflight mode the bleed shows outside the trim
  * line, with the safe area dashed.
  */
 export function FlipbookPage({
@@ -105,6 +107,9 @@ export function FlipbookPage({
           ))}
         </div>
       ) : null}
+      {page.kind === "original_art" ? (
+        <OriginalArt trim={trim} side={page.side} drawings={page.drawings} pxPerIn={pxPerIn} at={at} onPictureError={onPictureError} />
+      ) : null}
       {preflight ? (
         <div aria-hidden="true" data-testid="print-guides" className="pointer-events-none absolute inset-0">
           {/* The bleed: everything outside the trim line is cut off. */}
@@ -114,6 +119,60 @@ export function FlipbookPage({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** One page of the "Original art" spread, with print's boxes (`originalArtPageLayout`) and type sizes (html.ts `.art-*`). */
+function OriginalArt({
+  trim,
+  side,
+  drawings,
+  pxPerIn,
+  at,
+  onPictureError,
+}: {
+  trim: TrimId;
+  side: "left" | "right";
+  drawings: Extract<FlipbookPageView, { kind: "original_art" }>["drawings"];
+  pxPerIn: number;
+  at: (b: Box) => ReturnType<typeof boxInView>;
+  onPictureError?: () => void;
+}) {
+  const layout = originalArtPageLayout(printSpecs[trim], side, drawings.length);
+  return (
+    <>
+      {layout.heading ? (
+        <div className="absolute overflow-hidden text-ink" style={at(layout.heading)}>
+          <h3 className="font-story font-semibold" style={{ fontSize: ORIGINAL_ART_TEXT.headingSizeIn * pxPerIn, lineHeight: 1.2 }}>
+            {ORIGINAL_ART_TEXT.heading}
+          </h3>
+          <p className="m-0 font-story font-medium" style={{ fontSize: ORIGINAL_ART_TEXT.subtitleSizeIn * pxPerIn, lineHeight: 1.4 }}>
+            {ORIGINAL_ART_TEXT.subtitle}
+          </p>
+        </div>
+      ) : null}
+      {drawings.map((drawing, i) => {
+        const cell = layout.cells[i];
+        if (!cell) return null;
+        return (
+          <figure key={drawing.page} data-testid="original-art" className="m-0">
+            <div className="absolute" style={at(cell.picture)}>
+              {drawing.imageUrl ? (
+                // Signed, short-lived URL from our own origin.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={drawing.imageUrl} alt={`The first drawing for page ${drawing.page}`} onError={onPictureError} className="block h-full w-full object-contain" />
+              ) : null}
+            </div>
+            <figcaption
+              className="absolute overflow-hidden whitespace-nowrap text-center font-story font-medium text-ink"
+              style={{ ...at(cell.caption), fontSize: ORIGINAL_ART_TEXT.captionSizeIn * pxPerIn, lineHeight: 1.4 }}
+            >
+              {originalArtCaption(drawing.page)}
+            </figcaption>
+          </figure>
+        );
+      })}
+    </>
   );
 }
 

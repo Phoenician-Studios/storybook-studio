@@ -22,6 +22,7 @@ import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { bookPreviewPathFor } from "@/lib/grownUp/paths";
 import { imageModerationDemoOn, releasePictureOptions } from "@/lib/moderation/server";
+import { originalArtChoice } from "@/lib/preview/originalArtChoice";
 import { AiDemoNotice } from "@/components/ai/AiDemoNotice";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
@@ -49,6 +50,11 @@ export const dynamic = "force-dynamic";
 // format in `?trim=` (the hardcover until a format is chosen at checkout, as
 // the flipbook preview does).
 //
+// The approval panel offers the "Original art" spread (SS-131) when some
+// pages print an AI version: `?art=1` runs the print checks with it and the
+// approval stores it; `?art=0` leaves it out. Without either, the choice
+// stored at the last approval.
+//
 // Under the approval, once the book is approved: "Download a PDF" (SS-104,
 // `getBookPdf`, `book.downloadPdf`), the parent's screen copy of the book.
 const defaultTrim: TrimId = "hardcover_8_5x8_5";
@@ -68,6 +74,7 @@ export default async function BookPreviewPage({
     sendError?: string;
     pdfError?: string;
     trim?: string | string[];
+    art?: string | string[];
   }>;
 }) {
   const { bookId } = await params;
@@ -82,8 +89,9 @@ export default async function BookPreviewPage({
 
   let title: string;
   let status: BookStatus;
+  let storedOriginalArt: boolean;
   try {
-    ({ title, status } = await getBook(ctx, bookId));
+    ({ title, status, originalArtSpread: storedOriginalArt } = await getBook(ctx, bookId));
   } catch (error) {
     if (error instanceof AccessDeniedError) notFound();
     throw error;
@@ -92,6 +100,8 @@ export default async function BookPreviewPage({
   const { kept, keepError, pinError } = query;
   const explicitTrim = isTrimId(query.trim) ? query.trim : undefined;
   const trim = explicitTrim ?? defaultTrim;
+  // Only a book waiting for approval can change its choice; otherwise the checks show the book as approved.
+  const originalArt = status === "review" ? originalArtChoice(query.art, storedOriginalArt) : storedOriginalArt;
 
   let check: ReleaseCheck | null = null;
   let preflight: BookPreflightView | null = null;
@@ -101,7 +111,7 @@ export default async function BookPreviewPage({
     try {
       pictureOptions = await releasePictureOptions(ctx, parent.familyId, bookId);
       check = await checkBookForRelease(ctx, bookId, "book.approve", pictureOptions);
-      preflight = await getBookPreflight(ctx, media.bucket, bookId, trim);
+      preflight = await getBookPreflight(ctx, media.bucket, bookId, trim, { originalArt });
     } catch (error) {
       // The gate closed in between: ask for the PIN again.
       if (!(error instanceof AccessDeniedError)) throw error;
@@ -192,6 +202,8 @@ export default async function BookPreviewPage({
           explicitTrim={explicitTrim}
           ready={check.cleared && preflight.result.approvable}
           printedPages={preflight.result.printedPages}
+          originalArt={originalArt}
+          originalArtPages={preflight.originalArtPages}
           error={approvalMessage}
         />
       ) : null}

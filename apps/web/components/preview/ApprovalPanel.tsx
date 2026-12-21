@@ -1,12 +1,19 @@
 import type { TrimId } from "@storybook-studio/book-layout";
 import { approveBookAction, sendForApprovalAction } from "@/lib/preview/approvalActions";
-import { Button } from "@/components/ui/Button";
+import { bookPreviewPathFor, withQueryParam } from "@/lib/grownUp/paths";
+import { originalArtPagesText } from "@/lib/preview/originalArtChoice";
+import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 
 // The "Grown-up approval" panel on the parent's print checks (SS-96; Preview
 // board, "Grown-up approval"). Shown only once the grown-up PIN is open on
 // this session; the server action checks the PIN, the words, the print
 // checks and that nothing changed, again, before it approves.
+//
+// While the book waits for approval, it offers the "Original art" spread
+// (SS-131) when some pages print an AI version: adding it or leaving it out
+// reloads the page with the print checks run that way (`?art=1`, `?art=0`),
+// and the approval stores the choice the checks showed.
 
 export type BookStatus = "draft" | "review" | "approved" | "printed";
 
@@ -37,10 +44,14 @@ interface ApprovalPanelProps {
   /** The words clear the release check and the print checks have no blocking issue. */
   readonly ready: boolean;
   readonly printedPages: number;
+  /** Whether the print checks above include the "Original art" spread: the choice the approval stores. */
+  readonly originalArt: boolean;
+  /** The story pages the spread would show (the pages that print an AI version); empty: nothing to offer. */
+  readonly originalArtPages: readonly number[];
   readonly error: string | null;
 }
 
-export function ApprovalPanel({ bookId, status, trim, explicitTrim, ready, printedPages, error }: ApprovalPanelProps) {
+export function ApprovalPanel({ bookId, status, trim, explicitTrim, ready, printedPages, originalArt, originalArtPages, error }: ApprovalPanelProps) {
   return (
     <Card aria-labelledby="approval-h">
       <div className="flex items-center gap-2.5">
@@ -58,17 +69,26 @@ export function ApprovalPanel({ bookId, status, trim, explicitTrim, ready, print
       <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
         {error ?? ""}
       </p>
-      <StatusBody bookId={bookId} status={status} trim={trim} explicitTrim={explicitTrim} ready={ready} printedPages={printedPages} />
+      <StatusBody
+        bookId={bookId}
+        status={status}
+        trim={trim}
+        explicitTrim={explicitTrim}
+        ready={ready}
+        printedPages={printedPages}
+        originalArt={originalArt}
+        originalArtPages={originalArtPages}
+      />
     </Card>
   );
 }
 
-function StatusBody({ bookId, status, trim, explicitTrim, ready, printedPages }: Omit<ApprovalPanelProps, "error">) {
+function StatusBody({ bookId, status, trim, explicitTrim, ready, printedPages, originalArt, originalArtPages }: Omit<ApprovalPanelProps, "error">) {
   if (status === "printed") return <p className="leading-relaxed">This book has been printed.</p>;
   if (status === "approved") {
     return (
       <p role="status" className="leading-relaxed">
-        <b>Approved for print.</b> If anything in the book changes, it comes back here for approval.
+        <b>Approved for print.</b> {originalArt ? "It ends with the Original art spread. " : ""}If anything in the book changes, it comes back here for approval.
       </p>
     );
   }
@@ -85,13 +105,21 @@ function StatusBody({ bookId, status, trim, explicitTrim, ready, printedPages }:
       </form>
     );
   }
+  const art = originalArtPages.length > 0 ? <OriginalArtChoice bookId={bookId} explicitTrim={explicitTrim} originalArt={originalArt} pages={originalArtPages} /> : null;
   if (!ready) {
-    return <p className="leading-relaxed">Once the things above are sorted, you can approve this book here.</p>;
+    return (
+      <>
+        {art}
+        <p className="leading-relaxed">Once the things above are sorted, you can approve this book here.</p>
+      </>
+    );
   }
   return (
     <form action={approveBookAction} className="flex flex-col gap-3">
+      {art}
       <input type="hidden" name="bookId" value={bookId} />
       <input type="hidden" name="trim" value={trim} />
+      <input type="hidden" name="originalArt" value={originalArt && originalArtPages.length > 0 ? "yes" : "no"} />
       <label className="flex cursor-pointer items-start gap-2.5 leading-relaxed">
         <input type="checkbox" name="looked" value="yes" required className="mt-0.5 size-5 flex-none accent-teal" />
         I’ve looked through all {printedPages} pages
@@ -100,5 +128,56 @@ function StatusBody({ bookId, status, trim, explicitTrim, ready, printedPages }:
         Approve for print
       </Button>
     </form>
+  );
+}
+
+/**
+ * The "Original art" spread (SS-131; product plan §3.3a): two pages at the
+ * back with the child's first drawing for each page that prints an AI
+ * version. Links, not a checkbox, so the print checks above always match what
+ * the approval stores.
+ */
+function OriginalArtChoice({
+  bookId,
+  explicitTrim,
+  originalArt,
+  pages,
+}: {
+  readonly bookId: string;
+  readonly explicitTrim: TrimId | undefined;
+  readonly originalArt: boolean;
+  readonly pages: readonly number[];
+}) {
+  const here = bookPreviewPathFor(bookId, explicitTrim);
+  if (here === null) return null;
+  const flipbook = withQueryParam(explicitTrim ? `/books/${bookId}/flipbook?trim=${explicitTrim}` : `/books/${bookId}/flipbook`, "art", "1");
+  return (
+    <section aria-labelledby="original-art-h" className="flex flex-col gap-2 border-t border-line pt-4">
+      <h3 id="original-art-h" className="font-strong">
+        Original art spread
+      </h3>
+      <p className="leading-relaxed text-ink-muted">
+        {originalArtPagesText(pages)} {pages.length === 1 ? "prints" : "print"} an AI helper’s version of your child’s drawing. You can end the book with two pages of their first drawings, each labelled with its page.
+      </p>
+      {originalArt ? (
+        <>
+          <p className="leading-relaxed">
+            <b>Added.</b> The print checks above include it.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <ButtonLink variant="secondary" href={withQueryParam(here, "art", "0")}>
+              Leave it out
+            </ButtonLink>
+            <ButtonLink variant="quiet" href={flipbook}>
+              See it in the flipbook
+            </ButtonLink>
+          </div>
+        </>
+      ) : (
+        <ButtonLink variant="secondary" href={withQueryParam(here, "art", "1")} className="self-start">
+          Add it and check again
+        </ButtonLink>
+      )}
+    </section>
   );
 }

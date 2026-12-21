@@ -29,6 +29,12 @@ export interface BookPreflightView {
   readonly bookId: string;
   readonly product: Product;
   readonly result: PreflightResult;
+  /**
+   * The story pages (1-based) whose kept original the "Original art" spread
+   * would show (SS-131): the pages that print an AI version. Listed whether or
+   * not the checks ran with the spread, so the screen can offer it.
+   */
+  readonly originalArtPages: readonly number[];
 }
 
 async function pixelSize(bucket: MediaBucket, key: string): Promise<PreflightPicture["size"]> {
@@ -87,7 +93,8 @@ export async function getBookPreflight(
   const shown = await shownPictures(ctx.db, pages);
   const sizes = await Promise.all(shown.map((picture) => (picture ? pixelSize(bucket, picture.key) : null)));
   const coverKey = coverRow?.imageKey ?? null;
-  const originals = options.originalArt === true ? originalArtDrawings(pages, shown) : [];
+  const candidates = originalArtDrawings(pages, shown);
+  const originals = options.originalArt === true ? candidates : [];
   const originalSizes = await Promise.all(originals.map((o) => pixelSize(bucket, o.key)));
 
   const result = preflightBook(
@@ -102,5 +109,5 @@ export async function getBookPreflight(
     },
     spec,
   );
-  return { bookId, product, result };
+  return { bookId, product, result, originalArtPages: candidates.map((o) => o.page) };
 }

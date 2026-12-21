@@ -37,6 +37,7 @@ The viewer doesn't apply the release gate's flag and staff-hold checks (the PDF 
 The SS-94 flipbook component (`components/preview/Flipbook.tsx`), fed by the same server view as the preview (`loadFlipbookView`): the printed pages in print order (`planInterior`, packages/book-layout), placed with the print renderer's boxes, with the "AI helper" label on AI pictures. Differences from the preview:
 
 - **The press's blank padding pages at the end are left out** (as in the PDF, SS-104). Blank pages inside the book, which keep a spread on facing pages, stay.
+- **The "Original art" spread** (SS-131, [approval.md](approval.md#the-original-art-spread-ss-131)) is in the book when the parent chose it at approval, as in print: the child's first drawings, captioned with their pages, with no AI label. A choice that changes while the pages load shows no pages, like a new revision.
 - **No trim, bleed or safe-area guides**, and no "Send for approval".
 - **Bigger pages**, and **one page at a time when the screen is narrow** (below 560 px of room: a phone held upright). Each page keeps its own side of the book. Turning the phone, or a wider window, goes back to two pages at the same place in the book.
 

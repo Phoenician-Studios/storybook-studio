@@ -1,4 +1,4 @@
-import { planInterior, printSpecs, type TrimId } from "@storybook-studio/book-layout";
+import { layoutHasPicture, planInterior, printSpecs, type TrimId } from "@storybook-studio/book-layout";
 import {
   getBookAiState,
   InvalidInputError,
@@ -17,6 +17,10 @@ import { magicPolishLabel } from "@/lib/aiVersions/view";
 // pictures are read as the session actor through the policy layer
 // (`listPages` and `getBookAiState` as book.read; each picture's signed,
 // short-lived URL from `issueAssetDownloadUrl` as asset.read).
+//
+// With `originalArt`, the plan includes the "Original art" spread (SS-131):
+// the kept original of each page that shows an AI version, as print builds it
+// (`originalArtDrawings` in packages/db).
 
 export interface FlipbookView {
   readonly pages: readonly FlipbookPageView[];
@@ -28,7 +32,12 @@ export interface FlipbookView {
   readonly picturesExpireInMs: number | null;
 }
 
-export async function loadFlipbookView(access: AccessContext, media: MediaContext, bookId: string, trim: TrimId): Promise<FlipbookView> {
+export interface FlipbookOptions {
+  /** Show the "Original art" spread (SS-131). */
+  readonly originalArt?: boolean;
+}
+
+export async function loadFlipbookView(access: AccessContext, media: MediaContext, bookId: string, trim: TrimId, options: FlipbookOptions = {}): Promise<FlipbookView> {
   const pages = await listPages(access, bookId);
   const ai = await getBookAiState(access, bookId);
   const aiByPage = new Map(ai.pages.map((p) => [p.pageId, p]));
@@ -44,15 +53,36 @@ export async function loadFlipbookView(access: AccessContext, media: MediaContex
     if (signed) firstExpiry = Math.min(firstExpiry ?? Infinity, signed.expiresAt.getTime());
   }
 
-  const plan = planInterior(pages, printSpecs[trim]);
+  // The spread's drawings, as print picks them (`originalArtDrawings`): the child's own drawing on
+  // each page that prints an AI version. A words-only page prints no picture, so it has none.
+  const originals =
+    options.originalArt === true
+      ? pages.flatMap((page, i) =>
+          aiByPage.get(page.id)?.picture?.kind === "ai_version" && page.drawingAssetId !== null && layoutHasPicture(page.layout) ? [{ page: i + 1, assetId: page.drawingAssetId }] : [],
+        )
+      : [];
+  const originalUrls: (string | null)[] = [];
+  for (const original of originals) {
+    const signed = await downloadUrl(access, media, original.assetId);
+    originalUrls.push(signed?.url ?? null);
+    if (signed) firstExpiry = Math.min(firstExpiry ?? Infinity, signed.expiresAt.getTime());
+  }
+
+  const plan = planInterior(pages, printSpecs[trim], { originalArt: originals.length });
   const label = magicPolishLabel();
   const view = plan.pages.map((p, i): FlipbookPageView => {
     const number = i + 1;
     if (p.kind === "blank") return { number, kind: "blank" };
     // The keepsake pages need the book's credits (SS-92) and its finished date (SS-96): shown as waiting until then.
     if (p.kind === "keepsake") return { number, kind: "keepsake", keepsake: p.keepsake, content: null };
-    // The preview plans without the "Original art" spread (SS-131), so there is none to show yet.
-    if (p.kind === "original_art") throw new Error("The plan has an Original art page the preview didn't ask for");
+    if (p.kind === "original_art") {
+      const drawings = p.items.map((item) => {
+        const original = originals[item];
+        if (!original) throw new Error("The plan names an original drawing the book doesn't have");
+        return { page: original.page, imageUrl: originalUrls[item] ?? null };
+      });
+      return { number, kind: "original_art", side: p.side, drawings };
+    }
     const page = pages[p.storyIndex];
     if (!page) throw new Error("The plan names a story page the book doesn't have");
     const shown = aiByPage.get(page.id)?.picture;

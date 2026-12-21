@@ -30,4 +30,12 @@ export type FlipbookPageView =
       /** Null until the book has what the page needs (its credits, its finished date). */
       readonly content: KeepsakePage | null;
     }
+  | {
+      readonly number: number;
+      readonly kind: "original_art";
+      /** Which page of the "Original art" spread (SS-131): the left one carries the heading. */
+      readonly side: "left" | "right";
+      /** The kept originals on this page, in reading order, each with the story page it belongs to. */
+      readonly drawings: readonly { readonly page: number; readonly imageUrl: string | null }[];
+    }
   | { readonly number: number; readonly kind: "blank" };

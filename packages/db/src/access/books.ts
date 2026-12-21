@@ -14,6 +14,8 @@ export interface BookView {
   readonly mode: (typeof bookModes)[number];
   readonly status: "draft" | "review" | "approved" | "printed";
   readonly lastEditedAt: Date;
+  /** Whether the printed book ends with the "Original art" spread: the grown-up's choice at the last approval (SS-131). */
+  readonly originalArtSpread: boolean;
 }
 
 const viewColumns = {
@@ -23,6 +25,7 @@ const viewColumns = {
   mode: book.mode,
   status: book.status,
   lastEditedAt: book.lastEditedAt,
+  originalArtSpread: book.originalArtSpread,
 };
 
 const maxTitleLength = 120;
