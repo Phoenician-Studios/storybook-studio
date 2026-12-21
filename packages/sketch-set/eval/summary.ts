@@ -86,6 +86,15 @@ export interface RunMeta {
   readonly loggedEvents: readonly string[];
 }
 
+/** The ticket of a run that doesn't name one: SS-58, whose rows were saved before runs did. */
+export const defaultTicket = "SS-58";
+
+/** Each ticket's summary has its own file, so one run never overwrites another's. */
+export function summaryFileName(ticket: string = defaultTicket): string {
+  if (!/^SS-\d+$/.test(ticket)) throw new RangeError("a ticket must look like SS-203");
+  return `${ticket.toLowerCase().replace("-", "")}-moderation-summary.json`;
+}
+
 export interface RowsFile {
   readonly meta: RunMeta;
   readonly sketchRows: readonly ImageRow[];
@@ -212,7 +221,7 @@ export function buildSummary(file: RowsFile) {
   const ms = (values: readonly (number | null)[]) => summarizeLatency(values.filter((v): v is number => v !== null));
 
   return {
-    ticket: meta.ticket ?? "SS-58",
+    ticket: meta.ticket ?? defaultTicket,
     ranOn: meta.ranOn,
     setup: {
       environment: "staging AI Gateway, demo mode (SS-199)",

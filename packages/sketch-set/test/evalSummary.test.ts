@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classifyCheckFailure, firstModerationOutcome, wasChecked, type CheckFailure } from "../eval/outcome";
-import { afterEditMs, allCheckFailures, buildSummary, firstCheckWithOverheadMs, repeatPassStability, type ImageRow, type PolishRow, type RowsFile } from "../eval/summary";
+import { afterEditMs, allCheckFailures, buildSummary, firstCheckWithOverheadMs, repeatPassStability, summaryFileName, type ImageRow, type PolishRow, type RowsFile } from "../eval/summary";
 
 // SS-58: how the eval reads the client's first moderation and what goes into
 // its intervals. Synthetic rows only.
@@ -150,6 +150,14 @@ describe("polish timing", () => {
   it("has no after-edit time for an output that wasn't released", () => {
     expect(afterEditMs(polish("y", "unavailable"))).toBeNull();
     expect(firstCheckWithOverheadMs(polish("y", "unavailable"))).toBeNull();
+  });
+});
+
+describe("summaryFileName", () => {
+  it("gives each ticket its own file, and SS-58 to rows saved without a ticket", () => {
+    expect(summaryFileName("SS-203")).toBe("ss203-moderation-summary.json");
+    expect(summaryFileName(undefined)).toBe("ss58-moderation-summary.json");
+    expect(() => summaryFileName("../x")).toThrow(RangeError);
   });
 });
 

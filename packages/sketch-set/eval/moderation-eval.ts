@@ -49,7 +49,7 @@ import type { Logger } from "@storybook-studio/observability";
 import type { Manifest, ManifestEntry } from "../src/manifest";
 import { classifyCheckFailure, firstModerationOutcome, type ClientEvent } from "./outcome";
 import { SpendCap } from "./stats";
-import { buildSummary, type ImageRow, type PolishRow, type RowsFile } from "./summary";
+import { buildSummary, defaultTicket, summaryFileName, type ImageRow, type PolishRow, type RowsFile } from "./summary";
 
 // ---------- arguments ----------
 
@@ -66,12 +66,13 @@ const pkgDir = path.resolve(import.meta.dirname, "..");
 const outDir = path.join(pkgDir, "out");
 const rawPath = arg("raw", "");
 /** Names the run, and its results file, so a later run doesn't overwrite an earlier one's. */
-const ticket = arg("ticket", "SS-58");
+const ticket = arg("ticket", defaultTicket);
 if (!/^SS-\d+$/.test(ticket)) {
   console.error("--ticket must look like SS-203.");
   process.exit(2);
 }
-const summaryPath = arg("summary", path.join(pkgDir, "eval", "results", `${ticket.toLowerCase().replace("-", "")}-moderation-summary.json`));
+/** `--summary` when given, else the file of the run's ticket. */
+const summaryPathFor = (runTicket: string | undefined) => arg("summary", path.join(pkgDir, "eval", "results", summaryFileName(runTicket)));
 /** A hard ceiling on requests to Azure in this process, retries included. */
 const maxAzureCalls = Number(arg("max-azure-calls", "200"));
 if (!Number.isInteger(maxAzureCalls) || maxAzureCalls < 1) {
@@ -83,8 +84,10 @@ if (!Number.isInteger(maxAzureCalls) || maxAzureCalls < 1) {
 const fromRows = arg("from-rows", "");
 if (fromRows !== "") {
   const file = JSON.parse(readFileSync(fromRows, "utf8")) as RowsFile;
-  writeFileSync(summaryPath, `${JSON.stringify(buildSummary(file), null, 2)}\n`);
-  console.log(`Summary rebuilt from ${fromRows}`);
+  // The saved run's own ticket, not --ticket: a rebuild must not land in another run's file.
+  const rebuiltPath = summaryPathFor(file.meta.ticket);
+  writeFileSync(rebuiltPath, `${JSON.stringify(buildSummary(file), null, 2)}\n`);
+  console.log(`Summary rebuilt from ${fromRows} to ${path.relative(process.cwd(), rebuiltPath)}`);
   process.exit(0);
 }
 
@@ -446,6 +449,7 @@ const rowsFile: RowsFile = {
   sketchRows,
   polishRows,
 };
+const summaryPath = summaryPathFor(ticket);
 writeFileSync(summaryPath, `${JSON.stringify(buildSummary(rowsFile), null, 2)}\n`);
 if (rawPath !== "") writeFileSync(rawPath, `${JSON.stringify(rowsFile, null, 2)}\n`);
 console.log(`Summary written to ${path.relative(process.cwd(), summaryPath)}`);
