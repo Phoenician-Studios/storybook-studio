@@ -64,6 +64,8 @@ export function classifyCheckFailure(
 ): CheckFailure | null {
   if (result.outcome !== "unavailable") return null;
   const reason = result.reason ?? "unknown";
+  // The client's moderator itself threw: no request detail to go on.
+  if (reason === "moderation_unavailable") return "unknown";
   if (reason !== "classifier_failed") return `local:${reason}`;
   const failed = events.find((e) => e.event === "image_moderation.classifier_failed");
   const status = failed?.fields.status;

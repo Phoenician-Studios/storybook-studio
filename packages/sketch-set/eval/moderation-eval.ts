@@ -368,10 +368,15 @@ outer: for (const [index, id] of polishIds.entries()) {
       outputBytes: released?.byteLength ?? null,
       firstOutcome: first1.outcome,
       firstDetail: first1.outcome === "flagged" ? first1.category : first1.outcome === "unavailable" ? first1.reason : null,
+      firstFailure:
+        first1.outcome === "unavailable"
+          ? classifyCheckFailure({ outcome: "unavailable", reason: first1.reason }, firstEvents, firstAzure?.status ?? null)
+          : null,
       firstAzureSeverities: firstAzure?.severities ?? null,
       firstAzureStatus: firstAzure?.status ?? null,
       firstMs: firstAzure?.ms ?? null,
       secondOutcome: second?.result.outcome ?? null,
+      secondFailure: second ? classifyCheckFailure(second.result, second.events, second.call?.status ?? null) : null,
       secondAzureSeverities: second?.call?.severities ?? null,
       secondMs: second?.ms ?? null,
       endToEndMs: polishMs + (second?.ms ?? 0),

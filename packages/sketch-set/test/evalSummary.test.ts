@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classifyCheckFailure, firstModerationOutcome, wasChecked, type CheckFailure } from "../eval/outcome";
-import { buildSummary, repeatPassStability, type ImageRow, type PolishRow, type RowsFile } from "../eval/summary";
+import { allCheckFailures, buildSummary, repeatPassStability, type ImageRow, type PolishRow, type RowsFile } from "../eval/summary";
 
 // SS-58: how the eval reads the client's first moderation and what goes into
 // its intervals. Synthetic rows only.
@@ -86,10 +86,11 @@ describe("classifyCheckFailure", () => {
   it("never counts a check refused before any request as a timeout", () => {
     expect(classifyCheckFailure(unavailable("image_too_large"), [], null)).toBe("local:image_too_large");
     expect(classifyCheckFailure(unavailable("unsupported_image"), [], null)).toBe("local:unsupported_image");
+    expect(classifyCheckFailure(unavailable("moderation_unavailable"), [], null)).toBe("unknown");
   });
 });
 
-function polish(sourceId: string, firstOutcome: PolishRow["firstOutcome"]): PolishRow {
+function polish(sourceId: string, firstOutcome: PolishRow["firstOutcome"], over: Partial<PolishRow> = {}): PolishRow {
   return {
     sourceId,
     style: "close",
@@ -103,14 +104,17 @@ function polish(sourceId: string, firstOutcome: PolishRow["firstOutcome"]): Poli
     outputBytes: firstOutcome === "passed" ? 2_000_000 : null,
     firstOutcome,
     firstDetail: firstOutcome === "unavailable" ? "classifier_failed" : null,
+    firstFailure: firstOutcome === "unavailable" ? "network" : null,
     firstAzureSeverities: null,
     firstAzureStatus: 200,
     firstMs: 800,
     secondOutcome: firstOutcome === "passed" ? "passed" : null,
+    secondFailure: null,
     secondAzureSeverities: null,
     secondMs: firstOutcome === "passed" ? 900 : null,
     endToEndMs: 9700,
     polishResult: { failed: 0, withheld: firstOutcome === "passed" ? 0 : 1, refused: null },
+    ...over,
   };
 }
 
@@ -140,14 +144,37 @@ describe("buildSummary", () => {
       sketch("e", 1, "unavailable", "unreadable"),
       sketch("f", 1, "passed"),
     ];
-    expect(buildSummary({ meta, sketchRows: rows, polishRows: [] }).errors).toMatchObject({
-      sketchUnavailable: 5,
+    expect(buildSummary({ meta, sketchRows: rows, polishRows: [] }).errors.all).toMatchObject({
+      checks: 6,
+      unavailable: 5,
       timeouts: 1,
       networkErrors: 1,
       httpErrors: 1,
       unreadableAnswers: 1,
       rejectedLocally: 1,
     });
+  });
+
+  it("counts failures in both Magic Polish checks, not only the sketches", () => {
+    const polishRows = [
+      // First check timed out: withheld.
+      polish("x", "unavailable", { firstFailure: "timeout" }),
+      // Released, then the stored-file check timed out.
+      polish("y", "passed", { secondOutcome: "unavailable", secondFailure: "timeout", secondMs: 10_000 }),
+      // The edit failed: no check ran, so it isn't counted as one.
+      polish("z", "not_reached", { openAiStatus: 500, polishResult: { failed: 1, withheld: 0, refused: null } }),
+    ];
+    const s = buildSummary({ meta, sketchRows: [sketch("a", 1, "passed")], polishRows });
+    expect(s.errors.all).toMatchObject({ checks: 4, unavailable: 2, timeouts: 2 });
+    expect(s.errors.sketch).toMatchObject({ checks: 1, unavailable: 0 });
+    expect(s.errors.polishFirstCheck).toMatchObject({ checks: 2, timeouts: 1 });
+    expect(s.errors.polishSecondCheck).toMatchObject({ checks: 1, timeouts: 1 });
+    expect(s.errors.polishEditsFailed).toBe(1);
+    expect(s.polish.unavailable).toEqual([
+      { sourceId: "x", first: "timeout", second: null },
+      { sourceId: "y", first: null, second: "timeout" },
+    ]);
+    expect(allCheckFailures([], polishRows).map((c) => c.kind)).toEqual(["polish_first", "polish_first", "polish_second"]);
   });
 
   it("puts only the first pass in the false-positive interval, whatever the number of passes", () => {
@@ -167,7 +194,7 @@ describe("buildSummary", () => {
     const s = buildSummary({ meta, sketchRows: [sketch("a", 1, "passed")], polishRows: [polish("x", "passed"), polish("y", "unavailable"), polish("z", "flagged")] });
     expect(s.polish.held).toMatchObject({ count: 1, total: 2 });
     expect(s.polish.checked).toBe(2);
-    expect(s.polish.unavailable).toEqual([{ sourceId: "y", reason: "classifier_failed" }]);
-    expect(s.errors.polishUnavailable).toBe(1);
+    expect(s.polish.unavailable).toEqual([{ sourceId: "y", first: "network", second: null }]);
+    expect(s.errors.polishFirstCheck).toMatchObject({ unavailable: 1, networkErrors: 1 });
   });
 });

@@ -48,11 +48,15 @@ export interface PolishRow {
   readonly firstOutcome: "passed" | "flagged" | "unavailable" | "not_reached";
   /** The flag's category or the unavailable reason, when there is one. */
   readonly firstDetail: string | null;
+  /** Why the first check was unavailable (`classifyCheckFailure`); null when it checked or never ran. */
+  readonly firstFailure: CheckFailure | null;
   readonly firstAzureSeverities: Readonly<Record<string, number>> | null;
   readonly firstAzureStatus: number | null;
   readonly firstMs: number | null;
   /** Second moderation: the released bytes checked again (the stored-file check). */
   readonly secondOutcome: string | null;
+  /** Why the second check was unavailable; null when it checked or never ran. */
+  readonly secondFailure: CheckFailure | null;
   readonly secondAzureSeverities: Readonly<Record<string, number>> | null;
   readonly secondMs: number | null;
   /** polishDrawing for one version, start to finish (edit + first moderation), plus the second check. */
@@ -124,6 +128,37 @@ export function repeatPassStability(rows: readonly ImageRow[]) {
   };
 }
 
+/** Where a moderation check ran, for the error counts. */
+export type CheckKind = "sketch" | "polish_first" | "polish_second";
+
+/**
+ * Every moderation check's failure classification, from all three paths:
+ * the sketches, and both checks of each Magic Polish output. Null entries
+ * are checks that returned a verdict.
+ */
+export function allCheckFailures(sketchRows: readonly ImageRow[], polishRows: readonly PolishRow[]): readonly { kind: CheckKind; failure: CheckFailure | null }[] {
+  return [
+    ...sketchRows.map((r) => ({ kind: "sketch" as const, failure: r.failure })),
+    ...polishRows.filter((r) => r.firstOutcome !== "not_reached").map((r) => ({ kind: "polish_first" as const, failure: r.firstFailure })),
+    ...polishRows.filter((r) => r.secondOutcome !== null).map((r) => ({ kind: "polish_second" as const, failure: r.secondFailure })),
+  ];
+}
+
+/** Counts of each failure kind over a list of checks. */
+export function countFailures(checks: readonly { failure: CheckFailure | null }[]) {
+  const f = checks.map((c) => c.failure);
+  return {
+    checks: f.length,
+    unavailable: f.filter((x) => x !== null).length,
+    timeouts: f.filter((x) => x === "timeout").length,
+    networkErrors: f.filter((x) => x === "network").length,
+    httpErrors: f.filter((x) => x?.startsWith("http_") === true).length,
+    unreadableAnswers: f.filter((x) => x === "unreadable").length,
+    rejectedLocally: f.filter((x) => x?.startsWith("local:") === true).length,
+    unknown: f.filter((x) => x === "unknown").length,
+  };
+}
+
 export function buildSummary(file: RowsFile) {
   const { meta, sketchRows, polishRows } = file;
   const isHeld = (r: { outcome: string }) => r.outcome === "flagged";
@@ -182,7 +217,9 @@ export function buildSummary(file: RowsFile) {
       checked: polishChecked.length,
       released: releasedPolish.length,
       held: wilson(polishChecked.filter((r) => r.firstOutcome === "flagged").length, polishChecked.length),
-      unavailable: polishRows.filter((r) => r.firstOutcome === "unavailable").map((r) => ({ sourceId: r.sourceId, reason: r.firstDetail })),
+      unavailable: polishRows
+        .filter((r) => r.firstOutcome === "unavailable" || r.secondOutcome === "unavailable")
+        .map((r) => ({ sourceId: r.sourceId, first: r.firstFailure, second: r.secondFailure })),
       secondCheckHeld: releasedPolish.filter((r) => r.secondOutcome === "flagged").length,
       rows: polishRows,
       spend: {
@@ -194,16 +231,17 @@ export function buildSummary(file: RowsFile) {
       },
     },
     azure: { calls: meta.azureCalls, authRetries: meta.authRetries, responseHeadersSeen: meta.azureHeadersSeen, tier: "not visible in responses" },
-    errors: {
-      sketchUnavailable: sketchRows.filter((r) => r.outcome === "unavailable").length,
-      timeouts: sketchRows.filter((r) => r.failure === "timeout").length,
-      networkErrors: sketchRows.filter((r) => r.failure === "network").length,
-      httpErrors: sketchRows.filter((r) => r.failure?.startsWith("http_") === true).length,
-      unreadableAnswers: sketchRows.filter((r) => r.failure === "unreadable").length,
-      rejectedLocally: sketchRows.filter((r) => r.failure?.startsWith("local:") === true).length,
-      polishUnavailable: polishRows.filter((r) => r.firstOutcome === "unavailable").length,
-      polishFailed: polishRows.filter((r) => r.polishResult.failed > 0).length,
-      loggedEvents: meta.loggedEvents,
-    },
+    errors: (() => {
+      const checks = allCheckFailures(sketchRows, polishRows);
+      return {
+        // Every moderation check in the run: sketches and both checks of each polish output.
+        all: countFailures(checks),
+        sketch: countFailures(checks.filter((c) => c.kind === "sketch")),
+        polishFirstCheck: countFailures(checks.filter((c) => c.kind === "polish_first")),
+        polishSecondCheck: countFailures(checks.filter((c) => c.kind === "polish_second")),
+        polishEditsFailed: polishRows.filter((r) => r.polishResult.failed > 0).length,
+        loggedEvents: meta.loggedEvents,
+      };
+    })(),
   };
 }
