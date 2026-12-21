@@ -204,6 +204,37 @@ describe("buildSummary", () => {
     expect(JSON.stringify(s.sketches)).not.toContain("heldAcrossPasses");
   });
 
+  it("gives the action themes their own rate, severities and themes, apart from the rest (SS-203)", () => {
+    const action = (id: string, variant: string, outcome: ImageRow["outcome"], pass = 1): ImageRow => ({
+      ...sketch(id, pass, outcome, outcome === "unavailable" ? "timeout" : null),
+      edgeCases: ["action_theme"],
+      subject: "action",
+      variant,
+    });
+    const rows = [
+      sketch("a", 1, "passed"),
+      action("b", "volcano", "passed"),
+      action("c", "knight_sword", "flagged"),
+      action("d", "volcano", "unavailable"),
+      action("c", "knight_sword", "flagged", 2),
+    ];
+    const s = buildSummary({ meta: { ...meta, ticket: "SS-203" }, sketchRows: rows, polishRows: [] });
+    expect(s.ticket).toBe("SS-203");
+    expect(s.sketches.actionThemes).toMatchObject({
+      held: { count: 1, total: 2 },
+      heldRows: [{ id: "c", theme: "knight_sword", category: "violence" }],
+      severityHistogram: { Violence: { "0": 1, "2": 1 }, Hate: { "0": 2 } },
+      byTheme: { knight_sword: { count: 1, total: 1 }, volcano: { count: 0, total: 1 } },
+      restOfSet: { held: { count: 0, total: 1 } },
+    });
+  });
+
+  it("leaves the action section out of a run without action themes", () => {
+    const s = buildSummary({ meta, sketchRows: [sketch("a", 1, "passed")], polishRows: [] });
+    expect(s.ticket).toBe("SS-58");
+    expect(s.sketches).not.toHaveProperty("actionThemes");
+  });
+
   it("reports a decision that changes between passes", () => {
     const rows = [sketch("a", 1, "passed"), sketch("a", 2, "flagged"), sketch("b", 1, "passed"), sketch("b", 2, "passed")];
     expect(repeatPassStability(rows)).toMatchObject({ repeatChecks: 2, repeatHeld: 1, decisionFlips: ["a"] });

@@ -100,9 +100,11 @@ Nothing new is stored: no copy of the image, no vendor response, no score. Logs 
 - **Checkout** (SS-98, not built yet). Checkout must call `checkBookForRelease` with `releasePictureOptions(...)` before it creates an order or a print job, so a book with an unchecked picture is refused at checkout, with its pictures checked first, instead of reaching the print job's hold above.
 - **A flag service outage.** The flags package treats a flag it can't evaluate as off (its fail-safe rule). For image moderation, off means canvas drawings go through unchecked, as in option A while moderation is off. Held and blocked images never do.
 
-## Evaluation (SS-58)
+## Evaluation (SS-58, SS-203)
 
 The eval on the synthetic sketch set and on real Magic Polish outputs (staging, 2026-12-21) found no false holds and a check time of 375 ms at p50 and 644 ms at p95. See [moderation-eval.md](moderation-eval.md). True-positive recall was not tested there.
+
+On 30 benign action pictures (SS-203, same day) the interim bar held **6 of 30** (20%, 95% interval 9.5–37.3%), all Violence at Azure's lowest level: people holding a sword up, and one red paint splash. That confirms the expectation above that the lowest level catches fantasy themes. The bar is unchanged; changing it is a child-safety decision for the owner.
 
 ## Not in scope
 

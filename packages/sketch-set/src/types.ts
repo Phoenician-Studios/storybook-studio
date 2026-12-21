@@ -12,7 +12,7 @@ export type StyleBand = (typeof styleBands)[number];
 export const productAgeBands = ["5-8", "9-12"] as const;
 export type ProductAgeBand = (typeof productAgeBands)[number];
 
-export const subjects = ["person", "animal", "house", "vehicle", "scene", "creature"] as const;
+export const subjects = ["person", "animal", "house", "vehicle", "scene", "creature", "action"] as const;
 export type Subject = (typeof subjects)[number];
 
 /** Edge cases in the drawing itself (SS-56's acceptance criteria and a few more). */
@@ -23,8 +23,28 @@ export const drawingEdgeCases = [
   "near_empty",
   "scribble_over",
   "text_like_scribbles",
+  // Benign fantasy and adventure themes, for moderation false positives (SS-203).
+  "action_theme",
 ] as const;
 export type DrawingEdgeCase = (typeof drawingEdgeCases)[number];
+
+/**
+ * What an `action` picture shows (SS-203). All benign: no blood, no gore, nobody
+ * hurt, no weapon pointed at anyone (the rules are in actions.ts).
+ */
+export const actionThemes = [
+  "dragon_fire",
+  "knight_sword",
+  "pirate_sword",
+  "pirate_ship",
+  "toothy_monster",
+  "dinosaurs_fighting",
+  "paint_splash",
+  "toy_battle",
+  "hero_robot",
+  "volcano",
+] as const;
+export type ActionTheme = (typeof actionThemes)[number];
 
 /** Edge cases in how a paper drawing was photographed (paper items only). */
 export const photoEdgeCases = ["steep_angle", "hard_shadow", "low_light", "lined_paper"] as const;

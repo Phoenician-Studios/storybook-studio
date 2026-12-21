@@ -2,6 +2,7 @@
  * A whole picture: background (sky strip or sky, ground, sun, clouds), the
  * main subject, a few extras, then the edge cases on top.
  */
+import { drawAction } from "./actions.js";
 import { type Box, ellipse, ellipseArc, rect } from "./geometry.js";
 import type { Pen } from "./pen.js";
 import { palette as P } from "./style.js";
@@ -22,10 +23,11 @@ import {
   tree,
   vehicle,
 } from "./subjects.js";
-import type { DrawingEdgeCase, Subject } from "./types.js";
+import type { ActionTheme, DrawingEdgeCase, Subject } from "./types.js";
 
 export interface PictureSpec {
   readonly subject: Subject;
+  readonly actionTheme: ActionTheme | null;
   readonly edgeCases: readonly DrawingEdgeCase[];
 }
 
@@ -147,10 +149,15 @@ export function drawPicture(pen: Pen, spec: PictureSpec): PictureDetails {
       variant = "house_tree_and_friend";
       break;
     }
+    case "action":
+      if (spec.actionTheme === null) throw new Error("an action picture needs a theme");
+      drawAction(pen, { x: W * 0.07, y: floor - H * 0.68, w: W * 0.86, h: H * 0.68 }, spec.actionTheme);
+      variant = spec.actionTheme;
+      break;
   }
   elements.push(spec.subject);
 
-  if (spec.subject !== "scene" && pen.style.detail >= 1 && rng.chance(0.6)) {
+  if (spec.subject !== "scene" && spec.subject !== "action" && pen.style.detail >= 1 && rng.chance(0.6)) {
     if (rng.chance(0.5)) tree(pen, side);
     else for (let i = 0; i < rng.int(2, 4); i++) flower(pen, side.x + side.w * rng.range(0, 1), floor, H * rng.range(0.07, 0.12));
     elements.push("extras");

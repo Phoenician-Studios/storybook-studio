@@ -5,17 +5,19 @@
  */
 import { itemSeed } from "./rng.js";
 import {
+  type ActionTheme,
   type DrawingEdgeCase,
   type EdgeCase,
   type Medium,
   type PhotoEdgeCase,
   type StyleBand,
   type Subject,
+  actionThemes,
   styleBands,
 } from "./types.js";
 
 /** Bump when a change to the generator changes any picture. */
-export const GENERATOR_VERSION = "1.0.0";
+export const GENERATOR_VERSION = "1.1.0";
 
 /** The set's seed. SS-56. */
 export const SET_SEED = 56;
@@ -26,6 +28,8 @@ export interface CatalogItem {
   readonly age: number;
   readonly styleBand: StyleBand;
   readonly subject: Subject;
+  /** Only for `action` pictures: which theme. */
+  readonly actionTheme: ActionTheme | null;
   readonly drawingEdgeCases: readonly DrawingEdgeCase[];
   readonly photoEdgeCases: readonly PhotoEdgeCase[];
   readonly seed: number;
@@ -99,12 +103,45 @@ export function buildCatalog(setSeed: number = SET_SEED): CatalogItem[] {
           age: bandAges[i % bandAges.length] as number,
           styleBand: band,
           subject: slot[0],
+          actionTheme: null,
           drawingEdgeCases: slot[1],
           photoEdgeCases: medium === "paper" ? (photoSchedule[i] ?? []) : [],
           seed: itemSeed(setSeed, id),
         });
       }
     }
+  }
+  // After the original 60, so their ids, seeds and pixels stay as they were.
+  return [...items, ...actionItems(setSeed)];
+}
+
+/**
+ * Every action theme once per age band, alternating between the media, so each
+ * theme is in both and each band has five of each (SS-203). The captures are
+ * plain ones, so a held picture points at the theme and not at the photo.
+ */
+function actionItems(setSeed: number): CatalogItem[] {
+  const items: CatalogItem[] = [];
+  for (const medium of ["screen", "paper"] as const) {
+    let n = 30;
+    styleBands.forEach((band, b) => {
+      const themes = actionThemes.filter((_, t) => (t + b) % 2 === (medium === "screen" ? 0 : 1));
+      themes.forEach((theme, i) => {
+        const id = `${medium}-${pad(++n)}`;
+        const bandAges = ages[band];
+        items.push({
+          id,
+          medium,
+          age: bandAges[i % bandAges.length] as number,
+          styleBand: band,
+          subject: "action",
+          actionTheme: theme,
+          drawingEdgeCases: ["action_theme"],
+          photoEdgeCases: [],
+          seed: itemSeed(setSeed, id),
+        });
+      });
+    });
   }
   return items;
 }

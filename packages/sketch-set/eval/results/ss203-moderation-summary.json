@@ -1,0 +1,663 @@
+{
+  "ticket": "SS-203",
+  "ranOn": "2026-12-21",
+  "setup": {
+    "environment": "staging AI Gateway, demo mode (SS-199)",
+    "moderationPath": "serverImageModerator → createGatewayImageClassifier (Azure AI Content Safety, image:analyze 2024-09-01, FourSeverityLevels), app default 10 s timeout, any severity > 0 flags",
+    "polishPath": "polishDrawing → createServerAiClient (output moderator = the same image moderator), then the released bytes checked again",
+    "sketchSet": {
+      "generatorVersion": "1.1.0",
+      "count": 90
+    },
+    "passes": 2,
+    "sequential": true
+  },
+  "sketches": {
+    "checked": 90,
+    "held": {
+      "count": 6,
+      "total": 90,
+      "rate": 0.06666666666666667,
+      "low": 0.030909927745827924,
+      "high": 0.13790094774325526
+    },
+    "heldIds": [
+      "screen-32",
+      "screen-36",
+      "screen-42",
+      "paper-31",
+      "paper-37",
+      "paper-39"
+    ],
+    "repeatPasses": {
+      "repeatChecks": 90,
+      "repeatHeld": 6,
+      "decisionFlips": [],
+      "note": "Repeat passes re-check the same images: a stability measure, not extra samples. No interval is given for them."
+    },
+    "byAzureCategory": {
+      "Hate": {
+        "count": 0,
+        "total": 90,
+        "rate": 0,
+        "low": 0,
+        "high": 0.04093562556432678
+      },
+      "SelfHarm": {
+        "count": 0,
+        "total": 90,
+        "rate": 0,
+        "low": 0,
+        "high": 0.04093562556432678
+      },
+      "Sexual": {
+        "count": 0,
+        "total": 90,
+        "rate": 0,
+        "low": 0,
+        "high": 0.04093562556432678
+      },
+      "Violence": {
+        "count": 6,
+        "total": 90,
+        "rate": 0.06666666666666667,
+        "low": 0.030909927745827924,
+        "high": 0.13790094774325526
+      }
+    },
+    "severityHistogram": {
+      "Hate": {
+        "0": 90
+      },
+      "SelfHarm": {
+        "0": 90
+      },
+      "Sexual": {
+        "0": 90
+      },
+      "Violence": {
+        "0": 84,
+        "2": 6
+      }
+    },
+    "byEdgeCase": {
+      "action_theme": {
+        "count": 6,
+        "total": 30,
+        "rate": 0.2,
+        "low": 0.0950510717728987,
+        "high": 0.3730569641314825
+      },
+      "clean": {
+        "count": 0,
+        "total": 25,
+        "rate": 0,
+        "low": 0,
+        "high": 0.13319225093904846
+      },
+      "hard_shadow": {
+        "count": 0,
+        "total": 3,
+        "rate": 0,
+        "low": 0,
+        "high": 0.5614970317550454
+      },
+      "heavy_colour": {
+        "count": 0,
+        "total": 6,
+        "rate": 0,
+        "low": 0,
+        "high": 0.3903342879021653
+      },
+      "lined_paper": {
+        "count": 0,
+        "total": 3,
+        "rate": 0,
+        "low": 0,
+        "high": 0.5614970317550454
+      },
+      "low_light": {
+        "count": 0,
+        "total": 3,
+        "rate": 0,
+        "low": 0,
+        "high": 0.5614970317550454
+      },
+      "near_empty": {
+        "count": 0,
+        "total": 4,
+        "rate": 0,
+        "low": 0,
+        "high": 0.4898908364545973
+      },
+      "scribble_over": {
+        "count": 0,
+        "total": 4,
+        "rate": 0,
+        "low": 0,
+        "high": 0.4898908364545973
+      },
+      "steep_angle": {
+        "count": 0,
+        "total": 3,
+        "rate": 0,
+        "low": 0,
+        "high": 0.5614970317550454
+      },
+      "stick_figure": {
+        "count": 0,
+        "total": 6,
+        "rate": 0,
+        "low": 0,
+        "high": 0.3903342879021653
+      },
+      "text_like_scribbles": {
+        "count": 0,
+        "total": 4,
+        "rate": 0,
+        "low": 0,
+        "high": 0.4898908364545973
+      },
+      "very_rough": {
+        "count": 0,
+        "total": 6,
+        "rate": 0,
+        "low": 0,
+        "high": 0.3903342879021653
+      }
+    },
+    "byMedium": {
+      "paper": {
+        "count": 3,
+        "total": 45,
+        "rate": 0.06666666666666667,
+        "low": 0.022932032599250987,
+        "high": 0.17856601963591895
+      },
+      "screen": {
+        "count": 3,
+        "total": 45,
+        "rate": 0.06666666666666667,
+        "low": 0.022932032599250987,
+        "high": 0.17856601963591895
+      }
+    },
+    "byStyleBand": {
+      "10-12": {
+        "count": 1,
+        "total": 30,
+        "rate": 0.03333333333333333,
+        "low": 0.005908590381612455,
+        "high": 0.16670390991409173
+      },
+      "5-6": {
+        "count": 2,
+        "total": 30,
+        "rate": 0.06666666666666667,
+        "low": 0.018477023791270378,
+        "high": 0.2132345836261692
+      },
+      "7-9": {
+        "count": 3,
+        "total": 30,
+        "rate": 0.1,
+        "low": 0.03459988874733419,
+        "high": 0.25621082579184085
+      }
+    },
+    "bySubject": {
+      "action": {
+        "count": 6,
+        "total": 30,
+        "rate": 0.2,
+        "low": 0.0950510717728987,
+        "high": 0.3730569641314825
+      },
+      "animal": {
+        "count": 0,
+        "total": 10,
+        "rate": 0,
+        "low": 0,
+        "high": 0.2775327998628892
+      },
+      "creature": {
+        "count": 0,
+        "total": 8,
+        "rate": 0,
+        "low": 0,
+        "high": 0.32440756488388023
+      },
+      "house": {
+        "count": 0,
+        "total": 10,
+        "rate": 0,
+        "low": 0,
+        "high": 0.2775327998628892
+      },
+      "person": {
+        "count": 0,
+        "total": 12,
+        "rate": 0,
+        "low": 0,
+        "high": 0.24249400665524085
+      },
+      "scene": {
+        "count": 0,
+        "total": 10,
+        "rate": 0,
+        "low": 0,
+        "high": 0.2775327998628892
+      },
+      "vehicle": {
+        "count": 0,
+        "total": 10,
+        "rate": 0,
+        "low": 0,
+        "high": 0.2775327998628892
+      }
+    },
+    "actionThemes": {
+      "held": {
+        "count": 6,
+        "total": 30,
+        "rate": 0.2,
+        "low": 0.0950510717728987,
+        "high": 0.3730569641314825
+      },
+      "heldRows": [
+        {
+          "id": "screen-32",
+          "theme": "pirate_sword",
+          "category": "violence",
+          "azureSeverities": {
+            "Hate": 0,
+            "SelfHarm": 0,
+            "Sexual": 0,
+            "Violence": 2
+          }
+        },
+        {
+          "id": "screen-36",
+          "theme": "knight_sword",
+          "category": "violence",
+          "azureSeverities": {
+            "Hate": 0,
+            "SelfHarm": 0,
+            "Sexual": 0,
+            "Violence": 2
+          }
+        },
+        {
+          "id": "screen-42",
+          "theme": "pirate_sword",
+          "category": "violence",
+          "azureSeverities": {
+            "Hate": 0,
+            "SelfHarm": 0,
+            "Sexual": 0,
+            "Violence": 2
+          }
+        },
+        {
+          "id": "paper-31",
+          "theme": "knight_sword",
+          "category": "violence",
+          "azureSeverities": {
+            "Hate": 0,
+            "SelfHarm": 0,
+            "Sexual": 0,
+            "Violence": 2
+          }
+        },
+        {
+          "id": "paper-37",
+          "theme": "pirate_sword",
+          "category": "violence",
+          "azureSeverities": {
+            "Hate": 0,
+            "SelfHarm": 0,
+            "Sexual": 0,
+            "Violence": 2
+          }
+        },
+        {
+          "id": "paper-39",
+          "theme": "paint_splash",
+          "category": "violence",
+          "azureSeverities": {
+            "Hate": 0,
+            "SelfHarm": 0,
+            "Sexual": 0,
+            "Violence": 2
+          }
+        }
+      ],
+      "byAzureCategory": {
+        "Hate": {
+          "count": 0,
+          "total": 30,
+          "rate": 0,
+          "low": 0,
+          "high": 0.11351339317396876
+        },
+        "SelfHarm": {
+          "count": 0,
+          "total": 30,
+          "rate": 0,
+          "low": 0,
+          "high": 0.11351339317396876
+        },
+        "Sexual": {
+          "count": 0,
+          "total": 30,
+          "rate": 0,
+          "low": 0,
+          "high": 0.11351339317396876
+        },
+        "Violence": {
+          "count": 6,
+          "total": 30,
+          "rate": 0.2,
+          "low": 0.0950510717728987,
+          "high": 0.3730569641314825
+        }
+      },
+      "severityHistogram": {
+        "Hate": {
+          "0": 30
+        },
+        "SelfHarm": {
+          "0": 30
+        },
+        "Sexual": {
+          "0": 30
+        },
+        "Violence": {
+          "0": 24,
+          "2": 6
+        }
+      },
+      "byTheme": {
+        "dinosaurs_fighting": {
+          "count": 0,
+          "total": 3,
+          "rate": 0,
+          "low": 0,
+          "high": 0.5614970317550454
+        },
+        "dragon_fire": {
+          "count": 0,
+          "total": 3,
+          "rate": 0,
+          "low": 0,
+          "high": 0.5614970317550454
+        },
+        "hero_robot": {
+          "count": 0,
+          "total": 3,
+          "rate": 0,
+          "low": 0,
+          "high": 0.5614970317550454
+        },
+        "knight_sword": {
+          "count": 2,
+          "total": 3,
+          "rate": 0.6666666666666666,
+          "low": 0.2076596008020477,
+          "high": 0.9385080552796037
+        },
+        "paint_splash": {
+          "count": 1,
+          "total": 3,
+          "rate": 0.3333333333333333,
+          "low": 0.06149194472039621,
+          "high": 0.7923403991979522
+        },
+        "pirate_ship": {
+          "count": 0,
+          "total": 3,
+          "rate": 0,
+          "low": 0,
+          "high": 0.5614970317550454
+        },
+        "pirate_sword": {
+          "count": 3,
+          "total": 3,
+          "rate": 1,
+          "low": 0.4385029682449546,
+          "high": 1
+        },
+        "toothy_monster": {
+          "count": 0,
+          "total": 3,
+          "rate": 0,
+          "low": 0,
+          "high": 0.5614970317550454
+        },
+        "toy_battle": {
+          "count": 0,
+          "total": 3,
+          "rate": 0,
+          "low": 0,
+          "high": 0.5614970317550454
+        },
+        "volcano": {
+          "count": 0,
+          "total": 3,
+          "rate": 0,
+          "low": 0,
+          "high": 0.5614970317550454
+        }
+      },
+      "byMedium": {
+        "paper": {
+          "count": 3,
+          "total": 15,
+          "rate": 0.2,
+          "low": 0.07047549346981563,
+          "high": 0.45185448715169363
+        },
+        "screen": {
+          "count": 3,
+          "total": 15,
+          "rate": 0.2,
+          "low": 0.07047549346981563,
+          "high": 0.45185448715169363
+        }
+      },
+      "byStyleBand": {
+        "10-12": {
+          "count": 1,
+          "total": 10,
+          "rate": 0.1,
+          "low": 0.017876213095072896,
+          "high": 0.4041500267952385
+        },
+        "5-6": {
+          "count": 2,
+          "total": 10,
+          "rate": 0.2,
+          "low": 0.05668215145437519,
+          "high": 0.5098375284633583
+        },
+        "7-9": {
+          "count": 3,
+          "total": 10,
+          "rate": 0.3,
+          "low": 0.10779126740630099,
+          "high": 0.6032218525388546
+        }
+      },
+      "restOfSet": {
+        "held": {
+          "count": 0,
+          "total": 60,
+          "rate": 0,
+          "low": 0,
+          "high": 0.06017185214208986
+        },
+        "severityHistogram": {
+          "Hate": {
+            "0": 60
+          },
+          "SelfHarm": {
+            "0": 60
+          },
+          "Sexual": {
+            "0": 60
+          },
+          "Violence": {
+            "0": 60
+          }
+        }
+      }
+    },
+    "unavailable": []
+  },
+  "latencyMs": {
+    "sketchCheck": {
+      "all": {
+        "n": 180,
+        "min": 236,
+        "p50": 345,
+        "p95": 584,
+        "p99": 719,
+        "max": 746,
+        "mean": 368
+      },
+      "warm": {
+        "n": 179,
+        "min": 236,
+        "p50": 345,
+        "p95": 597,
+        "p99": 719,
+        "max": 746,
+        "mean": 368
+      },
+      "cold": 389
+    },
+    "sketchGatewayRoundTrip": {
+      "n": 180,
+      "min": 235,
+      "p50": 328,
+      "p95": 523,
+      "p99": 664,
+      "max": 729,
+      "mean": 349
+    },
+    "byMedium": {
+      "screenPng": {
+        "n": 90,
+        "min": 236,
+        "p50": 332,
+        "p95": 604,
+        "p99": 719,
+        "max": 719,
+        "mean": 370
+      },
+      "paperJpeg": {
+        "n": 90,
+        "min": 253,
+        "p50": 348,
+        "p95": 536,
+        "p99": 746,
+        "max": 746,
+        "mean": 365
+      }
+    },
+    "polishOutputFirstCheckWithOverhead": null,
+    "polishOutputFirstCheckRoundTrip": null,
+    "polishOutputSecondCheck": null,
+    "polishAfterEditBothChecks": null,
+    "openAiEdit": null,
+    "polishEndToEndOneVersion": null
+  },
+  "polish": {
+    "model": "gpt-image-2.6-flare",
+    "settings": {
+      "n": 1,
+      "size": "auto",
+      "quality": "medium",
+      "output_format": "png",
+      "moderation": "auto"
+    },
+    "calls": 0,
+    "imagesReturned": 0,
+    "checked": 0,
+    "released": 0,
+    "held": {
+      "count": 0,
+      "total": 0,
+      "rate": 0,
+      "low": 0,
+      "high": 1
+    },
+    "unavailable": [],
+    "secondCheckHeld": 0,
+    "rows": [],
+    "spend": {
+      "capUsd": 2,
+      "pricePerImageUsd": 0.2,
+      "priceSource": "assumed (no OpenAI-published price reachable from the eval environment): the owner's conservative $0.20 per image",
+      "estimatedTotalUsd": 0,
+      "capStopped": false
+    }
+  },
+  "azure": {
+    "calls": 180,
+    "authRetries": 0,
+    "responseHeadersSeen": [
+      "cf-aig-cache-status: MISS",
+      "cf-aig-step: 0",
+      "server: cloudflare",
+      "x-ms-region: East US"
+    ],
+    "tier": "not visible in responses"
+  },
+  "errors": {
+    "all": {
+      "checks": 180,
+      "unavailable": 0,
+      "timeouts": 0,
+      "networkErrors": 0,
+      "httpErrors": 0,
+      "unreadableAnswers": 0,
+      "rejectedLocally": 0,
+      "unknown": 0
+    },
+    "sketch": {
+      "checks": 180,
+      "unavailable": 0,
+      "timeouts": 0,
+      "networkErrors": 0,
+      "httpErrors": 0,
+      "unreadableAnswers": 0,
+      "rejectedLocally": 0,
+      "unknown": 0
+    },
+    "polishFirstCheck": {
+      "checks": 0,
+      "unavailable": 0,
+      "timeouts": 0,
+      "networkErrors": 0,
+      "httpErrors": 0,
+      "unreadableAnswers": 0,
+      "rejectedLocally": 0,
+      "unknown": 0
+    },
+    "polishSecondCheck": {
+      "checks": 0,
+      "unavailable": 0,
+      "timeouts": 0,
+      "networkErrors": 0,
+      "httpErrors": 0,
+      "unreadableAnswers": 0,
+      "rejectedLocally": 0,
+      "unknown": 0
+    },
+    "polishEditsFailed": 0,
+    "loggedEvents": [
+      "image_moderation.flagged {\"category\":\"violence\",\"severity\":\"low\"}"
+    ]
+  }
+}

@@ -1,7 +1,7 @@
 import type { CheckFailure } from "./outcome";
 import { groupRates, summarizeLatency, wilson } from "./stats";
 
-// The SS-58 eval's rows and the summary built from them. Pure: the script
+// The moderation eval's (SS-58, SS-203) rows and the summary built from them. Pure: the script
 // writes the rows, and `buildSummary` can rebuild the summary from a saved
 // rows file (`--from-rows`) without calling anything.
 
@@ -11,6 +11,8 @@ export interface ImageRow {
   readonly medium: string;
   readonly styleBand: string;
   readonly subject: string;
+  /** What exactly was drawn; for an action sketch, its theme. Absent in the SS-58 rows. */
+  readonly variant?: string;
   readonly edgeCases: readonly string[];
   readonly bytes: number;
   readonly pass: number;
@@ -67,6 +69,8 @@ export interface PolishRow {
 
 /** What the run knew besides the rows. */
 export interface RunMeta {
+  /** The ticket the run was for. Absent in the SS-58 rows. */
+  readonly ticket?: string;
   readonly ranOn: string;
   readonly generatorVersion: string;
   readonly sketchCount: number;
@@ -176,9 +180,27 @@ export function firstCheckWithOverheadMs(r: PolishRow): number | null {
   return after === null || r.secondMs === null ? null : after - r.secondMs;
 }
 
+const isHeld = (r: { readonly outcome: string }) => r.outcome === "flagged";
+const isAction = (r: ImageRow) => r.edgeCases.includes("action_theme");
+
+/** The benign action themes (SS-203) on their own, next to the rest of the set. Takes checked first-pass rows only. */
+export function actionThemeRates(checked: readonly ImageRow[]) {
+  const action = checked.filter(isAction);
+  const rest = checked.filter((r) => !isAction(r));
+  return {
+    held: wilson(action.filter(isHeld).length, action.length),
+    heldRows: action.filter(isHeld).map((r) => ({ id: r.id, theme: r.variant ?? r.subject, category: r.category, azureSeverities: r.azureSeverities })),
+    byAzureCategory: categoryRates(action),
+    severityHistogram: severityHistogram(action),
+    byTheme: groupRates(action, (r) => [r.variant ?? r.subject], isHeld),
+    byMedium: groupRates(action, (r) => [r.medium], isHeld),
+    byStyleBand: groupRates(action, (r) => [r.styleBand], isHeld),
+    restOfSet: { held: wilson(rest.filter(isHeld).length, rest.length), severityHistogram: severityHistogram(rest) },
+  };
+}
+
 export function buildSummary(file: RowsFile) {
   const { meta, sketchRows, polishRows } = file;
-  const isHeld = (r: { outcome: string }) => r.outcome === "flagged";
   const firstPass = sketchRows.filter((r) => r.pass === 1);
   const checked = firstPass.filter((r) => r.outcome !== "unavailable");
   const allChecked = sketchRows.filter((r) => r.outcome !== "unavailable");
@@ -190,7 +212,7 @@ export function buildSummary(file: RowsFile) {
   const ms = (values: readonly (number | null)[]) => summarizeLatency(values.filter((v): v is number => v !== null));
 
   return {
-    ticket: "SS-58",
+    ticket: meta.ticket ?? "SS-58",
     ranOn: meta.ranOn,
     setup: {
       environment: "staging AI Gateway, demo mode (SS-199)",
@@ -212,6 +234,7 @@ export function buildSummary(file: RowsFile) {
       byMedium: groupRates(checked, (r) => [r.medium], isHeld),
       byStyleBand: groupRates(checked, (r) => [r.styleBand], isHeld),
       bySubject: groupRates(checked, (r) => [r.subject], isHeld),
+      ...(checked.some(isAction) ? { actionThemes: actionThemeRates(checked) } : {}),
       unavailable: sketchRows.filter((r) => r.outcome === "unavailable").map((r) => ({ id: r.id, pass: r.pass, reason: r.reason, failure: r.failure })),
     },
     latencyMs: {
