@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstModerationOutcome, wasChecked } from "../eval/outcome";
+import { classifyCheckFailure, firstModerationOutcome, wasChecked, type CheckFailure } from "../eval/outcome";
 import { buildSummary, repeatPassStability, type ImageRow, type PolishRow, type RowsFile } from "../eval/summary";
 
 // SS-58: how the eval reads the client's first moderation and what goes into
@@ -41,7 +41,7 @@ describe("firstModerationOutcome", () => {
   });
 });
 
-function sketch(id: string, pass: number, outcome: ImageRow["outcome"]): ImageRow {
+function sketch(id: string, pass: number, outcome: ImageRow["outcome"], failure: CheckFailure | null = null): ImageRow {
   return {
     id,
     medium: "screen",
@@ -55,12 +55,39 @@ function sketch(id: string, pass: number, outcome: ImageRow["outcome"]): ImageRo
     category: outcome === "flagged" ? "violence" : null,
     severity: outcome === "flagged" ? "low" : null,
     reason: outcome === "unavailable" ? "classifier_failed" : null,
+    failure,
     azureSeverities: outcome === "unavailable" ? null : { Hate: 0, SelfHarm: 0, Sexual: 0, Violence: outcome === "flagged" ? 2 : 0 },
     azureStatus: 200,
     checkMs: 400,
     fetchMs: 380,
   };
 }
+
+describe("classifyCheckFailure", () => {
+  const failed = (fields: Record<string, unknown>) => [{ event: "image_moderation.classifier_failed", fields: { provider: "azure-content-safety", ...fields } }];
+  const unavailable = (reason: string) => ({ outcome: "unavailable", reason });
+
+  it("is null for a check that happened", () => {
+    expect(classifyCheckFailure({ outcome: "passed" }, [], 200)).toBeNull();
+    expect(classifyCheckFailure({ outcome: "flagged" }, [], 200)).toBeNull();
+  });
+
+  it("names a timeout only when the timeout fired, even with a 200 whose body was cut off", () => {
+    expect(classifyCheckFailure(unavailable("classifier_failed"), failed({ error: "TimeoutError" }), null)).toBe("timeout");
+    expect(classifyCheckFailure(unavailable("classifier_failed"), failed({ error: "TimeoutError" }), 200)).toBe("timeout");
+  });
+
+  it("tells a network failure, an HTTP error and an unreadable answer apart", () => {
+    expect(classifyCheckFailure(unavailable("classifier_failed"), failed({ error: "TypeError" }), null)).toBe("network");
+    expect(classifyCheckFailure(unavailable("classifier_failed"), failed({ status: 429 }), 429)).toBe("http_429");
+    expect(classifyCheckFailure(unavailable("classifier_failed"), failed({ error: "TypeError" }), 200)).toBe("unreadable");
+  });
+
+  it("never counts a check refused before any request as a timeout", () => {
+    expect(classifyCheckFailure(unavailable("image_too_large"), [], null)).toBe("local:image_too_large");
+    expect(classifyCheckFailure(unavailable("unsupported_image"), [], null)).toBe("local:unsupported_image");
+  });
+});
 
 function polish(sourceId: string, firstOutcome: PolishRow["firstOutcome"]): PolishRow {
   return {
@@ -104,6 +131,25 @@ const meta: RowsFile["meta"] = {
 };
 
 describe("buildSummary", () => {
+  it("counts each kind of failure from the row's classification", () => {
+    const rows = [
+      sketch("a", 1, "unavailable", "timeout"),
+      sketch("b", 1, "unavailable", "network"),
+      sketch("c", 1, "unavailable", "local:image_too_large"),
+      sketch("d", 1, "unavailable", "http_503"),
+      sketch("e", 1, "unavailable", "unreadable"),
+      sketch("f", 1, "passed"),
+    ];
+    expect(buildSummary({ meta, sketchRows: rows, polishRows: [] }).errors).toMatchObject({
+      sketchUnavailable: 5,
+      timeouts: 1,
+      networkErrors: 1,
+      httpErrors: 1,
+      unreadableAnswers: 1,
+      rejectedLocally: 1,
+    });
+  });
+
   it("puts only the first pass in the false-positive interval, whatever the number of passes", () => {
     const rows = ["a", "b", "c"].flatMap((id) => [1, 2, 3].map((pass) => sketch(id, pass, "passed")));
     const s = buildSummary({ meta, sketchRows: rows, polishRows: [] });

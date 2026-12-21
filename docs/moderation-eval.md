@@ -115,6 +115,8 @@ Up to 3 versions are made in parallel (`polishDrawing` uses `Promise.allSettled`
 | `unavailable` results | 0 |
 | OpenAI calls | 10, all 200, no retries |
 
+Each unavailable check is classified from the classifier's own log event and the transport result (`classifyCheckFailure` in `eval/outcome.ts`): a timeout, a network failure, an HTTP error status, an unreadable 200, or a refusal before any request (unsupported or too large). The summary counts each kind separately.
+
 **Azure tier.** The responses don't show the pricing tier (F0 free or S0 standard). One call at a time never hit a rate limit. The tier is visible only in the Azure portal.
 
 ## Magic Polish calls and cost

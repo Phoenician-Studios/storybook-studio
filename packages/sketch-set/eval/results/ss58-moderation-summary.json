@@ -850,6 +850,10 @@
   "errors": {
     "sketchUnavailable": 0,
     "timeouts": 0,
+    "networkErrors": 0,
+    "httpErrors": 0,
+    "unreadableAnswers": 0,
+    "rejectedLocally": 0,
     "polishUnavailable": 0,
     "polishFailed": 0,
     "loggedEvents": []

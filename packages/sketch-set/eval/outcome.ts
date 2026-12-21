@@ -41,3 +41,36 @@ export function firstModerationOutcome(released: boolean, events: readonly Clien
 export function wasChecked(o: FirstModerationOutcome): boolean {
   return o.outcome === "passed" || o.outcome === "flagged";
 }
+
+/**
+ * Why a check came back `unavailable`, for the error counts (SS-58). From the
+ * moderator's reason, the classifier's own `image_moderation.classifier_failed`
+ * event (its HTTP status or error class name) and the HTTP status the eval's
+ * fetch saw (null when no response arrived):
+ *
+ *   - `local:<reason>`: refused before any request (unsupported, too large, ...);
+ *   - `http_<status>`: Azure or the gateway answered with an error status;
+ *   - `timeout`: the 10 s timeout fired, before or while reading the answer;
+ *   - `network`: no response at all (DNS, connection reset, ...);
+ *   - `unreadable`: a 200 whose answer the reader refused;
+ *   - `unknown`: none of the above could be told.
+ */
+export type CheckFailure = `local:${string}` | `http_${number}` | "timeout" | "network" | "unreadable" | "unknown";
+
+export function classifyCheckFailure(
+  result: { readonly outcome: string; readonly reason?: string },
+  events: readonly ClientEvent[],
+  responseStatus: number | null,
+): CheckFailure | null {
+  if (result.outcome !== "unavailable") return null;
+  const reason = result.reason ?? "unknown";
+  if (reason !== "classifier_failed") return `local:${reason}`;
+  const failed = events.find((e) => e.event === "image_moderation.classifier_failed");
+  const status = failed?.fields.status;
+  if (typeof status === "number") return `http_${status}`;
+  const error = failed?.fields.error;
+  if (error === "TimeoutError" || error === "AbortError") return "timeout";
+  if (responseStatus === null) return "network";
+  if (responseStatus === 200) return "unreadable";
+  return "unknown";
+}

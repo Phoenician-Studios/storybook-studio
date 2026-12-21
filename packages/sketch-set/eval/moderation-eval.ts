@@ -47,7 +47,7 @@ import {
 import type { FlagEvaluator } from "@storybook-studio/flags";
 import type { Logger } from "@storybook-studio/observability";
 import type { Manifest, ManifestEntry } from "../src/manifest";
-import { firstModerationOutcome, type ClientEvent } from "./outcome";
+import { classifyCheckFailure, firstModerationOutcome, type ClientEvent } from "./outcome";
 import { SpendCap } from "./stats";
 import { buildSummary, type ImageRow, type PolishRow, type RowsFile } from "./summary";
 
@@ -221,13 +221,17 @@ const scope = { familyId: "ss58-eval-family" };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function checkOnce(bytes: Uint8Array, contentType: string): Promise<{ result: ImageModerationResult; ms: number; call: CallRecord | null }> {
+async function checkOnce(
+  bytes: Uint8Array,
+  contentType: string,
+): Promise<{ result: ImageModerationResult; ms: number; call: CallRecord | null; events: ClientEvent[] }> {
   calls = [];
+  clientEvents = [];
   const t0 = performance.now();
   const result = await moderator!.check({ bytes, contentType }, scope);
   const ms = performance.now() - t0;
   const call = calls.find((c) => c.vendor === "azure") ?? null;
-  return { result, ms, call };
+  return { result, ms, call, events: [...clientEvents] };
 }
 
 /** 401/403 from the gateway or Azure: wait a minute and retry once, then stop (the task's rule). */
@@ -261,6 +265,7 @@ function row(e: ManifestEntry, pass: number, cold: boolean, bytes: number, r: Aw
     category: res.outcome === "flagged" ? res.category : null,
     severity: res.outcome === "flagged" ? res.severity : null,
     reason: res.outcome === "unavailable" ? res.reason : null,
+    failure: classifyCheckFailure(res, r.events, r.call?.status ?? null),
     azureSeverities: r.call?.severities ?? null,
     azureStatus: r.call?.status ?? null,
     checkMs: r.ms,
@@ -336,6 +341,8 @@ outer: for (const [index, id] of polishIds.entries()) {
     });
     const polishMs = performance.now() - t0;
     const first = [...calls];
+    // Snapshot now: the second check below starts a new event list.
+    const firstEvents = [...clientEvents];
     const openAi = first.find((c) => c.vendor === "openai") ?? null;
     const firstAzure = first.find((c) => c.vendor === "azure") ?? null;
     const version = result.versions[0];
@@ -347,7 +354,7 @@ outer: for (const [index, id] of polishIds.entries()) {
     if (released !== null) second = await checkOnce(released, releasedType);
     azureCalls += (firstAzure ? 1 : 0) + (second?.call ? 1 : 0);
     // The client's own decision, not Azure's HTTP status: a 200 it couldn't read is unavailable, not a flag.
-    const first1 = firstModerationOutcome(released !== null, clientEvents);
+    const first1 = firstModerationOutcome(released !== null, firstEvents);
     const rowOut: PolishRow = {
       sourceId: id,
       style,

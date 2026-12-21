@@ -1,3 +1,4 @@
+import type { CheckFailure } from "./outcome";
 import { groupRates, summarizeLatency, wilson } from "./stats";
 
 // The SS-58 eval's rows and the summary built from them. Pure: the script
@@ -18,6 +19,8 @@ export interface ImageRow {
   readonly category: string | null;
   readonly severity: string | null;
   readonly reason: string | null;
+  /** Why an unavailable check failed (`classifyCheckFailure`); null when it was checked. */
+  readonly failure: CheckFailure | null;
   readonly azureSeverities: Readonly<Record<string, number>> | null;
   readonly azureStatus: number | null;
   /** The moderator's whole check, as the caller waits for it. */
@@ -157,7 +160,7 @@ export function buildSummary(file: RowsFile) {
       byMedium: groupRates(checked, (r) => [r.medium], isHeld),
       byStyleBand: groupRates(checked, (r) => [r.styleBand], isHeld),
       bySubject: groupRates(checked, (r) => [r.subject], isHeld),
-      unavailable: sketchRows.filter((r) => r.outcome === "unavailable").map((r) => ({ id: r.id, pass: r.pass, reason: r.reason, status: r.azureStatus })),
+      unavailable: sketchRows.filter((r) => r.outcome === "unavailable").map((r) => ({ id: r.id, pass: r.pass, reason: r.reason, failure: r.failure })),
     },
     latencyMs: {
       sketchCheck: { all: ms(allChecked.map((r) => r.checkMs)), warm: ms(warm.map((r) => r.checkMs)), cold: coldRow ? Math.round(coldRow.checkMs) : null },
@@ -193,7 +196,11 @@ export function buildSummary(file: RowsFile) {
     azure: { calls: meta.azureCalls, authRetries: meta.authRetries, responseHeadersSeen: meta.azureHeadersSeen, tier: "not visible in responses" },
     errors: {
       sketchUnavailable: sketchRows.filter((r) => r.outcome === "unavailable").length,
-      timeouts: sketchRows.filter((r) => r.outcome === "unavailable" && r.azureStatus === null).length,
+      timeouts: sketchRows.filter((r) => r.failure === "timeout").length,
+      networkErrors: sketchRows.filter((r) => r.failure === "network").length,
+      httpErrors: sketchRows.filter((r) => r.failure?.startsWith("http_") === true).length,
+      unreadableAnswers: sketchRows.filter((r) => r.failure === "unreadable").length,
+      rejectedLocally: sketchRows.filter((r) => r.failure?.startsWith("local:") === true).length,
       polishUnavailable: polishRows.filter((r) => r.firstOutcome === "unavailable").length,
       polishFailed: polishRows.filter((r) => r.polishResult.failed > 0).length,
       loggedEvents: meta.loggedEvents,
