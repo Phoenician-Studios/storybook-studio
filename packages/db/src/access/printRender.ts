@@ -11,7 +11,7 @@ import { notOnLegalHold } from "./childDeletion";
 import { purgeQueuedMedia, queueAssetMedia } from "./media/purge";
 import { loggedCreditFeatures } from "./aiVersions";
 import { hiddenPictureInBook, type ReleasePictureOptions } from "./media/moderation";
-import { shownPictures } from "./shownPictures";
+import { originalArtDrawings, shownPictures } from "./shownPictures";
 import { keptForPrivatePrint, openBookFlagsWhere } from "./storyText";
 
 // Print rendering (SS-97), for the print-render queue's consumer, which acts
@@ -169,6 +169,13 @@ export interface PrintStoryPage {
   readonly aiPicture: boolean;
 }
 
+/** A drawing in the "Original art" spread (SS-131): a page's kept original, which the page prints an AI version of. */
+export interface PrintOriginalArt {
+  /** The story page it belongs to (1-based), for its caption. */
+  readonly page: number;
+  readonly picture: PrintImage;
+}
+
 export type PrintAuthor =
   | { readonly kind: "child"; readonly nickname: string; readonly ageBand: AgeBand }
   | { readonly kind: "grown_up"; readonly displayName: string };
@@ -196,6 +203,12 @@ export interface PrintRenderInput {
   readonly illustrators: readonly PrintAuthor[];
   readonly finishedOn: Date;
   readonly usedAiHelpers: boolean;
+  /**
+   * The "Original art" spread's drawings, in page order (SS-131): empty unless
+   * the grown-up chose the spread when approving, and the book has pages that
+   * print an AI version.
+   */
+  readonly originalArt: readonly PrintOriginalArt[];
 }
 
 /** What print draws for a book: everything in `PrintRenderInput` but the job and its product. */
@@ -259,7 +272,7 @@ export async function startPrintRender(
  */
 export async function loadPrintBookContent(ctx: AccessContext, bucket: MediaBucket, bookId: string): Promise<PrintBookContent | null> {
   const [[bookRow], pages, [coverRow], [themeRow]] = await ctx.db.batch([
-    ctx.db.select({ title: book.title, updatedAt: book.updatedAt }).from(book).where(eq(book.id, bookId)),
+    ctx.db.select({ title: book.title, updatedAt: book.updatedAt, originalArtSpread: book.originalArtSpread }).from(book).where(eq(book.id, bookId)),
     ctx.db
       .select({
         id: page.id,
@@ -307,6 +320,15 @@ export async function loadPrintBookContent(ctx: AccessContext, bucket: MediaBuck
     });
   }
 
+  // The "Original art" spread (SS-131), when the grown-up chose it at approval: each AI page's kept original.
+  const originalArt: PrintOriginalArt[] = [];
+  if (bookRow.originalArtSpread) {
+    for (const drawing of originalArtDrawings(pages, shown)) {
+      const picture = await readImage(bucket, drawing.key, drawing.contentType);
+      if (picture) originalArt.push({ page: drawing.page, picture });
+    }
+  }
+
   // The credits come from the pages (SS-92): someone on the book who made no page isn't an author.
   const credited = await creditedAuthors(ctx.db, bookId);
 
@@ -325,6 +347,7 @@ export async function loadPrintBookContent(ctx: AccessContext, bucket: MediaBuck
     illustrators: credited.illustrators,
     finishedOn: bookRow.updatedAt,
     usedAiHelpers: Number(helped?.n ?? 0) > 0 || printPages.some((p) => p.aiPicture),
+    originalArt,
   };
 }
 

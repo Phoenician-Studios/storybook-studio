@@ -7,7 +7,7 @@ import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
 import { loadBookResource } from "./loaders";
 import type { MediaBucket } from "./media/context";
-import { shownPictures } from "./shownPictures";
+import { originalArtDrawings, shownPictures } from "./shownPictures";
 
 // Preflight for the print-checks screen (SS-95): the book's pages, the
 // picture each one shows (shownPictures, the rule print uses) and the front
@@ -19,6 +19,9 @@ import { shownPictures } from "./shownPictures";
 // `book.read`: anyone who may read the book may see its print checks (the
 // child in the editor, the parent before approving). Approval itself stays
 // behind the grown-up PIN (`approveBook`).
+//
+// With `originalArt`, the checks include the "Original art" spread (SS-131):
+// its pages in the count and each of its drawings at its size in the spread.
 
 type Product = (typeof printProducts)[number];
 
@@ -54,8 +57,19 @@ async function pixelSize(bucket: MediaBucket, key: string): Promise<PreflightPic
   return imagePixelSize(bytes);
 }
 
+export interface BookPreflightOptions {
+  /** Check the book as printed with the "Original art" spread (SS-131). */
+  readonly originalArt?: boolean;
+}
+
 /** Run the print checks on a book for `product` (until a book stores its format, the caller says which). */
-export async function getBookPreflight(ctx: AccessContext, bucket: MediaBucket, bookId: string, product: Product): Promise<BookPreflightView> {
+export async function getBookPreflight(
+  ctx: AccessContext,
+  bucket: MediaBucket,
+  bookId: string,
+  product: Product,
+  options: BookPreflightOptions = {},
+): Promise<BookPreflightView> {
   const resource = await loadBookResource(ctx.db, bookId);
   await authorize(ctx, "book.read", resource, { type: "book", id: bookId });
   const spec = (printSpecs as Readonly<Record<string, (typeof printSpecs)[Product] | undefined>>)[product];
@@ -73,6 +87,8 @@ export async function getBookPreflight(ctx: AccessContext, bucket: MediaBucket, 
   const shown = await shownPictures(ctx.db, pages);
   const sizes = await Promise.all(shown.map((picture) => (picture ? pixelSize(bucket, picture.key) : null)));
   const coverKey = coverRow?.imageKey ?? null;
+  const originals = options.originalArt === true ? originalArtDrawings(pages, shown) : [];
+  const originalSizes = await Promise.all(originals.map((o) => pixelSize(bucket, o.key)));
 
   const result = preflightBook(
     {
@@ -82,6 +98,7 @@ export async function getBookPreflight(ctx: AccessContext, bucket: MediaBucket, 
         return { layout: p.layout, text: p.text, picture: picture ? { size: sizes[i] ?? null, placement: picture.ai ? "fit" : "page" } : null };
       }),
       coverPicture: coverKey === null ? null : { size: await pixelSize(bucket, coverKey) },
+      originalArt: originals.map((o, i) => ({ page: o.page, size: originalSizes[i] ?? null })),
     },
     spec,
   );

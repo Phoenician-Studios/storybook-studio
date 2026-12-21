@@ -11,6 +11,9 @@ import {
   coverGeometry,
   interiorPageSizeIn,
   isThemeId,
+  ORIGINAL_ART_TEXT,
+  originalArtCaption,
+  originalArtPageLayout,
   planInterior,
   printFonts,
   printFontWeights,
@@ -124,6 +127,10 @@ html,body{background:#fff}
 .text{position:absolute;overflow:hidden;color:${theme.pageTextColor};font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].text};font-size:${inches(PAGE_TEXT.fontSizeIn)};line-height:${PAGE_TEXT.lineHeight};white-space:pre-wrap;overflow-wrap:break-word}
 .ai{position:absolute;display:flex;align-items:center;gap:0.05in;font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].title};font-size:0.14in;background:#fff;color:${theme.pageTextColor};border:0.01in solid ${theme.pageTextColor};border-radius:0.06in;padding:0.02in 0.06in}
 .ai-icon{width:0.1in;height:0.1in;border-radius:50%;border:0.02in solid ${theme.pageTextColor};flex:none}
+.art-pic{object-fit:contain;width:100%;height:100%;display:block}
+.art-heading{font-family:${fontStack(theme.titleFont)};font-weight:${fontWeights[theme.titleFont].title};font-size:${inches(ORIGINAL_ART_TEXT.headingSizeIn)};line-height:1.2;color:${theme.pageTextColor}}
+.art-subtitle{font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].text};font-size:${inches(ORIGINAL_ART_TEXT.subtitleSizeIn)};line-height:1.4;color:${theme.pageTextColor}}
+.art-caption{font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].text};font-size:${inches(ORIGINAL_ART_TEXT.captionSizeIn)};line-height:1.4;text-align:center;color:${theme.pageTextColor};overflow:hidden;white-space:nowrap}
 .keepsake h1{font-family:${fontStack(theme.titleFont)};font-weight:${fontWeights[theme.titleFont].title};font-size:0.36in;margin-bottom:0.2in;color:${theme.pageTextColor}}
 .keepsake p{font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].text};font-size:0.2in;line-height:1.4;margin-bottom:0.12in;color:${theme.pageTextColor}}
 .cover-title{font-family:${fontStack(theme.titleFont)};font-weight:${fontWeights[theme.titleFont].title};color:${theme.coverTextColor};font-size:${inches(COVER_TYPE.title.fontSizeIn)};line-height:${COVER_TYPE.title.lineHeight};text-align:center;overflow-wrap:break-word}
@@ -182,6 +189,31 @@ export function keepsakeBox(k: KeepsakePage, spec: PrintSpec, theme: Theme): str
   return `<div class="box" data-fit style="${at(safe)};overflow:hidden;color:${theme.pageTextColor}"><h1>${escapeHtml(k.heading)}</h1>${lines}</div>`;
 }
 
+/**
+ * One page of the "Original art" spread (SS-131), in the page's bleed box
+ * coordinates, for a print page or a screen page: the heading on the left
+ * page, then each kept original fitted whole into its cell, captioned with
+ * its page. These are the child's own drawings, never AI output, so they
+ * carry no AI label.
+ */
+export function originalArtBox(p: Extract<PlannedPage, { kind: "original_art" }>, input: PrintBookContent, spec: PrintSpec): string {
+  const layout = originalArtPageLayout(spec, p.side, p.items.length);
+  const parts: string[] = [];
+  if (layout.heading) {
+    parts.push(
+      `<div class="box" style="${at(layout.heading)};overflow:hidden"><div class="art-heading">${escapeHtml(ORIGINAL_ART_TEXT.heading)}</div><div class="art-subtitle">${escapeHtml(ORIGINAL_ART_TEXT.subtitle)}</div></div>`,
+    );
+  }
+  p.items.forEach((item, j) => {
+    const drawing = input.originalArt[item];
+    const cell = layout.cells[j];
+    if (!drawing || !cell) throw new PrintLayoutError("original_art");
+    parts.push(`<div class="box" data-original-art style="${at(cell.picture)}"><img class="art-pic" alt="" src="${dataUri(drawing.picture)}"></div>`);
+    parts.push(`<div class="box art-caption" style="${at(cell.caption)}">${escapeHtml(originalArtCaption(drawing.page))}</div>`);
+  });
+  return parts.join("");
+}
+
 function keepsakePage(k: KeepsakePage, spec: PrintSpec, theme: Theme): string {
   return `<section class="page keepsake" data-kind="keepsake">${keepsakeBox(k, spec, theme)}</section>`;
 }
@@ -228,7 +260,7 @@ export function buildPrintDocuments(input: PrintRenderInput, spec: PrintSpec = p
   if (spec.product !== input.product) throw new PrintLayoutError("product");
   if (input.authors.length === 0) throw new PrintLayoutError("authors");
   const theme = themeOf(input.themeKey);
-  const plan = planInterior(input.pages, spec);
+  const plan = planInterior(input.pages, spec, { originalArt: input.originalArt.length });
   if (!plan.fits) throw new PrintLayoutError("too_many_pages");
 
   const authors: Author[] = input.authors.map((a) => (a.kind === "child" ? { kind: "child", nickname: a.nickname, ageBand: a.ageBand } : { kind: "grown_up", displayName: a.displayName }));
@@ -242,6 +274,8 @@ export function buildPrintDocuments(input: PrintRenderInput, spec: PrintSpec = p
     switch (p.kind) {
       case "story":
         return storyPage(p, input);
+      case "original_art":
+        return `<section class="page" data-kind="original_art">${originalArtBox(p, input, spec)}</section>`;
       case "keepsake":
         return keepsakePage(keepsakes[p.keepsake], spec, theme);
       case "blank":

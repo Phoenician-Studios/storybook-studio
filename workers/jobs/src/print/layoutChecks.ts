@@ -20,6 +20,8 @@ export function blockingLayoutIssues(input: PrintRenderInput, spec: PrintSpec): 
         picture: p.picture ? { size: imagePixelSize(p.picture.bytes), placement: p.aiPicture ? "fit" : "page" } : null,
       })),
       coverPicture: input.cover.frontImage ? { size: imagePixelSize(input.cover.frontImage.bytes) } : null,
+      // The "Original art" spread (SS-131): its pages in the count, each drawing at its size in the spread.
+      originalArt: input.originalArt.map((o) => ({ page: o.page, size: imagePixelSize(o.picture.bytes) })),
     },
     spec,
   );

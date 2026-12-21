@@ -25,7 +25,16 @@ Code: `packages/db/src/access/releaseGate.ts`.
 
 Each refusal is a typed error the screen can show: `InvalidInputError("status")` (not in review), `BookNeedsReviewError` (the release check, with the safe `check`), `BookNotPrintReadyError` (the print checks, with codes and page numbers) and `BookChangedError` (check again).
 
-The approval is written to `audit_log` in the same batch: action `book.approve`, the book's ID, the parent's ID, and in `metadata` the format checked and the content revision. Never the book's words, title or pictures. Approving an approved book again changes nothing and adds no row.
+The approval is written to `audit_log` in the same batch: action `book.approve`, the book's ID, the parent's ID, and in `metadata` the format checked, the content revision and whether the "Original art" spread was chosen. Never the book's words, title or pictures. Approving an approved book again changes nothing and adds no row.
+
+## The "Original art" spread (SS-131)
+
+When some pages print an AI version of the child's drawing, the grown-up can choose, at approval, to end the printed book with an "Original art" spread: the kept original of each of those pages, captioned with its page number, on two facing pages after the story and before the About the Author and copyright pages. No AI label: they are the child's own drawings. Product plan §3.3a, "Before and after page".
+
+- `approveBook(..., { originalArt: true })` runs the print checks on the book as printed with the spread (its pages count towards the page limits, and each original must be sharp enough at its size in the spread; those issues carry `part: "original_art"`), then stores the choice in `book.original_art_spread` in the approving write. Approving without it stores "no".
+- The choice is made again each time the book is approved, so a book sent back to review keeps the last choice only until the next approval. A different choice changes what the book prints, so the approving write moves `content_revision` on with it: a PDF made for the old choice (SS-104, kept by revision) is no longer handed out, even when a staff decision sent the book back to review without an edit. The same choice again leaves the revision alone. The audit row records the revision the checks ran on.
+- The print job (`loadPrintBookContent`) and the parent's PDF build the spread from the pages as they are when they render, only when the stored choice is on. The originals are book drawings, so the image-moderation gate (`hiddenPictureInBook`) already covers them.
+- Not yet: the toggle on the approval panel and the spread in the flipbook preview and viewer (SS-131, second part). Until then nothing sets the choice, and every book prints without the spread as before.
 
 ## Any change sends it back to review
 

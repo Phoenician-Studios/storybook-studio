@@ -1,3 +1,4 @@
+import { layoutHasPicture, type LayoutId } from "@storybook-studio/book-layout";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { aiVersion, asset } from "../schema";
 import type { Database } from "./db";
@@ -21,6 +22,29 @@ export interface ShownPicture {
   readonly contentType: string | null;
   /** True when it is a chosen AI version, not the child's original. */
   readonly ai: boolean;
+}
+
+/** A drawing in the "Original art" spread (SS-131). */
+export interface OriginalArtDrawing {
+  /** The story page it belongs to (1-based, in print order). */
+  readonly page: number;
+  readonly key: string;
+  readonly contentType: string | null;
+}
+
+/**
+ * The "Original art" spread's drawings (SS-131): the child's own drawing (the
+ * kept original) for each page that prints an AI version, in page order. A
+ * words-only page keeps its pictures but prints none, so it has no place in
+ * the spread (Codex, PR #118). `shown` is `shownPictures` for the same pages.
+ */
+export function originalArtDrawings(
+  pages: readonly (PageDrawingRef & { readonly layout: LayoutId })[],
+  shown: readonly (ShownPicture | null)[],
+): OriginalArtDrawing[] {
+  return pages.flatMap((p, i) =>
+    shown[i]?.ai === true && p.drawingKey !== null && layoutHasPicture(p.layout) ? [{ page: i + 1, key: p.drawingKey, contentType: p.drawingType }] : [],
+  );
 }
 
 /** One entry per page, in the same order: what it shows, or null. */

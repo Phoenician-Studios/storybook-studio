@@ -37,6 +37,17 @@ export interface PageGeometry {
   readonly text?: Box;
 }
 
+/**
+ * Whether a page in this layout prints a picture (every layout but
+ * `text_only`, whatever the format: the same as `pageGeometry(...).picture`).
+ * A page keeps its drawing when it switches to words only, but print shows
+ * none, so neither does anything built from printed pictures (the "Original
+ * art" spread, SS-131).
+ */
+export function layoutHasPicture(layout: LayoutId): boolean {
+  return layout !== "text_only";
+}
+
 export function isLayoutId(value: unknown): value is LayoutId {
   return typeof value === "string" && (layoutIds as readonly string[]).includes(value);
 }

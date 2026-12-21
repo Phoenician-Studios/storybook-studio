@@ -16,7 +16,9 @@ export const formatNames: Readonly<Record<TrimId, string>> = {
   hardcover_8_5x8_5: "8.5 × 8.5 in hardcover",
 };
 
-function where(page: PreflightIssue["page"], audience: PreflightAudience): string {
+function where(page: PreflightIssue["page"], audience: PreflightAudience, part?: PreflightIssue["part"]): string {
+  // The page's own drawing in the "Original art" spread (SS-131), not the AI version the page prints.
+  if (part === "original_art" && typeof page === "number") return audience === "kid" ? `Your first drawing for page ${page}` : `Original art, page ${page}`;
   if (page === "cover") return audience === "kid" ? "Your cover" : "Front cover";
   if (page === null) return audience === "kid" ? "Your book" : "The book";
   return `Page ${page}`;
@@ -24,7 +26,7 @@ function where(page: PreflightIssue["page"], audience: PreflightAudience): strin
 
 /** The message for one issue. */
 export function preflightMessage(issue: PreflightIssue, audience: PreflightAudience, spec: PrintSpec): string {
-  const at = where(issue.page, audience);
+  const at = where(issue.page, audience, issue.part);
   const kid = audience === "kid";
   switch (issue.code) {
     case "too_many_pages":

@@ -2,6 +2,7 @@ import type { Actor, SystemActor } from "@storybook-studio/policy";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
+  approveBook,
   abandonBookPdf,
   AccessDeniedError,
   BookPdfBlockedError,
@@ -139,7 +140,7 @@ beforeEach(async () => {
   await db.delete(auditLog);
   await db.update(family).set({ legalHold: false });
   await db.update(page).set({ text: "Synthetic child text" }).where(eq(page.id, ids.childPage));
-  await db.update(book).set({ status: "approved", reviewHold: null });
+  await db.update(book).set({ status: "approved", reviewHold: null, originalArtSpread: false });
 });
 
 describe("requestBookPdf", () => {
@@ -334,6 +335,18 @@ describe("getBookPdf", () => {
     expect(await getBookPdf(as(parentA), media(), ids.bookA)).toEqual({
       kind: "failed",
     });
+    expect((await requestBookPdf(as(parentA), bucket, ids.bookA, now)).kind).toBe("queued");
+  });
+
+  // Regression (Codex review on PR #118): approving again with the other "Original art" choice (SS-131)
+  // changes what the book prints even when nothing was edited (a staff decision sends a book back to
+  // review without an edit), so the PDF made before isn't the book any more.
+  it("not ready once the book is approved again with another Original art choice, and a new one can be made", async () => {
+    await readyPdf();
+    expect((await getBookPdf(as(parentA), media(), ids.bookA)).kind).toBe("ready");
+    await db.update(book).set({ status: "review" }).where(eq(book.id, ids.bookA));
+    await approveBook(as(parentA), bucket, ids.bookA, "hardcover_8_5x8_5", { originalArt: true });
+    expect((await getBookPdf(as(parentA), media(), ids.bookA)).kind).toBe("none");
     expect((await requestBookPdf(as(parentA), bucket, ids.bookA, now)).kind).toBe("queued");
   });
 
