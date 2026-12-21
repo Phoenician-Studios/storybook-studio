@@ -1,0 +1,26 @@
+{
+  "name": "@storybook-studio/sketch-set",
+  "version": "0.0.0",
+  "private": true,
+  "description": "SS-56: a synthetic, procedurally generated set of kid-style sketches (screen drawings and photographed paper) for evaluating Magic Polish image models (SS-57, SS-58). Eval only: never imported by the app or a Worker.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "generate": "tsx scripts/generate.ts",
+    "verify": "tsx scripts/generate.ts --verify"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "eslint": "^9.39.5",
+    "jpeg-js": "^0.4.4",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

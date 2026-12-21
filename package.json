@@ -35,7 +35,9 @@
     "deploy:dev": "npm run deploy:dev --workspace workers/book-room && npm run deploy:dev --workspace apps/web && npm run deploy:dev --workspace workers/jobs",
     "deploy:staging": "npm run deploy:staging --workspace workers/book-room && npm run deploy:staging --workspace apps/web && npm run deploy:staging --workspace workers/jobs",
     "deploy:production": "npm run deploy:production --workspace workers/book-room && npm run deploy:production --workspace apps/web && npm run deploy:production --workspace workers/jobs",
-    "check:test-shards": "node scripts/check-test-shards.mjs"
+    "check:test-shards": "node scripts/check-test-shards.mjs",
+    "sketch-set:generate": "npm run generate --workspace packages/sketch-set --",
+    "sketch-set:verify": "npm run verify --workspace packages/sketch-set"
   },
   "overrides": {
     "terser": "^5.51.4",
