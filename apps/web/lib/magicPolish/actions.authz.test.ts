@@ -14,6 +14,8 @@ const requestMagicPolish = vi.fn();
 const getMagicPolishStatus = vi.fn();
 const abandonMagicPolishRequest = vi.fn();
 const log = vi.fn();
+const magicPolishOpen = vi.fn();
+vi.mock("./open", () => ({ magicPolishOpen: (...args: unknown[]) => magicPolishOpen(...args) }));
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: () => getBindings() }));
 vi.mock("@/lib/log", () => ({ serverLog: { log: (...args: unknown[]) => log(...args) }, errorName: (e: unknown) => (e instanceof Error ? e.name : "unknown") }));
@@ -35,7 +37,8 @@ const queued = { requestId, pageId: "page-1", style: "close", status: "queued", 
 let sent: unknown[];
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, getBindings, requestMagicPolish, getMagicPolishStatus, abandonMagicPolishRequest, log]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, getBindings, requestMagicPolish, getMagicPolishStatus, abandonMagicPolishRequest, log, magicPolishOpen]) fn.mockReset();
+  magicPolishOpen.mockResolvedValue(true);
   sent = [];
   getBindings.mockResolvedValue({ db, aiJobsQueue: { send: async (body: unknown) => void sent.push(body) }, appEnv: "local" });
   currentChild.mockResolvedValue(null);
@@ -76,6 +79,15 @@ describe("requestMagicPolishAction", () => {
       requestMagicPolish.mockRejectedValueOnce(error);
       expect(await requestMagicPolishAction({ pageId: "page-other-family" })).toEqual({ ok: false, reason: "failed" });
     }
+    expect(sent).toHaveLength(0);
+  });
+
+  it("denied (SS-84): while Magic Polish is closed on the page (below Full, switched off, provider not allowed), nothing is asked or queued", async () => {
+    currentChild.mockResolvedValue(childA);
+    magicPolishOpen.mockResolvedValue(false);
+    expect(await requestMagicPolishAction({ pageId: "page-1" })).toEqual({ ok: false, reason: "failed" });
+    expect(magicPolishOpen).toHaveBeenCalledWith({ db, actor: childA }, "page-1");
+    expect(requestMagicPolish).not.toHaveBeenCalled();
     expect(sent).toHaveLength(0);
   });
 

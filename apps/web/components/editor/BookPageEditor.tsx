@@ -3,8 +3,8 @@
 import type { LayoutId, TrimId } from "@storybook-studio/book-layout";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AiLabelView } from "@/components/ai/types";
-import { keepOriginalDrawingAction } from "@/lib/aiVersions/actions";
+import type { AiLabelView, PagePictureView } from "@/components/ai/types";
+import { chooseAiVersionAction, keepOriginalDrawingAction } from "@/lib/aiVersions/actions";
 import { listCharactersAction, removeCharacterAction, startCharacterSaveAction } from "@/lib/editor/characterActions";
 import type { CharacterTile } from "@/lib/editor/characterTypes";
 import { listPaperDrawingsAction, processPaperDrawingAction, removePaperDrawingAction, startPaperDrawingUploadAction } from "@/lib/editor/paperDrawingActions";
@@ -13,10 +13,12 @@ import { setPageDrawingAction, startDrawingUploadAction } from "@/lib/editor/dra
 import { savePageLayoutAction, savePageTextAction } from "@/lib/editor/pageActions";
 import { askParentWritingHelpAction } from "@/lib/parentWritingHelp/actions";
 import { askStoryCoachAction } from "@/lib/storyCoach/actions";
+import { magicPolishStatusAction, requestMagicPolishAction, type MagicPolishStatus } from "@/lib/magicPolish/actions";
 import { appendPageWords, flushPendingSaves, registerPendingSave, swapPageWord } from "@/lib/editor/pendingSaves";
 import { acceptWordSuggestionAction, askWordHelperAction } from "@/lib/wordHelper/actions";
 import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
 import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
+import { MagicPolishPanel, type MagicPolishActions } from "./MagicPolishPanel";
 import { ParentWritingHelpPanel } from "./ParentWritingHelpPanel";
 import { postReadBack, ReadBackButton } from "./ReadBackButton";
 import { WordHelperPanel } from "./WordHelperPanel";
@@ -56,6 +58,18 @@ export interface BookPageView {
    * (display only: the server actions check again).
    */
   readonly paperDrawings?: { readonly initial: readonly PaperDrawingTile[]; readonly enabled: boolean };
+  /**
+   * Magic Polish (SS-84), when this person may change the page's picture,
+   * the page has a drawing, the AI level is Full and the helper is switched
+   * on for the family: the picture with its versions, whose drawing it is,
+   * and the latest request. Display only: the server actions check again.
+   */
+  readonly magicPolish?: {
+    readonly label: AiLabelView;
+    readonly picture: PagePictureView;
+    readonly madeBy: string;
+    readonly latest: MagicPolishStatus | null;
+  };
   /**
    * Story Coach (SS-77), when this person writes here and the page's AI
    * level is Light or Full. Display only: the server action checks again.
@@ -99,6 +113,13 @@ const libraryActions: LibraryActions = {
   load: loadAsObjectUrl,
 };
 
+const magicPolishActions: MagicPolishActions = {
+  request: requestMagicPolishAction,
+  status: magicPolishStatusAction,
+  choose: chooseAiVersionAction,
+  keepOriginal: keepOriginalDrawingAction,
+};
+
 const paperActions: PaperActions = {
   startUpload: startPaperDrawingUploadAction,
   process: processPaperDrawingAction,
@@ -139,6 +160,11 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
       setKeeping(false);
     }
   };
+  // A choice in the Magic Polish picker (SS-84) changes what the page shows at once.
+  const showPicture = useCallback((picture: PagePictureView) => {
+    const shown = picture.versions.find((v) => v.id === picture.shownVersionId);
+    setAiPicture(shown ? { imageUrl: shown.imageUrl, label: shown.label } : undefined);
+  }, []);
   // Scribe mode (SS-72): who the parent is writing for, read when each save goes.
   // Off until the parent picks a child: their own words are never credited to a child by default.
   const [scribeFor, setScribeFor] = useState<string | null>(null);
@@ -270,6 +296,18 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
         characters={page.characters ? library : undefined}
         paperDrawings={page.paperDrawings ? paper : undefined}
       />
+      {page.magicPolish ? (
+        <MagicPolishPanel
+          key={`magic-polish-${page.pageId}`}
+          pageId={page.pageId}
+          label={page.magicPolish.label}
+          picture={page.magicPolish.picture}
+          madeBy={page.magicPolish.madeBy}
+          latest={page.magicPolish.latest}
+          actions={magicPolishActions}
+          onPictureChange={showPicture}
+        />
+      ) : null}
       {page.voiceTyping && (page.canWrite ?? true) ? (
         <VoiceTypingPanel pageId={page.pageId} transcribe={postVoiceClip} onAdd={(words) => appendPageWords(page.pageId, words)} scribingFor={scribeName} />
       ) : null}
