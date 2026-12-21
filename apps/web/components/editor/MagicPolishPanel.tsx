@@ -8,6 +8,8 @@ import type { AiLabelView, PagePictureView } from "@/components/ai/types";
 import type { AiVersionActionResult } from "@/lib/aiVersions/actions";
 import { flushPendingSaves } from "@/lib/editor/pendingSaves";
 import type { MagicPolishActionResult, MagicPolishStatus } from "@/lib/magicPolish/actions";
+import type { MagicPolishStyle } from "@storybook-studio/db/access";
+import { MagicPolishStyleSlider, magicPolishStartStyle } from "./MagicPolishStyleSlider";
 
 const focus = "focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold";
 
@@ -16,7 +18,7 @@ export const magicPolishPollMs = 3000;
 export const magicPolishMaxPolls = 100;
 
 export interface MagicPolishActions {
-  readonly request: (input: { pageId: string }) => Promise<MagicPolishActionResult>;
+  readonly request: (input: { pageId: string; style: MagicPolishStyle }) => Promise<MagicPolishActionResult>;
   readonly status: (input: { pageId: string }) => Promise<MagicPolishActionResult>;
   readonly choose: (input: { pageId: string; versionId: string }) => Promise<AiVersionActionResult>;
   readonly keepOriginal: (input: { pageId: string }) => Promise<AiVersionActionResult>;
@@ -48,6 +50,12 @@ const open = (status: MagicPolishStatus["status"]) => status === "queued" || sta
  * back to their drawing here or with "Use my drawing" on the page at any
  * time. Every AI version carries the "AI helper" label. A failure says only
  * that it didn't work; never why.
+ *
+ * The style slider (SS-85, "How much magic?") picks how far the versions may
+ * move from the drawing, from "My drawing" to "Storybook". It starts at the
+ * "My drawing" end every time the panel opens, and its step is sent with the
+ * request. "Try new versions" at another step makes a new request; the
+ * original stays as it is.
  */
 export function MagicPolishPanel({
   pageId,
@@ -88,6 +96,8 @@ export function MagicPolishPanel({
   const fromServer = chosen !== null && chosen.from === picture ? chosen.picture : picture;
   const shown: PagePictureView = redrawn ? { ...fromServer, versions: [], shownVersionId: null } : fromServer;
   const hasDrawing = picture.originalImageUrl !== null || drawingSaves > 0;
+  // Not remembered between openings: every opening starts at "My drawing".
+  const [style, setStyle] = useState<MagicPolishStyle>(magicPolishStartStyle);
   const opening = useRef(0);
   const nextOpening = () => (opening.current += 1);
 
@@ -141,7 +151,7 @@ export function MagicPolishPanel({
         setPhase({ kind: "unavailable" });
         return;
       }
-      const result = await actions.request({ pageId });
+      const result = await actions.request({ pageId, style });
       if (!result.ok || result.request === null) setPhase({ kind: "unavailable" });
       else if (result.request.status === "done") {
         router.refresh();
@@ -225,6 +235,8 @@ export function MagicPolishPanel({
           onConfirm={(versionId) => void confirm(versionId, phase.opened)}
         />
       ) : null}
+
+      {!picking && hasDrawing ? <MagicPolishStyleSlider value={style} disabled={busy} onChange={setStyle} /> : null}
 
       <div className="flex flex-wrap gap-2">
         {picking ? (

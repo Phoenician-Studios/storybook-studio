@@ -82,7 +82,7 @@ describe("MagicPolishPanel", () => {
       fireEvent.click(screen.getByRole("button", { name: "Try Magic Polish" }));
     });
     expect(flushPendingSaves).toHaveBeenCalled();
-    expect(actions.request).toHaveBeenCalledWith({ pageId: "page-1" });
+    expect(actions.request).toHaveBeenCalledWith({ pageId: "page-1", style: "close" });
     expect(screen.getByTestId("magic-polish-working")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Try Magic Polish" }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -205,7 +205,7 @@ describe("MagicPolishPanel", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Try Magic Polish" }));
     });
-    expect(actions.request).toHaveBeenCalledWith({ pageId: "page-1" });
+    expect(actions.request).toHaveBeenCalledWith({ pageId: "page-1", style: "close" });
   });
 
   it("saves a pending drawing before choosing, and stops if it doesn't land (Codex, PR #114)", async () => {
@@ -266,5 +266,93 @@ describe("MagicPolishPanel", () => {
   it("uses kid-sized targets for its own buttons", () => {
     renderPanel(withVersions());
     for (const name of ["Choose a picture", "Try new versions"]) expect(screen.getByRole("button", { name }).className).toContain("min-h-14");
+  });
+});
+
+// SS-85: the style slider, from "My drawing" to "Storybook". It starts at the
+// "My drawing" end every time the panel opens, sends its step with the
+// request, and asking again at another step never touches the original.
+describe("MagicPolishPanel style slider", () => {
+  const slider = () => screen.getByRole("slider", { name: "How much magic?" }) as HTMLInputElement;
+  const steps = () => Array.from(screen.getByTestId("magic-polish-style").querySelectorAll<HTMLButtonElement>("button[data-style]"));
+
+  it("starts at the 'My drawing' end, with a visible name and icon for each of its three steps", () => {
+    renderPanel(noVersions);
+    expect(slider().value).toBe("0");
+    expect(slider().min).toBe("0");
+    expect(slider().max).toBe("2");
+    expect(slider().getAttribute("aria-valuetext")).toMatch(/^My drawing: /);
+    expect(steps().map((b) => b.textContent)).toEqual(["My drawing", "A bit of magic", "Storybook"]);
+    expect(steps().map((b) => b.dataset.style)).toEqual(["close", "balanced", "storybook"]);
+    for (const step of steps()) {
+      expect(step.querySelector("svg")).not.toBeNull();
+      // Kid-sized: at least 48 px each way.
+      expect(step.className).toContain("min-h-12");
+      expect(step.className).toContain("min-w-12");
+    }
+    expect(slider().className).toContain("h-12");
+    expect(steps()[0]?.dataset.on).toBe("true");
+  });
+
+  it("sends the step it is on: the keyboard or a drag moves the input, a tap on a step's name moves it too", async () => {
+    actions.request.mockResolvedValue(ok("queued"));
+    renderPanel(noVersions);
+    fireEvent.change(slider(), { target: { value: "2" } });
+    expect(slider().getAttribute("aria-valuetext")).toMatch(/^Storybook: /);
+    expect(screen.getByTestId("magic-polish-style-hint").textContent).toContain("storybook");
+    fireEvent.click(steps()[1] as HTMLButtonElement);
+    expect(slider().value).toBe("1");
+    expect(slider().getAttribute("aria-valuetext")).toMatch(/^A bit of magic: /);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Try Magic Polish" }));
+    });
+    expect(actions.request).toHaveBeenCalledWith({ pageId: "page-1", style: "balanced" });
+    // Locked while the versions are being made.
+    expect(slider().disabled).toBe(true);
+  });
+
+  it("starts at 'My drawing' again every time the panel opens", () => {
+    const first = renderPanel(noVersions);
+    fireEvent.change(slider(), { target: { value: "2" } });
+    expect(slider().value).toBe("2");
+    first.unmount();
+    renderPanel(noVersions);
+    expect(slider().value).toBe("0");
+    expect(slider().getAttribute("aria-valuetext")).toMatch(/^My drawing: /);
+  });
+
+  it("asking again at a new step keeps the original untouched, and the picker still opens on 'Keep my drawing'", async () => {
+    actions.request.mockResolvedValue(ok("done", 2));
+    const loaded = withVersions();
+    const view = renderPanel(loaded);
+    fireEvent.change(slider(), { target: { value: "2" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Try new versions" }));
+    });
+    expect(actions.request).toHaveBeenCalledTimes(1);
+    expect(actions.request).toHaveBeenCalledWith({ pageId: "page-1", style: "storybook" });
+    // Asking changes nothing in the book and chooses nothing.
+    expect(actions.choose).not.toHaveBeenCalled();
+    expect(actions.keepOriginal).not.toHaveBeenCalled();
+    expect(onPictureChange).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    // The reloaded view keeps the same original beside the new versions.
+    const fresh: PagePictureView = {
+      ...loaded,
+      versions: [...loaded.versions, { id: "v3", name: "Version 3", imageUrl: "/media/v3-token", inBook: false, label }],
+    };
+    view.rerender(panel(fresh));
+    expect(fresh.originalImageUrl).toBe(loaded.originalImageUrl);
+    const radios = screen.getAllByRole("radio") as HTMLInputElement[];
+    expect(radios).toHaveLength(4);
+    expect(radios.map((r) => r.checked)).toEqual([true, false, false, false]);
+    expect(screen.getByRole("radio", { name: /Keep my drawing/ })).toHaveProperty("checked", true);
+    // The slider is out of the way while picking.
+    expect(screen.queryByRole("slider")).toBeNull();
+  });
+
+  it("isn't offered before there is a drawing", () => {
+    renderPanel({ ...noVersions, originalImageUrl: null });
+    expect(screen.queryByRole("slider")).toBeNull();
   });
 });

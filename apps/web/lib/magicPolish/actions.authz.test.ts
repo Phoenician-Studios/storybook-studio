@@ -99,6 +99,24 @@ describe("requestMagicPolishAction", () => {
     expect(requestMagicPolish).not.toHaveBeenCalled();
   });
 
+  it("refuses any slider value that isn't one of the three steps (SS-85)", async () => {
+    currentChild.mockResolvedValue(childA);
+    for (const style of ["Storybook", "STORYBOOK", "max", "", " close", 2, 0.5, null, ["storybook"], { step: "storybook" }]) {
+      expect(await requestMagicPolishAction({ pageId: "page-1", style })).toEqual({ ok: false, reason: "failed" });
+    }
+    expect(requestMagicPolish).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(0);
+  });
+
+  it("allowed: each of the three steps reaches the request as sent (SS-85)", async () => {
+    currentChild.mockResolvedValue(childA);
+    for (const style of ["close", "balanced", "storybook"] as const) {
+      requestMagicPolish.mockResolvedValueOnce({ request: { ...queued, style }, created: true });
+      expect((await requestMagicPolishAction({ pageId: "page-1", style })).ok).toBe(true);
+      expect(requestMagicPolish).toHaveBeenLastCalledWith({ db, actor: childA }, { pageId: "page-1", style });
+    }
+  });
+
   it("gives the request up when it can't be queued (no queue bound, or the send fails)", async () => {
     currentChild.mockResolvedValue(childA);
     requestMagicPolish.mockResolvedValue({ request: queued, created: true });
