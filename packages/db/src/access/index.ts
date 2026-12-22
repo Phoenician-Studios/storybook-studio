@@ -41,6 +41,7 @@ export {
   lockGrownUpGate,
   maxGrownUpAttempts,
   setGrownUpPin,
+  spendGrownUpUnlock,
   unlockGrownUpGate,
   type ExitKidModeResult,
   type GrownUpPinStatus,

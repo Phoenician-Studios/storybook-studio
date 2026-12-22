@@ -10,7 +10,7 @@ const currentParent = vi.fn();
 const shareLinksOpenFor = vi.fn();
 const createShareLink = vi.fn();
 const revokeShareLink = vi.fn();
-const lockGrownUpGate = vi.fn();
+const spendGrownUpUnlock = vi.fn();
 const revalidatePath = vi.fn();
 const log = vi.fn();
 const db = { synthetic: true };
@@ -35,7 +35,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   createShareLink: (...args: unknown[]) => createShareLink(...args),
   revokeShareLink: (...args: unknown[]) => revokeShareLink(...args),
-  lockGrownUpGate: (...args: unknown[]) => lockGrownUpGate(...args),
+  spendGrownUpUnlock: (...args: unknown[]) => spendGrownUpUnlock(...args),
 }));
 
 const { AccessDeniedError, BookNeedsReviewError, NotedPicturesNotSeenError, ShareLinkLimitError, ShareLinkUnavailableError } = await import("@storybook-studio/db/access");
@@ -51,20 +51,21 @@ function form(fields: Record<string, string | string[]>): FormData {
 const make = (fields: Record<string, string | string[]> = {}) => createShareLinkAction({ kind: "idle" }, form({ bookId: "book-a", ownWork: "yes", ...fields }));
 
 beforeEach(() => {
-  for (const mock of [currentParent, shareLinksOpenFor, createShareLink, revokeShareLink, lockGrownUpGate, revalidatePath, log]) mock.mockReset();
+  for (const mock of [currentParent, shareLinksOpenFor, createShareLink, revokeShareLink, spendGrownUpUnlock, revalidatePath, log]) mock.mockReset();
   currentParent.mockResolvedValue(parentA);
   shareLinksOpenFor.mockResolvedValue(true);
   createShareLink.mockResolvedValue({ id: "link-1", path: `/share/${secret}`, expiresAt: new Date("2026-12-29T00:00:00Z") });
-  lockGrownUpGate.mockResolvedValue(true);
+  spendGrownUpUnlock.mockResolvedValue(true);
 });
 
 describe("createShareLinkAction", () => {
-  it("allowed: returns the link once, closes the PIN gate so the next link needs the PIN again, and logs nothing about it", async () => {
+  it("allowed: returns the link once, spends the PIN entry first so the next link needs the PIN again, and logs nothing about it", async () => {
     // A family, a parent or a PIN flag in the form is ignored.
     const state = await make({ notedPicture: ["noted-1", "bad id!"], familyId: "fam-b", grownUpPinVerified: "true" });
     expect(state).toEqual({ kind: "made", path: `/share/${secret}`, expiresOn: "2026-12-29T00:00:00.000Z" });
     expect(createShareLink).toHaveBeenCalledWith({ db, actor: parentA }, "book-a", { picturesMustPass: true, ownWorkAttested: true, seenNotedPictures: ["noted-1"] });
-    expect(lockGrownUpGate).toHaveBeenCalledTimes(1);
+    expect(spendGrownUpUnlock).toHaveBeenCalledTimes(1);
+    expect(spendGrownUpUnlock.mock.invocationCallOrder[0]!).toBeLessThan(createShareLink.mock.invocationCallOrder[0]!);
     expect(revalidatePath).toHaveBeenCalledWith("/books/book-a/share");
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/SSSS|book-a|link-1/);
   });
@@ -96,7 +97,20 @@ describe("createShareLinkAction", () => {
   ] as const)("refused: %s", async (_why, error, reason) => {
     createShareLink.mockRejectedValue(error());
     expect(await make()).toEqual({ kind: "problem", reason });
-    expect(lockGrownUpGate).not.toHaveBeenCalled();
+  });
+
+  it("refused: a PIN entry another tab already used makes no link, though this session's actor still says it is open", async () => {
+    spendGrownUpUnlock.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const states = await Promise.all([make(), make()]);
+    expect(states.map((state) => state.kind)).toEqual(["made", "problem"]);
+    expect(states[1]).toEqual({ kind: "problem", reason: "pin" });
+    expect(createShareLink).toHaveBeenCalledTimes(1);
+  });
+
+  it("refused: no link when the PIN entry can't be spent", async () => {
+    spendGrownUpUnlock.mockRejectedValue(new Error("synthetic"));
+    expect(await make()).toEqual({ kind: "problem", reason: "failed" });
+    expect(createShareLink).not.toHaveBeenCalled();
   });
 });
 

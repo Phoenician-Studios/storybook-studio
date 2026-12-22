@@ -374,3 +374,21 @@ export async function matchesFamilyGrownUpPin(db: Database, familyId: string, pi
   }
   return false;
 }
+
+/**
+ * Use up the PIN entry that opened the approval gate on this session, for an
+ * action that needs the PIN each time (a share link, SS-103). Closes the gate
+ * and returns true for exactly one caller: requests that arrive together all
+ * saw the gate open, but only one deletes the row. False when the gate isn't
+ * open (any more), and then the action must not go ahead. Touches only the
+ * caller's own session row.
+ */
+export async function spendGrownUpUnlock(auth: ParentAuth, db: Database, headers: Headers): Promise<boolean> {
+  const session = await resolveSession(auth, db, headers);
+  if (!session || session.kidMode) return false;
+  const spent = await db
+    .delete(grownUpUnlock)
+    .where(and(eq(grownUpUnlock.authSessionId, session.sessionId), gt(grownUpUnlock.expiresAt, new Date())))
+    .returning({ id: grownUpUnlock.id });
+  return spent.length > 0;
+}

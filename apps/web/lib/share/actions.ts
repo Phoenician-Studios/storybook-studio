@@ -5,11 +5,11 @@ import {
   BookNeedsReviewError,
   createShareLink,
   InvalidInputError,
-  lockGrownUpGate,
   NotedPicturesNotSeenError,
   revokeShareLink,
   ShareLinkLimitError,
   ShareLinkUnavailableError,
+  spendGrownUpUnlock,
 } from "@storybook-studio/db/access";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -40,14 +40,14 @@ const field = (formData: FormData, name: string) => {
 };
 const problem = (reason: ShareLinkProblem): CreateShareLinkState => ({ kind: "problem", reason });
 
-/** Each link needs its own PIN entry (interim legal positions, SS-53): making one closes the approval gate again. */
-async function closeGate(): Promise<void> {
-  try {
-    const { auth, db } = await getParentAuth();
-    await lockGrownUpGate(auth, db, await headers());
-  } catch (error) {
-    serverLog.log("warn", "share_link.gate_lock_failed", { error: errorName(error) });
-  }
+/**
+ * Each link needs its own PIN entry (interim legal positions, SS-53). Spends
+ * the one that opened the gate, before the link is made, so two tabs can't
+ * make two links with it. False, and no link, when it was already spent.
+ */
+async function spendPin(): Promise<boolean> {
+  const { auth, db } = await getParentAuth();
+  return spendGrownUpUnlock(auth, db, await headers());
 }
 
 /** "Make a link" (`book.createShareLink`). For `useActionState`: the result carries the link once. */
@@ -63,10 +63,11 @@ export async function createShareLinkAction(_previous: CreateShareLinkState, for
   const { db } = await getBindings();
   const access = { db, actor: parent };
   try {
+    if (!(await spendPin())) return problem("pin");
+    // The page goes back to the PIN step, whether or not the link is made.
+    revalidatePath(path);
     const pictures = await releasePictureOptions(access, parent.familyId, bookId);
     const link = await createShareLink(access, bookId, { ...pictures, ownWorkAttested: true, seenNotedPictures });
-    await closeGate();
-    revalidatePath(path);
     serverLog.log("info", "share_link.created");
     return { kind: "made", path: link.path, expiresOn: link.expiresAt.toISOString() };
   } catch (error) {

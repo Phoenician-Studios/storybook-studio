@@ -12,7 +12,7 @@ A parent makes a link to one approved book and sends it to a relative. Whoever h
 |---|---|
 | Only a parent makes a link | `book.createShareLink`: the family's parent. Never a child, a co-author, staff or a job |
 | Its own consent | The separate `share_links` toggle, off by default, plus VPC. Checked by the policy and again in the SQL that writes the link |
-| Grown-up PIN for each link | The PIN gate must be open, and making a link closes it again, so the next one asks for the PIN |
+| Grown-up PIN for each link | The PIN gate must be open, and asking for a link spends that PIN entry first (`spendGrownUpUnlock`), so one entry makes one link, even from two tabs |
 | Only an approved book | `approved` or `printed`, at the exact content revision, with no open flag, no staff hold, no hidden picture and no legal hold (`packages/db/src/access/shareGate.ts`) |
 | No kept personal details | A personal-information flag the parent kept for their private print (SS-173) still holds a share link: a reviewer decides |
 | The parent saw the noted pictures | The share page shows the same "Pictures to look at" as the approval (SS-205), and the server refuses a link that skipped one |
