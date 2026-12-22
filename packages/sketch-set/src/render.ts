@@ -82,7 +82,7 @@ export function renderItem(item: CatalogItem): Rendered {
   const drawRng = root.fork("drawing");
   const style = styleFor(item.styleBand, item.drawingEdgeCases);
   const kit = kitFor(item.medium, item.styleBand, root.fork("kit").int(0, 2));
-  const spec = { subject: item.subject, edgeCases: item.drawingEdgeCases };
+  const spec = { subject: item.subject, actionTheme: item.actionTheme, edgeCases: item.drawingEdgeCases };
 
   if (item.medium === "screen") {
     const canvas = new Raster(SCREEN_SIZE, SCREEN_SIZE);

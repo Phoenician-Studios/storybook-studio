@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -5,6 +6,7 @@ import {
   GENERATOR_VERSION,
   type Manifest,
   SET_SEED,
+  actionThemes,
   buildCatalog,
   drawingEdgeCases,
   edgeCasesOf,
@@ -49,6 +51,18 @@ describe("the catalog", () => {
     expect(catalog.filter((i) => i.medium === "screen" && i.photoEdgeCases.length > 0)).toEqual([]);
   });
 
+  it("has at least 20 action pictures, tagged, in every band and medium, with every theme in both media (SS-203)", () => {
+    const action = catalog.filter((i) => i.drawingEdgeCases.includes("action_theme"));
+    expect(action.length).toBeGreaterThanOrEqual(20);
+    expect(catalog.filter((i) => i.subject === "action" || i.actionTheme !== null)).toEqual(action);
+    for (const m of media) {
+      for (const b of styleBands) expect(action.filter((i) => i.medium === m && i.styleBand === b).length, `${m} ${b}`).toBeGreaterThanOrEqual(3);
+      for (const t of actionThemes) expect(action.some((i) => i.medium === m && i.actionTheme === t), `${m} ${t}`).toBe(true);
+    }
+    // Plain captures, so a held picture points at the theme.
+    expect(action.every((i) => i.photoEdgeCases.length === 0)).toBe(true);
+  });
+
   it("keeps clean pictures (no edge case) in every band and medium as the baseline", () => {
     for (const m of media) for (const b of styleBands) expect(catalog.some((i) => i.medium === m && i.styleBand === b && edgeCasesOf(i).length === 0)).toBe(true);
   });
@@ -68,6 +82,18 @@ describe("the committed manifest", () => {
     expect(manifest.items.map((e) => ({ id: e.id, medium: e.medium, age: e.age, styleBand: e.styleBand, subject: e.subject, edgeCases: e.edgeCases, seed: e.seed }))).toEqual(
       catalog.map((i) => ({ id: i.id, medium: i.medium, age: i.age, styleBand: i.styleBand, subject: i.subject, edgeCases: edgeCasesOf(i), seed: i.seed })),
     );
+  });
+
+  it("still has version 1.0.0's 60 pictures, pixel for pixel, so earlier results stay comparable", () => {
+    const original = manifest.items.filter((e) => Number(e.id.split("-")[1]) <= 30);
+    expect(original).toHaveLength(60);
+    expect(createHash("sha256").update(original.map((e) => `${e.id}:${e.pixelSha256}`).join("\n")).digest("hex")).toBe(
+      "513c5c56b3fb36203d68c080f4727b7d426e80badeda1c559fa81ee08a5105e7",
+    );
+  });
+
+  it("names each action picture's theme as its variant", () => {
+    for (const i of catalog.filter((c) => c.actionTheme !== null)) expect(manifest.items.find((e) => e.id === i.id)?.variant, i.id).toBe(i.actionTheme);
   });
 
   it("states the provenance and names files by format", () => {

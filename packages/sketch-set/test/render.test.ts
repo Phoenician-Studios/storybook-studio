@@ -16,8 +16,8 @@ const byId = (id: string): CatalogItem => {
 
 // One of each kind of path through the generator: a clean screen drawing, a
 // heavy-colour one, a near-empty one, a paper photo with a steep angle, one
-// with a hard shadow and one on lined paper.
-const sample = ["screen-01", "screen-09", "screen-30", "paper-03", "paper-15", "paper-20"];
+// with a hard shadow and one on lined paper, and an action theme in each medium.
+const sample = ["screen-01", "screen-09", "screen-30", "paper-03", "paper-15", "paper-20", "screen-36", "paper-33"];
 
 describe("rendering", () => {
   it("is deterministic: the same item gives the same pixels and the same file, matching manifest.json", { timeout: 120_000 }, () => {

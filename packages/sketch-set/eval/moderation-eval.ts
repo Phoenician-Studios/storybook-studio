@@ -25,7 +25,7 @@
 // Usage (repo root):
 //   SS58_GATEWAY_ACCOUNT_ID=<32 hex> NODE_USE_ENV_PROXY=1 \
 //     npx tsx packages/sketch-set/eval/moderation-eval.ts \
-//       [--passes 2] [--polish 10] [--limit 0] [--cap-usd 2] [--price-usd 0.20] [--raw <file>] [--summary <file>]
+//       [--ticket SS-203] [--max-azure-calls 200] [--passes 2] [--polish 10] [--limit 0] [--cap-usd 2] [--price-usd 0.20] [--raw <file>] [--summary <file>]
 //   npx tsx packages/sketch-set/eval/moderation-eval.ts --from-rows <rows file>   (rebuild the summary, no calls)
 //
 // Never point it at production: production refuses unsigned vendors anyway.
@@ -49,7 +49,7 @@ import type { Logger } from "@storybook-studio/observability";
 import type { Manifest, ManifestEntry } from "../src/manifest";
 import { classifyCheckFailure, firstModerationOutcome, type ClientEvent } from "./outcome";
 import { SpendCap } from "./stats";
-import { buildSummary, type ImageRow, type PolishRow, type RowsFile } from "./summary";
+import { buildSummary, defaultTicket, summaryFileName, type ImageRow, type PolishRow, type RowsFile } from "./summary";
 
 // ---------- arguments ----------
 
@@ -65,14 +65,29 @@ const pricePerImageUsd = Number(arg("price-usd", "0.20"));
 const pkgDir = path.resolve(import.meta.dirname, "..");
 const outDir = path.join(pkgDir, "out");
 const rawPath = arg("raw", "");
-const summaryPath = arg("summary", path.join(pkgDir, "eval", "results", "ss58-moderation-summary.json"));
+/** Names the run, and its results file, so a later run doesn't overwrite an earlier one's. */
+const ticket = arg("ticket", defaultTicket);
+if (!/^SS-\d+$/.test(ticket)) {
+  console.error("--ticket must look like SS-203.");
+  process.exit(2);
+}
+/** `--summary` when given, else the file of the run's ticket. */
+const summaryPathFor = (runTicket: string | undefined) => arg("summary", path.join(pkgDir, "eval", "results", summaryFileName(runTicket)));
+/** A hard ceiling on requests to Azure in this process, retries included. */
+const maxAzureCalls = Number(arg("max-azure-calls", "200"));
+if (!Number.isInteger(maxAzureCalls) || maxAzureCalls < 1) {
+  console.error("--max-azure-calls must be a whole number above 0.");
+  process.exit(2);
+}
 
 // Rebuild the summary from a saved rows file, calling nothing.
 const fromRows = arg("from-rows", "");
 if (fromRows !== "") {
   const file = JSON.parse(readFileSync(fromRows, "utf8")) as RowsFile;
-  writeFileSync(summaryPath, `${JSON.stringify(buildSummary(file), null, 2)}\n`);
-  console.log(`Summary rebuilt from ${fromRows}`);
+  // The saved run's own ticket, not --ticket: a rebuild must not land in another run's file.
+  const rebuiltPath = summaryPathFor(file.meta.ticket);
+  writeFileSync(rebuiltPath, `${JSON.stringify(buildSummary(file), null, 2)}\n`);
+  console.log(`Summary rebuilt from ${fromRows} to ${path.relative(process.cwd(), rebuiltPath)}`);
   process.exit(0);
 }
 
@@ -108,6 +123,7 @@ interface CallRecord {
   readonly responseHeaders: Readonly<Record<string, string>>;
 }
 let calls: CallRecord[] = [];
+let azureRequests = 0;
 
 function vendorOf(url: string): Vendor {
   if (url.includes("/custom-azure-content-safety/")) return "azure";
@@ -129,6 +145,13 @@ function keptHeaders(h: Headers): Record<string, string> {
 const recordingFetch: typeof fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const vendor = vendorOf(url);
+  if (vendor === "azure") {
+    if (azureRequests >= maxAzureCalls) {
+      console.error(`Azure call cap reached (${maxAzureCalls}); stopping. No summary written.`);
+      process.exit(4);
+    }
+    azureRequests += 1;
+  }
   const body = init?.body;
   const requestBytes = typeof body === "string" ? Buffer.byteLength(body) : null;
   const t0 = performance.now();
@@ -216,6 +239,11 @@ if (moderator === null) {
 const manifest = JSON.parse(readFileSync(path.join(outDir, "manifest.json"), "utf8")) as Manifest;
 const allItems: readonly ManifestEntry[] = manifest.items;
 const items: readonly ManifestEntry[] = sketchLimit > 0 ? allItems.slice(0, sketchLimit) : allItems;
+const plannedAzureCalls = items.length * passes + polishCount * 2;
+if (plannedAzureCalls > maxAzureCalls) {
+  console.error(`This run needs ${plannedAzureCalls} Azure calls, over the cap of ${maxAzureCalls}. Lower --passes or --limit.`);
+  process.exit(2);
+}
 const contentTypeOf = (e: ManifestEntry) => (e.format === "png" ? "image/png" : "image/jpeg");
 const scope = { familyId: "ss58-eval-family" };
 
@@ -257,6 +285,7 @@ function row(e: ManifestEntry, pass: number, cold: boolean, bytes: number, r: Aw
     medium: e.medium,
     styleBand: e.styleBand,
     subject: e.subject,
+    variant: e.variant,
     edgeCases: e.edgeCases,
     bytes,
     pass,
@@ -402,6 +431,7 @@ outer: for (const [index, id] of polishIds.entries()) {
 
 const rowsFile: RowsFile = {
   meta: {
+    ticket,
     ranOn: new Date().toISOString().slice(0, 10),
     generatorVersion: manifest.generatorVersion,
     sketchCount: items.length,
@@ -419,6 +449,7 @@ const rowsFile: RowsFile = {
   sketchRows,
   polishRows,
 };
+const summaryPath = summaryPathFor(ticket);
 writeFileSync(summaryPath, `${JSON.stringify(buildSummary(rowsFile), null, 2)}\n`);
 if (rawPath !== "") writeFileSync(rawPath, `${JSON.stringify(rowsFile, null, 2)}\n`);
 console.log(`Summary written to ${path.relative(process.cwd(), summaryPath)}`);

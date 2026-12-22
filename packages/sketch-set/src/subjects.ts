@@ -14,7 +14,7 @@ function colour(name: ColourName): Rgb {
   return P[name];
 }
 
-function anyColour(pen: Pen, not: readonly ColourName[] = []): Rgb {
+export function anyColour(pen: Pen, not: readonly ColourName[] = []): Rgb {
   return colour(pen.rng.pick(funColours.filter((c) => !not.includes(c))));
 }
 
@@ -26,24 +26,24 @@ export function inkFor(pen: Pen, fillColour?: Rgb): Rgb {
 }
 
 /** Jitter a proportion the way children get sizes "wrong". */
-function vary(pen: Pen, v: number): number {
+export function vary(pen: Pen, v: number): number {
   return v * (1 + pen.rng.range(-1, 1) * pen.style.proportion);
 }
 
-function dot(pen: Pen, x: number, y: number, r: number, c: Rgb): void {
+export function dot(pen: Pen, x: number, y: number, r: number, c: Rgb): void {
   pen.fill(ellipse(x, y, r, r * pen.rng.range(0.8, 1.2), 2), c, { method: "flat", brush: pen.kit.fine }, true);
 }
 
-function shape(pen: Pen, poly: Path, fillColour: Rgb | null, ink?: Rgb): void {
+export function shape(pen: Pen, poly: Path, fillColour: Rgb | null, ink?: Rgb): void {
   if (fillColour) pen.fill(poly, fillColour);
   pen.outline(poly, ink ?? inkFor(pen, fillColour ?? undefined));
 }
 
-function shadeSide(pen: Pen): "left" | "right" {
+export function shadeSide(pen: Pen): "left" | "right" {
   return pen.rng.chance(0.5) ? "left" : "right";
 }
 
-function face(pen: Pen, cx: number, cy: number, r: number): void {
+export function face(pen: Pen, cx: number, cy: number, r: number): void {
   const eyeDx = r * vary(pen, 0.38);
   const eyeY = cy - r * 0.15;
   const eyeR = Math.max(2, r * 0.09);
