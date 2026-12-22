@@ -1,7 +1,7 @@
 import type { PageResource } from "@storybook-studio/policy";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { z } from "zod";
-import { aiUseLog, aiVersion, asset, magicPolishRequest, magicPolishStyles, moderationCategories, moderationFlag, page } from "../schema";
+import { aiUseLog, aiVersion, asset, assetModerationNotes, magicPolishRequest, magicPolishStyles, moderationCategories, moderationFlag, page } from "../schema";
 import { aiLevelOnPage, type AiLevelForPage } from "./aiAccess";
 import { takeAiQuota, type AiQuotaResult } from "./aiQuota";
 import { authorize } from "./authorize";
@@ -411,6 +411,7 @@ const saveSchema = z
         contentType: z.enum(uploadContentTypes),
       })
       .strict(),
+    moderationNote: z.enum(assetModerationNotes).optional(),
   })
   .strict();
 
@@ -434,12 +435,14 @@ export async function saveMagicPolishVersion(
     readonly runId: string;
     readonly provenance: { readonly feature: "magic_polish"; readonly provider: string; readonly model: string; readonly generatedAt: Date };
     readonly image: { readonly bytes: ArrayBuffer; readonly contentType: (typeof uploadContentTypes)[number] };
+    /** What the AI client's check of the image noted for the parent (SS-205). The stored file's own check never clears it. */
+    readonly moderationNote?: (typeof assetModerationNotes)[number];
   },
   now: Date = new Date(),
 ): Promise<{ readonly versionId: string; readonly assetId: string }> {
   const parsed = saveSchema.safeParse(input);
   if (!parsed.success) invalid(String(parsed.error.issues[0]?.path.join(".") ?? "input"));
-  const { requestId, runId, provenance, image } = parsed.data;
+  const { requestId, runId, provenance, image, moderationNote } = parsed.data;
   const { row } = await authorizedRequest(ctx, requestId);
   if (row.status !== "running" || row.runId !== runId || row.versionsSaved >= magicPolishVersionsPerRequest) invalid("requestId");
   const original = await currentOriginal(ctx, row.pageId, row.familyId);
@@ -475,7 +478,7 @@ export async function saveMagicPolishVersion(
     const [, versions] = await ctx.db.batch([
       ctx.db.insert(asset).select(sql`
         SELECT ${assetId}, ${row.familyId}, ${row.bookId}, 'drawing', 'ready', ${r2Key}, ${image.contentType}, ${image.bytes.byteLength},
-          ${row.requestedByParentUserId}, ${row.requestedByChildProfileId}, NULL, ${now.getTime()}, 'held', NULL
+          ${row.requestedByParentUserId}, ${row.requestedByChildProfileId}, NULL, ${now.getTime()}, 'held', NULL, ${moderationNote ?? null}
         WHERE ${stillOpen}`),
       ctx.db.insert(aiVersion).select(sql`
         SELECT ${versionId}, ${row.familyId}, ${row.bookId}, ${row.pageId}, 'drawing', ${assetId}, ${row.sourceAssetId},

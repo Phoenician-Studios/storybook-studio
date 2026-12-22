@@ -122,6 +122,14 @@ export const moderationCategories = [
   "grooming",
 ] as const;
 
+/**
+ * What a picture that passed image moderation is noted for (SS-205), so the
+ * parent is shown it before approving the book. `fantasy_violence`: the
+ * vendor's lowest Violence level and nothing else. A fixed code for the
+ * category and severity, never anything about the picture or the child.
+ */
+export const assetModerationNotes = ["fantasy_violence"] as const;
+
 export const moderationStatuses = ["open", "resolved", "dismissed"] as const;
 
 /**

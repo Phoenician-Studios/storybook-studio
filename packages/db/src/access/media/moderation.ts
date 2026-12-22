@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
-import { aiVersion, asset, assetModerationStatuses, cover, moderationCategories, moderationFlag, page } from "../../schema";
+import { aiVersion, asset, assetModerationNotes, assetModerationStatuses, cover, moderationCategories, moderationFlag, page } from "../../schema";
 import { authorize } from "../authorize";
 import type { AccessContext } from "../context";
 import { InvalidInputError } from "../errors";
@@ -96,7 +96,7 @@ export interface AssetImageModerator {
     image: { readonly bytes: Uint8Array; readonly contentType: string },
     scope: { readonly familyId: string },
   ): Promise<
-    | { readonly outcome: "passed" }
+    | { readonly outcome: "passed"; readonly note?: string }
     | { readonly outcome: "flagged"; readonly category: string; readonly severity?: string }
     | { readonly outcome: "unavailable"; readonly reason: string }
   >;
@@ -116,6 +116,10 @@ function isCategory(value: string): value is ModerationCategory {
   return (moderationCategories as readonly string[]).includes(value);
 }
 
+function isNote(value: string): value is (typeof assetModerationNotes)[number] {
+  return (assetModerationNotes as readonly string[]).includes(value);
+}
+
 /**
  * Check one stored image (`asset.moderate`: whoever stored it, or the
  * family's parent; VPC). Only a book's ready image that is `unchecked` or
@@ -124,7 +128,9 @@ function isCategory(value: string): value is ModerationCategory {
  * aren't checked here: a placed character is part of the page drawing, which
  * is.
  *
- * - `passed`: marked `passed`.
+ * - `passed`: marked `passed`, with what moderation noted for the parent, if
+ *   anything (`moderation_note`, SS-205). A note already there stays. The
+ *   parent is shown noted pictures before they approve (notedPictures.ts).
  * - `flagged`: marked `blocked` and an open `moderation_flag` (source
  *   `image_moderation`, the category, the asset and its page) in the same
  *   batch, for the staff review queue. The open flag holds the book's
@@ -206,9 +212,12 @@ export async function moderateStoredAsset(
   if (result.outcome === "unavailable" && (result.reason === "image_too_large" || result.reason === "unsupported_image")) return toAPerson();
 
   if (result.outcome === "passed") {
+    const note = result.note ?? null;
+    // A note this app doesn't know can't be explained to the parent, so a person looks instead.
+    if (note !== null && !isNote(note)) return toAPerson();
     const updated = await ctx.db
       .update(asset)
-      .set({ moderationStatus: "passed", moderatedAt: now })
+      .set({ moderationStatus: "passed", moderatedAt: now, ...(note === null ? {} : { moderationNote: note }) })
       .where(and(eq(asset.id, assetId), undecided))
       .returning({ status: asset.moderationStatus });
     return { status: updated[0]?.status ?? (await currentStatus(ctx, assetId)) };

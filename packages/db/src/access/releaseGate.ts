@@ -10,6 +10,7 @@ import { InvalidInputError } from "./errors";
 import { loadBookResource } from "./loaders";
 import type { MediaBucket } from "./media/context";
 import { hiddenPictureInBook, type ReleasePictureOptions } from "./media/moderation";
+import { loadNotedPictures } from "./notedPictures";
 import { parentKeepRefusal } from "./reviewRules";
 import {
   authorizeFlagging,
@@ -254,6 +255,17 @@ export class BookChangedError extends Error {
 }
 
 /**
+ * Thrown when the book shows a picture moderation noted for the parent
+ * (SS-205) that the approval doesn't say they were shown. Show it, ask again.
+ */
+export class NotedPicturesNotSeenError extends Error {
+  override readonly name = "NotedPicturesNotSeenError";
+  constructor() {
+    super("Book has noted pictures the parent wasn't shown");
+  }
+}
+
+/**
  * Send a book for a grown-up's approval (SS-96, `book.submitForReview`):
  * `draft` to `review`. The child (as a contributor) or the family's parent
  * sends it; only `approveBook` takes it on to `approved`. Sending a book
@@ -276,7 +288,8 @@ export async function submitBookForReview(ctx: AccessContext, bookId: string): P
  * `review` becomes `approved` only here, and only when
  *
  * - its words pass the release check (re-scanned; nothing holds it),
- * - its print checks (SS-95) for `product` have no blocking issue, and
+ * - its print checks (SS-95) for `product` have no blocking issue,
+ * - the parent was shown every picture moderation noted for them (SS-205), and
  * - nothing in it changed while the gate checked it: the write re-checks the
  *   content revision it started from (bumped by triggers on every change to
  *   what the book prints), and in SQL that no flag that holds it appeared.
@@ -294,6 +307,12 @@ export interface ApproveBookOptions extends ReleasePictureOptions {
    * the approval: the print checks run on the book as printed with it.
    */
   readonly originalArt?: boolean;
+  /**
+   * The noted pictures (SS-205, `listNotedPictures`) the approval screen
+   * showed the parent, by asset ID. Any other one the book shows refuses the
+   * approval, so leaving this out never skips the notice.
+   */
+  readonly seenNotedPictures?: readonly string[];
 }
 
 export async function approveBook(
@@ -315,6 +334,11 @@ export async function approveBook(
   const originalArt = options.originalArt === true;
   const preflight = await getBookPreflight(ctx, bucket, bookId, product, { originalArt });
   if (!preflight.result.approvable) throw new BookNotPrintReadyError(preflight.result);
+  // SS-205. A picture noted after this read moves the content revision on
+  // (0038's trigger), so the write below misses.
+  const seen = new Set(options.seenNotedPictures);
+  const noted = await loadNotedPictures(ctx.db, bookId, { originalArt });
+  if (noted.some((picture) => !seen.has(picture.assetId))) throw new NotedPicturesNotSeenError();
 
   const actor = ctx.actor;
   if (actor.kind !== "parent") throw new Error("authorize() let a non-parent approve");

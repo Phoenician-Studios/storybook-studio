@@ -16,12 +16,14 @@ import { notFound, redirect } from "next/navigation";
 import { ApprovalPanel, approveErrors, sendErrors, type BookStatus } from "@/components/preview/ApprovalPanel";
 import { BookPdfPanel, pdfErrors } from "@/components/preview/BookPdfPanel";
 import { GrownUpPinGate } from "@/components/grownUp/GrownUpPinGate";
+import { NotedPictures } from "@/components/preview/NotedPictures";
 import { keepErrors, PersonalInfoNotices } from "@/components/preview/PersonalInfoNotices";
 import { PreflightChecks } from "@/components/preview/PreflightChecks";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { bookPreviewPathFor } from "@/lib/grownUp/paths";
 import { imageModerationDemoOn, releasePictureOptions } from "@/lib/moderation/server";
+import { loadNotedPicturesView, type NotedPictureView } from "@/lib/preview/notedPicturesView";
 import { originalArtChoice } from "@/lib/preview/originalArtChoice";
 import { AiDemoNotice } from "@/components/ai/AiDemoNotice";
 import { Card } from "@/components/ui/Card";
@@ -54,6 +56,10 @@ export const dynamic = "force-dynamic";
 // pages print an AI version: `?art=1` runs the print checks with it and the
 // approval stores it; `?art=0` leaves it out. Without either, the choice
 // stored at the last approval. "Keep it" and the PIN carry the choice back.
+//
+// Above the approval, the pictures the safety check noted for the parent
+// (SS-205, docs/image-moderation.md): action or fantasy violence. The approval
+// form names the ones shown here, and `approveBook` refuses any other.
 //
 // Under the approval, once the book is approved: "Download a PDF" (SS-104,
 // `getBookPdf`, `book.downloadPdf`), the parent's screen copy of the book.
@@ -101,25 +107,31 @@ export default async function BookPreviewPage({
   const explicitTrim = isTrimId(query.trim) ? query.trim : undefined;
   const trim = explicitTrim ?? defaultTrim;
   // Only a book waiting for approval can change its choice; otherwise the checks show the book as approved.
-  const originalArt = status === "review" ? originalArtChoice(query.art, storedOriginalArt) : storedOriginalArt;
-  // "Keep it" carries that choice back, so resolving a notice doesn't change what will be approved.
-  const artBack = status === "review" ? (originalArt ? "1" : "0") : undefined;
+  const artChoice = () => (status === "review" ? originalArtChoice(query.art, storedOriginalArt) : storedOriginalArt);
+  let originalArt = artChoice();
 
   let check: ReleaseCheck | null = null;
   let preflight: BookPreflightView | null = null;
   // SS-107: one picture rule for the release check and the PDF panel (code-review, PR #87).
   let pictureOptions: ReleasePictureOptions = {};
+  let notedPictures: readonly NotedPictureView[] = [];
   if (pin.unlocked && parent.grownUpPinVerified) {
     try {
       pictureOptions = await releasePictureOptions(ctx, parent.familyId, bookId);
+      // Checking the pictures can send an approved book back to review (one is hidden, or noted for the parent, SS-205).
+      ({ status, originalArtSpread: storedOriginalArt } = await getBook(ctx, bookId));
+      originalArt = artChoice();
       check = await checkBookForRelease(ctx, bookId, "book.approve", pictureOptions);
       preflight = await getBookPreflight(ctx, media.bucket, bookId, trim, { originalArt });
+      notedPictures = await loadNotedPicturesView(ctx, media, bookId, originalArt);
     } catch (error) {
       // The gate closed in between: ask for the PIN again.
       if (!(error instanceof AccessDeniedError)) throw error;
       if (error.reason !== "grown_up_pin_required") notFound();
     }
   }
+  // "Keep it" carries the choice back, so resolving a notice doesn't change what will be approved.
+  const artBack = status === "review" ? (originalArt ? "1" : "0") : undefined;
   // The parent's PDF (SS-104): only for an approved or printed book, with the PIN open.
   let pdf: BookPdfState | null = null;
   if (check !== null && (status === "approved" || status === "printed")) {
@@ -196,6 +208,8 @@ export default async function BookPreviewPage({
         </Card>
       )}
 
+      {check !== null ? <NotedPictures pictures={notedPictures} /> : null}
+
       {check !== null && preflight !== null ? (
         <ApprovalPanel
           bookId={bookId}
@@ -206,6 +220,7 @@ export default async function BookPreviewPage({
           printedPages={preflight.result.printedPages}
           originalArt={originalArt}
           originalArtPages={preflight.originalArtPages}
+          shownNotedPictures={notedPictures.flatMap((p) => (p.imageUrl === null ? [] : [p.assetId]))}
           error={approvalMessage}
         />
       ) : null}

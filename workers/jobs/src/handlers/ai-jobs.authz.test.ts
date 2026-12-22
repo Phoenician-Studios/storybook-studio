@@ -320,6 +320,24 @@ describe("ai-jobs handler: Magic Polish (SS-83)", () => {
     expect(await requestOf(f.requestId)).toMatchObject({ status: "failed" });
   });
 
+  it("stores Violence 2 as passed with its note, kept when the stored file's check is retried or finds nothing (SS-205)", async () => {
+    const violence = (severity: number) =>
+      Response.json({ categoriesAnalysis: ["Hate", "SelfHarm", "Sexual", "Violence"].map((category) => ({ category, severity: category === "Violence" ? severity : 0 })) });
+    const f = await familyWithRequest();
+    // The three outputs are noted before release; the first check of each stored file fails.
+    const first = fakeGateway({ azure: (k) => (k <= 3 ? violence(2) : new Response("busy", { status: 503 })) });
+    await expect(createAiJobHandler({ fetch: first.fetch, flags: async () => flags })(message(f.requestId), jobCtx(env()))).rejects.toBeInstanceOf(MagicPolishRetryError);
+    const notes = () => rows<{ s: string; note: string | null }>("SELECT a.moderation_status AS s, a.moderation_note AS note FROM ai_version v JOIN asset a ON a.id = v.asset_id WHERE v.page_id = ?", f.page);
+    expect(await notes()).toEqual(Array.from({ length: 3 }, () => ({ s: "held", note: "fantasy_violence" })));
+
+    // The retry only checks the stored files again: even a 0 keeps what the parent must be told.
+    const retry = fakeGateway({ azure: (k) => violence(k === 1 ? 0 : 2) });
+    await createAiJobHandler({ fetch: retry.fetch, flags: async () => flags })(message(f.requestId), jobCtx(env(), 2));
+    expect(retry.calls.map((c) => c.provider)).toEqual(["azure", "azure", "azure"]);
+    expect(await notes()).toEqual(Array.from({ length: 3 }, () => ({ s: "passed", note: "fantasy_violence" })));
+    expect(await rows("SELECT id FROM moderation_flag WHERE page_id = ?", f.page)).toHaveLength(0);
+  });
+
   it("stores the model's JPEG as it is, and only bytes the vendor checked are ever passed (SS-202)", async () => {
     const f = await familyWithRequest();
     // Three different images, so each stored file can be matched to its own checks.

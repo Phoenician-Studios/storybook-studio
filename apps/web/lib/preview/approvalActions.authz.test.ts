@@ -37,7 +37,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { AccessDeniedError, BookChangedError, BookNeedsReviewError, BookNotPrintReadyError, InvalidInputError } = await import("@storybook-studio/db/access");
+const { AccessDeniedError, BookChangedError, BookNeedsReviewError, BookNotPrintReadyError, InvalidInputError, NotedPicturesNotSeenError } = await import("@storybook-studio/db/access");
 const { approveBookAction, sendForApprovalAction } = await import("./approvalActions");
 
 const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } as const;
@@ -113,7 +113,7 @@ describe("approveBookAction", () => {
     await expect(approveBookAction(form({ ...approval, familyId: "fam-z", parentUserId: "parent-z" }))).rejects.toEqual(
       new Redirected("/books/book-a/preview?trim=hardcover_8_5x8_5&art=0&approved=1"),
     );
-    expect(approveBook).toHaveBeenCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5", { originalArt: false });
+    expect(approveBook).toHaveBeenCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5", { originalArt: false, seenNotedPictures: [] });
     // SS-107: the picture rule comes from the session parent's family, never the form.
     expect(releasePictureOptions).toHaveBeenCalledWith({ db, actor: parentAPin }, parentAPin.familyId, "book-a");
   });
@@ -124,14 +124,23 @@ describe("approveBookAction", () => {
     await expect(approveBookAction(form({ ...approval, originalArt: "yes" }))).rejects.toEqual(
       new Redirected("/books/book-a/preview?trim=hardcover_8_5x8_5&art=1&approved=1"),
     );
-    expect(approveBook).toHaveBeenLastCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5", { picturesMustPass: true, originalArt: true });
+    expect(approveBook).toHaveBeenLastCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5", { picturesMustPass: true, originalArt: true, seenNotedPictures: [] });
 
     // Anything else is no.
     approveBook.mockRejectedValueOnce(new BookNotPrintReadyError({ issues: [], passed: [], printedPages: 24, approvable: false }));
     await expect(approveBookAction(form({ ...approval, originalArt: "true" }))).rejects.toEqual(
       new Redirected("/books/book-a/preview?trim=hardcover_8_5x8_5&art=0&approveError=print_checks"),
     );
-    expect(approveBook).toHaveBeenLastCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5", { originalArt: false });
+    expect(approveBook).toHaveBeenLastCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5", { originalArt: false, seenNotedPictures: [] });
+  });
+
+  it("passes on the noted pictures the page showed (SS-205), and asks again when the book has another", async () => {
+    currentParent.mockResolvedValue(parentAPin);
+    const data = form(approval);
+    for (const id of ["asset-1", "asset-2", "../evil"]) data.append("notedPicture", id);
+    approveBook.mockRejectedValueOnce(new NotedPicturesNotSeenError());
+    await expect(approveBookAction(data)).rejects.toEqual(new Redirected("/books/book-a/preview?trim=hardcover_8_5x8_5&art=0&approveError=pictures"));
+    expect(approveBook).toHaveBeenLastCalledWith({ db, actor: parentAPin }, media.bucket, "book-a", "hardcover_8_5x8_5", { originalArt: false, seenNotedPictures: ["asset-1", "asset-2"] });
   });
 
   it("refuses without the 'looked through all the pages' box, or without a valid format, before the data layer", async () => {

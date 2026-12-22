@@ -107,7 +107,7 @@ export async function createCharacterUpload(
       .select(
         sql`SELECT ${assetId}, ${familyId}, NULL, 'drawing', 'pending', ${r2Key}, ${characterContentType}, ${input.byteSize},
           ${creator.createdByParentUserId ?? null}, ${creator.createdByChildProfileId ?? null}, NULL, ${now.getTime()},
-          'unchecked', NULL
+          'unchecked', NULL, NULL
           WHERE ${underLimit}`,
       )
       .returning({ id: asset.id }),

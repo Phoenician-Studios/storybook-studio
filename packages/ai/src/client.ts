@@ -15,6 +15,7 @@ import type {
 } from "./hooks";
 import { aiOutputLabel, type AiOutputLabel, type AiProvenance } from "./labels";
 import { safeTextFallback } from "./moderation/fallbacks";
+import type { ImageModerationNote } from "./moderation/image/categories";
 import { isDemoProvider, isProviderAllowed, vendorTerms, type AiProviderId, type VendorTerms } from "./providers";
 import { withinRateLimits } from "./rateLimits";
 import { isRealTimeSynthesisPath, readAloudSsml } from "./readAloud/azure";
@@ -118,6 +119,8 @@ export type LabeledAiOutput =
       readonly content: AiOutputContent;
       readonly label: AiOutputLabel;
       readonly provenance: AiProvenance;
+      /** Moderation passed this image with a note for the parent (SS-205). Store it with the image. */
+      readonly imageNote?: ImageModerationNote;
     }
   /**
    * Moderation dropped the model's text and this fixed, safe fallback takes
@@ -304,6 +307,7 @@ export function createAiClient(deps: AiClientDeps): AiClient {
         content,
         label: aiOutputLabel(feature),
         provenance: { feature, provider: providerId, model, generatedAt: at.toISOString() },
+        ...(verdict.decision === "allow" && verdict.imageNote !== undefined ? { imageNote: verdict.imageNote } : {}),
       };
     },
   };

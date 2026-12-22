@@ -18,7 +18,8 @@ import type { ImageClassifier } from "./classifier";
 //      that can't be evaluated) is `unavailable`: moderation is switched off;
 //   3. the image must be a PNG, JPEG or WebP whose bytes match its type, at
 //      most 4 MB: else `unavailable`, never passed;
-//   4. the vendor's verdict: `passed` or `flagged`. A call that fails is
+//   4. the vendor's verdict (decision.ts): `passed`, perhaps with a note for
+//      the parent (SS-205), or `flagged`. A call that fails is
 //      `unavailable`.
 //
 // It is a safety check, not an AI helper, so the child's AI level doesn't
@@ -115,6 +116,10 @@ export function createImageModerator(deps: ImageModeratorDeps): ImageModerator {
       if (verdict.flagged) {
         log.log("warn", "image_moderation.flagged", { category: verdict.category, severity: verdict.severity });
         return { outcome: "flagged", category: verdict.category, severity: verdict.severity };
+      }
+      if (verdict.note !== undefined) {
+        log.log("info", "image_moderation.noted", { note: verdict.note });
+        return { outcome: "passed", note: verdict.note };
       }
       return { outcome: "passed" };
     },

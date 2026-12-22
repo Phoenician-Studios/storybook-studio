@@ -3,7 +3,7 @@ import type { AiGatewayConfig } from "../../config";
 import { buildGatewayRequest, isSafeProviderPath } from "../../gateway";
 import { isProviderAllowed, vendorTerms, type AiProviderId, type VendorTerms } from "../../providers";
 import { azureContentSafetyPath, azureContentSafetyQuery, buildAzureImageBody, readAzureImageVerdict } from "./azure";
-import { imageModerationCategories, type ImageClassifierVerdict, type ImageToModerate } from "./categories";
+import { imageModerationCategories, imageModerationNotes, type ImageClassifierVerdict, type ImageToModerate } from "./categories";
 import { moderationSeverities } from "../categories";
 
 // The image classifier behind AI Gateway (SS-107). Built only for a provider
@@ -47,7 +47,7 @@ export const defaultImageModerationProvider: AiProviderId = "azure-content-safet
 function isVerdict(value: unknown): value is ImageClassifierVerdict {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
-  if (v.flagged === false) return true;
+  if (v.flagged === false) return v.note === undefined || (imageModerationNotes as readonly unknown[]).includes(v.note);
   return (
     v.flagged === true &&
     (imageModerationCategories as readonly unknown[]).includes(v.category) &&

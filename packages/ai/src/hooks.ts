@@ -1,5 +1,6 @@
 import type { AiFeature, AiLevel } from "./features";
 import type { ModerationSeverity, TextModerationCategory } from "./moderation/categories";
+import type { ImageModerationNote } from "./moderation/image/categories";
 import type { AiProviderId } from "./providers";
 
 // The plug points the client calls on every request. SS-82 supplies the real
@@ -57,7 +58,8 @@ export type AiOutputContent =
   | { readonly kind: "audio"; readonly bytes: Uint8Array; readonly contentType: string };
 
 export type ModerationVerdict =
-  | { readonly decision: "allow" }
+  /** `imageNote`: an image that passed with a note for the parent (SS-205). */
+  | { readonly decision: "allow"; readonly imageNote?: ImageModerationNote }
   /**
    * The output broke the content policy. The client drops it, records the
    * flag for the admin review queue (SS-110) and, for text, returns the safe

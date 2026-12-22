@@ -8,6 +8,7 @@ import {
   BookNeedsReviewError,
   BookNotPrintReadyError,
   InvalidInputError,
+  NotedPicturesNotSeenError,
   submitBookForReview,
 } from "@storybook-studio/db/access";
 import { redirect } from "next/navigation";
@@ -25,7 +26,8 @@ import { releasePictureOptions } from "@/lib/moderation/server";
 // - "Approve for print": the parent, with the grown-up PIN open on this
 //   session, approves a book in review for the format they checked, after
 //   ticking "I've looked through all the pages", with or without the
-//   "Original art" spread (SS-131) the print checks showed.
+//   "Original art" spread (SS-131) the print checks showed, and having been
+//   shown the pictures moderation noted for them (SS-205).
 //
 // The actor always comes from the verified session, never from the form. The
 // data-access functions check the policy (own family, VPC, the grown-up PIN),
@@ -80,7 +82,7 @@ export async function sendForApprovalAction(formData: FormData): Promise<void> {
   redirect(outcome === "sent" ? withQueryParam(back, "sent", "1") : withQueryParam(back, "sendError", outcome));
 }
 
-export type ApproveActionOutcome = "approved" | "pin" | "not_looked" | "status" | "words" | "print_checks" | "changed" | "failed" | "signed_out" | "not_found";
+export type ApproveActionOutcome = "approved" | "pin" | "not_looked" | "status" | "words" | "print_checks" | "pictures" | "changed" | "failed" | "signed_out" | "not_found";
 
 async function approve(bookId: string, formData: FormData): Promise<ApproveActionOutcome> {
   const parent = await currentParent();
@@ -91,16 +93,19 @@ async function approve(bookId: string, formData: FormData): Promise<ApproveActio
   if (!isTrimId(trim)) return "failed";
   if (field(formData, "looked") !== "yes") return "not_looked";
   const originalArt = field(formData, "originalArt") === "yes";
+  // The noted pictures (SS-205) the page showed. The data layer refuses if the book has any other.
+  const seenNotedPictures = formData.getAll("notedPicture").filter((v): v is string => opaqueId.safeParse(v).success);
   const { db, media } = await getBindings();
   try {
     const access = { db, actor: parent };
-    await approveBook(access, media.bucket, bookId, trim, { ...(await releasePictureOptions(access, parent.familyId, bookId)), originalArt });
+    await approveBook(access, media.bucket, bookId, trim, { ...(await releasePictureOptions(access, parent.familyId, bookId)), originalArt, seenNotedPictures });
     serverLog.log("info", "approval.approved", { product: trim, originalArt });
     return "approved";
   } catch (error) {
     if (error instanceof InvalidInputError) return "status";
     if (error instanceof BookNeedsReviewError) return "words";
     if (error instanceof BookNotPrintReadyError) return "print_checks";
+    if (error instanceof NotedPicturesNotSeenError) return "pictures";
     if (error instanceof BookChangedError) return "changed";
     if (error instanceof AccessDeniedError) {
       serverLog.log("warn", "approval.approve_denied", { error: errorName(error), reason: error.reason });

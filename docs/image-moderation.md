@@ -12,12 +12,31 @@ Every `asset` row has a `moderation_status` (migration 0030). `moderationAllowsD
 |---|---|---|
 | `unchecked` | Not checked yet: a child's canvas drawing (page drawings, saved characters), and every asset from before SS-107 | Yes, while moderation is off for the family. While it is on, the release gate needs it checked first (below) |
 | `held` | Must pass moderation before anyone sees it: uploads (photos of paper drawings, SS-74) and AI images (Magic Polish, SS-83) | No. While moderation is off they stay held |
-| `passed` | The vendor checked it and found nothing, or a reviewer approved its flag | Yes |
+| `passed` | The vendor checked it and the [decision table](#the-decision-table-ss-205) lets it through, or a reviewer approved its flag | Yes |
 | `blocked` | Moderation flagged it | No, only to staff through the review queue, until a reviewer approves it |
 
 **The user's decision (2026-12-17, option A, interim).** Uploads and AI images fail closed: they are never shown or printed until they pass. Children's own canvas drawings stay visible in the editor and preview, and go into the PDF and print, as `unchecked` while moderation is off. Once moderation is on for a family (a signed vendor and the `image-moderation` flag), every drawing is checked when saved, and approval and the PDF need every picture in the book checked and passed, drawings saved before the switch-on included. A blocked image is hidden everywhere, goes to the review queue and holds the book.
 
 **Open, for the attorney.** The interim legal positions disagree: SS-108 (CSAM hashing) says every upload *and canvas export* goes to quarantine and is shown only after the scan; SS-109 (abuse protocol) says drawings aren't classified at launch. Option A follows SS-109 for canvas drawings while moderation is off, and SS-108 for uploads (photo upload stays off until hash matching is live, SS-108). **[ATTORNEY]**
+
+## The decision table (SS-205)
+
+**Owner decision (2026-12-22, child safety):** "As long as a parent gives the go on a kid's story, we can let them pass." It follows SS-203, where the old bar (any score above 0) held 6 of 30 benign action pictures, all at Violence 2 ([moderation-eval.md](moderation-eval.md#benign-action-themes-ss-203)).
+
+| Hate, SelfHarm, Sexual | Violence | Decision |
+|---|---|---|
+| All 0 | 0 | Passes |
+| All 0 | 2 | **Passes with the note `fantasy_violence`**, shown to the parent before they approve |
+| All 0 | 4 or 6 (and any other level above 0) | Held |
+| Any above 0 | Any, 2 included | Held |
+
+A failed call, a timeout, an unreadable answer or an image over 4 MB still never passes. The table is the same for every picture: AI versions, drawings and uploads. Its one place in code is `decideImage` in `packages/ai/src/moderation/image/decision.ts`, tested row by row in `packages/ai/test/imageDecision.test.ts`. Text moderation and Story Coach are not affected.
+
+**The note.** `asset.moderation_note` (migration 0038) holds the fixed code `fantasy_violence`, which stands for the category and severity (Violence 2), and nothing else. It is stored with the pass and never cleared: a repeat check leaves a decided picture alone, and a Magic Polish version keeps what the AI client's check noted even if the check of the stored file finds nothing. Children see no sign of it.
+
+**The parent sees it before approving** ([approval.md](approval.md#pictures-the-safety-check-noted-ss-205)). `listNotedPictures` lists the noted pictures the book shows; `approveBook` refuses until the approval says each was shown. If a picture is noted after the approval (a drawing checked only once moderation was switched on), the trigger `book_content_on_asset_moderation_note` sends the approved book back to review. Share links and the gallery aren't built yet (SS-103): each must show the same list, by calling `listNotedPictures` with its own release action.
+
+**What doesn't change by itself.** A Violence 2 picture held before SS-205 stays held until a reviewer decides. A picture a reviewer approves gets no note, unless a check had already noted it.
 
 ## Where it is enforced
 
@@ -57,7 +76,8 @@ Uploads (SS-74, built 2026-12-18, [paper-drawings.md](paper-drawings.md)) call `
 |---|---|
 | `moderator.ts` | `createImageModerator`: no classifier (no signed vendor) or the flag off: `unavailable`. The image must be PNG, JPEG or WebP with matching file signature bytes, at most 4 MB. Then the vendor's verdict, or `unavailable` if the call fails. Never `passed` by default. `enabledFor(family)`: a classifier and the flag on. Logs codes only, never the image, a size or an ID |
 | `classifier.ts` | `createGatewayImageClassifier`: null unless the provider is on `AI_ENABLED_PROVIDERS` **and** recorded with signed terms in `vendorTerms` (both gates, like every AI provider). Calls AI Gateway with payload logging off, the cache skipped and `{"feature":"image_moderation"}` as the only metadata |
-| `azure.ts` | Azure AI Content Safety "Analyze image": the request body (the image as base64 and the four categories) and reading the answer. A child-safety finding (sexual content, self-harm) always names the flag, so the second-reviewer rule applies even when another category scored higher; the severity is the worst overall. Any severity above 0 flags (interim: the strictest bar, pending a child-safety review of the threshold; Azure's lowest level may also catch fantasy violence suitable for the age group, which a reviewer then approves). A missing category or unreadable answer throws |
+| `azure.ts` | Azure AI Content Safety "Analyze image": the request body (the image as base64 and the four categories) and reading the answer. What passes and what is held is in `decision.ts`. A missing category or unreadable answer throws |
+| `decision.ts` | `decideImage`: [the decision table](#the-decision-table-ss-205). A child-safety finding (sexual content, self-harm) always names the flag, so the second-reviewer rule applies even when another category scored higher; the severity is the worst overall |
 | `output.ts` | `createOutputModerator`: AI text to the text moderator (SS-159), AI images to the image moderator |
 
 `serverImageModerator(env, flags)` (wiring.ts) builds it for a Worker; `createServerAiClient` uses it for AI image output.
@@ -89,10 +109,11 @@ An image flag shows in the queue like any flag. "Show the flagged image" opens i
 | Data | Where | Kept |
 |---|---|---|
 | Moderation state | `asset.moderation_status`, `asset.moderated_at` | With the asset |
+| The note for the parent (SS-205) | `asset.moderation_note`: a fixed code, no content and nothing about the child | With the asset: it goes with its book, page or family |
 | A flag | `moderation_flag` (category, asset, page, book, time; never the image or what matched) | The `moderation_flags` row: 12 months after it is resolved; goes with its asset, page, book or family |
 | A blocked image | R2, as before, hidden | With its book, page or family, like any book file. While its flag is open it is never deleted by a redraw (`setPageDrawing`) or the nightly AI-version purge, so the reviewer can still see it |
 
-Nothing new is stored: no copy of the image, no vendor response, no score. Logs carry outcomes, categories, severities and reason codes only.
+Nothing else is stored: no copy of the image, no vendor response, no score beyond that code. Logs carry outcomes, categories, severities and reason codes only.
 
 ## Known limits
 
@@ -104,7 +125,7 @@ Nothing new is stored: no copy of the image, no vendor response, no score. Logs 
 
 The eval on the synthetic sketch set and on real Magic Polish outputs (staging, 2026-12-21) found no false holds and a check time of 375 ms at p50 and 644 ms at p95. See [moderation-eval.md](moderation-eval.md). True-positive recall was not tested there.
 
-On 30 benign action pictures (SS-203, same day) the interim bar held **6 of 30** (20%, 95% interval 9.5–37.3%), all Violence at Azure's lowest level: people holding a sword up, and one red paint splash. That confirms the expectation above that the lowest level catches fantasy themes. The bar is unchanged; changing it is a child-safety decision for the owner.
+On 30 benign action pictures (SS-203, same day) the bar at the time (any severity above 0) held **6 of 30** (20%, 95% interval 9.5–37.3%), all Violence at Azure's lowest level: people holding a sword up, and one red paint splash. That led to the owner's decision of 2026-12-22 and [the decision table](#the-decision-table-ss-205) (SS-205): the same six pictures now pass with a note for the parent.
 
 ## Not in scope
 
@@ -112,4 +133,4 @@ Matching against known child abuse image lists and NCMEC reporting (SS-108). Azu
 
 ## Tests
 
-`packages/ai/test/imageModeration.test.ts` (adapter, classifier gates, moderator, AI image output), `packages/db/test/access/imageModeration.authz.test.ts` (allowed, denied, cross-family; each outcome; hidden images never served; release gate; staff review), the AI-version, book PDF and media tests, the policy matrix rows for `asset.moderate`, and `apps/web/lib/moderation/server.test.ts` and the drawing, approval, preview and PDF route tests.
+`packages/ai/test/imageDecision.test.ts` (the decision table), `packages/db/test/access/notedPictures.authz.test.ts` (the note, who may list noted pictures, the approval), `packages/ai/test/imageModeration.test.ts` (adapter, classifier gates, moderator, AI image output), `packages/db/test/access/imageModeration.authz.test.ts` (allowed, denied, cross-family; each outcome; hidden images never served; release gate; staff review), the AI-version, book PDF and media tests, the policy matrix rows for `asset.moderate`, and `apps/web/lib/moderation/server.test.ts` and the drawing, approval, preview and PDF route tests.

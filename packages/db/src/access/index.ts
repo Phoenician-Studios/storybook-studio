@@ -280,7 +280,7 @@ export {
   type MagicPolishRunStart,
   type MagicPolishStyle,
 } from "./magicPolish";
-export { aiCreditFeatures, aiHelperFeatures, aiUseFeatures, magicPolishStyles, moderationCategories, suggestionStickers, turnTasks } from "../schema/enums";
+export { aiCreditFeatures, aiHelperFeatures, aiUseFeatures, magicPolishStyles, moderationCategories, assetModerationNotes, suggestionStickers, turnTasks } from "../schema/enums";
 export {
   checkDeletionWindow,
   keepDraft,
@@ -334,6 +334,7 @@ export {
   BookChangedError,
   BookNeedsReviewError,
   BookNotPrintReadyError,
+  NotedPicturesNotSeenError,
   submitBookForReview,
   checkBookForRelease,
   releaseKindOf,
@@ -343,6 +344,7 @@ export {
   type ReleaseCheck,
   type ReleaseKind,
 } from "./releaseGate";
+export { listNotedPictures, type NotedPicture, type NotedPictureOptions, type PictureNote } from "./notedPictures";
 export { keepForPrivatePrint, KeepNotAllowedError, type KeepForPrivatePrintInput, type KeepOutcome } from "./keepForPrivatePrint";
 export { moderationFields } from "../schema/enums";
 export {

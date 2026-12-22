@@ -3,6 +3,7 @@ import type { AiClient, LabeledAiOutput } from "../client";
 import { AiOutputBlockedError, AiProviderError, AiRefusedError, AiUseLogError, type AiRefusalReason } from "../errors";
 import type { AiCallContext } from "../hooks";
 import type { AiOutputLabel, AiProvenance } from "../labels";
+import type { ImageModerationNote } from "../moderation/image/categories";
 import type { MagicPolishImageType } from "./image";
 import { defaultMagicPolishAdapter } from "./adapters";
 import type { MagicPolishDrawing, MagicPolishImageProvider } from "./provider";
@@ -21,6 +22,8 @@ export interface PolishedVersion {
   readonly image: { readonly bytes: Uint8Array; readonly contentType: MagicPolishImageType };
   readonly label: AiOutputLabel;
   readonly provenance: AiProvenance;
+  /** What moderation noted for the parent on this image (SS-205). Store it with the version. */
+  readonly imageNote?: ImageModerationNote;
 }
 
 /** One image the model returned: its size as a bucket only (SS-202), never the image or its exact size. */
@@ -92,7 +95,12 @@ export async function polishDrawing(client: AiClient, input: PolishDrawingInput)
     if (result.status === "fulfilled") {
       const out = result.value;
       if (isImage(out)) {
-        versions.push({ image: { bytes: out.content.bytes, contentType: out.content.contentType as MagicPolishImageType }, label: out.label, provenance: out.provenance });
+        versions.push({
+          image: { bytes: out.content.bytes, contentType: out.content.contentType as MagicPolishImageType },
+          label: out.label,
+          provenance: out.provenance,
+          ...(out.imageNote === undefined ? {} : { imageNote: out.imageNote }),
+        });
       } else {
         withheld += 1;
       }

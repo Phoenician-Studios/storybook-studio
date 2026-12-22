@@ -190,6 +190,7 @@ async function runClaimed(start: Extract<MagicPolishRunStart, { kind: "run" }>, 
           runId,
           provenance: { feature: "magic_polish", provider: version.provenance.provider, model: version.provenance.model, generatedAt: new Date(version.provenance.generatedAt) },
           image: { bytes: copyToArrayBuffer(version.image.bytes), contentType: version.image.contentType },
+          ...(version.imageNote === undefined ? {} : { moderationNote: version.imageNote }),
         });
       } catch (error) {
         // The page changed under the run (a new drawing), or the request filled up: keep what is stored.

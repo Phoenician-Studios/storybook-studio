@@ -6,5 +6,9 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: ["test/**/*.test.ts", "src/**/*.test.ts"],
+    // The handler tests run on a real local D1 and R2, like packages/db's (SS-175): whole job runs
+    // take around 4 s, so load alone pushed them past Vitest's 5 s default. The same limits as there.
+    testTimeout: 30_000,
+    hookTimeout: 60_000,
   },
 });
