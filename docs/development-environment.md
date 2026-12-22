@@ -66,5 +66,29 @@ CI runs install, lint, typecheck, tests, the E2E tests, the schema drift check, 
 
 Set `NEXT_TELEMETRY_DISABLED=1` and `WRANGLER_SEND_METRICS=false` if you don't want Next.js or Wrangler to send usage telemetry (CI sets both). In a cloud session with limited network, Wrangler's telemetry and update checks are blocked; that's expected and harmless.
 
+### CodeQL code scanning
+
+CodeQL runs from `.github/workflows/codeql.yml` (SS-206), not from GitHub's default setup.
+
+| What | How |
+|---|---|
+| When | Every pull request to `main`, every push to `main`, and once a week |
+| Languages | `javascript-typescript` and `actions`, one job each (`Analyze (...)`), without a build |
+| Queries | CodeQL's default suite, the same as the default setup used |
+| Results | Uploaded to code scanning (the repository's **Security** tab) |
+
+**The required check.** `main` requires a check named `CodeQL`. It isn't one of the workflow's jobs. GitHub's code scanning app (`github-advanced-security`) creates it on a pull request after the results are uploaded, and it fails if the pull request adds serious alerts. If `CodeQL` is missing on a pull request, look at the two `Analyze (...)` jobs first.
+
+**A green `CodeQL` isn't enough on its own.** When GitHub refuses an upload, it still creates the `CodeQL` check, as neutral ("Error when processing the SARIF file"). GitHub counts a neutral required check as passing. So don't merge while an `Analyze (...)` job is red, even if `CodeQL` doesn't block.
+
+**The default setup must stay off.** While it's on, GitHub refuses the workflow's uploads and the `Analyze (...)` jobs fail. A repository admin does this once, in GitHub:
+
+1. Open **Settings → Code security** (it may be called **Advanced Security**) and find **CodeQL analysis** under code scanning.
+2. Open the menu next to **Default setup** and choose **Disable CodeQL** (or **Switch to advanced**; don't commit the workflow file GitHub offers, the repo already has one).
+3. Re-run the failed `Analyze (...)` jobs on any open pull request.
+4. Open **Settings → Rules → Rulesets**, the ruleset for `main`, and confirm `CodeQL` is still a required check. Its name doesn't change.
+
+A pull request that was open before the workflow was merged gets its scan once `main` is merged into its branch.
+
 ## 4. Coming later
 - **Authorization and E2E tests in CI**: with SS-28 and the first modules that need them. (Unit tests already run in CI.)

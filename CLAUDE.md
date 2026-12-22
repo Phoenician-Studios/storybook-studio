@@ -111,7 +111,7 @@ When one of these directories is created, add it to the root `workspaces` list i
 
 ## Commands
 
-Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, typecheck, tests, the E2E tests, the schema drift check, the local D1 migration run, the restore drill, the Workers build and the Worker dry run on every PR. The slow suites run split across parallel jobs (`scripts/run-test-shard.mjs`, SS-197); each required check on `main` is a gate job with the same name that fails unless all its parts passed.
+Run from the repo root. CI (`.github/workflows/ci.yml`) runs install, lint, typecheck, tests, the E2E tests, the schema drift check, the local D1 migration run, the restore drill, the Workers build and the Worker dry run on every PR. The slow suites run split across parallel jobs (`scripts/run-test-shard.mjs`, SS-197); each required check on `main` is a gate job with the same name that fails unless all its parts passed. CodeQL runs in its own workflow (`.github/workflows/codeql.yml`, SS-206); code scanning creates the required `CodeQL` check from its results, see [docs/development-environment.md](docs/development-environment.md).
 
 | Task | Command |
 |---|---|

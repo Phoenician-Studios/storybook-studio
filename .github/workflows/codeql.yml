@@ -1,0 +1,61 @@
+name: CodeQL
+
+# SS-206: CodeQL code scanning, in the repo instead of GitHub's default setup.
+#
+# The required check on main is named `CodeQL`. No job here has that name: code
+# scanning (the github-advanced-security app) creates the check on a pull
+# request once the results of the analyses below are uploaded. So don't name a
+# job `CodeQL`, and keep the categories stable: alerts are matched by category.
+#
+# The default setup must stay off in the repository settings. While it is on,
+# GitHub refuses the uploads from this workflow. See
+# docs/development-environment.md, "CodeQL code scanning".
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    # Weekly, Monday 05:23 UTC: new queries also run on unchanged code.
+    - cron: "23 5 * * 1"
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels that PR's older run. Runs on main are
+# never cancelled or replaced: each gets its own group (as in ci.yml).
+concurrency:
+  group: codeql-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+    steps:
+      # Pinned to full commit SHAs: this job can write security events.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # No `queries` input: the default suite, as the default setup used.
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Analyze and upload the results
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:${{ matrix.language }}"
