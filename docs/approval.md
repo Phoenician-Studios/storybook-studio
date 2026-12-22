@@ -33,7 +33,7 @@ The approval is written to `audit_log` in the same batch: action `book.approve`,
 Image moderation lets a picture through when its only score is Violence 2, Azure's lowest level, and notes it ([image-moderation.md](image-moderation.md#the-decision-table-ss-205)). The owner's condition is that the parent approves knowing about it.
 
 - **On the screen.** Above **Grown-up approval**, a **Pictures to look at** card shows each noted picture with its page (or "Front cover") and the note "Our safety check noticed some action or fantasy violence in these pictures." An AI version keeps its "AI helper" label. A book without noted pictures has no card.
-- **Which pictures.** The ones the book shows, by print's rule: the chosen AI version or the original on each page, the front cover, and, with the "Original art" spread, the originals it prints. `listNotedPictures` is authorized as `book.approve`: the family's parent, with the grown-up PIN and VPC.
+- **Which pictures.** The ones the book shows, by print's rule: the chosen AI version or the original on each page (a words-only page prints none), the front cover, and, with the "Original art" spread, the originals it prints. `listNotedPictures` is authorized as `book.approve`: the family's parent, with the grown-up PIN and VPC.
 - **On the server.** The form carries the IDs of the pictures the page showed, and `approveBook` refuses (`NotedPicturesNotSeenError`) if the book shows any other noted one.
 - **After the approval.** A picture noted later sends the approved book back to review.
 

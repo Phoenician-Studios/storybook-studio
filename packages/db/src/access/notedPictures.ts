@@ -1,3 +1,4 @@
+import { layoutHasPicture } from "@storybook-studio/book-layout";
 import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import { asset, cover, page, type assetModerationNotes } from "../schema";
 import { authorize } from "./authorize";
@@ -59,7 +60,12 @@ export async function loadNotedPictures(db: Database, bookId: string, options: N
   const shown = await shownPictures(db, pages);
   const placed: { readonly key: string; readonly place: NotedPicture["place"]; readonly page: number | null; readonly ai: boolean }[] = [
     ...(front ? [{ key: front.key, place: "cover" as const, page: null, ai: false }] : []),
-    ...shown.flatMap((picture, i) => (picture === null ? [] : [{ key: picture.key, place: "page" as const, page: i + 1, ai: picture.ai }])),
+    ...shown.flatMap((picture, i) => {
+      const layout = pages[i]?.layout;
+      // A words-only page keeps its picture but prints none. Changing the layout sends an approved book back to review.
+      if (picture === null || layout === undefined || !layoutHasPicture(layout)) return [];
+      return [{ key: picture.key, place: "page" as const, page: i + 1, ai: picture.ai }];
+    }),
     ...(options.originalArt === true ? originalArtDrawings(pages, shown).map((o) => ({ key: o.key, place: "original_art" as const, page: o.page, ai: false })) : []),
   ];
   if (placed.length === 0) return [];

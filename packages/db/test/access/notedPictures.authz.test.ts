@@ -155,6 +155,18 @@ describe("listNotedPictures", () => {
     expect(await list(true)).toEqual([{ assetId: "p1", note: "fantasy_violence", place: "original_art", page: 1, ai: false }]);
   });
 
+  it("leaves out a words-only page, which prints no picture, until its layout shows it again (Codex, PR #126)", async () => {
+    await draw(ids.childPage, await picture("p1", noted));
+    await db.update(page).set({ layout: "text_only" }).where(eq(page.id, ids.childPage));
+    expect(await list()).toEqual([]);
+    expect((await approveBook(as(parentAPin), bucket, ids.bookA, hardcover)).status).toBe("approved");
+
+    await db.update(page).set({ layout: "picture_top" }).where(eq(page.id, ids.childPage));
+    expect((await bookRow())?.status).toBe("review");
+    expect(await list()).toMatchObject([{ assetId: "p1", page: 1 }]);
+    await expect(approveBook(as(parentAPin), bucket, ids.bookA, hardcover)).rejects.toBeInstanceOf(NotedPicturesNotSeenError);
+  });
+
   it("denied: no PIN, children, co-authors, another family's parent (cross-family), staff and a missing book", async () => {
     await draw(ids.childPage, await picture("p1", noted));
     const denied: [Actor, string][] = [
