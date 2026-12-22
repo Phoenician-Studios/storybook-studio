@@ -431,6 +431,7 @@ outer: for (const [index, id] of polishIds.entries()) {
 
 const rowsFile: RowsFile = {
   meta: {
+    bar: "Violence 2 alone passes with a note (SS-205), any other severity > 0 flags",
     ticket,
     ranOn: new Date().toISOString().slice(0, 10),
     generatorVersion: manifest.generatorVersion,

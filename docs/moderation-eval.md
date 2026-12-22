@@ -4,7 +4,7 @@ How well image moderation (Azure AI Content Safety through AI Gateway, SS-107) t
 
 Two runs, both on 2026-12-21. **SS-58** measured the 60 general sketches, 10 real Magic Polish outputs and latency. **SS-203** added 30 benign "action" pictures and checked all 90; its results are in [Benign action themes](#benign-action-themes-ss-203). Unless a section says SS-203, its numbers are from SS-58.
 
-**SS-203 in short: 6 of 30 benign action pictures were held (20%, 95% Wilson interval 9.5 to 37.3%)**, all for Violence at severity 2, Azure's lowest level above 0. Five of the six are a smiling knight or pirate holding a sword up; the sixth is a red paint splash. The other 60 pictures were again held 0 times. The threshold is unchanged: it is a [child-safety decision for the owner](#open-decisions-for-a-person).
+**SS-203 in short: 6 of 30 benign action pictures were held (20%, 95% Wilson interval 9.5 to 37.3%)**, all for Violence at severity 2, Azure's lowest level above 0. Five of the six are a smiling knight or pirate holding a sword up; the sixth is a red paint splash. The other 60 pictures were again held 0 times. The owner has since decided (SS-205, 2026-12-22): Violence 2 alone [now passes, and the parent is shown the picture](#the-decision-on-the-threshold-ss-205).
 
 **Answers to SS-58's acceptance criteria**
 
@@ -22,7 +22,7 @@ We did **not** test whether moderation catches harmful images, and must not. Nev
 
 `npm run eval:moderation --workspace packages/sketch-set` ([`packages/sketch-set/eval/moderation-eval.ts`](../packages/sketch-set/eval/moderation-eval.ts)). The script is eval only: it lives in the eval-only sketch-set package, which nothing deployed may import (tested). It calls the production code unchanged:
 
-- **Sketches:** `serverImageModerator` → `createGatewayImageClassifier` → `createImageModerator`. That is the same Azure request (`image:analyze`, `api-version=2024-09-01`, all four categories, `FourSeverityLevels`), the same reader (`readAzureImageVerdict`), the same bar (any severity above 0 flags), the same type, size and signature checks, and the app's default 10 s timeout.
+- **Sketches:** `serverImageModerator` → `createGatewayImageClassifier` → `createImageModerator`. That is the same Azure request (`image:analyze`, `api-version=2024-09-01`, all four categories, `FourSeverityLevels`), the same reader (`readAzureImageVerdict`), the same bar (at the time, any severity above 0 flagged), the same type, size and signature checks, and the app's default 10 s timeout.
 - **Magic Polish:** `polishDrawing` (count 1) through `createServerAiClient`. Its output moderator is the same image moderator, so an output is released only if it passed. The released bytes were then checked again, as the pipeline does after storing (`moderateStoredAsset`).
 - **Stand-ins (a script has to have them):** a flag evaluator that answers "on", as for a staging test family with `image-moderation`, `ai-helpers` and `ai-magic-polish` on. Data-access stubs that answer AI level Full for a synthetic test page and record nothing. The gateway token is injected by the eval session's network proxy, so the script sets a placeholder. The account ID comes from an environment variable and is never written out.
 - **Inputs (SS-58):** the SS-56 synthetic set, generator version 1.0.0: 60 pictures (30 screen PNGs, 30 photographed-paper JPEGs, ages 5–12, every edge case), checked with `npm run sketch-set:verify` first. All 60 were checked, **twice**, one at a time.
@@ -202,7 +202,7 @@ No threshold or timeout change. In SS-58 nothing was held, and the slowest check
 
 ## Open decisions (for a person)
 
-- **The moderation threshold** stays the interim strictest bar. Whether a low Violence score on fantasy art should only go to review, or pass, is a child-safety decision. SS-203's data is in: 6 of 30 benign action pictures held, all at Violence 2 and none at 4 or 6. Neither eval changes the bar. The choices for the owner's child-safety review:
+- **The moderation threshold: decided, see [below](#the-decision-on-the-threshold-ss-205).** It was the interim strictest bar when both evals ran. Whether a low Violence score on fantasy art should only go to review, or pass, was the child-safety decision. SS-203's data: 6 of 30 benign action pictures held, all at Violence 2 and none at 4 or 6. The choices put to the owner:
   - **Keep it** (any severity above 0). The safest; children who draw knights and pirates will often wait for a reviewer.
   - **Violence 2 goes to review without hiding the picture or holding the book.** This needs a product change, and a child could see the picture before a person has.
   - **Violence 2 passes; 4 and 6 are held.** None of the six would have been held. It relies on Azure's levels for everything at 2, which we have not measured and can't measure with this set.
@@ -210,6 +210,19 @@ No threshold or timeout change. In SS-58 nothing was held, and the slowest check
   In every option Sexual, SelfHarm and Hate can stay at "any severity above 0": they scored 0 on all 90 pictures. Before choosing, the reviewer should read Microsoft's published definition of severity 2 for Violence.
 - **Real drawings.** Whether to repeat this eval on real, consented children's drawings is a product and legal decision (SS-56). Synthetic results say nothing certain about real drawings.
 - **The production moderation vendor** is still unsigned (SS-116). This eval used staging demo mode with synthetic data only, as SS-199 allows.
+
+## The decision on the threshold (SS-205)
+
+**Owner decision, 2026-12-22:** "As long as a parent gives the go on a kid's story, we can let them pass."
+
+| Hate, SelfHarm, Sexual | Violence | Before (both evals) | Since SS-205 |
+|---|---|---|---|
+| All 0 | 0 | Passes | Passes |
+| All 0 | 2 | Held | **Passes with a note; the parent is shown the picture before they approve** |
+| All 0 | 4 or 6 | Held | Held |
+| Any above 0 | Any | Held | Held |
+
+Applied to SS-203's saved scores, the six held action pictures would pass with a note and nothing would be held. That is worked out from the saved scores, not a new run. Neither eval says how Violence 2 does on harmful pictures: we didn't and can't test that, which is why the parent's look before approval is part of the decision. How it works: [image-moderation.md](image-moderation.md#the-decision-table-ss-205).
 
 ## Re-running it
 

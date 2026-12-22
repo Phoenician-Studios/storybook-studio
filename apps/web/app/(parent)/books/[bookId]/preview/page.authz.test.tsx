@@ -14,6 +14,8 @@ const getGrownUpPinStatus = vi.fn();
 const checkBookForRelease = vi.fn();
 const getBookPreflight = vi.fn();
 const getBookPdf = vi.fn();
+const listNotedPictures = vi.fn();
+const issueAssetDownloadUrl = vi.fn();
 const db = { synthetic: true };
 const media = { bucket: { synthetic: "bucket" } };
 const releasePictureOptions = vi.fn<(...args: unknown[]) => Promise<object>>(async () => ({}));
@@ -34,6 +36,8 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   checkBookForRelease: (...args: unknown[]) => checkBookForRelease(...args),
   getBookPreflight: (...args: unknown[]) => getBookPreflight(...args),
   getBookPdf: (...args: unknown[]) => getBookPdf(...args),
+  listNotedPictures: (...args: unknown[]) => listNotedPictures(...args),
+  issueAssetDownloadUrl: (...args: unknown[]) => issueAssetDownloadUrl(...args),
 }));
 
 class Redirected extends Error {
@@ -52,7 +56,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { AccessDeniedError } = await import("@storybook-studio/db/access");
+const { AccessDeniedError, InvalidInputError } = await import("@storybook-studio/db/access");
 const { default: Page } = await import("./page");
 
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
@@ -97,6 +101,10 @@ beforeEach(() => {
   getBookPreflight.mockResolvedValue(preflight);
   getBookPdf.mockReset();
   getBookPdf.mockResolvedValue({ kind: "none" });
+  listNotedPictures.mockReset();
+  listNotedPictures.mockResolvedValue([]);
+  issueAssetDownloadUrl.mockReset();
+  issueAssetDownloadUrl.mockImplementation(async (_ctx: unknown, _media: unknown, id: string) => ({ url: `/media/synthetic-${id}`, expiresAt: new Date(0) }));
   imageModerationDemoOn.mockReset();
   imageModerationDemoOn.mockResolvedValue(false);
   releasePictureOptions.mockReset();
@@ -231,6 +239,69 @@ describe("/books/[bookId]/preview", () => {
       const approved = renderToStaticMarkup(await Page(props("book-a", { approved: "1" })));
       expect(approved).toContain("Approved for print.");
       expect(approved).not.toContain("Approve for print<");
+    });
+
+    describe("pictures the safety check noted (SS-205)", () => {
+      const noted = [
+        { assetId: "asset-3", note: "fantasy_violence", place: "page", page: 3, ai: false },
+        { assetId: "asset-5", note: "fantasy_violence", place: "page", page: 5, ai: true },
+      ];
+
+      it("shows each one with its page and the plain note, and the approval says they were shown", async () => {
+        currentParent.mockResolvedValue(parentAPin);
+        checkBookForRelease.mockResolvedValue(ready);
+        getBookPreflight.mockResolvedValue(passing);
+        listNotedPictures.mockResolvedValue(noted);
+        const html = renderToStaticMarkup(await Page(props()));
+        expect(listNotedPictures).toHaveBeenCalledWith({ db, actor: parentAPin }, "book-a", "book.approve", { originalArt: false });
+        expect(html).toContain("Our safety check noticed some action or fantasy violence in these pictures.");
+        expect(html).toContain('src="/media/synthetic-asset-3"');
+        expect(html).toContain("Page 3");
+        expect(html).toContain("Page 5");
+        expect(html).toContain("AI helper</span>");
+        expect(html).toContain('name="notedPicture" value="asset-3"');
+        expect(html).toContain('name="notedPicture" value="asset-5"');
+        expect(html).toContain("Approve for print");
+      });
+
+      it("a book without any says nothing about it", async () => {
+        currentParent.mockResolvedValue(parentAPin);
+        checkBookForRelease.mockResolvedValue(ready);
+        getBookPreflight.mockResolvedValue(passing);
+        const html = renderToStaticMarkup(await Page(props()));
+        expect(html).not.toContain("safety check");
+        expect(html).not.toContain("notedPicture");
+      });
+
+      it("a picture that can't be shown isn't sent as shown", async () => {
+        currentParent.mockResolvedValue(parentAPin);
+        checkBookForRelease.mockResolvedValue(ready);
+        getBookPreflight.mockResolvedValue(passing);
+        listNotedPictures.mockResolvedValue(noted.slice(0, 1));
+        issueAssetDownloadUrl.mockRejectedValue(new InvalidInputError("asset"));
+        const html = renderToStaticMarkup(await Page(props()));
+        expect(html).toContain("We can’t show this picture right now");
+        expect(html).not.toContain('name="notedPicture"');
+      });
+
+      it("denied: nothing is listed before the PIN", async () => {
+        currentParent.mockResolvedValue(parentA);
+        getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: false });
+        await Page(props());
+        expect(listNotedPictures).not.toHaveBeenCalled();
+      });
+
+      it("a book the picture check sent back to review offers approval again, not its old status", async () => {
+        currentParent.mockResolvedValue(parentAPin);
+        checkBookForRelease.mockResolvedValue(ready);
+        getBookPreflight.mockResolvedValue(passing);
+        listNotedPictures.mockResolvedValue(noted);
+        const book = { id: "book-a", familyId: "fam-a", title: "Synthetic Book A", mode: "kid", lastEditedAt: new Date(0), originalArtSpread: false };
+        getBook.mockResolvedValueOnce({ ...book, status: "approved" }).mockResolvedValue({ ...book, status: "review" });
+        const html = renderToStaticMarkup(await Page(props()));
+        expect(html).toContain("Approve for print");
+        expect(getBookPdf).not.toHaveBeenCalled();
+      });
     });
 
     describe("the Original art spread (SS-131)", () => {

@@ -186,7 +186,7 @@ export async function createPaperDrawingUpload(
       .insert(asset)
       .select(
         sql`SELECT ${assetId}, ${familyId}, ${bookId}, 'upload', 'pending', ${r2Key}, ${input.contentType}, ${input.byteSize},
-          ${creator.parent}, ${creator.child}, ${now + rawUploadTtlMs}, ${now}, 'held', NULL
+          ${creator.parent}, ${creator.child}, ${now + rawUploadTtlMs}, ${now}, 'held', NULL, NULL
           WHERE ${underLimit}`,
       )
       .returning({ id: asset.id }),
@@ -388,7 +388,7 @@ async function storeProcessed(
     const insertFile = (f: (typeof files)[number]) =>
       ctx.db.insert(asset).select(
         sql`SELECT ${f.id}, ${familyId}, ${bookId}, 'drawing', 'ready', ${f.key}, ${f.image.contentType}, ${f.image.bytes.length},
-          ${input.uploader.parent}, ${input.uploader.child}, NULL, ${now}, 'held', NULL
+          ${input.uploader.parent}, ${input.uploader.child}, NULL, ${now}, 'held', NULL, NULL
           WHERE ${stillClaimed}`,
       );
     await ctx.db.batch([

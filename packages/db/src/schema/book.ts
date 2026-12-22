@@ -11,6 +11,7 @@ import {
 import { id, oneOf, timestamp, timestamps } from "./columns";
 import {
   assetKinds,
+  assetModerationNotes,
   assetModerationStatuses,
   assetStatuses,
   bookModes,
@@ -128,6 +129,8 @@ export const asset = sqliteTable(
     moderationStatus: text("moderation_status", { enum: assetModerationStatuses }).notNull().default("unchecked"),
     /** When moderation last decided (passed or blocked), else null. */
     moderatedAt: timestamp("moderated_at"),
+    /** What moderation noted for the parent on a picture it let through (SS-205), else null. Set once, never cleared. */
+    moderationNote: text("moderation_note", { enum: assetModerationNotes }),
   },
   (t) => [
     index("asset_family_idx").on(t.familyId),
@@ -136,6 +139,7 @@ export const asset = sqliteTable(
     check("asset_kind_check", oneOf(t.kind, assetKinds)),
     check("asset_status_check", oneOf(t.status, assetStatuses)),
     check("asset_moderation_status_check", oneOf(t.moderationStatus, assetModerationStatuses)),
+    check("asset_moderation_note_check", oneOf(t.moderationNote, assetModerationNotes)),
     check("asset_byte_size_check", sql`${t.byteSize} is null or ${t.byteSize} >= 0`),
   ],
 );

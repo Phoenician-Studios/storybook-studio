@@ -14,7 +14,8 @@ import type { ImageModerator } from "./moderator";
 // words are the child's own and the story-text filter (SS-106) already
 // covers them when they are saved. Any other audio is withheld.
 //
-// An image is released only when it `passed`. `flagged` is a flag verdict:
+// An image is released only when it `passed`; its note for the parent, if
+// any (SS-205), goes with it. `flagged` is a flag verdict:
 // the client drops the image, records the flag for the staff review queue
 // (source `ai_output`) and withholds it (images have no fallback).
 // `unavailable` (moderation switched off, no signed vendor, a failed call)
@@ -36,7 +37,7 @@ export function createOutputModerator(deps: OutputModeratorDeps): AiModerator {
       }
       if (output.kind !== "image") return deps.text.moderate(output, context);
       const result = await deps.image.check({ bytes: output.bytes, contentType: output.contentType }, { familyId: context.familyId });
-      if (result.outcome === "passed") return { decision: "allow" };
+      if (result.outcome === "passed") return result.note === undefined ? { decision: "allow" } : { decision: "allow", imageNote: result.note };
       if (result.outcome === "flagged") return { decision: "flag", category: result.category, severity: result.severity, source: "classifier" };
       return { decision: "block", category: `image_moderation_${result.reason}` };
     },

@@ -21,11 +21,23 @@ Code: `packages/db/src/access/releaseGate.ts`.
 
 1. **The release check clears** (`checkBookForRelease` as `book.approve`, [story-text-filters.md](story-text-filters.md)): every text is scanned again and nothing holds the book (no open flag, except one the parent kept for a private print, and no staff review hold).
 2. **The print checks pass** (SS-95, `getBookPreflight`) for the format the parent looked at: no blocking issue (too many pages, a picture too blurry to print, words outside the safe area). Warnings don't stop it. Checkout runs the print checks again for the format ordered.
-3. **Nothing changed while it checked.** `approveBook` reads the book's `content_revision` right after authorizing, before any check runs, and the write requires it to be unchanged, and re-checks in SQL that no holding flag or review hold appeared.
+3. **The parent was shown every noted picture** (SS-205, [below](#pictures-the-safety-check-noted-ss-205)).
+4. **Nothing changed while it checked.** `approveBook` reads the book's `content_revision` right after authorizing, before any check runs, and the write requires it to be unchanged, and re-checks in SQL that no holding flag or review hold appeared.
 
-Each refusal is a typed error the screen can show: `InvalidInputError("status")` (not in review), `BookNeedsReviewError` (the release check, with the safe `check`), `BookNotPrintReadyError` (the print checks, with codes and page numbers) and `BookChangedError` (check again).
+Each refusal is a typed error the screen can show: `InvalidInputError("status")` (not in review), `BookNeedsReviewError` (the release check, with the safe `check`), `BookNotPrintReadyError` (the print checks, with codes and page numbers), `NotedPicturesNotSeenError` (show the noted pictures, then ask again) and `BookChangedError` (check again).
 
 The approval is written to `audit_log` in the same batch: action `book.approve`, the book's ID, the parent's ID, and in `metadata` the format checked, the content revision and whether the "Original art" spread was chosen. Never the book's words, title or pictures. Approving an approved book again changes nothing and adds no row.
+
+## Pictures the safety check noted (SS-205)
+
+Image moderation lets a picture through when its only score is Violence 2, Azure's lowest level, and notes it ([image-moderation.md](image-moderation.md#the-decision-table-ss-205)). The owner's condition is that the parent approves knowing about it.
+
+- **On the screen.** Above **Grown-up approval**, a **Pictures to look at** card shows each noted picture with its page (or "Front cover") and the note "Our safety check noticed some action or fantasy violence in these pictures." An AI version keeps its "AI helper" label. A book without noted pictures has no card.
+- **Which pictures.** The ones the book shows, by print's rule: the chosen AI version or the original on each page (a words-only page prints none), the front cover, and, with the "Original art" spread, the originals it prints. `listNotedPictures` is authorized as `book.approve`: the family's parent, with the grown-up PIN and VPC.
+- **On the server.** The form carries the IDs of the pictures the page showed, and `approveBook` refuses (`NotedPicturesNotSeenError`) if the book shows any other noted one.
+- **After the approval.** A picture noted later sends the approved book back to review.
+
+The mockup (Preview board) has no such card; it uses the grown-up skin's card and warning notice.
 
 ## The "Original art" spread (SS-131)
 
@@ -46,6 +58,7 @@ When some pages print an AI version of the child's drawing, the grown-up can cho
 - a page added, removed, moved, or its words, layout, picture or credits changed;
 - the cover's words or pictures, added, changed or removed;
 - the theme;
+- image moderation hiding a picture the book shows, showing it again (SS-107), or noting it for the parent (SS-205);
 - an AI version chosen, unchosen or removed while chosen;
 - the printed credits (SS-92: only people credited on a page): a page's credits (above), a credited contributor pointing at someone else, or a credited child's nickname or age band. Adding someone to the book who has no page doesn't count;
 - the printed AI credit ("polished with AI helpers" on the copyright page) turning on or off: the first Story Coach or Word Helper use logged on one of the book's pages, or the last one removed. More uses while it is already on don't count.

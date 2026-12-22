@@ -69,6 +69,8 @@ export interface PolishRow {
 
 /** What the run knew besides the rows. */
 export interface RunMeta {
+  /** What the moderator let through and held on that run. Absent before SS-205, when any severity above 0 was held. */
+  readonly bar?: string;
   /** The ticket the run was for. Absent in the SS-58 rows. */
   readonly ticket?: string;
   readonly ranOn: string;
@@ -225,8 +227,7 @@ export function buildSummary(file: RowsFile) {
     ranOn: meta.ranOn,
     setup: {
       environment: "staging AI Gateway, demo mode (SS-199)",
-      moderationPath:
-        "serverImageModerator → createGatewayImageClassifier (Azure AI Content Safety, image:analyze 2024-09-01, FourSeverityLevels), app default 10 s timeout, any severity > 0 flags",
+      moderationPath: `serverImageModerator → createGatewayImageClassifier (Azure AI Content Safety, image:analyze 2024-09-01, FourSeverityLevels), app default 10 s timeout, ${meta.bar ?? "any severity > 0 flags"}`,
       polishPath: "polishDrawing → createServerAiClient (output moderator = the same image moderator), then the released bytes checked again",
       sketchSet: { generatorVersion: meta.generatorVersion, count: meta.sketchCount },
       passes: meta.passes,

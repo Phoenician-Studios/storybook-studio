@@ -24,6 +24,7 @@ export const approveErrors: Readonly<Record<string, string>> = {
   status: "This book isn’t waiting for approval right now.",
   words: "Something in the words needs a look first. See the list above.",
   print_checks: "A print check needs fixing first. See the list above.",
+  pictures: "Our safety check noticed something in a picture you haven’t been shown yet. Look at the pictures above, then approve again.",
   changed: "The book changed while you were approving it. Have another look, then approve again.",
   failed: "Something went wrong. Try again.",
 };
@@ -48,10 +49,12 @@ interface ApprovalPanelProps {
   readonly originalArt: boolean;
   /** The story pages the spread would show (the pages that print an AI version); empty: nothing to offer. */
   readonly originalArtPages: readonly number[];
+  /** The noted pictures (SS-205) this page shows the parent above the panel; the approval says they were shown. */
+  readonly shownNotedPictures: readonly string[];
   readonly error: string | null;
 }
 
-export function ApprovalPanel({ bookId, status, trim, explicitTrim, ready, printedPages, originalArt, originalArtPages, error }: ApprovalPanelProps) {
+export function ApprovalPanel({ bookId, status, trim, explicitTrim, ready, printedPages, originalArt, originalArtPages, shownNotedPictures, error }: ApprovalPanelProps) {
   return (
     <Card aria-labelledby="approval-h">
       <div className="flex items-center gap-2.5">
@@ -78,12 +81,13 @@ export function ApprovalPanel({ bookId, status, trim, explicitTrim, ready, print
         printedPages={printedPages}
         originalArt={originalArt}
         originalArtPages={originalArtPages}
+        shownNotedPictures={shownNotedPictures}
       />
     </Card>
   );
 }
 
-function StatusBody({ bookId, status, trim, explicitTrim, ready, printedPages, originalArt, originalArtPages }: Omit<ApprovalPanelProps, "error">) {
+function StatusBody({ bookId, status, trim, explicitTrim, ready, printedPages, originalArt, originalArtPages, shownNotedPictures }: Omit<ApprovalPanelProps, "error">) {
   if (status === "printed") return <p className="leading-relaxed">This book has been printed.</p>;
   if (status === "approved") {
     return (
@@ -120,6 +124,9 @@ function StatusBody({ bookId, status, trim, explicitTrim, ready, printedPages, o
       <input type="hidden" name="bookId" value={bookId} />
       <input type="hidden" name="trim" value={trim} />
       <input type="hidden" name="originalArt" value={originalArt && originalArtPages.length > 0 ? "yes" : "no"} />
+      {shownNotedPictures.map((id) => (
+        <input key={id} type="hidden" name="notedPicture" value={id} />
+      ))}
       <label className="flex cursor-pointer items-start gap-2.5 leading-relaxed">
         <input type="checkbox" name="looked" value="yes" required className="mt-0.5 size-5 flex-none accent-teal" />
         I’ve looked through all {printedPages} pages
