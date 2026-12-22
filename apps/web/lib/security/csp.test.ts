@@ -93,6 +93,8 @@ describe("securityHeaderRules", () => {
     "/books/b1/pages/1",
     "/books/b1/cover",
     "/books/b1/flipbook",
+    "/books/b1/share",
+    "/share/some-secret",
     "/family",
     "/sign-in-help",
     "/sign-up/extra",
@@ -119,6 +121,12 @@ describe("securityHeaderRules", () => {
       expect(policyFor(path)).toBe(contentSecurityPolicy({ turnstile: false, development: false }));
     },
   );
+
+  it("keeps shared pages (SS-103) out of search engines and their address out of referrers, and only those", () => {
+    const headersFor = (path: string) => Object.fromEntries(securityHeaderRules(false).filter((rule) => matches(rule.source, path)).flatMap((rule) => rule.headers.map((h) => [h.key, h.value])));
+    expect(headersFor("/share/some-secret")).toMatchObject({ "X-Robots-Tag": expect.stringContaining("noindex"), "Referrer-Policy": "no-referrer" });
+    expect(headersFor("/privacy")).not.toHaveProperty("X-Robots-Tag");
+  });
 
   it("uses the dev policy under next dev", () => {
     expect(policyFor("/kids", true)).toBe(contentSecurityPolicy({ turnstile: false, development: true }));

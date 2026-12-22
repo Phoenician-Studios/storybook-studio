@@ -1,7 +1,7 @@
 import { bookCreditLine, type Author } from "@storybook-studio/book-layout";
 import { asc, eq, or } from "drizzle-orm";
 import { childProfile, contributor, page } from "../schema";
-import { getBookAiState } from "./aiVersions";
+import { loadBookAiState } from "./aiVersions";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import type { Database } from "./db";
@@ -93,7 +93,12 @@ export interface BookCreditsView extends CreditedAuthors {
 export async function getBookCredits(ctx: AccessContext, bookId: string): Promise<BookCreditsView> {
   const resource = await loadBookResource(ctx.db, bookId);
   await authorize(ctx, "book.read", resource, { type: "book", id: bookId });
-  const [credited, ai] = await Promise.all([creditedAuthors(ctx.db, bookId), getBookAiState(ctx, bookId)]);
+  return loadBookCredits(ctx.db, bookId);
+}
+
+/** The read itself, for a caller that has authorized it (`getBookCredits`, the shared copy of SS-103). Internal, not exported from the package. */
+export async function loadBookCredits(db: Database, bookId: string): Promise<BookCreditsView> {
+  const [credited, ai] = await Promise.all([creditedAuthors(db, bookId), loadBookAiState(db, bookId)]);
   const line =
     credited.writers.length + credited.illustrators.length === 0
       ? null

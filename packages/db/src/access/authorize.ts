@@ -79,5 +79,8 @@ function auditActor(actor: Actor): {
       return { actorType: "staff", actorId: actor.staffId, familyId: null };
     case "system":
       return { actorType: "system", actorId: `job:${actor.job}`, familyId: null };
+    case "visitor":
+      // Someone with a share link (SS-103): no account, so only the link's ID.
+      return { actorType: "system", actorId: `share_link:${actor.shareLinkId}`, familyId: null };
   }
 }

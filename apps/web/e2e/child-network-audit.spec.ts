@@ -1,6 +1,7 @@
-import { expect, test, type Page, type Request, type Response } from "@playwright/test";
-import { childRouteApprovedOrigins, contentSecurityPolicy } from "../lib/security/csp";
-import { giveConsent, grownUpPin, password, signUpAndVerify, unlockGate } from "./helpers";
+import { expect, test, type Page } from "@playwright/test";
+import { contentSecurityPolicy } from "../lib/security/csp";
+import { addChild, giveConsent, grownUpPin, password, signUpAndVerify, unlockGate } from "./helpers";
+import { collectViolations, settle, startAudit, thirdParty, type Audit } from "./networkAudit";
 
 // E2E network audit of every child-facing screen (SS-119, docs/network-audit.md).
 // A parent sets up a child and turns kid mode on; from then on every request
@@ -10,103 +11,15 @@ import { giveConsent, grownUpPin, password, signUpAndVerify, unlockGate } from "
 // CSP violation from the app itself, and a third-party script that someone
 // tries to add is blocked. The CSP is a response header, so it also checks
 // that moving between a sign-in page (Turnstile allowed) and the strict pages
-// by client-side navigation loads a fresh document (CspBoundary). Synthetic
+// by client-side navigation loads a fresh document (CspBoundary). The shared
+// copy of a book (SS-103) has the same audit in share-links.spec.ts. Synthetic
 // data only.
 
-const childPin = "2468"; // Tree, Fish, Star, Apple
 const strictPolicy = contentSecurityPolicy({ turnstile: false, development: true });
-
-interface Violation {
-  readonly blockedURI: string;
-  readonly directive: string;
-}
-
-declare global {
-  interface Window {
-    __reportCspViolation?: (violation: Violation) => Promise<void>;
-  }
-}
-
-/**
- * Every CSP violation on every document, kept in the test process so a later
- * navigation can't drop one (blocked inline scripts make no request).
- */
-async function collectViolations(page: Page, audit: Audit): Promise<(Violation & { screen: string })[]> {
-  const violations: (Violation & { screen: string })[] = [];
-  await page.exposeBinding("__reportCspViolation", (_source, violation: Violation) => {
-    if (audit.recording) violations.push({ ...violation, screen: audit.screen });
-  });
-  await page.addInitScript(() => {
-    document.addEventListener("securitypolicyviolation", (event) => {
-      void window.__reportCspViolation?.({ blockedURI: event.blockedURI, directive: event.effectiveDirective });
-    });
-  });
-  return violations;
-}
 
 /** Turnstile's test site key passes on its own once its script has loaded. */
 async function expectTurnstileToken(page: Page) {
   await expect(page.locator('input[name="cf-turnstile-response"]')).toHaveValue(/.+/, { timeout: 60_000 });
-}
-
-interface Audit {
-  readonly requests: { url: string; screen: string; failure?: string }[];
-  readonly documents: { url: string; csp: string | null }[];
-  screen: string;
-  recording: boolean;
-}
-
-function startAudit(page: Page): Audit {
-  const audit: Audit = { requests: [], documents: [], screen: "", recording: false };
-  page.on("request", (request: Request) => {
-    if (audit.recording) audit.requests.push({ url: request.url(), screen: audit.screen });
-  });
-  page.on("requestfailed", (request: Request) => {
-    const entry = audit.requests.findLast((recorded) => recorded.url === request.url());
-    if (entry) entry.failure = request.failure()?.errorText ?? "failed";
-  });
-  page.on("response", (response: Response) => {
-    if (!audit.recording || response.request().resourceType() !== "document") return;
-    if (response.status() >= 300 && response.status() < 400) return;
-    audit.documents.push({ url: response.url(), csp: response.headers()["content-security-policy"] ?? null });
-  });
-  return audit;
-}
-
-/** Third-party: any http(s) or ws(s) request whose origin isn't the app's own or an approved vendor. */
-function thirdParty(audit: Audit, appOrigin: string) {
-  return audit.requests.filter(({ url }) => {
-    const parsed = new URL(url);
-    if (parsed.protocol === "data:" || parsed.protocol === "blob:") return false;
-    const origin = parsed.origin.replace(/^ws/, "http");
-    return origin !== appOrigin && !childRouteApprovedOrigins.includes(origin);
-  });
-}
-
-async function addChild(page: Page, nickname: string) {
-  await page.goto("/family/children");
-  const form = page.getByRole("region", { name: "Add a child" });
-  await form.getByLabel("First name or nickname").fill(nickname);
-  await form.getByRole("radio", { name: /Junior/ }).check();
-  await form.getByRole("radio", { name: "Fox" }).check();
-  await form.getByLabel("PIN", { exact: true }).fill(childPin);
-  await form.getByLabel("Type it again").fill(childPin);
-  await form.getByRole("radio", { name: /^Off/ }).check();
-  await form.getByRole("button", { name: "Add child" }).click();
-  await page.waitForURL("**/family/children?added=1");
-}
-
-/**
- * Wait until the page has loaded and made no new request for a moment.
- * (Playwright's "networkidle" doesn't apply to client-side navigations.)
- */
-async function settle(page: Page, audit: Audit) {
-  await page.waitForLoadState("load");
-  let seen = -1;
-  for (let i = 0; i < 30 && seen !== audit.requests.length; i++) {
-    seen = audit.requests.length;
-    await page.waitForTimeout(750);
-  }
 }
 
 /** Every child screen this audit loads as a full page. */

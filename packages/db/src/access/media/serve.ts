@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { asset, mediaDeletion } from "../../schema";
 import type { Database } from "../db";
 import { loadFamilyScope } from "../loaders";
+import { shareLinkWorks } from "../shareGate";
 import { clock, type MediaContext } from "./context";
 import { displayableModerationStatuses } from "./moderation";
 import { purgeQueuedMedia } from "./purge";
@@ -31,7 +32,8 @@ const notFound = (reason: string): MediaRefusal => ({ ok: false, status: 404, re
  * Stream the object a `get` token names, if the token is valid, the asset
  * still exists and image moderation lets it be shown (SS-107: re-checked on
  * every request, so an image blocked after its URL was issued stops being
- * served at once). Only a staff review grant serves a hidden image.
+ * served at once). Only a staff review grant serves a hidden image. A picture
+ * in a shared copy (SS-103) is served only while its share link still works.
  */
 export async function readSignedMedia(db: Database, media: MediaContext, token: string): Promise<MediaDownload> {
   const key = await importSigningKey(media.signingSecret);
@@ -49,6 +51,8 @@ export async function readSignedMedia(db: Database, media: MediaContext, token: 
         eq(asset.r2Key, grant.key),
         eq(asset.status, "ready"),
         grant.rv === true ? undefined : inArray(asset.moderationStatus, [...displayableModerationStatuses]),
+        // SS-103: a picture in a shared copy, only while its share link works.
+        grant.sl === undefined ? undefined : shareLinkWorks(grant.sl, asset.bookId, clock(media)),
       ),
     );
   if (!row) return notFound("asset_gone");

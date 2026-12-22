@@ -26,13 +26,15 @@ export interface GrownUpPinGateProps {
   readonly next: GatedPath;
   /** What the PIN unlocks here, for example "change consent". */
   readonly purpose: string;
+  /** How long the PIN lasts here, when it isn't the usual 10 minutes (a share link asks each time, SS-103). */
+  readonly lasts?: string;
   /** The `pinError` from the last attempt, if any. */
   readonly error?: string | undefined;
   /** Distinguishes several gates on one page. */
   readonly id?: string;
 }
 
-export function GrownUpPinGate({ status, next, purpose, error, id = "grown-up-pin" }: GrownUpPinGateProps) {
+export function GrownUpPinGate({ status, next, purpose, lasts = "It stays unlocked on this device for 10 minutes.", error, id = "grown-up-pin" }: GrownUpPinGateProps) {
   const headingId = `${id}-h`;
   if (!status.isSet) {
     return (
@@ -56,7 +58,7 @@ export function GrownUpPinGate({ status, next, purpose, error, id = "grown-up-pi
       <h3 id={headingId} className="text-lg font-semibold">
         Enter your grown-up PIN
       </h3>
-      <p className="leading-relaxed text-ink-muted">To {purpose}, enter your grown-up PIN. It stays unlocked on this device for 10 minutes.</p>
+      <p className="leading-relaxed text-ink-muted">To {purpose}, enter your grown-up PIN. {lasts}</p>
       <form action={unlockGrownUpAction} className="flex flex-wrap items-end gap-3">
         <input type="hidden" name="next" value={next} />
         <PinInput id={`${id}-input`} label="Grown-up PIN" />

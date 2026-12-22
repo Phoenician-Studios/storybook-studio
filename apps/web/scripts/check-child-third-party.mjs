@@ -1,7 +1,7 @@
 // Static check (SS-119): nothing a child screen loads may come from another
 // origin. Walks the app's own import graph from the child-facing entry points
-// (the root layout and not-found page, and every file under app/(editor) and
-// app/(kids)) and fails when a reachable file:
+// (the root layout and not-found page, and every file under app/(editor),
+// app/(kids) and app/(shared)) and fails when a reachable file:
 //   - imports next/script or next/font/google (third-party scripts and fonts),
 //   - imports a known third-party analytics, tracking or ads package,
 //   - names an http(s) URL on another host in code or CSS,
@@ -16,8 +16,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Route groups (and files) that children reach in kid mode. */
-export const childEntryPoints = ["app/layout.tsx", "app/not-found.tsx", "app/(editor)", "app/(kids)"];
+/** Route groups (and files) that children reach in kid mode, and the shared copy of a book (SS-103), which children read too. */
+export const childEntryPoints = ["app/layout.tsx", "app/not-found.tsx", "app/(editor)", "app/(kids)", "app/(shared)"];
 
 /**
  * Hosts a child-reachable file may name because the browser never requests

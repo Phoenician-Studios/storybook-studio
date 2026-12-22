@@ -75,4 +75,15 @@ export interface SystemActor {
   readonly job: "backup" | "retention" | "print" | "ai";
 }
 
-export type Actor = ParentActor | ChildActor | AdminActor | SystemActor;
+/**
+ * Someone holding a family share link (SS-103), with no account and no
+ * session. Built only by the data-access layer, after the link's secret
+ * matched a stored hash; never from an ID in a request. A visitor may do only
+ * `visitorActions` (./can.ts), and only on the link they hold.
+ */
+export interface VisitorActor {
+  readonly kind: "visitor";
+  readonly shareLinkId: string;
+}
+
+export type Actor = ParentActor | ChildActor | AdminActor | SystemActor | VisitorActor;

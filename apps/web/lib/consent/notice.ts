@@ -68,6 +68,10 @@ import { disclosures, retentionSchedule, type RetentionRow } from "@storybook-st
 // words into text as they speak and keeps neither; the retention schedule
 // adds voice typing (never kept), and the AI-help record names voice typing.
 //
+// interim-18 (SS-103): private share links say what a link shows (the pages
+// and nicknames, without author photos or personal details) and that it runs
+// out after 7 days; the retention schedule adds the links' records.
+//
 // INTERIM, pending attorney review. The content follows the interim legal
 // positions (Confluence, "Interim legal positions (pre-attorney)", SS-112 and
 // SS-53) and the elements §312.4(c)(1) lists. It is still draft copy: counsel
@@ -107,7 +111,7 @@ const optionalRecipients = disclosures.filter((row) => row.class === "separate")
 const neverAllowed = disclosures.filter((row) => row.class === "prohibited").map((row) => row.notice);
 
 export const directNotice: DirectNotice = {
-  version: "direct-notice-2026-12-interim-17",
+  version: "direct-notice-2026-12-interim-18",
   draft: true,
   title: "Notice to parents: what we collect about your child, and why",
   intro:

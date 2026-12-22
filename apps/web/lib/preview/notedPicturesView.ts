@@ -1,9 +1,10 @@
-import { InvalidInputError, issueAssetDownloadUrl, listNotedPictures, type AccessContext, type MediaContext, type NotedPicture } from "@storybook-studio/db/access";
+import { InvalidInputError, issueAssetDownloadUrl, listNotedPictures, type AccessContext, type MediaContext, type NotedPicture, type ReleaseAction } from "@storybook-studio/db/access";
 import { magicPolishLabel } from "@/lib/aiVersions/view";
 
 // Server-only: the pictures image moderation noted for the parent (SS-205),
-// for the approval step. `listNotedPictures` authorizes as `book.approve`
-// (the family's parent, grown-up PIN), and each signed, short-lived URL as
+// for the approval step and, with its own action, for a new share link
+// (SS-103). `listNotedPictures` authorizes as that release action (the
+// family's parent, grown-up PIN), and each signed, short-lived URL as
 // `asset.read`.
 
 export interface NotedPictureView {
@@ -21,8 +22,8 @@ function nameOf(picture: NotedPicture): string {
   return picture.place === "original_art" ? `Page ${picture.page}, first drawing` : `Page ${picture.page}`;
 }
 
-export async function loadNotedPicturesView(access: AccessContext, media: MediaContext, bookId: string, originalArt: boolean): Promise<readonly NotedPictureView[]> {
-  const pictures = await listNotedPictures(access, bookId, "book.approve", { originalArt });
+export async function loadNotedPicturesView(access: AccessContext, media: MediaContext, bookId: string, originalArt: boolean, action: ReleaseAction = "book.approve"): Promise<readonly NotedPictureView[]> {
+  const pictures = await listNotedPictures(access, bookId, action, { originalArt });
   return Promise.all(
     pictures.map(async (picture) => ({
       assetId: picture.assetId,

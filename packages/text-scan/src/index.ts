@@ -9,6 +9,7 @@ export {
   type ModerationSeverity,
   type TextModerationCategory,
 } from "./categories";
+export { maskedText, maskPersonalInfo } from "./mask";
 export { maxScannedTextLength, scanText, type TextScan } from "./scan";
 export type { Finding } from "./unsafeContent";
 export { wordList, type WordListEntry } from "./wordList";

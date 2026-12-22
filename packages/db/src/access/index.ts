@@ -463,6 +463,25 @@ export {
   type BookPdfState,
 } from "./bookPdf";
 export {
+  createShareLink,
+  listShareLinks,
+  maxShareLinksPerBook,
+  openShareLink,
+  purgeShareLinks,
+  readSharedBook,
+  revokeShareLink,
+  ShareLinkLimitError,
+  sharePath,
+  ShareLinkUnavailableError,
+  type NewShareLink,
+  type OpenedShareLink,
+  type ShareLinkInput,
+  type ShareLinkPurgeResult,
+  type ShareLinkView,
+  type SharedBookPage,
+  type SharedBookView,
+} from "./shareLinks";
+export {
   listBookContributors,
   setBookContributor,
   setBookMode,

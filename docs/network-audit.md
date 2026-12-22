@@ -10,13 +10,15 @@ Everything a child reaches in kid mode: the `(kids)` route group (`/kids`, `/kid
 
 Cloudflare Turnstile (`challenges.cloudflare.com`) is bot protection on the parent sign-up and sign-in pages, staff sign-in and the landing page's waitlist form only (`/sign-up`, `/sign-in`, `/admin/sign-in` and `/`, SS-45). It is never on a child screen. The landing page is a public marketing page for grown-ups: no child screen links to it, and moving between it and any other page is a full page load (`CspBoundary`), so a child screen never runs under its policy. The other marketing pages (the privacy notice, `/waitlist/confirm`, `/waitlist/leave`) stay strict. The landing page loads nothing else from another origin: its serif is self-hosted (`@fontsource-variable/newsreader`) and its pictures are files in `public/marketing/`; `e2e/waitlist.spec.ts` fails on any other origin there, and on any at all on the confirm and leave pages.
 
+**The shared copy of a book** (`/share/[token]`, the `(shared)` route group, SS-103, [share-links.md](share-links.md)) isn't reached in kid mode, but children read it too, so it follows the same rules: the strict policy, the static check and the same audit in `apps/web/e2e/share-links.spec.ts`, run as someone with no account. It also sends `X-Robots-Tag: noindex` and `Referrer-Policy: no-referrer` (`sharedPageRules` in `csp.ts`).
+
 ## The three checks
 
 | Check | Where | When it runs | Fails when |
 |---|---|---|---|
 | Content Security Policy | `apps/web/lib/security/csp.ts`, sent by `next.config.ts` `headers()` | Every response, in `next dev`, the OpenNext build and `npm run preview` | The browser blocks any script, frame, font, image, fetch or WebSocket to another origin on child screens |
 | Static check | `apps/web/scripts/check-child-third-party.mjs` (tests next to it) | `npm run lint` (CI "Lint" step) | A file reachable by import from the child route groups or the root layout imports `next/script`, `next/font/google`, `@next/third-parties` or a known analytics/tracking/ads/error-reporting SDK, names an `http(s)://` URL on another host, or renders an `<iframe>` |
-| E2E network audit | `apps/web/e2e/child-network-audit.spec.ts` | `npm run test:e2e` (CI "E2E tests" job) | In kid mode, any request goes to another origin, a child page lacks the strict CSP, the app trips a CSP violation on any screen, or an injected third-party script isn't blocked; or moving to or from a sign-in page by client-side navigation keeps the wrong policy |
+| E2E network audit | `apps/web/e2e/child-network-audit.spec.ts`, and `share-links.spec.ts` for the shared copy | `npm run test:e2e` (CI "E2E tests" job) | In kid mode, any request goes to another origin, a child page lacks the strict CSP, the app trips a CSP violation on any screen, or an injected third-party script isn't blocked; or moving to or from a sign-in page by client-side navigation keeps the wrong policy |
 
 ### The policy
 

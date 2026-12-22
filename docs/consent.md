@@ -49,7 +49,7 @@ COPPA lets the service disclose what is **integral** to it under VPC alone; ever
 | Stored narration | separate | Narration recording (`narration`) | Narration recording and upload (Phase 2, SS-19, not built yet) |
 | Speech-to-text provider (Azure AI Speech, real time, no retention) | separate | Voice typing (`voice_input`, SS-72, user decision 2026-12-19, interim) | `page.dictate`: the voice typing endpoint and its AI-use log row ([voice-typing.md](voice-typing.md)) |
 | Invited co-authors | separate | Invited co-authors (`co_authors`) | `book.inviteCoAuthor`, and every co-author action |
-| Private share links | separate | Private family share links (`share_links`) | `book.createShareLink` |
+| Private share links | separate | Private family share links (`share_links`) | `book.createShareLink`, and `book.viewShared` for whoever opens a link; withdrawing it turns off every link ([share-links.md](share-links.md)) |
 | Public gallery | separate | Public gallery requests (`gallery`) | `book.publishToGallery` |
 | First-party product metrics | separate | Product analytics (`analytics`) | `recordProductEvent` writes nothing |
 | Vendors that train on data; third-party trackers; advertising or sale of child data | prohibited | none | Never used |

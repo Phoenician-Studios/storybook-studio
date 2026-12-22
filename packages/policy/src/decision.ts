@@ -23,6 +23,14 @@ export const denyReasons = [
   "view_only",
   /** A background job asked for something outside its one job. */
   "system_not_allowed",
+  /** Someone with a share link (SS-103) asked for something other than reading the shared copy. */
+  "visitor_not_allowed",
+  /** The shared copy is read through its share link only (SS-103). */
+  "share_link_only",
+  /** The share link has run out (SS-103). */
+  "share_link_expired",
+  /** The share link was turned off: by the parent, or with the consent (SS-103). */
+  "share_link_revoked",
   /** Only the backup job may do this. */
   "system_only",
   /** The family hasn't granted (or has revoked) the consent this needs. */

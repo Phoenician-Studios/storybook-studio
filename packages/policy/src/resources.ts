@@ -109,6 +109,21 @@ export interface AssetResource {
   readonly createdBy: PersonRef | null;
 }
 
+/** Where a family share link stands (SS-103). The data-access layer works it out; the policy has no clock. */
+export type ShareLinkState = "active" | "expired" | "revoked";
+
+/**
+ * The copy of a book that one family share link shows (SS-103): the link, the
+ * book's family (whose consent it needs) and whether the link still works.
+ */
+export interface SharedBookResource {
+  readonly type: "sharedBook";
+  readonly family: FamilyScope;
+  readonly bookId: string;
+  readonly shareLinkId: string;
+  readonly state: ShareLinkState;
+}
+
 export interface OrderResource {
   readonly type: "order";
   readonly family: FamilyScope;
@@ -142,6 +157,7 @@ export type Resource =
   | PageResource
   | BookRoomResource
   | AssetResource
+  | SharedBookResource
   | OrderResource
   | MessageResource
   | StaffQueueResource

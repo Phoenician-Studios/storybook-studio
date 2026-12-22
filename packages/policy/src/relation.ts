@@ -10,13 +10,18 @@ import { familyOf, type BookResource, type PersonRef, type Resource } from "./re
  *   resource's book (invited by the owning family).
  * - `staff`: an admin.
  * - `system`: a background job (SS-35). It is in no family.
+ * - `linkHolder`: a visitor, on the shared copy their own share link shows
+ *   (SS-103), and on nothing else.
  * - `outsider`: anyone else, including a parent or child of another family.
  */
-export type Relation = "familyParent" | "familyChild" | "coAuthor" | "staff" | "system" | "outsider";
+export type Relation = "familyParent" | "familyChild" | "coAuthor" | "staff" | "system" | "linkHolder" | "outsider";
 
 export function relationTo(actor: Actor, resource: Resource): Relation {
   if (actor.kind === "admin") return "staff";
   if (actor.kind === "system") return "system";
+  if (actor.kind === "visitor") {
+    return resource.type === "sharedBook" && resource.shareLinkId === actor.shareLinkId ? "linkHolder" : "outsider";
+  }
 
   const family = familyOf(resource);
   if (family === null) return "outsider";

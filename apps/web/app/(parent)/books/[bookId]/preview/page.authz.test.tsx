@@ -24,6 +24,8 @@ vi.mock("@/lib/moderation/server", () => ({
   releasePictureOptions: (...args: unknown[]) => releasePictureOptions(...args),
   imageModerationDemoOn: () => imageModerationDemoOn(),
 }));
+const shareLinksOpenFor = vi.fn<(familyId: string) => Promise<boolean>>(async () => false);
+vi.mock("@/lib/share/open", () => ({ shareLinksOpenFor: (familyId: string) => shareLinksOpenFor(familyId) }));
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, media, appEnv: "local" }) }));
 vi.mock("@/lib/preview/actions", () => ({ keepForPrivatePrintAction: async () => undefined }));
@@ -112,6 +114,22 @@ beforeEach(() => {
 });
 
 describe("/books/[bookId]/preview", () => {
+  it("links to the book's share links (SS-103) only for an approved book, with the PIN open and the feature on", async () => {
+    const link = 'href="/books/book-a/share"';
+    const status = (value: string) => getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Synthetic Book A", mode: "kid", status: value, lastEditedAt: new Date(0), originalArtSpread: false });
+    currentParent.mockResolvedValue(parentAPin);
+    status("approved");
+    expect(renderToStaticMarkup(await Page(props()))).not.toContain(link);
+    shareLinksOpenFor.mockResolvedValue(true);
+    expect(renderToStaticMarkup(await Page(props()))).toContain(link);
+    status("review");
+    expect(renderToStaticMarkup(await Page(props()))).not.toContain(link);
+    status("approved");
+    currentParent.mockResolvedValue(parentA);
+    expect(renderToStaticMarkup(await Page(props()))).not.toContain(link);
+    shareLinksOpenFor.mockResolvedValue(false);
+  });
+
   it("shows 'Demo: synthetic data only' (SS-199) when the release check sent pictures to image moderation in demo mode, only then", async () => {
     currentParent.mockResolvedValue(parentAPin);
     releasePictureOptions.mockResolvedValue({ picturesMustPass: true });

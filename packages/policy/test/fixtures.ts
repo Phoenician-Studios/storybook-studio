@@ -12,7 +12,9 @@ import type {
   ParentActor,
   Resource,
   ResourceFor,
+  SharedBookResource,
   SystemActor,
+  VisitorActor,
 } from "../src";
 import { consentPurposes } from "../src";
 
@@ -111,6 +113,11 @@ export const retentionJob: SystemActor = { kind: "system", job: "retention" };
 export const printJob: SystemActor = { kind: "system", job: "print" };
 /** The AI job runner (SS-83): runs queued Magic Polish requests only. */
 export const aiJob: SystemActor = { kind: "system", job: "ai" };
+/** Someone holding book A's share link (SS-103). */
+export const visitorA: VisitorActor = { kind: "visitor", shareLinkId: "link-a" };
+/** Someone holding another book's share link. */
+export const visitorOther: VisitorActor = { kind: "visitor", shareLinkId: "link-z" };
+export const sharedBookA: SharedBookResource = { type: "sharedBook", family: famA, bookId: "book-a", shareLinkId: "link-a", state: "active" };
 export const bookAssetByChild = assetOn(bookA, { kind: "child", childProfileId: "child-a" });
 
 /** Book A's live editing room (SS-121), family not on legal hold. */
@@ -159,6 +166,9 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "book.approve": bookA,
   "book.downloadPdf": bookA,
   "book.createShareLink": bookA,
+  "book.listShareLinks": bookA,
+  "book.revokeShareLink": bookA,
+  "book.viewShared": sharedBookA,
   "book.publishToGallery": bookA,
   "book.inviteCoAuthor": bookA,
   "book.removeContributor": bookA,
@@ -229,6 +239,7 @@ export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "legalHold.purgeRecords": database,
   "retention.purgeDataExports": database,
   "retention.purgeBookPdfs": database,
+  "retention.purgeShareLinks": database,
   "retention.deleteEmailContacts": database,
   "retention.purgeWaitlist": database,
 };

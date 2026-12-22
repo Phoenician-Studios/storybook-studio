@@ -33,6 +33,8 @@ const payloadSchema = z.discriminatedUnion("op", [
     exp: z.number().int().positive(),
     /** A staff review grant (SS-107): serves an image moderation hides. Only `signReviewAssetDownload` sets it. */
     rv: z.literal(true).optional(),
+    /** The share link (SS-103) the picture is shown through: served only while that link works. */
+    sl: z.uuid().optional(),
   }),
   z.object({
     op: z.literal("put"),

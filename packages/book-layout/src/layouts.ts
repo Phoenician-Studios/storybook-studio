@@ -48,6 +48,16 @@ export function layoutHasPicture(layout: LayoutId): boolean {
   return layout !== "text_only";
 }
 
+/**
+ * Whether a page in this layout prints words (the same as
+ * `pageGeometry(...).text`). A page keeps its words when it switches to an
+ * all-picture layout, so anything that leaves the family (a shared copy,
+ * SS-103) asks this first.
+ */
+export function layoutHasText(layout: LayoutId): boolean {
+  return layout === "picture_top" || layout === "text_only";
+}
+
 export function isLayoutId(value: unknown): value is LayoutId {
   return typeof value === "string" && (layoutIds as readonly string[]).includes(value);
 }

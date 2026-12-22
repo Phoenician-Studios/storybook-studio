@@ -102,5 +102,20 @@ export function securityHeaderRules(development: boolean): HeaderRule[] {
     source: path,
     headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy({ turnstile: true, development }) }],
   }));
-  return [general, ...turnstilePages];
+  return [general, ...turnstilePages, ...sharedPageRules];
 }
+
+/**
+ * The page a family share link opens (SS-103): never indexed, and never named
+ * to another site, because its address is the key. It keeps the strict child
+ * policy from the general rule above.
+ */
+const sharedPageRules: readonly HeaderRule[] = [
+  {
+    source: "/share/:path*",
+    headers: [
+      { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive, nosnippet, noimageindex" },
+      { key: "Referrer-Policy", value: "no-referrer" },
+    ],
+  },
+];

@@ -7,6 +7,7 @@ The local text checks: normalisation (NFKC, lookalike folding, leetspeak, spaced
 | Path | What |
 |---|---|
 | `src/scan.ts` | `scanText`: every finding and the worst one. Refuses text over `maxScannedTextLength` (RangeError) rather than checking part of it |
+| `src/mask.ts` | `maskPersonalInfo` (SS-103): the text with every sentence that holds personal information replaced, for a copy that leaves the family |
 | `src/normalize.ts` | Normalisation and tokenising (exported as `@storybook-studio/text-scan/normalize` for tests) |
 | `src/personalInfo.ts` | Phones, emails, URLs, handles, addresses, ZIP codes, schools, full names, questions asking for details (exported as `@storybook-studio/text-scan/personalInfo` for tests) |
 | `src/unsafeContent.ts`, `src/wordList.ts` | The word list and its matcher |
@@ -18,6 +19,7 @@ The local text checks: normalisation (NFKC, lookalike folding, leetspeak, spaced
 |---|---|
 | packages/ai `createTextModerator` (AI output, SS-159) | `low`: any finding drops the output |
 | packages/db `storyText.ts` (the child's own words, SS-106) | `medium`: the low tier ("stupid", "hell") doesn't hold a book |
+| packages/db `shareLinks.ts` (a shared copy, SS-103) | `maskPersonalInfo`: any personal-information finding |
 
 ## Rules
 

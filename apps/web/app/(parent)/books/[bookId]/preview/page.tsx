@@ -25,6 +25,7 @@ import { bookPreviewPathFor } from "@/lib/grownUp/paths";
 import { imageModerationDemoOn, releasePictureOptions } from "@/lib/moderation/server";
 import { loadNotedPicturesView, type NotedPictureView } from "@/lib/preview/notedPicturesView";
 import { originalArtChoice } from "@/lib/preview/originalArtChoice";
+import { shareLinksOpenFor } from "@/lib/share/open";
 import { AiDemoNotice } from "@/components/ai/AiDemoNotice";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
@@ -62,7 +63,8 @@ export const dynamic = "force-dynamic";
 // form names the ones shown here, and `approveBook` refuses any other.
 //
 // Under the approval, once the book is approved: "Download a PDF" (SS-104,
-// `getBookPdf`, `book.downloadPdf`), the parent's screen copy of the book.
+// `getBookPdf`, `book.downloadPdf`), the parent's screen copy of the book, and,
+// while the feature is on, the way to its family share links (SS-103).
 const defaultTrim: TrimId = "hardcover_8_5x8_5";
 
 export default async function BookPreviewPage({
@@ -142,6 +144,8 @@ export default async function BookPreviewPage({
       if (!(error instanceof AccessDeniedError)) throw error;
     }
   }
+  // Family share links (SS-103): only for an approved book, while the feature is on for the family.
+  const shareLinksOpen = check !== null && (status === "approved" || status === "printed") && (await shareLinksOpenFor(parent.familyId));
   // SS-199: the release check sent the book's pictures to image moderation through AI demo mode.
   const demoNotice = pictureOptions.picturesMustPass === true && (await imageModerationDemoOn());
   const pdfMessage = query.pdfError ? (pdfErrors[query.pdfError] ?? pdfErrors.failed ?? null) : null;
@@ -226,6 +230,18 @@ export default async function BookPreviewPage({
       ) : null}
 
       {pdf !== null ? <BookPdfPanel bookId={bookId} state={pdf} error={pdfMessage} /> : null}
+
+      {shareLinksOpen ? (
+        <Card aria-labelledby="share-h">
+          <h2 id="share-h" className="text-[22px] font-semibold">
+            Share with family
+          </h2>
+          <p className="leading-relaxed text-ink-muted">Make a private, view-only link to this book for a relative. It stops working by itself, and you can turn it off at any time.</p>
+          <TextLink href={`/books/${encodeURIComponent(bookId)}/share`} className="self-start">
+            See this book’s links
+          </TextLink>
+        </Card>
+      ) : null}
     </main>
   );
 }

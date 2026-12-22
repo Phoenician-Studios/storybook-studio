@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { giveConsent, grownUpPin, signUpAndVerify, unlockGate } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { addChild, giveConsent, grownUpPin, makeABook, signUpAndVerify, startKidMode, unlockGate } from "./helpers";
 
 // E2E: the parent approval gate (SS-96, docs/approval.md). A child makes a
 // book in kid mode and sends it for approval from the flipbook; the parent
@@ -7,48 +7,13 @@ import { giveConsent, grownUpPin, signUpAndVerify, unlockGate } from "./helpers"
 // "I've looked through all the pages" and approves it for print. Synthetic
 // data only.
 
-const childPin = "2468"; // Tree, Fish, Star, Apple
-
-async function addChild(page: Page, nickname: string) {
-  await page.goto("/family/children");
-  const form = page.getByRole("region", { name: "Add a child" });
-  await form.getByLabel("First name or nickname").fill(nickname);
-  await form.getByRole("radio", { name: /Junior/ }).check();
-  await form.getByRole("radio", { name: "Fox" }).check();
-  await form.getByLabel("PIN", { exact: true }).fill(childPin);
-  await form.getByLabel("Type it again").fill(childPin);
-  await form.getByRole("radio", { name: /^Off/ }).check();
-  await form.getByRole("button", { name: "Add child" }).click();
-  await page.waitForURL("**/family/children?added=1");
-}
-
-/** The child plans a Junior story with the first picture on each card, then makes 12 pages. Returns the book's ID. */
-async function makeABook(page: Page): Promise<string> {
-  await page.getByRole("button", { name: "Start a story" }).click();
-  await page.waitForURL("**/books/*/plan");
-  const bookId = new URL(page.url()).pathname.split("/")[2] ?? "";
-  for (const choice of ["A little dragon", "A cave on a hill", "Gets lost", "Asks a friend for help", "A big party"]) {
-    await page.getByRole("button", { name: choice }).click();
-    await page.getByRole("button", { name: /^(Next: |See my story plan)/ }).click();
-  }
-  await page.getByRole("button", { name: /: 12 pages$/ }).click();
-  await page.getByRole("button", { name: "Make my pages" }).click();
-  await expect(page.getByRole("heading", { name: "Your 12 pages are ready" })).toBeVisible();
-  return bookId;
-}
-
 test("a child sends a book for approval, and the parent approves it with the grown-up PIN", async ({ page }) => {
   await signUpAndVerify(page, `e2e-${crypto.randomUUID()}@example.test`);
   await giveConsent(page);
   await addChild(page, "Pip");
 
   // Kid mode: the child signs in with their pictures and makes a book.
-  await page.goto("/family");
-  await page.getByRole("button", { name: "Start kid mode" }).click();
-  await page.waitForURL("**/kids");
-  for (const name of ["Tree", "Fish", "Star", "Apple"]) await page.getByRole("button", { name, exact: true }).click();
-  await page.getByRole("button", { name: "Open my books" }).click();
-  await page.waitForURL("**/kids/home");
+  await startKidMode(page);
   const bookId = await makeABook(page);
 
   // The child sends it from the flipbook.

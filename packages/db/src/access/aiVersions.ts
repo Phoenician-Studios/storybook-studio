@@ -3,6 +3,7 @@ import { z } from "zod";
 import { aiCreditFeatures, aiUseLog, aiVersion, aiVersionFeatures, aiVersionSlots, asset, book, page } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
+import type { Database } from "./db";
 import { InvalidInputError } from "./errors";
 import { loadBookResource, loadPageResource } from "./loaders";
 import type { MediaBucket } from "./media/context";
@@ -439,25 +440,29 @@ export async function getBookAiState(ctx: AccessContext, bookId: string): Promis
   if (!id.success) invalid("bookId");
   const resource = await loadBookResource(ctx.db, id.data);
   await authorize(ctx, "book.read", resource, { type: "book", id: id.data });
+  return loadBookAiState(ctx.db, id.data);
+}
 
-  const pages = await ctx.db
+/** The read itself, for a caller that has authorized it (`getBookAiState`, the shared copy of SS-103). Internal, not exported from the package. */
+export async function loadBookAiState(db: Database, bookId: string): Promise<BookAiState> {
+  const pages = await db
     .select({ id: page.id, position: page.position, drawing: page.drawingAssetId })
     .from(page)
-    .where(eq(page.bookId, id.data))
+    .where(eq(page.bookId, bookId))
     .orderBy(asc(page.position));
-  const used = await ctx.db
+  const used = await db
     .selectDistinct({ pageId: aiUseLog.pageId })
     .from(aiUseLog)
-    .where(and(eq(aiUseLog.bookId, id.data), inArray(aiUseLog.feature, [...loggedCreditFeatures])));
+    .where(and(eq(aiUseLog.bookId, bookId), inArray(aiUseLog.feature, [...loggedCreditFeatures])));
   const usedPages = new Set(used.map((r) => r.pageId));
   const pageIds = pages.map((p) => p.id);
   const chosen =
     pageIds.length === 0
       ? []
-      : await ctx.db
+      : await db
           .select(versionColumns)
           .from(aiVersion)
-          .where(and(eq(aiVersion.bookId, id.data), eq(aiVersion.slot, "drawing"), isNotNull(aiVersion.chosenAt), versionShowable));
+          .where(and(eq(aiVersion.bookId, bookId), eq(aiVersion.slot, "drawing"), isNotNull(aiVersion.chosenAt), versionShowable));
 
   const states: PageAiState[] = pages.map((p) => {
     const versions = current(
@@ -467,5 +472,5 @@ export async function getBookAiState(ctx: AccessContext, bookId: string): Promis
     const picture = shownFor(versions, p.drawing);
     return { pageId: p.id, position: p.position, usedAiHelpers: usedPages.has(p.id) || picture.kind === "ai_version", picture };
   });
-  return { bookId: id.data, polishedWithAiHelpers: states.some((s) => s.usedAiHelpers), pages: states };
+  return { bookId, polishedWithAiHelpers: states.some((s) => s.usedAiHelpers), pages: states };
 }

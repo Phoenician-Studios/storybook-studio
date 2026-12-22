@@ -18,6 +18,7 @@ export {
   PICTURE_TEXT_GAP_IN,
   isLayoutId,
   layoutHasPicture,
+  layoutHasText,
   pageGeometry,
   isInSafeArea,
 } from "./layouts";
