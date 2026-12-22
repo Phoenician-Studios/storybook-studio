@@ -56,9 +56,12 @@ test("a parent shares an approved book by link, and turns the link off", async (
   // The words save by themselves (a server action) a moment after typing.
   const saved = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === `/books/${bookId}/pages/1` && (r.request().postData() ?? "").includes("The dragon went home."));
   await page.keyboard.type("The dragon went home.");
-  await (await saved).finished();
-  await page.goto(`/books/${bookId}/flipbook`);
-  await expect(page.getByText("The dragon went home.")).toBeVisible();
+  // Not `finished()`: it can wait forever on a server action's streamed answer.
+  await saved;
+  await expect(async () => {
+    await page.goto(`/books/${bookId}/flipbook`);
+    await expect(page.getByText("The dragon went home.")).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
 
   // A child never reaches the share page.
   await page.goto(`/books/${bookId}/share`);
