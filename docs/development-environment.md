@@ -77,7 +77,9 @@ CodeQL runs from `.github/workflows/codeql.yml` (SS-206), not from GitHub's defa
 | Queries | CodeQL's default suite, the same as the default setup used |
 | Results | Uploaded to code scanning (the repository's **Security** tab) |
 
-**The required check.** `main` requires a check named `CodeQL`. It isn't one of the workflow's jobs. GitHub's code scanning app (`github-advanced-security`) creates it on a pull request after the results are uploaded, and it fails if the pull request adds serious alerts. If `CodeQL` is missing on a pull request, look at the two `Analyze (...)` jobs first: without an upload there is no check.
+**The required check.** `main` requires a check named `CodeQL`. It isn't one of the workflow's jobs. GitHub's code scanning app (`github-advanced-security`) creates it on a pull request after the results are uploaded, and it fails if the pull request adds serious alerts. If `CodeQL` is missing on a pull request, look at the two `Analyze (...)` jobs first.
+
+**A green `CodeQL` isn't enough on its own.** When GitHub refuses an upload, it still creates the `CodeQL` check, as neutral ("Error when processing the SARIF file"). GitHub counts a neutral required check as passing. So don't merge while an `Analyze (...)` job is red, even if `CodeQL` doesn't block.
 
 **The default setup must stay off.** While it's on, GitHub refuses the workflow's uploads and the `Analyze (...)` jobs fail. A repository admin does this once, in GitHub:
 
