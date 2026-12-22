@@ -4,13 +4,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   AccessDeniedError,
   deleteChildProfile,
+  exportChildData,
   getChildDataOverview,
   purgeDeletedMedia,
   type AccessContext,
   type Database,
   type MediaBucket,
 } from "../../src/access";
-import { aiUseLog, asset, auditLog, book, childProfile, consentRecord, contributor, family, mediaDeletion, page, parentUser } from "../../src/schema";
+import { aiUseLog, asset, auditLog, book, childProfile, consentRecord, contributor, family, mediaDeletion, page, parentUser, shareLink } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, child, grant, ids, parent, revoke, seed } from "./seed";
 
@@ -173,6 +174,22 @@ describe("getChildDataOverview", () => {
     ]);
     expect(JSON.stringify(kid1.aiUse)).not.toContain(kidD2);
     expect(overview.children[1]!.books.map((b) => b.id)).toEqual([sharedBook]);
+    // Share links (SS-103): the ones to each child's own books, never the hash.
+    const at = new Date(Date.UTC(2026, 11, 20));
+    const ends = new Date(Date.UTC(2026, 11, 27));
+    await db.insert(shareLink).values([
+      { id: "link-solo", familyId: famD, bookId: soloBook, tokenHash: "synthetic-hash-solo", contentRevision: 0, createdAt: at, expiresAt: ends, revokedAt: null },
+      { id: "link-shared", familyId: famD, bookId: sharedBook, tokenHash: "synthetic-hash-shared", contentRevision: 0, createdAt: new Date(at.getTime() - 1), expiresAt: ends, revokedAt: at },
+    ]);
+    const { children } = await getChildDataOverview(as(parentD), famD);
+    expect(children[0]!.shareLinks).toEqual([
+      { bookId: soloBook, createdAt: at, expiresAt: ends, revokedAt: null },
+      { bookId: sharedBook, createdAt: new Date(at.getTime() - 1), expiresAt: ends, revokedAt: at },
+    ]);
+    expect(children[1]!.shareLinks.map((l) => l.bookId)).toEqual([sharedBook]);
+    const exported = await exportChildData(as({ ...parentD, grownUpPinVerified: true }), famD);
+    expect(exported.children[0]!.shareLinks[0]).toEqual({ bookId: soloBook, createdAt: at.toISOString(), expiresAt: ends.toISOString(), revokedAt: null });
+    expect(JSON.stringify(exported)).not.toContain("synthetic-hash");
   });
 
   it("allowed after consent is withdrawn: review stays open (COPPA §312.6)", async () => {

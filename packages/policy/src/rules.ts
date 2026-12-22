@@ -17,6 +17,7 @@ const notAllowed: Record<Exclude<Relation, "familyParent">, DenyReason> = {
   coAuthor: "co_author_not_allowed",
   staff: "staff_not_allowed",
   system: "system_not_allowed",
+  linkHolder: "visitor_not_allowed",
   outsider: "outside_family",
 };
 
@@ -77,6 +78,8 @@ function readBook(book: BookResource, relation: Relation): Decision {
       return book.underStaffReview ? allow : deny("staff_not_allowed");
     case "system":
       return deny("system_not_allowed");
+    case "linkHolder":
+      return deny("visitor_not_allowed");
     case "outsider":
       return deny("outside_family");
   }
@@ -125,6 +128,8 @@ function contributeToBook(actor: Actor, book: BookResource, relation: Relation):
       return deny("staff_not_allowed");
     case "system":
       return deny("system_not_allowed");
+    case "linkHolder":
+      return deny("visitor_not_allowed");
     case "outsider":
       return deny("outside_family");
   }
@@ -252,6 +257,19 @@ export const rules: Rules = {
   // like the other ways a book leaves the app. Never a child or a co-author.
   "book.downloadPdf": parentOnly(ownFamily, { pin: true, consents: ["vpc"] }),
   "book.createShareLink": parentOnly(ownFamily, { pin: true, consents: ["vpc", "share_links"] }),
+  // Seeing and turning off a book's share links (SS-103) needs no PIN, VPC or
+  // toggle: a parent can always stop a disclosure at once.
+  "book.listShareLinks": parentOnly(ownFamily),
+  "book.revokeShareLink": parentOnly(ownFamily),
+  // The shared copy, read by whoever holds the link, while it works and the
+  // family's VPC and share_links consents stand (SS-103).
+  "book.viewShared": (_actor, link, relation) => {
+    if (relation === "outsider") return deny("outside_family");
+    if (relation !== "linkHolder") return deny("share_link_only");
+    if (link.state === "revoked") return deny("share_link_revoked");
+    if (link.state === "expired") return deny("share_link_expired");
+    return missingConsent(link.family, ["vpc", "share_links"]) ? deny("consent_required") : allow;
+  },
   "book.publishToGallery": parentOnly(ownFamily, { pin: true, consents: ["vpc", "gallery"] }),
   // Parent-only invites, with consent to disclose to that person (Legal Workplan §3).
   "book.inviteCoAuthor": parentOnly(ownFamily, { pin: true, consents: ["vpc", "co_authors"] }),
@@ -453,6 +471,7 @@ export const rules: Rules = {
   "retention.purgeDataExports": retentionJobOnly,
   // The parents' screen PDFs of books (SS-104): only the retention job deletes leftovers.
   "retention.purgeBookPdfs": retentionJobOnly,
+  "retention.purgeShareLinks": retentionJobOnly,
   // Parents' contacts at the email provider (SS-180): only the nightly retention job deletes them.
   "retention.deleteEmailContacts": retentionJobOnly,
   // The waitlist (SS-45): only the nightly retention job deletes addresses past their period.

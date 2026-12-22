@@ -226,13 +226,14 @@ export const disclosures: readonly Disclosure[] = [
     class: "separate",
     purpose: "share_links",
     recipient: "Anyone holding a private, view-only share link you create",
-    data: "The shared book's pages and drawings, without author photos",
+    data: "The shared book's title, pages, drawings and credits (nicknames only), without author photos or personal details",
     notice:
-      "The public: anyone who has a private share link you create, only if you turn share links on. They can view that book, without author photos.",
+      "The public: anyone who has a private share link you create, only if you turn share links on. They can view that book’s pages and the authors’ nicknames, without author photos or personal details, until the link runs out after 7 days or you turn it off.",
     title: "Private family share links",
-    summary: "Lets you create view-only links to a book for relatives. You approve each link with your grown-up PIN.",
-    actions: ["book.createShareLink"],
-    otherGates: [],
+    summary:
+      "Lets you create view-only links to a book for relatives. You approve each link with your grown-up PIN. Links stop working after 7 days and never show author photos. Turning this off ends every link at once.",
+    actions: ["book.createShareLink", "book.viewShared"],
+    otherGates: ["Turning it off revokes every link of the family (trigger in migration 0039, packages/db)", "The `family-share-links` flag (apps/web, SS-103)"],
   },
   {
     id: "gallery",

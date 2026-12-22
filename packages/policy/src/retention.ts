@@ -137,6 +137,12 @@ export const retentionPeriods = {
    */
   bookPdfHours: 24,
   /**
+   * A family share link (SS-103) works for this many days, then stops by
+   * itself; the hourly clean-up deletes its record. INTERIM, pending attorney
+   * review (Q3): short on purpose. The Settings mockup says 30 days.
+   */
+  shareLinkDays: 7,
+  /**
    * The live editing room of a book (SS-121) keeps at most this many version
    * snapshots of the book's document; a new one replaces the oldest. One is
    * taken at most every `bookRoomSnapshotMinutes` while someone edits, and
@@ -399,6 +405,15 @@ export const retentionSchedule: readonly RetentionRow[] = [
     data: "The PDF of an approved book (made only when you ask for one)",
     keptFor: "Never more than 24 hours, and no longer once the book changes",
     deletion: "Deleted automatically after 24 hours, as soon as the book changes, or with the book",
+  },
+  {
+    // SS-103: the record of a family share link: which book, a scrambled
+    // form of the link (SHA-256), and dates. The shared copy itself is never
+    // stored: the page is built from the book each time.
+    id: "share_links",
+    data: "The private share links you make for a book (which book, when the link was made and when it runs out; the link itself only as a scrambled code). Not the book: no extra copy is made",
+    keptFor: "7 days, or until you turn the link off",
+    deletion: "The link stops working at once. Its record is deleted automatically within a few hours, and always with the book. Turning share links off, or withdrawing your consent, ends every link",
   },
   {
     id: "ai_use_log",

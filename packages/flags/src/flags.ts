@@ -74,6 +74,14 @@ export const flagDefinitions = {
     description: "Voice typing (Azure AI Speech, real-time). Off hides the mic and sends no audio to the vendor; typing still works.",
     purpose: "rollout",
   },
+  // SS-103. Private family share links. Not an AI helper. Off by default and
+  // staging-only until the attorney answers Q3 (is a private link a COPPA
+  // disclosure?): off hides the feature, refuses new links and stops every
+  // existing link's page.
+  "family-share-links": {
+    description: "Private family share links. Off refuses new links and closes the page of every existing one; turning links off still works.",
+    purpose: "rollout",
+  },
 } as const satisfies Readonly<Record<string, FlagDefinition>>;
 
 export type FlagKey = keyof typeof flagDefinitions;

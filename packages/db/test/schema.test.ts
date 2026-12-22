@@ -37,6 +37,7 @@ const coreTables = [
   "account_deletion",
   "data_export",
   "book_pdf",
+  "share_link",
   "ai_quota_window",
   "voice_quota_window",
   "ai_use_log",

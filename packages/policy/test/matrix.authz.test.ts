@@ -34,11 +34,14 @@ import {
   roomOf,
   samples,
   scope,
+  sharedBookA,
   siblingA,
   staffQueue,
   staffViewChildA,
   staffViewParentA,
   staffViewParentAWithPin,
+  visitorA,
+  visitorOther,
 } from "./fixtures";
 
 // The authorization matrix. Every action needs at least one allowed and one
@@ -180,6 +183,20 @@ const cases: Case[] = [
   c("book.createShareLink", parentA, bookA, "grown_up_pin_required", "approval gate"),
   c("book.createShareLink", parentAWithPin, bookIn(scope("fam-a", ["vpc"])), "consent_required", "no share-link consent"),
   c("book.createShareLink", childA, bookA, "child_not_allowed", "children can't share"),
+  c("book.listShareLinks", parentA, bookA, true, "the family's parent, without the PIN"),
+  c("book.listShareLinks", childA, bookA, "child_not_allowed", "a child"),
+  c("book.listShareLinks", coAuthorB, bookA, "co_author_not_allowed", "an invited co-author"),
+  c("book.revokeShareLink", parentA, bookIn(scope("fam-a", [])), true, "stopping a disclosure needs no PIN and no consent"),
+  c("book.revokeShareLink", childA, bookA, "child_not_allowed", "a child"),
+  c("book.revokeShareLink", parentC, bookA, "outside_family", "another family's parent"),
+  c("book.viewShared", visitorA, sharedBookA, true, "the link's holder"),
+  c("book.viewShared", visitorOther, sharedBookA, "outside_family", "the holder of another link"),
+  c("book.viewShared", visitorA, { ...sharedBookA, state: "expired" }, "share_link_expired", "a link that ran out"),
+  c("book.viewShared", visitorA, { ...sharedBookA, state: "revoked" }, "share_link_revoked", "a link turned off"),
+  c("book.viewShared", visitorA, { ...sharedBookA, family: scope("fam-a", ["vpc"]) }, "consent_required", "share_links turned off"),
+  c("book.viewShared", visitorA, { ...sharedBookA, family: scope("fam-a", ["share_links"]) }, "consent_required", "VPC withdrawn"),
+  c("book.read", visitorA, bookA, "visitor_not_allowed", "a link never opens the book itself"),
+  c("asset.read", visitorA, bookAssetByChild, "visitor_not_allowed", "nor its files"),
   c("book.publishToGallery", parentAWithPin, bookA, true, "parent with PIN and gallery consent"),
   c("book.publishToGallery", parentAWithPin, bookIn(scope("fam-a", ["vpc", "share_links"])), "consent_required", "no gallery consent"),
   c("book.publishToGallery", childA, bookA, "child_not_allowed", "children can't share publicly"),
@@ -603,6 +620,9 @@ const cases: Case[] = [
   c("retention.purgeBookPdfs", parentAWithPin, database, "system_only", "a parent, even with the PIN"),
   c("retention.purgeBookPdfs", admin, database, "system_only", "staff"),
   c("retention.purgeBookPdfs", printJob, database, "system_not_allowed", "the print job"),
+  c("retention.purgeShareLinks", retentionJob, database, true, "the retention job"),
+  c("retention.purgeShareLinks", parentAWithPin, database, "system_only", "a parent, even with the PIN"),
+  c("retention.purgeShareLinks", printJob, database, "system_not_allowed", "the print job"),
   c("retention.deleteEmailContacts", retentionJob, database, true, "the retention job"),
   c("retention.deleteEmailContacts", parentAWithPin, database, "system_only", "a parent, even with the PIN"),
   c("retention.deleteEmailContacts", admin, database, "system_only", "staff"),
@@ -646,6 +666,8 @@ function label(actor: Actor): string {
       return `admin ${actor.staffId}`;
     case "system":
       return `system job ${actor.job}`;
+    case "visitor":
+      return `visitor with ${actor.shareLinkId}`;
   }
 }
 
@@ -686,7 +708,7 @@ describe("authorization matrix", () => {
   ];
   // Legal holds (SS-167): family-scoped but staff-only, so other families get staff_only too.
   const staffOnly: readonly Action[] = ["legalHold.read", "legalHold.set", "legalHold.clear", "staffView.start"];
-  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions", "retention.purgeStaffAuth", "staffArea.enter", "legalHold.list", "legalHold.purgeRecords", "retention.purgeDataExports", "retention.purgeBookPdfs", "retention.deleteEmailContacts", "retention.purgeWaitlist", "bookRoom.purge"];
+  const notFamilyScoped: readonly Action[] = ["staffQueue.review", "database.backup", "media.purge", "aiQuota.purgeExpired", "retention.purgeSessions", "retention.purgeStaffAuth", "staffArea.enter", "legalHold.list", "legalHold.purgeRecords", "retention.purgeDataExports", "retention.purgeBookPdfs", "retention.purgeShareLinks", "retention.deleteEmailContacts", "retention.purgeWaitlist", "bookRoom.purge"];
   const familyScoped = actions.filter((a) => !notFamilyScoped.includes(a) && !jobOnly.includes(a) && !staffOnly.includes(a));
 
   // The god view (SS-190): every action outside staffViewActions is denied

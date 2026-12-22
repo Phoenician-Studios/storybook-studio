@@ -145,6 +145,19 @@ export async function signAssetDownload(media: MediaContext, assetId: string, r2
 }
 
 /**
+ * Sign a 5-minute download URL for a picture in a shared copy (SS-103). The
+ * token names the share link, and serving re-checks it on every request, so
+ * turning the link off stops its pictures at once. Internal: only
+ * `readSharedBook` calls it, after `book.viewShared`.
+ */
+export async function signSharedAssetDownload(media: MediaContext, shareLinkId: string, assetId: string, r2Key: string): Promise<SignedUrl> {
+  const key = await importSigningKey(media.signingSecret);
+  const exp = clock(media) + signedUrlTtlMs;
+  const token = await signGrant(key, { op: "get", aid: assetId, key: r2Key, exp, sl: shareLinkId });
+  return { url: `${mediaPathPrefix}${token}`, expiresAt: new Date(exp) };
+}
+
+/**
  * Sign a 5-minute download URL for staff review (SS-110, SS-107): it serves
  * the image whatever its moderation state, so a reviewer can see a `held` or
  * `blocked` one. Internal: only `issueReviewPictureUrl` calls it, after

@@ -19,6 +19,7 @@ import {
   setChildAiLevel,
   setGrownUpPin,
   signInChild,
+  spendGrownUpUnlock,
   startKidMode,
   unlockGrownUpGate,
   type Database,
@@ -106,7 +107,7 @@ async function verifiedParent(email: string): Promise<{ cookie: string; parentUs
   const message = [...outbox].reverse().find((m) => m.to === email);
   const link = message?.text.match(/https?:\/\/\S+/)?.[0];
   if (!link) throw new Error("No verification link");
-  expect((await auth.handler(new Request(link, { headers: { origin } }))).status).toBe(302);
+  expect((await auth.handler(new Request(link, { headers: { origin, "x-forwarded-for": `198.51.100.${(ip++ % 250) + 1}` } }))).status).toBe(302);
   const cookie = await signIn(email);
   const [row] = await db.select().from(parentUser).where(eq(parentUser.email, email));
   if (!row) throw new Error("No parent row");
@@ -240,6 +241,33 @@ describe("setGrownUpPin", () => {
     expect(await unlockGrownUpGate(auth, db, h(famA.cookie), "5082")).toBe("wrong_pin");
     await expectDenied(() => getGrownUpPinStatus({ db, actor: parent(famB.parentUserId, famB.familyId) }, famA.familyId), "outside_family");
     await expectDenied(() => getGrownUpPinStatus({ db, actor: child(famA.childId, famA.familyId, famA.parentUserId) }, famA.familyId), "child_not_allowed");
+  });
+});
+
+describe("spendGrownUpUnlock (SS-103)", () => {
+  it("allowed: one PIN entry is good for one action, even when several ask at once, on this session only", async () => {
+    const fam = await familyWithPin("gate-spend@example.test");
+    const other = await signIn("gate-spend@example.test");
+    await unlockGrownUpGate(auth, db, h(other), grownUpPin);
+    await unlockGrownUpGate(auth, db, h(fam.cookie), grownUpPin);
+    const spent = await Promise.all([1, 2, 3].map(() => spendGrownUpUnlock(auth, db, h(fam.cookie))));
+    expect(spent.filter(Boolean)).toHaveLength(1);
+    expect((await actorOf(fam.cookie))?.grownUpPinVerified).toBe(false);
+    expect((await actorOf(other))?.grownUpPinVerified).toBe(true);
+  });
+
+  it("denied: no session, a gate that isn't open, an expired one, and another family's session leaves this one alone", async () => {
+    const fam = await familyWithPin("gate-spend-a@example.test");
+    const stranger = await familyWithPin("gate-spend-b@example.test");
+    await unlockGrownUpGate(auth, db, h(fam.cookie), grownUpPin);
+    await lockGrownUpGate(auth, db, h(stranger.cookie));
+    expect(await spendGrownUpUnlock(auth, db, new Headers())).toBe(false);
+    expect(await spendGrownUpUnlock(auth, db, h(stranger.cookie))).toBe(false);
+    expect((await actorOf(fam.cookie))?.grownUpPinVerified).toBe(true);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(Date.now() + grownUpUnlockTtlMs + 1000));
+    expect(await spendGrownUpUnlock(auth, db, h(fam.cookie))).toBe(false);
+    vi.useRealTimers();
   });
 });
 

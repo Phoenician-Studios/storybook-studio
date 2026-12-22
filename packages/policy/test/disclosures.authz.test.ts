@@ -11,10 +11,10 @@ import {
   type Action,
   type ConsentPurpose,
 } from "../src";
-import { aiJob, parentAWithPin, retarget, samples, scope } from "./fixtures";
+import { aiJob, parentAWithPin, retarget, samples, scope, visitorA } from "./fixtures";
 
-/** Who may take the action at all: the AI job runs Magic Polish requests (SS-83), a parent does the rest. */
-const actorFor = (action: Action) => (action === "magicPolish.run" ? aiJob : parentAWithPin);
+/** Who may take the action at all: the AI job runs Magic Polish requests (SS-83), a share link's holder reads the shared copy (SS-103), a parent does the rest. */
+const actorFor = (action: Action) => (action === "magicPolish.run" ? aiJob : action === "book.viewShared" ? visitorA : parentAWithPin);
 
 // The integral/separate-consent table (SS-62) and the gates it drives:
 // one toggle per non-integral purpose, each refusing its features on the
@@ -109,6 +109,10 @@ describe("features are refused on the server while their toggle is off", () => {
 
   it("lists the gated actions", () => {
     expect(separateConsentsFor("book.createShareLink")).toEqual(["share_links"]);
+    expect(separateConsentsFor("book.viewShared")).toEqual(["share_links"]);
+    // A parent can always see and turn off links (SS-103).
+    expect(separateConsentsFor("book.listShareLinks")).toEqual([]);
+    expect(separateConsentsFor("book.revokeShareLink")).toEqual([]);
     expect(separateConsentsFor("book.publishToGallery")).toEqual(["gallery"]);
     expect(separateConsentsFor("book.inviteCoAuthor")).toEqual(["co_authors"]);
     expect(separateConsentsFor("book.read")).toEqual([]);

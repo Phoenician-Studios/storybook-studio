@@ -30,6 +30,7 @@ export const childDataActions: readonly Action[] = [
   "book.approve",
   "book.downloadPdf",
   "book.createShareLink",
+  "book.viewShared",
   "book.publishToGallery",
   "book.inviteCoAuthor",
   "book.addContributor",
@@ -96,6 +97,13 @@ export const staffViewActions: readonly Action[] = [
   "retentionNotice.read",
 ];
 
+/**
+ * The only thing someone holding a share link may do (SS-103): read the
+ * shared copy. Every other action is denied before any rule runs, so a new
+ * rule can't open family data to a visitor by accident.
+ */
+export const visitorActions: readonly Action[] = ["book.viewShared"];
+
 export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Action[] } = {
   backup: ["database.backup"],
   print: ["printJob.render"],
@@ -117,6 +125,7 @@ export const systemJobActions: { readonly [J in SystemActor["job"]]: readonly Ac
     "legalHold.purgeRecords",
     "retention.purgeDataExports",
     "retention.purgeBookPdfs",
+    "retention.purgeShareLinks",
     "retention.deleteEmailContacts",
     "retention.purgeWaitlist",
     "bookRoom.purge",
@@ -141,6 +150,7 @@ export function decide<A extends Action>(requester: Actor, action: A, resource: 
   // Callers can be plain JavaScript or pass a string from a log; unknown actions are denied.
   if (!isAction(action)) return deny("unknown_action");
   if (requester.kind === "system" && !systemJobActions[requester.job].includes(action)) return deny("system_not_allowed");
+  if (requester.kind === "visitor" && !visitorActions.includes(action)) return deny("visitor_not_allowed");
   // The god view (SS-190) is view-only, and never has the grown-up PIN.
   if (isStaffView(requester) && !staffViewActions.includes(action)) return deny("view_only");
   const actor: Actor = requester.kind === "parent" && isStaffView(requester) ? { ...requester, grownUpPinVerified: false } : requester;

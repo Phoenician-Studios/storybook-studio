@@ -18,6 +18,7 @@ import {
   siblingA,
   staffViewChildA,
   staffViewParentAWithPin,
+  visitorA,
 } from "./fixtures";
 
 /**
@@ -75,6 +76,7 @@ export const subjects = {
   retention: { actor: retentionJob, why: "the nightly retention job (SS-66), confined to its retention actions" },
   print: { actor: printJob, why: "the print renderer (SS-97), confined to printJob.render" },
   aiJob: { actor: aiJob, why: "the AI job runner (SS-83), confined to magicPolish.run" },
+  visitor: { actor: visitorA, why: "someone holding book A's share link (SS-103), confined to book.viewShared" },
 } satisfies Record<string, Subject>;
 
 export type SubjectKey = keyof typeof subjects;

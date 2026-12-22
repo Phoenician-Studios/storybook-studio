@@ -46,6 +46,11 @@ describe("the flag registry", () => {
     expect(flagKeys).toContain("paper-drawing-upload");
   });
 
+  it("has the family-share-links flag (SS-103), a rollout that is off unless turned on", () => {
+    expect(flagDefinitions["family-share-links"].purpose).toBe("rollout");
+    expect(flagKeys).toContain("family-share-links");
+  });
+
   it("has the voice-to-text flag (SS-72), a rollout that is off unless turned on", () => {
     expect(flagDefinitions["voice-to-text"].purpose).toBe("rollout");
     expect(flagKeys).toContain("voice-to-text");

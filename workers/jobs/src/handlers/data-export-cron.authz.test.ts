@@ -154,6 +154,30 @@ describe("hourly download-ZIP clean-up (SS-166)", () => {
     expect(queued).toEqual([]);
   });
 
+  // SS-103: the records of family share links that no longer work go in the same hourly run.
+  it("allowed: deletes expired, turned-off and out-of-date share links, keeps a working one and a held family's", async () => {
+    const now = Date.now();
+    const link = (id: string, bookId: string, familyId: string, revision: number, expiresAt: number, revokedAt: number | null = null) =>
+      exec("INSERT INTO share_link (id, family_id, book_id, token_hash, content_revision, created_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, familyId, bookId, `synthetic-hash-${id}`, revision, now - hour, expiresAt, revokedAt);
+    await link("link-expired", "book-h1", "fam-h1", 3, now - 1);
+    await link("link-off", "book-h1", "fam-h1", 3, now + hour, now - 1);
+    await link("link-old", "book-h1", "fam-h1", 2, now + hour);
+    await link("link-works", "book-h1", "fam-h1", 3, now + hour);
+    await link("link-held", "book-h3", "fam-h3", 0, now - 1);
+    const log = memoryLogger();
+    await handleDataExportCron(event, env(), log);
+    const left = async () => (await db.prepare("SELECT id FROM share_link ORDER BY id").bind().all()).results;
+    expect(await left()).toEqual([{ id: "link-held" }, { id: "link-works" }]);
+    expect(log.entries.find((e) => e.event === "retention.share_links.completed")).toMatchObject({ fields: { deleted: 3, held: 1 } });
+
+    // Denied: another job, or a parent of any family, deletes nothing.
+    const { createDatabase, purgeShareLinks } = await import("@storybook-studio/db/access");
+    const database = createDatabase(db as never);
+    await expect(purgeShareLinks({ db: database, actor: { kind: "system", job: "print" } })).rejects.toMatchObject({ reason: "system_not_allowed" });
+    await expect(purgeShareLinks({ db: database, actor: { kind: "parent", parentUserId: "parent-h2", familyId: "fam-h2", grownUpPinVerified: true } })).rejects.toMatchObject({ reason: "system_only" });
+    expect(await left()).toHaveLength(2);
+  });
+
   it("denied: the book-PDF purge as the print job, or as a parent of any family, deletes nothing", async () => {
     const { createDatabase, purgeBookPdfs } = await import("@storybook-studio/db/access");
     const database = createDatabase(db as never);

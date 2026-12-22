@@ -91,3 +91,64 @@ export async function giveConsent(page: Page) {
   await page.getByRole("button", { name: "Give consent" }).click();
   await page.waitForURL("**/family?consent=recorded");
 }
+
+const childPin = "2468"; // Tree, Fish, Star, Apple
+
+/** Add a Junior child with AI off and the PIN above. */
+export async function addChild(page: Page, nickname: string) {
+  await page.goto("/family/children");
+  const form = page.getByRole("region", { name: "Add a child" });
+  await form.getByLabel("First name or nickname").fill(nickname);
+  await form.getByRole("radio", { name: /Junior/ }).check();
+  await form.getByRole("radio", { name: "Fox" }).check();
+  await form.getByLabel("PIN", { exact: true }).fill(childPin);
+  await form.getByLabel("Type it again").fill(childPin);
+  await form.getByRole("radio", { name: /^Off/ }).check();
+  await form.getByRole("button", { name: "Add child" }).click();
+  await page.waitForURL("**/family/children?added=1");
+}
+
+/** The child plans a Junior story with the first picture on each card, then makes 12 pages. Returns the book's ID. */
+export async function makeABook(page: Page): Promise<string> {
+  await page.getByRole("button", { name: "Start a story" }).click();
+  await page.waitForURL("**/books/*/plan");
+  const bookId = new URL(page.url()).pathname.split("/")[2] ?? "";
+  for (const choice of ["A little dragon", "A cave on a hill", "Gets lost", "Asks a friend for help", "A big party"]) {
+    await page.getByRole("button", { name: choice }).click();
+    await page.getByRole("button", { name: /^(Next: |See my story plan)/ }).click();
+  }
+  await page.getByRole("button", { name: /: 12 pages$/ }).click();
+  await page.getByRole("button", { name: "Make my pages" }).click();
+  await expect(page.getByRole("heading", { name: "Your 12 pages are ready" })).toBeVisible();
+  return bookId;
+}
+
+/** Hand the device to the only child: kid mode, signed in with the secret pictures. */
+export async function startKidMode(page: Page) {
+  await page.goto("/family");
+  await page.getByRole("button", { name: "Start kid mode" }).click();
+  await page.waitForURL("**/kids");
+  for (const name of ["Tree", "Fish", "Star", "Apple"]) await page.getByRole("button", { name, exact: true }).click();
+  await page.getByRole("button", { name: "Open my books" }).click();
+  await page.waitForURL("**/kids/home");
+}
+
+/** From kid mode: the child sends the book for approval, then the parent leaves kid mode and approves it. */
+export async function sendAndApprove(page: Page, bookId: string) {
+  await page.goto(`/books/${bookId}/flipbook`);
+  await page.getByRole("button", { name: "Send for approval" }).click();
+  await page.waitForURL(/\?sent=1$/);
+  await page.goto("/kids/grown-up");
+  await page.getByLabel("Grown-up PIN", { exact: true }).fill(grownUpPin);
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await page.waitForURL("**/family");
+  await page.goto(`/books/${bookId}/preview`);
+  if ((await page.getByRole("heading", { name: "Enter your grown-up PIN" }).count()) > 0) {
+    await unlockGate(page);
+    await page.waitForURL(`**/books/${bookId}/preview`);
+  }
+  const approval = page.getByRole("region", { name: "Grown-up approval" });
+  await approval.getByRole("checkbox").check();
+  await approval.getByRole("button", { name: "Approve for print" }).click();
+  await expect(approval.getByText("Approved for print.")).toBeVisible();
+}

@@ -65,5 +65,5 @@ No new data is stored: the scanned text stays in the page or cover row it came f
 
 ## Open items
 
-- Masking personal information in public copies (share links, gallery), as the content policy asks (SS-111 item 6), belongs with those features.
+- Masking personal information in public copies, as the content policy asks (SS-111 item 6): built for share links (SS-103, `maskPersonalInfo`, [share-links.md](share-links.md)); for the gallery it comes with that feature.
 - Settled (SS-173, user decision 2026-12-14): a parent may keep a personal-information flag for a private print only; see above. Share links and the gallery still need masking or a reviewer.

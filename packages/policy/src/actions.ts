@@ -8,6 +8,7 @@ import type {
   MessageResource,
   OrderResource,
   PageResource,
+  SharedBookResource,
   StaffQueueResource,
 } from "./resources";
 
@@ -99,6 +100,12 @@ export interface ActionResourceMap {
    */
   "book.downloadPdf": BookResource;
   "book.createShareLink": BookResource;
+  /** See a book's share links: when each was made and runs out, never the link itself (SS-103). Parent-only. */
+  "book.listShareLinks": BookResource;
+  /** Turn a share link off (SS-103). Parent-only, always open: no PIN and no consent needed to stop sharing. */
+  "book.revokeShareLink": BookResource;
+  /** Read the shared copy of a book through its share link (SS-103). Only the link's holder, only while it works. */
+  "book.viewShared": SharedBookResource;
   "book.publishToGallery": BookResource;
   "book.inviteCoAuthor": BookResource;
   "book.removeContributor": BookResource;
@@ -436,6 +443,8 @@ export interface ActionResourceMap {
    * their R2 objects. The retention job only.
    */
   "retention.purgeBookPdfs": DatabaseResource;
+  /** Delete share links that ran out or were turned off (SS-103). Retention job only. */
+  "retention.purgeShareLinks": DatabaseResource;
   /**
    * Delete parents' contacts at the email provider (SS-180, Plunk), with
    * the email and event records the provider keeps on them: a deleted
@@ -489,6 +498,9 @@ const actionList = {
   "book.approve": true,
   "book.downloadPdf": true,
   "book.createShareLink": true,
+  "book.listShareLinks": true,
+  "book.revokeShareLink": true,
+  "book.viewShared": true,
   "book.publishToGallery": true,
   "book.inviteCoAuthor": true,
   "book.removeContributor": true,
@@ -559,6 +571,7 @@ const actionList = {
   "legalHold.purgeRecords": true,
   "retention.purgeDataExports": true,
   "retention.purgeBookPdfs": true,
+  "retention.purgeShareLinks": true,
   "retention.deleteEmailContacts": true,
   "retention.purgeWaitlist": true,
 } satisfies Record<Action, true>;

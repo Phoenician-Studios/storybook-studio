@@ -60,6 +60,8 @@ function actorIdOf(actor: Actor): string {
       return actor.staffId;
     case "system":
       return `job:${actor.job}`;
+    case "visitor":
+      return `share_link:${actor.shareLinkId}`;
   }
 }
 

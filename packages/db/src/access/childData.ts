@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
-import { aiUseLog, asset, assetKinds, assetStatuses, auditLog, book, bookModes, bookStatuses, childProfile, page, pageVersion, storyPlan } from "../schema";
+import { aiUseLog, asset, assetKinds, assetStatuses, auditLog, book, bookModes, bookStatuses, childProfile, page, pageVersion, shareLink, storyPlan } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { AccessDeniedError } from "./errors";
@@ -59,6 +59,18 @@ export interface AiUseEntry {
 }
 
 /**
+ * The record of a private family share link to a book the child works on
+ * (SS-103): which book and when, never the link or its hash.
+ */
+export interface ChildShareLinkView {
+  readonly bookId: string;
+  readonly createdAt: Date;
+  readonly expiresAt: Date;
+  /** Set once it was turned off. The record goes at the next hourly clean-up. */
+  readonly revokedAt: Date | null;
+}
+
+/**
  * A section of a child's data that a later ticket fills in. `built: false`
  * means the feature that would hold this data doesn't exist yet, so nothing
  * of this kind is stored; the dashboard says so instead of an empty list.
@@ -73,6 +85,7 @@ export interface ChildDataView {
   readonly books: readonly ChildBookView[];
   readonly uploads: readonly ChildUploadView[];
   readonly aiUse: PlannedSection<AiUseEntry>;
+  readonly shareLinks: readonly ChildShareLinkView[];
 }
 
 export interface ChildDataOverview {
@@ -138,8 +151,14 @@ async function childView(ctx: AccessContext, profile: ChildProfileView): Promise
       ),
     )
     .orderBy(desc(aiUseLog.occurredAt));
+  const shareLinks = await ctx.db
+    .select({ bookId: shareLink.bookId, createdAt: shareLink.createdAt, expiresAt: shareLink.expiresAt, revokedAt: shareLink.revokedAt })
+    .from(shareLink)
+    .where(and(eq(shareLink.familyId, familyId), sql`EXISTS (SELECT 1 FROM contributor c WHERE c.book_id = ${shareLink.bookId} AND c.child_profile_id = ${id})`))
+    .orderBy(desc(shareLink.createdAt));
   return {
     profile,
+    shareLinks,
     books: books.map((b) => ({ ...b, pagesByChild: Number(b.pagesByChild), onlyThisChild: Boolean(b.onlyThisChild) })),
     uploads,
     // The per-book AI-use log (SS-82).
@@ -156,7 +175,7 @@ async function childView(ctx: AccessContext, profile: ChildProfileView): Promise
 /**
  * Everything held about each of the family's children, for the privacy
  * dashboard: the profile (never the PIN hash), the books they work on, the
- * files they made, and the AI-use log. Parents of the family only
+ * files they made, the AI-use log and the share links to their books. Parents of the family only
  * (`childData.review`); no grown-up PIN needed to look, and it stays open
  * after consent is withdrawn.
  */
@@ -200,6 +219,8 @@ export interface ExportedChild {
   })[];
   readonly files: readonly (Omit<ChildUploadView, "createdAt"> & { readonly createdAt: string })[];
   readonly aiUse: PlannedSection<AiUseEntry>;
+  /** Share links to the child's books (SS-103): dates only, never the link. */
+  readonly shareLinks: readonly { readonly bookId: string; readonly createdAt: string; readonly expiresAt: string; readonly revokedAt: string | null }[];
 }
 
 /** The download (SS-66): JSON, so a parent can keep it or move it elsewhere. */
@@ -257,6 +278,12 @@ export async function exportChildData(ctx: AccessContext, familyId: string): Pro
       books,
       files: child.uploads.map((u) => ({ ...u, createdAt: u.createdAt.toISOString() })),
       aiUse: child.aiUse,
+      shareLinks: child.shareLinks.map((l) => ({
+        bookId: l.bookId,
+        createdAt: l.createdAt.toISOString(),
+        expiresAt: l.expiresAt.toISOString(),
+        revokedAt: l.revokedAt?.toISOString() ?? null,
+      })),
     });
   }
   await ctx.db.insert(auditLog).values({

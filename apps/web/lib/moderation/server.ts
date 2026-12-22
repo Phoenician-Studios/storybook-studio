@@ -63,6 +63,23 @@ export async function releasePictureOptions(access: AccessContext, familyId: str
 }
 
 /**
+ * The picture rule for someone reading a shared copy (SS-103): while image
+ * moderation is on for the family, every picture must have passed it. A
+ * visitor never causes a check; the parent's visit to the share page does
+ * (`releasePictureOptions`). A moderator that can't be built counts as on, so
+ * a fault never shows an unchecked picture outside the family.
+ */
+export async function sharedPictureOptions(familyId: string): Promise<ReleasePictureOptions> {
+  try {
+    const moderator = await imageModeratorFor();
+    return moderator !== null && (await moderator.enabledFor({ familyId })) ? { picturesMustPass: true } : {};
+  } catch (error) {
+    serverLog.log("warn", "image_moderation.rule_failed", { error: errorName(error) });
+    return { picturesMustPass: true };
+  }
+}
+
+/**
  * Whether image moderation here goes to its vendor through AI demo mode
  * (SS-199): dev or staging, with Azure AI Content Safety unsigned and on
  * AI_DEMO_PROVIDERS. Pictures are checked whatever the child's AI level, so

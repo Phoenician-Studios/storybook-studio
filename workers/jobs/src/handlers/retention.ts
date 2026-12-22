@@ -25,6 +25,7 @@ import {
   purgeClosedAccounts,
   purgeDataExports,
   purgeBookPdfs,
+  purgeShareLinks,
   recordRetentionWarnings,
   resumeAccountDeletions,
   sendRetentionWarningEmails,
@@ -228,6 +229,22 @@ export const bookPdfsRule: RetentionRule = {
   enforces: ["book_pdfs"],
   async run(ctx) {
     const r = await purgeBookPdfs(accessFor(ctx), ctx.env.MEDIA);
+    return { deleted: r.deleted, held: r.held };
+  },
+};
+
+/**
+ * Delete the records of family share links (SS-103) that can't work any
+ * more: run out (7 days), turned off, or of an older version of the book.
+ * The link itself stops at once; this only removes its row. Runs every hour
+ * with the ZIP clean-up, and in the nightly sweep. Skips families on legal
+ * hold (counted as held). Fails on a D1 error, so the run retries and alerts.
+ */
+export const shareLinksRule: RetentionRule = {
+  name: "share-links",
+  enforces: ["share_links"],
+  async run(ctx) {
+    const r = await purgeShareLinks(accessFor(ctx));
     return { deleted: r.deleted, held: r.held };
   },
 };
@@ -554,6 +571,7 @@ export const retentionRules: readonly RetentionRule[] = [
   bookRoomsRule,
   dataExportsRule,
   bookPdfsRule,
+  shareLinksRule,
   createEmailContactsRule(),
   deletedMediaRule,
   deletionWindowRule,

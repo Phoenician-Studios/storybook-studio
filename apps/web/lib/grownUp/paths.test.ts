@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookPreviewPathFor, isGatedPath, safeNext, withQueryParam } from "./paths";
+import { bookPreviewPathFor, bookSharePathFor, isGatedPath, safeNext, withQueryParam } from "./paths";
 
 // Where the grown-up PIN screens may send the parent back to (SS-65), with a
 // book's print checks added (SS-173). Never a URL from outside the app.
@@ -33,6 +33,13 @@ describe("gated paths", () => {
     for (const bad of ["/books/a/preview?art=2", "/books/a/preview?art=1&trim=softcover_8x8", "/books/a/preview?art=1&x=1", "/books/a/preview?trim=softcover_8x8&art=", "/family?art=1"]) {
       expect(isGatedPath(bad), bad).toBe(false);
     }
+  });
+
+  it("accepts a book's share links (SS-103), and nothing after them", () => {
+    expect(bookSharePathFor("book-a")).toBe("/books/book-a/share");
+    expect(isGatedPath("/books/book-a/share")).toBe(true);
+    expect(bookSharePathFor("../x")).toBeNull();
+    for (const bad of ["/books/a/share?x=1", "/books/a/share/", "/share/a", "/books//share"]) expect(isGatedPath(bad), bad).toBe(false);
   });
 
   it("refuses anything else, so `next` can't be an open redirect", () => {

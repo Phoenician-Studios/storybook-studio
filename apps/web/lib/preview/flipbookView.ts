@@ -68,8 +68,40 @@ export async function loadFlipbookView(access: AccessContext, media: MediaContex
     if (signed) firstExpiry = Math.min(firstExpiry ?? Infinity, signed.expiresAt.getTime());
   }
 
-  const plan = planInterior(pages, printSpecs[trim], { originalArt: originals.length });
   const label = magicPolishLabel();
+  const { pages: view, fits } = layoutFlipbook(
+    pages.map((page) => ({
+      pageId: page.id,
+      layout: page.layout,
+      text: page.text,
+      imageUrl: imageUrls.get(page.id) ?? null,
+      aiLabel: aiByPage.get(page.id)?.picture?.kind === "ai_version" ? label : null,
+    })),
+    originals.map((original, i) => ({ page: original.page, imageUrl: originalUrls[i] ?? null })),
+    trim,
+  );
+  return {
+    pages: view,
+    storyPages: pages.length,
+    fits,
+    picturesExpireInMs: firstExpiry === null ? null : Math.max(0, firstExpiry - Date.now()),
+  };
+}
+
+/** A story page as the flipbook shows it, before it is laid out in print order. */
+export type FlipbookStoryPage = Pick<Extract<FlipbookPageView, { kind: "story" }>, "pageId" | "layout" | "text" | "imageUrl" | "aiLabel">;
+
+/**
+ * Story pages (and the "Original art" spread's drawings, if any) in print
+ * order. Pure: the family's flipbook above and the shared copy (SS-103,
+ * lib/share/sharedBook.ts) both lay their pages out with it.
+ */
+export function layoutFlipbook(
+  pages: readonly FlipbookStoryPage[],
+  originals: readonly { readonly page: number; readonly imageUrl: string | null }[],
+  trim: TrimId,
+): { readonly pages: readonly FlipbookPageView[]; readonly fits: boolean } {
+  const plan = planInterior(pages, printSpecs[trim], { originalArt: originals.length });
   const view = plan.pages.map((p, i): FlipbookPageView => {
     const number = i + 1;
     if (p.kind === "blank") return { number, kind: "blank" };
@@ -79,30 +111,15 @@ export async function loadFlipbookView(access: AccessContext, media: MediaContex
       const drawings = p.items.map((item) => {
         const original = originals[item];
         if (!original) throw new Error("The plan names an original drawing the book doesn't have");
-        return { page: original.page, imageUrl: originalUrls[item] ?? null };
+        return original;
       });
       return { number, kind: "original_art", side: p.side, drawings };
     }
     const page = pages[p.storyIndex];
     if (!page) throw new Error("The plan names a story page the book doesn't have");
-    const shown = aiByPage.get(page.id)?.picture;
-    return {
-      number,
-      kind: "story",
-      pageId: page.id,
-      layout: page.layout,
-      part: p.half ?? "whole",
-      text: page.text,
-      imageUrl: imageUrls.get(page.id) ?? null,
-      aiLabel: shown?.kind === "ai_version" ? label : null,
-    };
+    return { number, kind: "story", part: p.half ?? "whole", ...page };
   });
-  return {
-    pages: view,
-    storyPages: pages.length,
-    fits: plan.fits,
-    picturesExpireInMs: firstExpiry === null ? null : Math.max(0, firstExpiry - Date.now()),
-  };
+  return { pages: view, fits: plan.fits };
 }
 
 /** A picture whose upload hasn't finished shows as no picture yet. */

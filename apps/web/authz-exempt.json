@@ -4,6 +4,8 @@
   "app/not-found.tsx": "Static 404 page, no data access",
   "app/(marketing)/layout.tsx": "Public marketing layout, no data access",
   "app/(editor)/editor/page.tsx": "Page text editor (SS-71): words stay in the browser tab, nothing loaded or saved yet",
+  "app/(shared)/layout.tsx": "The shared copy's layout (SS-103): static shell, no session and no data access; the page resolves the link",
+  "app/(shared)/share/[token]/not-found.tsx": "What a share link that doesn't work shows (SS-103): static, no data access, the same for every reason",
   "app/(account)/layout.tsx": "Sign-up and sign-in layout: static shell, no data access",
   "app/(editor)/planner/page.tsx": "Junior story planner preview (SS-67): answers stay in the browser tab, nothing loaded or saved; saved plans are at /books/[bookId]/plan",
   "app/(marketing)/privacy/page.tsx": "Public privacy notice (SS-115): renders the retention schedules (children's information, and the waitlist's, SS-45) from @storybook-studio/policy, no data access",

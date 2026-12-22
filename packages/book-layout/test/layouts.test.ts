@@ -11,6 +11,7 @@ import {
   isLayoutId,
   isTrimId,
   layoutHasPicture,
+  layoutHasText,
   layoutIds,
   pageGeometry,
   trimIds,
@@ -44,6 +45,12 @@ describe("every trim and layout", () => {
 describe("layoutHasPicture (SS-131)", () => {
   it.each(combos)("%s %s: says whether the page prints a picture, as its geometry does", (trim, layout) => {
     expect(layoutHasPicture(layout)).toBe(pageGeometry(trim, layout).picture !== undefined);
+  });
+});
+
+describe("layoutHasText (SS-103)", () => {
+  it.each(combos)("%s %s: says whether the page prints words, as its geometry does", (trim, layout) => {
+    expect(layoutHasText(layout)).toBe(pageGeometry(trim, layout).text !== undefined);
   });
 });
 

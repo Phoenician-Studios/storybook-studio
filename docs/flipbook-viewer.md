@@ -18,7 +18,7 @@ The viewer is `/books/<id>/read`. It is a child-facing screen (the `(editor)` ro
 
 This is `book.read`, the same rule as the flipbook preview: no new policy action. The actor is always the verified session (the kid-mode child first, else the parent), never the request.
 
-**Not in this ticket: people outside the family with a private share link.** Share links are SS-103 and have their own consent (`share_links`), the grown-up PIN and the stricter release gate. The viewer has no anonymous or token route today. See [Open decisions](#open-decisions).
+**Not in this ticket: people outside the family with a private share link.** Share links are SS-103 and have their own consent (`share_links`), the grown-up PIN and the stricter release gate. They open their own page, `/share/<secret>`, which reuses the flipbook but not this route ([share-links.md](share-links.md)).
 
 ## Approved books only
 
@@ -88,7 +88,7 @@ No third-party request, script, font, pixel or SDK. The viewer is in the `(edito
 For a person to settle; none blocks the family viewer as built.
 
 1. **Read-aloud for listeners who don't work on the book.** A sibling, or a parent's invited co-author on a child's page, can read an approved book but isn't offered read-aloud, because the AI actions are tied to changing the page. Offering it to every family reader needs a product decision (a new policy action for listening, at the same lowest-AI-level rule) and an update to SS-78's rule.
-2. **Share-link recipients (SS-103).** Whether someone outside the family with a private link gets read-aloud at all. Sending a child's story text to the speech vendor for an outside listener is a disclosure question: whose AI level applies, whether `ai_features` plus `share_links` covers it or it needs its own notice wording, and how the AI-use log names a listener with no account. **[ATTORNEY]** Until decided, read-aloud needs a family session.
+2. **Share-link recipients (SS-103).** Whether someone outside the family with a private link gets read-aloud at all. Sending a child's story text to the speech vendor for an outside listener is a disclosure question: whose AI level applies, whether `ai_features` plus `share_links` covers it or it needs its own notice wording, and how the AI-use log names a listener with no account. **[ATTORNEY]** Until decided, read-aloud needs a family session, and the shared copy (SS-103, built 2026-12-22) doesn't offer it.
 3. **Co-authors in the viewer.** An invited adult can read the approved book here, as in the editor. If the viewer should be family-only, that is a one-line policy decision.
 4. **Flag and staff holds.** The viewer doesn't hide an approved book that staff are reviewing (see above). Share links must.
 
