@@ -70,7 +70,7 @@ const bookStatuses: Record<string, string> = { draft: "Draft", review: "Waiting 
 const day = (value: Date) => value.toLocaleDateString("en-US", { dateStyle: "medium" });
 
 function ChildData({ data, unlocked }: { readonly data: ChildDataView; readonly unlocked: boolean }) {
-  const { profile, books, uploads, aiUse } = data;
+  const { profile, books, uploads, aiUse, shareLinks } = data;
   const band = ageBandLabels[profile.ageBand];
   const headingId = `child-${profile.id}-h`;
   const ownBooks = books.filter((b) => b.onlyThisChild).length;
@@ -167,6 +167,23 @@ function ChildData({ data, unlocked }: { readonly data: ChildDataView; readonly 
             Nothing to show: the AI helpers aren’t switched on yet, so no AI use is recorded. Once they are, each use is
             listed here (which helper, which page, which model, when), never the content.
           </p>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <h3 className="text-lg font-semibold">Share links</h3>
+        {shareLinks.length === 0 ? (
+          <p className="text-ink-muted">No private share links to {profile.nickname}’s books.</p>
+        ) : (
+          <ul className="flex flex-col gap-1">
+            {shareLinks.map((l, i) => (
+              <li key={i} className="flex flex-wrap gap-x-3">
+                <span className="font-strong">{books.find((b) => b.id === l.bookId)?.title || "Untitled book"}</span>
+                <span className="text-ink-muted">Made {day(l.createdAt)}</span>
+                <span className="text-ink-muted">{l.revokedAt === null ? `Stops working ${day(l.expiresAt)}` : "Turned off"}</span>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 

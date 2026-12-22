@@ -48,6 +48,10 @@ const overview = {
       profile: { id: "child-a", familyId: "fam-a", nickname: "Kid A", ageBand: "5-8", avatar: "avatar-fox", aiLevel: "light" },
       books: [{ id: "book-a", title: "Synthetic Book", mode: "kid", status: "draft", lastEditedAt: new Date(0), pagesByChild: 3, onlyThisChild: true }],
       uploads: [{ id: "asset-1", kind: "drawing", status: "ready", createdAt: new Date(0), byteSize: 8 }],
+      shareLinks: [
+        { bookId: "book-a", createdAt: new Date(0), expiresAt: new Date(7 * 86_400_000), revokedAt: null },
+        { bookId: "book-a", createdAt: new Date(0), expiresAt: new Date(7 * 86_400_000), revokedAt: new Date(1) },
+      ],
       aiUse: {
         built: true,
         entries: [
@@ -71,6 +75,14 @@ beforeEach(() => {
 });
 
 describe("/settings/privacy", () => {
+  it("lists the private share links to each child's books (SS-103): which book and when, never the link", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html).toContain("Share links");
+    expect(html).toContain("Stops working");
+    expect(html).toContain("Turned off");
+  });
+
   it("allowed: shows each child's profile, books, files and AI log section, and the delete form", async () => {
     currentParent.mockResolvedValue(parentA);
     const html = renderToStaticMarkup(await Page(params()));
