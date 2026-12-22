@@ -369,3 +369,13 @@ export const pageVersionReasons = ["edit", "before_ai", "before_restore"] as con
  * used or by the nightly sweep.
  */
 export const staffViewEndReasons = ["exit", "replaced", "staff_session_ended"] as const;
+
+/**
+ * What kind of device opened a share link (SS-105). Coarse on purpose, worked
+ * out from the request and never the user agent itself. `automated` is a
+ * bot or a chat app fetching a link preview.
+ */
+export const shareViewDevices = ["phone", "tablet", "desktop", "automated", "other"] as const;
+
+/** The browser family that opened a share link (SS-105): never a version. */
+export const shareViewBrowsers = ["chrome", "safari", "firefox", "edge", "samsung", "other"] as const;

@@ -1,6 +1,7 @@
 import { recordMarketingMetric, type MarketingMetric } from "@storybook-studio/observability";
 import { headers } from "next/headers";
 import { getBindings } from "@/lib/bindings";
+import { isAutomatedClient } from "@/lib/automatedClient";
 import { errorName, serverLog } from "@/lib/log";
 
 // Landing page and waitlist counts (SS-48, docs/observability.md): written on
@@ -9,19 +10,12 @@ import { errorName, serverLog } from "@/lib/log";
 // visitor is stored: the request headers below are read to skip bots and
 // prefetches, never written anywhere. Never throws.
 
-/** Crawlers, link previews, uptime checks and scripted clients: not visitors. */
-// Link-preview fetchers whose user agent says none of "bot", "crawl" or
-// "preview" are named one by one (Facebook, Meta, WhatsApp, Embedly, Iframely).
-const notAVisitor =
-  /bot|crawl|spider|slurp|preview|monitor|uptime|lighthouse|headless|curl|wget|python|go-http|java\/|okhttp|axios|node-fetch|facebookexternalhit|facebookcatalog|meta-externalagent|whatsapp|embedly|iframely/i;
-
 /** Whether a request for the landing page counts as a visit: a browser's own navigation, not a bot or a prefetch. */
 export function isCountableVisit(request: Headers): boolean {
   if (request.get("next-router-prefetch") !== null) return false;
   const purpose = `${request.get("purpose") ?? ""} ${request.get("sec-purpose") ?? ""}`;
   if (/prefetch|prerender/i.test(purpose)) return false;
-  const userAgent = request.get("user-agent") ?? "";
-  return userAgent !== "" && !notAVisitor.test(userAgent);
+  return !isAutomatedClient(request.get("user-agent"));
 }
 
 /** Record one count to MARKETING_METRICS. A missing binding or a failure is a warning, never an error for the visitor. */

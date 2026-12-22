@@ -1,4 +1,4 @@
-import { getChildDataOverview, getConsentStatus, getGrownUpPinStatus, type ChildDataView } from "@storybook-studio/db/access";
+import { getChildDataOverview, getConsentStatus, getGrownUpPinStatus, listFamilyShareLinks, type ChildDataView } from "@storybook-studio/db/access";
 import { accountDeletionKeeps, isSeparateConsentPurpose, type SeparateConsentPurpose } from "@storybook-studio/policy";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -11,6 +11,8 @@ import { getBindings } from "@/lib/bindings";
 import { ageBandLabels, aiFeatureLabels, aiLevelLabels } from "@/lib/children/labels";
 import { setSeparateConsentAction } from "@/lib/consent/actions";
 import { deleteAccountAction, deleteChildProfileAction } from "@/lib/privacy/actions";
+import { shareLinksOpenFor } from "@/lib/share/open";
+import { ShareLinkList } from "@/components/share/ShareLinkList";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
@@ -240,6 +242,9 @@ export default async function PrivacyPage({
     getConsentStatus(ctx, parent.familyId),
     getGrownUpPinStatus(ctx, parent.familyId),
   ]);
+  // Which links work now, and when each was opened (SS-105). For the parent
+  // only: not in a staff view. With the feature off no link opens, so none is listed.
+  const shareLinks = parent.staffView === undefined && (await shareLinksOpenFor(parent.familyId)) ? await listFamilyShareLinks(ctx, parent.familyId) : null;
   const { deleted, error, saved, toggleError, pinError, accountError, exportError } = await searchParams;
   const exportMessage = exportError ? (exportErrors[exportError] ?? exportErrors.failed ?? null) : null;
   const accountMessage = accountError ? (accountErrors[accountError] ?? accountErrors.failed ?? null) : null;
@@ -296,6 +301,8 @@ export default async function PrivacyPage({
       ) : (
         overview.children.map((data) => <ChildData key={data.profile.id} data={data} unlocked={pin.unlocked} />)
       )}
+
+      {shareLinks === null ? null : <ShareLinkList title="Private share links that are on" links={shareLinks} />}
 
       <Card id="privacy" aria-labelledby="privacy-h" gap={1}>
         <h2 id="privacy-h" className="text-[22px] font-semibold">

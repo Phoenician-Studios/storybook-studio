@@ -465,6 +465,7 @@ export {
 } from "./bookPdf";
 export {
   createShareLink,
+  listFamilyShareLinks,
   listShareLinks,
   maxShareLinksPerBook,
   openShareLink,
@@ -474,6 +475,7 @@ export {
   ShareLinkLimitError,
   sharePath,
   ShareLinkUnavailableError,
+  type FamilyShareLinkView,
   type NewShareLink,
   type OpenedShareLink,
   type ShareLinkInput,
@@ -482,6 +484,7 @@ export {
   type SharedBookPage,
   type SharedBookView,
 } from "./shareLinks";
+export { type ShareViewBrowser, type ShareViewDevice, type ShareViewEntry, type ShareViewSummary, type ShareVisit } from "./shareLinkViews";
 export {
   listBookContributors,
   setBookContributor,

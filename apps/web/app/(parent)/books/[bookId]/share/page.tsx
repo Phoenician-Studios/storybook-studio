@@ -125,7 +125,7 @@ export default async function BookSharePage({
         </Notice>
       ) : null}
 
-      <ShareLinkList bookId={bookId} links={links} />
+      <ShareLinkList title="Links to this book" links={links.map((link) => ({ ...link, bookId }))} />
 
       {instead === null ? <NotedPictures pictures={notedPictures} next="make a link" /> : null}
 

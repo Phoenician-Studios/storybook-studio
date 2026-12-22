@@ -145,13 +145,19 @@ describe("/books/[bookId]/share", () => {
     mocks.currentParent.mockResolvedValue(parentA);
     mocks.getConsentStatus.mockResolvedValue({ vpc: null, granted: [], pendingDeletion: null });
     mocks.listShareLinks.mockResolvedValue([
-      { id: "link-1", createdAt: new Date("2026-12-22T12:00:00Z"), expiresAt: new Date("2026-12-29T12:00:00Z"), working: true },
-      { id: "link-2", createdAt: new Date("2026-12-21T12:00:00Z"), expiresAt: new Date("2026-12-28T12:00:00Z"), working: false },
+      { id: "link-1", createdAt: new Date("2026-12-22T12:00:00Z"), expiresAt: new Date("2026-12-29T12:00:00Z"), working: true, views: 3, automatedViews: 1, recentViews: [{ viewedAt: new Date("2026-12-22T15:05:00Z"), device: "tablet", browser: "firefox", views: 2 }] },
+      { id: "link-2", createdAt: new Date("2026-12-21T12:00:00Z"), expiresAt: new Date("2026-12-28T12:00:00Z"), working: false, views: 0, automatedViews: 0, recentViews: [] },
     ]);
     const html = await show("book-a", { off: "1" });
     expect(html).toContain("Works until December 29, 2026");
     expect(html).toContain("Not working");
     expect(html.match(/name="linkId"/g)).toHaveLength(2);
     expect(html).toContain("That link is off.");
+    // How often and when each was opened (SS-105), without the PIN too; never who.
+    expect(html).toContain("Opened 3 times");
+    expect(html).toContain('dateTime="2026-12-22T15:05:00.000Z"');
+    expect(html).toContain("Tablet, Firefox · 2 times");
+    expect(html).toContain("Also loaded once by an app or a bot");
+    expect(html).toContain("Not opened yet");
   });
 });

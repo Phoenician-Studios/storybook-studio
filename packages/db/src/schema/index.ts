@@ -19,7 +19,7 @@ export { suggestion } from "./suggestion";
 export { bookTurn } from "./bookTurn";
 export { dataExport } from "./dataExport";
 export { bookPdf } from "./bookPdf";
-export { shareLink } from "./shareLink";
+export { shareLink, shareLinkView } from "./shareLink";
 export { bookRoomDeletion } from "./bookRoom";
 export { legalHold, legalHoldEvent } from "./legalHold";
 export { staffUser, staffAuthSession, staffAuthAccount, staffAuthVerification, staffTwoFactor, staffEnrollment, staffAuthEvent } from "./staff";

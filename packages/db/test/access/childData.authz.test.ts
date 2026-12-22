@@ -11,7 +11,7 @@ import {
   type Database,
   type MediaBucket,
 } from "../../src/access";
-import { aiUseLog, asset, auditLog, book, childProfile, consentRecord, contributor, family, mediaDeletion, page, parentUser, shareLink } from "../../src/schema";
+import { aiUseLog, asset, auditLog, book, childProfile, consentRecord, contributor, family, mediaDeletion, page, parentUser, shareLink, shareLinkView } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, child, grant, ids, parent, revoke, seed } from "./seed";
 
@@ -181,14 +181,30 @@ describe("getChildDataOverview", () => {
       { id: "link-solo", familyId: famD, bookId: soloBook, tokenHash: "synthetic-hash-solo", contentRevision: 0, createdAt: at, expiresAt: ends, revokedAt: null },
       { id: "link-shared", familyId: famD, bookId: sharedBook, tokenHash: "synthetic-hash-shared", contentRevision: 0, createdAt: new Date(at.getTime() - 1), expiresAt: ends, revokedAt: at },
     ]);
+    // When a link was opened (SS-105): in the download, each link with its own views only.
+    await db.insert(shareLinkView).values([
+      { shareLinkId: "link-solo", viewedAt: at, device: "phone", browser: "safari", views: 2 },
+      { shareLinkId: "link-solo", viewedAt: ends, device: "automated", browser: "other", views: 1 },
+      { shareLinkId: "link-shared", viewedAt: at, device: "desktop", browser: "firefox", views: 1 },
+    ]);
     const { children } = await getChildDataOverview(as(parentD), famD);
     expect(children[0]!.shareLinks).toEqual([
-      { bookId: soloBook, createdAt: at, expiresAt: ends, revokedAt: null },
-      { bookId: sharedBook, createdAt: new Date(at.getTime() - 1), expiresAt: ends, revokedAt: at },
+      { id: "link-solo", bookId: soloBook, createdAt: at, expiresAt: ends, revokedAt: null },
+      { id: "link-shared", bookId: sharedBook, createdAt: new Date(at.getTime() - 1), expiresAt: ends, revokedAt: at },
     ]);
     expect(children[1]!.shareLinks.map((l) => l.bookId)).toEqual([sharedBook]);
     const exported = await exportChildData(as({ ...parentD, grownUpPinVerified: true }), famD);
-    expect(exported.children[0]!.shareLinks[0]).toEqual({ bookId: soloBook, createdAt: at.toISOString(), expiresAt: ends.toISOString(), revokedAt: null });
+    expect(exported.children[0]!.shareLinks[0]).toEqual({
+      bookId: soloBook,
+      createdAt: at.toISOString(),
+      expiresAt: ends.toISOString(),
+      revokedAt: null,
+      views: [
+        { viewedAt: ends.toISOString(), device: "automated", browser: "other", views: 1 },
+        { viewedAt: at.toISOString(), device: "phone", browser: "safari", views: 2 },
+      ],
+    });
+    expect(exported.children[1]!.shareLinks).toMatchObject([{ bookId: sharedBook, views: [{ device: "desktop", browser: "firefox", views: 1 }] }]);
     expect(JSON.stringify(exported)).not.toContain("synthetic-hash");
   });
 

@@ -11,10 +11,12 @@ One card per child, from `getChildDataOverview` (`packages/db/src/access/childDa
 | Profile | Nickname, age band, that the avatar is a preset picture, that the PIN is stored only as a hash, the AI level | `child_profile` (never `pin_hash`) |
 | Books | Each book the child contributes to: title, status, last change, how many pages they're credited on | `book`, `contributor`, `page` |
 | Drawings and files | Each file the child made: kind, date, whether the upload finished | `asset` (`created_by_child_profile_id`) |
-| Share links | Each private share link to a book the child works on (SS-103): which book, when it was made, when it runs out or that it was turned off. Never the link. In the download too | `share_link` |
+| Share links | Each private share link to a book the child works on (SS-103): which book, when it was made, when it runs out or that it was turned off. Never the link. In the download too, with when each was opened (SS-105) | `share_link`, `share_link_view` |
 | AI help log | Each AI call the child made, and each AI call on a page credited to them (by a grown-up or another child too): which helper, who (this child, another child or a grown-up; another child is never named), which model, when. Never the content. In the download too | `ai_use_log` (SS-82), newest first |
 
 A section a later ticket fills in is a `PlannedSection` (`built`, `entries`): set `built: true` and load the entries in `childView`. New kinds of child data (narration, gallery requests) get their own section the same way, so the dashboard keeps showing everything held.
+
+Above the toggles, while the `family-share-links` flag is on, "Private share links that are on" lists the whole family's working links with how often and when each was opened, and "Turn off" (SS-105, `family.listShareLinks`; not in a staff view). See [share-links.md](share-links.md#who-opened-it-when-the-view-log-ss-105).
 
 Looking needs no grown-up PIN (`childData.review`, parent of the family only), and stays open after consent is withdrawn.
 
