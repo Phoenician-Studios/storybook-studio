@@ -135,6 +135,7 @@ export const roomAOnHold = roomOf(bookA, true);
  */
 export const samples: { readonly [A in Action]: ResourceFor<A> } = {
   "family.read": familyA,
+  "family.listShareLinks": familyA,
   "family.update": familyA,
   "family.delete": familyA,
   "consent.read": familyA,

@@ -19,6 +19,8 @@ import type {
  */
 export interface ActionResourceMap {
   "family.read": FamilyResource;
+  /** See the family's working share links and when each was opened (SS-105). Parent-only, and not in a staff view. */
+  "family.listShareLinks": FamilyResource;
   "family.update": FamilyResource;
   "family.delete": FamilyResource;
   "consent.read": FamilyResource;
@@ -100,7 +102,7 @@ export interface ActionResourceMap {
    */
   "book.downloadPdf": BookResource;
   "book.createShareLink": BookResource;
-  /** See a book's share links: when each was made and runs out, never the link itself (SS-103). Parent-only. */
+  /** See a book's share links: when each was made, runs out and was opened (SS-105), never the link itself (SS-103). Parent-only. */
   "book.listShareLinks": BookResource;
   /** Turn a share link off (SS-103). Parent-only, always open: no PIN and no consent needed to stop sharing. */
   "book.revokeShareLink": BookResource;
@@ -467,6 +469,7 @@ export type ResourceFor<A extends Action> = ActionResourceMap[A];
 
 const actionList = {
   "family.read": true,
+  "family.listShareLinks": true,
   "family.update": true,
   "family.delete": true,
   "consent.read": true,

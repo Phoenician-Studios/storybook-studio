@@ -24,6 +24,8 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
 vi.mock("@/lib/auth", () => {
   throw new Error("The shared page must not read a session");
 });
+const userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "user-agent": userAgent, "x-forwarded-for": "192.0.2.7", "cf-connecting-ip": "192.0.2.7", referer: "https://example.test/" }) }));
 class NotFound extends Error {}
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined }),
@@ -58,7 +60,7 @@ describe("/share/[token]", () => {
   it("allowed: whoever holds the link sees the title, the credits and the pages, view-only", async () => {
     const html = await show();
     expect(openShareLink).toHaveBeenCalledWith(db, secret);
-    expect(readSharedBook).toHaveBeenCalledWith({ db, actor: visitor }, media, { picturesMustPass: true });
+    expect(readSharedBook).toHaveBeenCalledWith({ db, actor: visitor }, media, { device: "phone", browser: "safari", refresh: false }, { picturesMustPass: true });
     for (const text of ["Synthetic Book A", "Story and art by Kid A", "Synthetic page text", 'src="/media/synthetic"', "AI helper"]) expect(html).toContain(text);
     // Nothing to change, send or follow, and nothing that names the family or repeats the link.
     expect(html).not.toMatch(/<form|<textarea|<a |Hear page|fam-a|link-1/);

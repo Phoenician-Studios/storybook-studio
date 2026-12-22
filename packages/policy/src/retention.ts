@@ -408,10 +408,11 @@ export const retentionSchedule: readonly RetentionRow[] = [
   },
   {
     // SS-103: the record of a family share link: which book, a scrambled
-    // form of the link (SHA-256), and dates. The shared copy itself is never
+    // form of the link (SHA-256), and dates; and when it was opened, with the
+    // kind of device and browser (SS-105), never who opened it. The shared copy itself is never
     // stored: the page is built from the book each time.
     id: "share_links",
-    data: "The private share links you make for a book (which book, when the link was made and when it runs out; the link itself only as a scrambled code). Not the book: no extra copy is made",
+    data: "The private share links you make for a book (which book, when the link was made and when it runs out; the link itself only as a scrambled code), and when each link was opened, with the kind of device and browser but never who opened it. Not the book: no extra copy is made",
     keptFor: "7 days, or until you turn the link off",
     deletion: "The link stops working at once. Its record is deleted automatically within a few hours, and always with the book. Turning share links off, or withdrawing your consent, ends every link",
   },

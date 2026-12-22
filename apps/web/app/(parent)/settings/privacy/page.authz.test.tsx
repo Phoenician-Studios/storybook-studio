@@ -11,9 +11,13 @@ const currentParent = vi.fn();
 const getGrownUpPinStatus = vi.fn();
 const getConsentStatus = vi.fn();
 const getChildDataOverview = vi.fn();
+const listFamilyShareLinks = vi.fn();
+const shareLinksOpenFor = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
+vi.mock("@/lib/share/open", () => ({ shareLinksOpenFor: (id: string) => shareLinksOpenFor(id) }));
+vi.mock("@/lib/share/actions", () => ({ revokeShareLinkAction: async () => undefined }));
 vi.mock("@/lib/consent/actions", () => ({ setSeparateConsentAction: async () => undefined }));
 vi.mock("@/lib/privacy/actions", () => ({ deleteChildProfileAction: async () => undefined, deleteAccountAction: async () => undefined }));
 vi.mock("@/lib/grownUp/actions", () => ({ unlockGrownUpAction: async () => undefined }));
@@ -22,6 +26,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   getGrownUpPinStatus: (...args: unknown[]) => getGrownUpPinStatus(...args),
   getConsentStatus: (...args: unknown[]) => getConsentStatus(...args),
   getChildDataOverview: (...args: unknown[]) => getChildDataOverview(...args),
+  listFamilyShareLinks: (...args: unknown[]) => listFamilyShareLinks(...args),
 }));
 
 class Redirected extends Error {
@@ -72,6 +77,8 @@ beforeEach(() => {
   getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "n", recordedAt: new Date(0) }, granted: ["vpc", "narration"] });
   getChildDataOverview.mockReset();
   getChildDataOverview.mockResolvedValue(overview);
+  shareLinksOpenFor.mockReset().mockResolvedValue(false);
+  listFamilyShareLinks.mockReset().mockResolvedValue([]);
 });
 
 describe("/settings/privacy", () => {
@@ -81,6 +88,34 @@ describe("/settings/privacy", () => {
     expect(html).toContain("Share links");
     expect(html).toContain("Stops working");
     expect(html).toContain("Turned off");
+  });
+
+  const card = "Private share links that are on";
+  it("allowed: the parent sees the family's working links, how often each was opened, and Turn off (SS-105)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: false });
+    shareLinksOpenFor.mockResolvedValue(true);
+    listFamilyShareLinks.mockResolvedValue([
+      {
+        id: "link-1", bookId: "book-a", bookTitle: "Synthetic Book", createdAt: new Date(0), expiresAt: new Date(7 * 86_400_000), working: true,
+        views: 1, automatedViews: 0, recentViews: [{ viewedAt: new Date(60_000), device: "phone", browser: "safari", views: 1 }],
+      },
+    ]);
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(listFamilyShareLinks).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
+    for (const text of [card, "Opened once", "Phone, Safari", 'href="/books/book-a/share"', 'name="linkId" value="link-1"']) expect(html).toContain(text);
+  });
+
+  it("denied: no link list for a staff view, or while the feature is off; another family's is refused", async () => {
+    currentParent.mockResolvedValue(parentA);
+    expect(renderToStaticMarkup(await Page(params()))).not.toContain(card);
+    shareLinksOpenFor.mockResolvedValue(true);
+    currentParent.mockResolvedValue({ ...parentA, staffView: { staffId: "staff-1", viewId: "view-1" } });
+    expect(renderToStaticMarkup(await Page(params()))).not.toContain(card);
+    expect(listFamilyShareLinks).not.toHaveBeenCalled();
+    currentParent.mockResolvedValue(parentA);
+    listFamilyShareLinks.mockRejectedValue(new AccessDeniedError("outside_family"));
+    await expect(Page(params())).rejects.toBeInstanceOf(AccessDeniedError);
   });
 
   it("allowed: shows each child's profile, books, files and AI log section, and the delete form", async () => {

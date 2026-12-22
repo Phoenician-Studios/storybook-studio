@@ -1,5 +1,5 @@
 import { retentionPeriods, type Actor, type SystemActor, type VisitorActor } from "@storybook-studio/policy";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, getTableColumns, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   AccessDeniedError,
@@ -8,6 +8,7 @@ import {
   getBookForReading,
   InvalidInputError,
   issueAssetDownloadUrl,
+  listFamilyShareLinks,
   listPages,
   listShareLinks,
   maxShareLinksPerBook,
@@ -25,8 +26,10 @@ import {
   type Database,
   type MediaBucket,
   type MediaContext,
+  type ShareVisit,
 } from "../../src/access";
-import { aiVersion, asset, auditLog, book, consentRecord, family, moderationFlag, page, shareLink } from "../../src/schema";
+import { aiVersion, asset, auditLog, book, consentRecord, family, moderationFlag, page, shareLink, shareLinkView } from "../../src/schema";
+import { maxMinuteRowsPerLink, maxRecentShareViews } from "../../src/access/shareLinkViews";
 import { localD1 } from "./d1";
 import { actors, grant, ids, parent, seed } from "./seed";
 
@@ -47,13 +50,16 @@ const secret = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array
 let now = Date.now();
 const media = (): MediaContext => ({ bucket, signingSecret: secret, now: () => now });
 const day = 86_400_000;
+const minute = 60_000;
+const phone: ShareVisit = { device: "phone", browser: "safari", refresh: false };
+const toMinute = (ms: number) => new Date(Math.floor(ms / minute) * minute);
 
 const make = (extra: object = {}, bookId: string = ids.bookA) => createShareLink(as(parentA), bookId, { ownWorkAttested: true, ...extra }, now);
 const secretOf = (link: { readonly path: string }) => link.path.replace("/share/", "");
 const open = (link: { readonly path: string }) => openShareLink(db, secretOf(link), now);
-async function read(link: { readonly path: string }, options = {}) {
+async function read(link: { readonly path: string }, options = {}, visit: ShareVisit = phone) {
   const opened = await open(link);
-  return opened === null ? null : readSharedBook(as(opened.actor), media(), options);
+  return opened === null ? null : readSharedBook(as(opened.actor), media(), visit, options);
 }
 const auditRows = (action: string) => db.select().from(auditLog).where(eq(auditLog.action, action));
 const approve = () => db.update(book).set({ status: "approved" }).where(eq(book.id, ids.bookA));
@@ -235,7 +241,7 @@ describe("opening a link", () => {
     now = link.expiresAt.getTime();
     expect(await open(link)).toBeNull();
     // A visitor who was already in can't read on either.
-    await expectDenied(() => readSharedBook(as(opened!.actor), media()), "share_link_expired");
+    await expectDenied(() => readSharedBook(as(opened!.actor), media(), phone), "share_link_expired");
   });
 
   it("view-only: the holder can't reach the book, its pages or files, another link, or any other action", async () => {
@@ -247,8 +253,8 @@ describe("opening a link", () => {
     const drawing = await picture();
     await expectDenied(() => issueAssetDownloadUrl(visitor, media(), drawing), "visitor_not_allowed");
     // Cross-family: a parent, a child or a made-up visitor can't read a shared copy by actor alone.
-    for (const actor of [parentA, parentC, actors.childB]) await expectDenied(() => readSharedBook(as(actor), media()), "not_found");
-    await expectDenied(() => readSharedBook(as({ kind: "visitor", shareLinkId: "made-up" }), media()), "not_found");
+    for (const actor of [parentA, parentC, actors.childB]) await expectDenied(() => readSharedBook(as(actor), media(), phone), "not_found");
+    await expectDenied(() => readSharedBook(as({ kind: "visitor", shareLinkId: "made-up" }), media(), phone), "not_found");
   });
 
   it("shows nothing once the book changes, also after it is approved again: that needs a new link", async () => {
@@ -365,7 +371,7 @@ describe("listShareLinks and revokeShareLink", () => {
     const link = await make();
     await db.delete(consentRecord).where(eq(consentRecord.familyId, ids.famA));
     const listed = await listShareLinks(as(actors.parentA), ids.bookA, now);
-    expect(listed).toEqual([{ id: link.id, createdAt: new Date(now), expiresAt: link.expiresAt, working: true }]);
+    expect(listed).toEqual([{ id: link.id, createdAt: new Date(now), expiresAt: link.expiresAt, working: true, views: 0, automatedViews: 0, recentViews: [] }]);
     await revokeShareLink(as(actors.parentA), ids.bookA, link.id, now);
     await grant(db, ids.famA, ["vpc", "share_links"], ids.parentA);
     expect(await open(link)).toBeNull();
@@ -380,7 +386,7 @@ describe("listShareLinks and revokeShareLink", () => {
     const link = await make();
     const opened = await open(link);
     await revokeShareLink(as(parentA), ids.bookA, link.id, now);
-    await expectDenied(() => readSharedBook(as(opened!.actor), media()), "share_link_revoked");
+    await expectDenied(() => readSharedBook(as(opened!.actor), media(), phone), "share_link_revoked");
   });
 
   it.each([
@@ -388,6 +394,7 @@ describe("listShareLinks and revokeShareLink", () => {
     ["an invited co-author", actors.coAuthorB, "co_author_not_allowed"],
     ["another family's parent", parentC, "outside_family"],
     ["another family's child", actors.childB, "outside_family"],
+    ["a staff member viewing the app as the parent", { ...actors.parentA, staffView: { staffId: "staff-1", viewId: "view-1" } }, "view_only"],
   ] as const)("denied: %s", async (_who, actor, reason) => {
     const link = await make();
     await expectDenied(() => listShareLinks(as(actor), ids.bookA), reason);
@@ -400,6 +407,162 @@ describe("listShareLinks and revokeShareLink", () => {
     await expectDenied(() => revokeShareLink(as(parentA), ids.bookA2, link.id), "not_found");
     await expectDenied(() => revokeShareLink(as(parentA), ids.bookA, "no-such-link"), "not_found");
     expect(await open(link)).not.toBeNull();
+  });
+});
+
+describe("the view log (SS-105)", () => {
+  const log = () => db.select().from(shareLinkView).orderBy(asc(shareLinkView.viewedAt), asc(shareLinkView.device));
+  const listed = async () => (await listShareLinks(as(actors.parentA), ids.bookA, now))[0]!;
+  const desktop: ShareVisit = { device: "desktop", browser: "chrome", refresh: false };
+
+  it("holds the link, the minute, the kind of device, the browser family and a count, and nothing about the visitor", async () => {
+    const link = await make();
+    await read(link);
+    expect(await log()).toEqual([{ shareLinkId: link.id, viewedAt: toMinute(now), device: "phone", browser: "safari", views: 1 }]);
+    // A new column needs a product and legal decision first.
+    expect(Object.keys(getTableColumns(shareLinkView)).sort()).toEqual(["browser", "device", "shareLinkId", "viewedAt", "views"]);
+    for (const bad of [{ device: "192.0.2.7" }, { browser: "Mozilla/5.0" }]) {
+      await expect(read(link, {}, { ...phone, ...bad } as unknown as ShareVisit)).rejects.toBeInstanceOf(InvalidInputError);
+    }
+  });
+
+  it("allowed: the parent sees, without the PIN, how often each link was opened and when lately", async () => {
+    const link = await make();
+    const start = now;
+    for (let i = 0; i < maxRecentShareViews + 2; i++) {
+      now = start + i * minute;
+      await read(link);
+    }
+    await read(link);
+    await read(link, {}, { device: "automated", browser: "other", refresh: false });
+    const view = await listed();
+    expect(view).toMatchObject({ id: link.id, views: maxRecentShareViews + 3, automatedViews: 1 });
+    expect(view.recentViews).toHaveLength(maxRecentShareViews);
+    expect(view.recentViews[0]).toEqual({ viewedAt: toMinute(now), device: "phone", browser: "safari", views: 2 });
+    expect(view.recentViews[1]!.viewedAt).toEqual(toMinute(now - minute));
+  });
+
+  it("counts every open: reloading, and opens at the same moment, add to one row", async () => {
+    const link = await make();
+    await Promise.all(Array.from({ length: 8 }, () => read(link)));
+    await read(link, {}, desktop);
+    expect((await log()).map((r) => [r.device, r.views])).toEqual([["desktop", 1], ["phone", 8]]);
+    expect((await listed()).views).toBe(9);
+  });
+
+  it("a flood can't fill the log or hide a later view: past the limit, views are kept to the hour", async () => {
+    const link = await make();
+    await db.run(sql`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${maxMinuteRowsPerLink})
+      INSERT INTO share_link_view SELECT ${link.id}, ${now - 2 * day} + i * ${minute}, 'phone', 'safari', 1 FROM n`);
+    const hour = 60 * minute;
+    now = Math.floor(now / hour) * hour + 5 * minute;
+    await read(link, {}, desktop);
+    now += 10 * minute;
+    await read(link, {}, desktop);
+    expect((await log()).filter((r) => r.device === "desktop")).toMatchObject([{ viewedAt: new Date(Math.floor(now / hour) * hour), views: 2 }]);
+    expect((await listed()).views).toBe(maxMinuteRowsPerLink + 2);
+  });
+
+  it("the open page's own refresh isn't another view, but can't be used to read unseen", async () => {
+    const link = await make();
+    const refresh = { ...phone, refresh: true };
+    // Claimed by a request with no view behind it: that is a view.
+    await read(link, {}, refresh);
+    expect((await listed()).views).toBe(1);
+    now += 4 * minute;
+    await read(link, {}, refresh);
+    expect((await listed()).views).toBe(1);
+    await read(link, {}, { ...desktop, refresh: true });
+    expect((await listed()).views).toBe(2);
+    now += day;
+    await read(link, {}, refresh);
+    expect((await listed()).views).toBe(3);
+  });
+
+  it("records nothing when nothing is shown: a link that is off, ran out, or whose book changed", async () => {
+    const off = await make();
+    const opened = await open(off);
+    await revokeShareLink(as(parentA), ids.bookA, off.id, now);
+    await expectDenied(() => readSharedBook(as(opened!.actor), media(), phone), "share_link_revoked");
+    const changed = await make();
+    await write(ids.childPage, "Changed synthetic text");
+    expect(await read(changed)).toBeNull();
+    expect(await log()).toHaveLength(0);
+  });
+
+  it("never shows the book when the view can't be recorded", async () => {
+    const link = await make();
+    await db.run(sql`CREATE TRIGGER synthetic_outage BEFORE INSERT ON share_link_view BEGIN SELECT RAISE(ABORT, 'synthetic outage'); END`);
+    try {
+      await expect(read(link)).rejects.toThrow();
+    } finally {
+      await db.run(sql`DROP TRIGGER synthetic_outage`);
+    }
+  });
+
+  it("goes with its link: the hourly clean-up after it is turned off or runs out, and the book's deletion", async () => {
+    const off = await make();
+    await read(off);
+    await revokeShareLink(as(parentA), ids.bookA, off.id, now);
+    await purgeShareLinks(as(retentionJob), new Date(now));
+    expect(await log()).toHaveLength(0);
+    const expired = await make();
+    await read(expired);
+    await purgeShareLinks(as(retentionJob), new Date(now));
+    expect(await log()).toHaveLength(1);
+    await purgeShareLinks(as(retentionJob), new Date(now + 7 * day));
+    expect(await log()).toHaveLength(0);
+    await db.insert(book).values({ id: "book-viewed", familyId: ids.famA, title: "Synthetic", mode: "parent", status: "approved" });
+    await read(await make({}, "book-viewed"));
+    expect(await log()).toHaveLength(1);
+    await db.delete(book).where(eq(book.id, "book-viewed"));
+    expect(await log()).toHaveLength(0);
+  });
+
+  it("stays while the family is on legal hold, with its link", async () => {
+    const link = await make();
+    await read(link);
+    await revokeShareLink(as(parentA), ids.bookA, link.id, now);
+    await db.update(family).set({ legalHold: true }).where(eq(family.id, ids.famA));
+    await purgeShareLinks(as(retentionJob), new Date(now));
+    expect(await log()).toHaveLength(1);
+  });
+});
+
+describe("listFamilyShareLinks (SS-105)", () => {
+  it("allowed: the family's parent, without the PIN or a consent, sees every working link with its book and its own views; never the secret", async () => {
+    const first = await make();
+    now += minute;
+    const second = await make();
+    await read(second);
+    const off = await make();
+    await revokeShareLink(as(parentA), ids.bookA, off.id, now);
+    const links = await listFamilyShareLinks(as(actors.parentA), ids.famA, now);
+    expect(links).toMatchObject([
+      { id: second.id, bookId: ids.bookA, bookTitle: "Synthetic Book A", working: true, views: 1 },
+      { id: first.id, views: 0, recentViews: [] },
+    ]);
+    const [row] = await db.select().from(shareLink).where(eq(shareLink.id, second.id));
+    for (const hidden of [secretOf(second), row!.tokenHash]) expect(JSON.stringify(links)).not.toContain(hidden);
+    expect(await listFamilyShareLinks(as(actors.parentA), ids.famA, now + 8 * day)).toEqual([]);
+  });
+
+  it.each([
+    ["another family's parent, with the PIN", parentC, "outside_family"],
+    ["another family's child", actors.childB, "outside_family"],
+    ["an invited co-author", actors.coAuthorB, "outside_family"],
+    ["the child", actors.childA, "child_not_allowed"],
+    ["a staff member viewing the app as the parent", { ...actors.parentA, staffView: { staffId: "staff-1", viewId: "view-1" } }, "view_only"],
+    ["whoever holds a link", { kind: "visitor", shareLinkId: "any" }, "visitor_not_allowed"],
+  ] as const)("denied: %s", async (_who, actor, reason) => {
+    await read(await make());
+    await expectDenied(() => listFamilyShareLinks(as(actor), ids.famA, now), reason);
+  });
+
+  it("never mixes families: another family's own list doesn't hold this one's links", async () => {
+    await read(await make());
+    expect(await listFamilyShareLinks(as(parentC), ids.famC, now)).toEqual([]);
+    await expectDenied(() => listFamilyShareLinks(as(parentC), "no-such-family", now), "outside_family");
   });
 });
 

@@ -1,5 +1,5 @@
 import type { TrimId } from "@storybook-studio/book-layout";
-import { AccessDeniedError, openShareLink, readSharedBook, type SharedBookView } from "@storybook-studio/db/access";
+import { AccessDeniedError, openShareLink, readSharedBook, type SharedBookView, type ShareVisit } from "@storybook-studio/db/access";
 import type { FlipbookPageView } from "@/components/preview/flipbookTypes";
 import { magicPolishLabel } from "@/lib/aiVersions/view";
 import { getBindings } from "@/lib/bindings";
@@ -25,14 +25,15 @@ export interface SharedFlipbook {
  * The shared copy behind `secret`, or null. Null never says why: an unknown,
  * expired or turned-off link, a withdrawn consent, the feature switched off,
  * and a book that changed or is being checked all look the same.
+ * `visit` goes in the parent's view log (SS-105) when the book is shown.
  */
-export async function loadSharedFlipbook(secret: string): Promise<SharedFlipbook | null> {
+export async function loadSharedFlipbook(secret: string, visit: ShareVisit): Promise<SharedFlipbook | null> {
   const { db, media } = await getBindings();
   const opened = await openShareLink(db, secret);
   if (opened === null || !(await shareLinksOpenFor(opened.familyId))) return null;
   let book: SharedBookView | null;
   try {
-    book = await readSharedBook({ db, actor: opened.actor }, media, await sharedPictureOptions(opened.familyId));
+    book = await readSharedBook({ db, actor: opened.actor }, media, visit, await sharedPictureOptions(opened.familyId));
   } catch (error) {
     // Turned off or run out since the line above.
     if (error instanceof AccessDeniedError) return null;

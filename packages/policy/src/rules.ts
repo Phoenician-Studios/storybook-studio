@@ -183,6 +183,8 @@ function bookRoom(base: (actor: Actor, book: BookResource, relation: Relation) =
 
 export const rules: Rules = {
   "family.read": parentOnly(ownFamily),
+  // Who sees a child's book is the parent's to know (SS-105): no PIN or consent, like book.listShareLinks.
+  "family.listShareLinks": parentOnly(ownFamily),
   "family.update": parentOnly(ownFamily),
   "family.delete": parentOnly(ownFamily, { pin: true }),
   "consent.read": parentOnly(ownFamily),

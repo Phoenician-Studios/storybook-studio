@@ -11,6 +11,7 @@ import { collectViolations, settle, startAudit, thirdParty } from "./networkAudi
 // local flag store only (local-flags.mjs). Synthetic data only.
 
 const strictPolicy = contentSecurityPolicy({ turnstile: false, development: true });
+const guestBrowser = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
 const brokenLink = "This link doesn’t work";
 
 async function setShareConsent(page: Page, on: boolean) {
@@ -41,7 +42,8 @@ async function makeLink(page: Page, bookId: string): Promise<string> {
 
 /** Someone else's browser: no session, no cookies. */
 async function visitor(browser: Browser) {
-  const context = await browser.newContext();
+  // Not the test browser's own "HeadlessChrome", which the view log counts as a bot.
+  const context = await browser.newContext({ userAgent: guestBrowser });
   return { context, page: await context.newPage() };
 }
 
@@ -115,6 +117,19 @@ test("a parent shares an approved book by link, and turns the link off", async (
   expect(await guest.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await guest.page.goto(`/books/${bookId}/read`);
   await expect(guest.page.getByText("The dragon went home.")).toHaveCount(0);
+
+  // The page's own refresh for new picture URLs isn't another view (SS-105).
+  await guest.page.goto(link);
+  const refreshed = await guest.page.evaluate(async () => (await fetch(location.href, { headers: { RSC: "1" } })).status);
+  expect(refreshed).toBe(200);
+  // The parent sees how often it was opened (first, reload, again) and on what kind of device, here and on the dashboard.
+  await page.reload();
+  await expect(page.getByText("Opened 3 times")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Latest opens" })).toContainText("Phone, Chrome");
+  await page.goto("/settings/privacy");
+  await expect(page.getByRole("heading", { name: "Private share links that are on" })).toBeVisible();
+  await expect(page.getByText("Opened 3 times")).toBeVisible();
+  await page.goto(`/books/${bookId}/share`);
 
   // The parent turns it off, with no PIN: it stops at once.
   await page.getByRole("button", { name: /^Turn off the link/ }).click();

@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { BookReader } from "@/components/viewer/BookReader";
 import { loadSharedFlipbook } from "@/lib/share/sharedBook";
+import { shareVisitFrom } from "@/lib/share/visit";
 
 // A generic title on purpose: chat apps fetch a link's title for a preview,
 // and the child's book title must not end up there.
@@ -12,13 +14,14 @@ export const dynamic = "force-dynamic";
 
 // What a family share link opens (SS-103, docs/share-links.md): the approved
 // book as a flipbook, view-only, with its title and nickname credits. No
-// session is read and no cookie is set. No read-aloud (an AI vendor call for
+// session is read and no cookie is set. The parent's view log gets the minute
+// and the kind of device and browser, nothing else (SS-105). No read-aloud (an AI vendor call for
 // someone outside the family is an open question), no likes, counts, comments
 // or sign-up nudge, and no link into the app. A link that doesn't work, for
 // whatever reason, is the same "not found".
 export default async function SharedBookPage({ params }: { readonly params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const book = await loadSharedFlipbook(token);
+  const book = await loadSharedFlipbook(token, shareVisitFrom(await headers()));
   if (book === null) notFound();
 
   return (

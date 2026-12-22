@@ -72,6 +72,9 @@ import { disclosures, retentionSchedule, type RetentionRow } from "@storybook-st
 // and nicknames, without author photos or personal details) and that it runs
 // out after 7 days; the retention schedule adds the links' records.
 //
+// interim-19 (SS-105): the share links' records also say when each link was
+// opened, with the kind of device and browser, never who opened it.
+//
 // INTERIM, pending attorney review. The content follows the interim legal
 // positions (Confluence, "Interim legal positions (pre-attorney)", SS-112 and
 // SS-53) and the elements §312.4(c)(1) lists. It is still draft copy: counsel
@@ -111,7 +114,7 @@ const optionalRecipients = disclosures.filter((row) => row.class === "separate")
 const neverAllowed = disclosures.filter((row) => row.class === "prohibited").map((row) => row.notice);
 
 export const directNotice: DirectNotice = {
-  version: "direct-notice-2026-12-interim-18",
+  version: "direct-notice-2026-12-interim-19",
   draft: true,
   title: "Notice to parents: what we collect about your child, and why",
   intro:

@@ -35,7 +35,7 @@ Open a Jira task in the SS project titled `Access review YYYY-QN`, copy this che
 
 - [ ] Sample the `audit_log` denials since the last review. Look for cross-family attempts (`outside_family`), repeated `not_found` from one actor (ID probing) and spikes. Explain or ticket each pattern. Don't copy child content into the review: IDs only.
 - [ ] Co-author access ends when the family revokes `co_authors` consent or removes the contributor. Check a few revoked families.
-- [ ] Share links that should have expired or been revoked no longer work, and `share_link` holds no row past its expiry outside a legal hold ([share-links.md](share-links.md)).
+- [ ] Share links that should have expired or been revoked no longer work, and `share_link` holds no row past its expiry outside a legal hold; `share_link_view` still holds no identifier of a visitor ([share-links.md](share-links.md)).
 - [ ] R2 objects are served only through signed, short-lived URLs issued after a policy check. No bucket is public. *(Once R2 is wired, SS-32.)*
 
 ### 4. People and credentials

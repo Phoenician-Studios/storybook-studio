@@ -281,6 +281,13 @@
       "when": 1797914687412,
       "tag": "0039_add_share_link",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1797945219187,
+      "tag": "0040_add_share_link_view",
+      "breakpoints": true
     }
   ]
 }

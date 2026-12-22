@@ -8,6 +8,7 @@ import type { MediaBucket } from "./media/context";
 import { purgeQueuedMedia } from "./media/purge";
 import { childDeletionStatements, childOnlyBooks, childPages, contributorIdsOf, DeletionOnHoldError, isOnLegalHold, notOnLegalHold } from "./childDeletion";
 import type { ChildProfileView } from "./childProfiles";
+import { loadViewLog, type ShareViewEntry } from "./shareLinkViews";
 import { scheduledDeletionFor } from "./withdrawal";
 
 // The parent privacy dashboard (SS-66): everything the service holds about
@@ -63,6 +64,7 @@ export interface AiUseEntry {
  * (SS-103): which book and when, never the link or its hash.
  */
 export interface ChildShareLinkView {
+  readonly id: string;
   readonly bookId: string;
   readonly createdAt: Date;
   readonly expiresAt: Date;
@@ -152,7 +154,7 @@ async function childView(ctx: AccessContext, profile: ChildProfileView): Promise
     )
     .orderBy(desc(aiUseLog.occurredAt));
   const shareLinks = await ctx.db
-    .select({ bookId: shareLink.bookId, createdAt: shareLink.createdAt, expiresAt: shareLink.expiresAt, revokedAt: shareLink.revokedAt })
+    .select({ id: shareLink.id, bookId: shareLink.bookId, createdAt: shareLink.createdAt, expiresAt: shareLink.expiresAt, revokedAt: shareLink.revokedAt })
     .from(shareLink)
     .where(and(eq(shareLink.familyId, familyId), sql`EXISTS (SELECT 1 FROM contributor c WHERE c.book_id = ${shareLink.bookId} AND c.child_profile_id = ${id})`))
     .orderBy(desc(shareLink.createdAt));
@@ -219,8 +221,14 @@ export interface ExportedChild {
   })[];
   readonly files: readonly (Omit<ChildUploadView, "createdAt"> & { readonly createdAt: string })[];
   readonly aiUse: PlannedSection<AiUseEntry>;
-  /** Share links to the child's books (SS-103): dates only, never the link. */
-  readonly shareLinks: readonly { readonly bookId: string; readonly createdAt: string; readonly expiresAt: string; readonly revokedAt: string | null }[];
+  /** Share links to the child's books (SS-103): dates, and when each was opened (SS-105). Never the link. */
+  readonly shareLinks: readonly {
+    readonly bookId: string;
+    readonly createdAt: string;
+    readonly expiresAt: string;
+    readonly revokedAt: string | null;
+    readonly views: readonly (Omit<ShareViewEntry, "viewedAt"> & { readonly viewedAt: string })[];
+  }[];
 }
 
 /** The download (SS-66): JSON, so a parent can keep it or move it elsewhere. */
@@ -272,18 +280,24 @@ export async function exportChildData(ctx: AccessContext, familyId: string): Pro
         storyPlan: plan ?? null,
       });
     }
+    const shareLinks = [];
+    for (const l of child.shareLinks) {
+      const views = await loadViewLog(ctx.db, l.id);
+      shareLinks.push({
+        bookId: l.bookId,
+        createdAt: l.createdAt.toISOString(),
+        expiresAt: l.expiresAt.toISOString(),
+        revokedAt: l.revokedAt?.toISOString() ?? null,
+        views: views.map((v) => ({ ...v, viewedAt: v.viewedAt.toISOString() })),
+      });
+    }
     const { id, nickname, ageBand, avatar, aiLevel } = child.profile;
     children.push({
       profile: { id, nickname, ageBand, avatar, aiLevel },
       books,
       files: child.uploads.map((u) => ({ ...u, createdAt: u.createdAt.toISOString() })),
       aiUse: child.aiUse,
-      shareLinks: child.shareLinks.map((l) => ({
-        bookId: l.bookId,
-        createdAt: l.createdAt.toISOString(),
-        expiresAt: l.expiresAt.toISOString(),
-        revokedAt: l.revokedAt?.toISOString() ?? null,
-      })),
+      shareLinks,
     });
   }
   await ctx.db.insert(auditLog).values({
@@ -304,6 +318,7 @@ export async function exportChildData(ctx: AccessContext, familyId: string): Pro
     notes: [
       "The PIN is not included: we only keep a scrambled code we can’t read back.",
       "Drawings and other files are listed by kind and date. Open each book in Storybook Studio to see or print them.",
+      "For each share link, “views” says when it was opened (to the minute, UTC), the kind of device and browser, and how many times. We don’t know or keep who opened it.",
     ],
   };
 }

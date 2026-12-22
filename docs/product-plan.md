@@ -142,7 +142,7 @@ Technically this uses a CRDT document model (Yjs) per book, so live and offline 
 
 ### Digital
 - Web flipbook with optional read-aloud (TTS, or **the child's own recorded narration** per page, which is a strong differentiator). Since SS-102 (2026-12-19): the viewer shows approved and printed books only, to the people who may already read the book in the app (the family, and an adult invited to that book); read-aloud reuses read-back (SS-78) under the same AI level, consent and vendor rules, and stays switched off until the speech vendor is signed. Open: read-aloud for readers who don't work on the book, and for share-link recipients (SS-103) **[ATTORNEY]** ([flipbook-viewer.md](flipbook-viewer.md)).
-- Private family share link (expiring, view-only). *Built (SS-103, 2026-12-22), switched off everywhere:* 7 days, the parent's own consent toggle and the PIN for each link, approved books only, personal details taken out; interim, pending attorney review **[ATTORNEY]** ([share-links.md](share-links.md)). Public gallery only with parent opt-in and moderation.
+- Private family share link (expiring, view-only). *Built (SS-103, 2026-12-22), switched off everywhere:* 7 days, the parent's own consent toggle and the PIN for each link, approved books only, personal details taken out; interim, pending attorney review **[ATTORNEY]** ([share-links.md](share-links.md)). Since SS-105 (2026-12-22) the parent sees how often and when each link was opened, by kind of device and browser only, never who. Public gallery only with parent opt-in and moderation.
 - PDF download.
 
 ### Print (via POD partner)

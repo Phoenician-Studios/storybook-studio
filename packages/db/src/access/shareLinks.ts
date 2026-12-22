@@ -16,6 +16,7 @@ import type { ReleasePictureOptions } from "./media/moderation";
 import { loadNotedPictures } from "./notedPictures";
 import { BookNeedsReviewError, checkBookForRelease, NotedPicturesNotSeenError } from "./releaseGate";
 import { shareGate } from "./shareGate";
+import { loadViewSummaries, noViews, recordShareView, type ShareViewSummary, type ShareVisit } from "./shareLinkViews";
 import { originalArtDrawings, shownPictures } from "./shownPictures";
 import { hashSecret, newSecret } from "./waitlist/tokens";
 
@@ -36,6 +37,8 @@ import { hashSecret, newSecret } from "./waitlist/tokens";
 // - The shared copy is made of what the book's pages show and its credits,
 //   with personal details masked. It holds no IDs, no author photo, no cover
 //   words and nothing about who is in the family.
+// - Every view is recorded (SS-105, shareLinkViews.ts) before it is shown:
+//   the minute, the kind of device and the browser family, never who.
 // - It ends when it runs out, when the parent turns it off, when a consent is
 //   withdrawn (trigger, migration 0039), when the book changes or is held,
 //   and when the book or the account is deleted (cascade).
@@ -76,8 +79,8 @@ export interface NewShareLink {
 }
 
 /** Links that haven't been turned off or run out. */
-function liveLinks(bookId: string, nowMs: number): SQL {
-  return and(eq(shareLink.bookId, bookId), isNull(shareLink.revokedAt), gt(shareLink.expiresAt, new Date(nowMs))) as SQL;
+function liveLinks(nowMs: number, scope: SQL): SQL {
+  return and(scope, isNull(shareLink.revokedAt), gt(shareLink.expiresAt, new Date(nowMs))) as SQL;
 }
 
 /** The family's parent, after `authorize` allowed a parent-only action. */
@@ -132,12 +135,12 @@ export async function createShareLink(ctx: AccessContext, bookId: string, input:
   const [made] = await ctx.db.select({ id: shareLink.id }).from(shareLink).where(eq(shareLink.id, id));
   if (made) return { id, path: sharePath(secret), expiresAt: new Date(expiresAt) };
 
-  const live = await ctx.db.select({ id: shareLink.id }).from(shareLink).where(liveLinks(bookId, nowMs));
+  const live = await ctx.db.select({ id: shareLink.id }).from(shareLink).where(liveLinks(nowMs, eq(shareLink.bookId, bookId)));
   if (live.length >= maxShareLinksPerBook) throw new ShareLinkLimitError();
   throw new ShareLinkUnavailableError();
 }
 
-export interface ShareLinkView {
+export interface ShareLinkView extends ShareViewSummary {
   readonly id: string;
   readonly createdAt: Date;
   readonly expiresAt: Date;
@@ -145,20 +148,51 @@ export interface ShareLinkView {
   readonly working: boolean;
 }
 
-/** The book's links that haven't run out or been turned off, newest first (`book.listShareLinks`). Never a link's secret or hash. */
-export async function listShareLinks(ctx: AccessContext, bookId: string, nowMs: number = Date.now()): Promise<ShareLinkView[]> {
-  await authorize(ctx, "book.listShareLinks", await loadBookResource(ctx.db, bookId), { type: "book", id: bookId });
-  const rows = await ctx.db
+/** One of the family's links, for the dashboard: also which book it shows. */
+export interface FamilyShareLinkView extends ShareLinkView {
+  readonly bookId: string;
+  readonly bookTitle: string;
+}
+
+/** Links matching `where`, newest first, with their views. For callers that have authorized the read. */
+async function loadLinks(db: Database, where: SQL): Promise<FamilyShareLinkView[]> {
+  const rows = await db
     .select({
       id: shareLink.id,
+      bookId: shareLink.bookId,
+      bookTitle: book.title,
       createdAt: shareLink.createdAt,
       expiresAt: shareLink.expiresAt,
       working: sql<number>`${shareGate(sql`${shareLink.bookId}`, sql`${shareLink.contentRevision}`)}`,
     })
     .from(shareLink)
-    .where(liveLinks(bookId, nowMs))
+    .innerJoin(book, eq(book.id, shareLink.bookId))
+    .where(where)
     .orderBy(desc(shareLink.createdAt), asc(shareLink.id));
-  return rows.map((row) => ({ ...row, working: Boolean(row.working) }));
+  const views = await loadViewSummaries(db, where);
+  return rows.map((row) => ({ ...row, working: Boolean(row.working), ...(views.get(row.id) ?? noViews) }));
+}
+
+/**
+ * The book's links that haven't run out or been turned off, newest first,
+ * with how often and when each was opened (`book.listShareLinks`). Never a
+ * link's secret or hash.
+ */
+export async function listShareLinks(ctx: AccessContext, bookId: string, nowMs: number = Date.now()): Promise<ShareLinkView[]> {
+  await authorize(ctx, "book.listShareLinks", await loadBookResource(ctx.db, bookId), { type: "book", id: bookId });
+  const links = await loadLinks(ctx.db, liveLinks(nowMs, eq(shareLink.bookId, bookId)));
+  return links.map(({ id, createdAt, expiresAt, working, views, automatedViews, recentViews }) => ({ id, createdAt, expiresAt, working, views, automatedViews, recentViews }));
+}
+
+/**
+ * Every link of the family that hasn't run out or been turned off, newest
+ * first, with its book and its views, for the parent's dashboard (SS-105,
+ * `family.listShareLinks`: the family's parent, never a staff view).
+ */
+export async function listFamilyShareLinks(ctx: AccessContext, familyId: string, nowMs: number = Date.now()): Promise<FamilyShareLinkView[]> {
+  const family = await loadFamilyScope(ctx.db, familyId);
+  await authorize(ctx, "family.listShareLinks", { type: "family", family }, { type: "family", id: familyId });
+  return loadLinks(ctx.db, liveLinks(nowMs, eq(shareLink.familyId, familyId)));
 }
 
 /**
@@ -259,8 +293,12 @@ export interface SharedBookView {
  * since the link was made, isn't approved, is held, or (with
  * `picturesMustPass`) shows a picture moderation hasn't passed. Checked again
  * after the pages load, so a change in between shows nothing.
+ *
+ * `visit` is what the view log keeps (SS-105). The view is recorded before
+ * the copy is returned, and a failure to record it throws: the book is never
+ * shown without a record.
  */
-export async function readSharedBook(ctx: AccessContext, media: MediaContext, options: ReleasePictureOptions = {}): Promise<SharedBookView | null> {
+export async function readSharedBook(ctx: AccessContext, media: MediaContext, visit: ShareVisit, options: ReleasePictureOptions = {}): Promise<SharedBookView | null> {
   const nowMs = clock(media);
   const shareLinkId = ctx.actor.kind === "visitor" ? ctx.actor.shareLinkId : null;
   const link = shareLinkId === null ? null : await loadSharedBook(ctx.db, eq(shareLink.id, shareLinkId), nowMs);
@@ -320,6 +358,8 @@ export async function readSharedBook(ctx: AccessContext, media: MediaContext, op
       ? await Promise.all(originalArtDrawings(pages, shown).map(async (o) => ({ page: o.page, pictureUrl: await urlFor(o.key) })))
       : [],
   };
+  // Before the last check: a link turned off meanwhile records nothing and shows nothing.
+  await recordShareView(ctx.db, link.shareLinkId, visit, nowMs);
   // Every URL is signed for the same few minutes from the same clock.
   return (await mayShow()) === null ? null : { ...view, picturesExpireAt: expiries[0] ?? null };
 }
@@ -348,7 +388,8 @@ export interface ShareLinkPurgeResult {
 
 /**
  * The hourly clean-up of share links (SS-103, retention schedule row
- * `share_links`): deletes the record of every link that can't work any more.
+ * `share_links`): deletes the record of every link that can't work any more,
+ * and with it the link's view log (cascade, SS-105).
  * The retention job only (`retention.purgeShareLinks`). Skips families on
  * legal hold. Throws on a D1 failure, so the run fails and alerts.
  */

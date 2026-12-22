@@ -26,6 +26,14 @@ const expected: { readonly [A in Action]: Row } = {
     staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed", aiJob: "system_not_allowed",
     staffView: Y, staffViewChild: "child_not_allowed", visitor: "visitor_not_allowed",
   },
+  "family.listShareLinks": {
+    parent: Y, parentPin: Y, parentNoVpc: Y,
+    child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
+    coAuthor: "outside_family", coAuthorUninvited: "outside_family", coAuthorRevoked: "outside_family",
+    otherParent: "outside_family", otherChild: "outside_family",
+    staff: "staff_not_allowed", staffReview: "staff_not_allowed", system: "system_not_allowed", retention: "system_not_allowed", print: "system_not_allowed", aiJob: "system_not_allowed",
+    staffView: "view_only", staffViewChild: "view_only", visitor: "visitor_not_allowed",
+  },
   "family.update": {
     parent: Y, parentPin: Y, parentNoVpc: Y,
     child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
