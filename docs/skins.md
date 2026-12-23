@@ -83,7 +83,7 @@ Owner decision, 2026-12-23: the parent pages were too plain and should feel warm
 | `--radius-card` | 0.5rem | 1rem. Buttons and fields stay 0.5rem |
 | `--font-display` | not set | Newsreader, self-hosted, imported by the parent layout |
 
-- **Every parent page opens with `PageHero`** (`components/parent/PageHero.tsx`): a coloured banner with the page's title, a friendly sentence or two on what the page is for, and a drawing (`HeroArt`, our own shapes; decoration, hidden on a phone).
+- **Every parent page opens with `PageHero`** (`components/parent/PageHero.tsx`): a coloured banner with the page's title, a friendly sentence or two on what the page is for, and a drawing (`HeroArt`, our own shapes; decoration, hidden when the banner is narrow).
 - **Soft grounds** (`marigold-soft`, `teal-soft`, `cover-rose`, `cover-sky`) are for banners and the panels in `HowItWorks` and `StorySparks`, always with `ink` text. Marigold and coral may decorate these pages. They never fill a button: teal stays the one action colour, and violet stays AI only.
 - **Copy** is warm and says plainly what happens. It never hurries a parent, counts streaks, compares children or sells an AI level. Legal text (the direct notice, the consent sentence, what a deletion removes) is not rewritten for tone.
 - **AI levels** are always shown with everything they include and leave out: `AiLevelDetails`, from `lib/children/aiHelp.ts`. See [child-profiles.md](child-profiles.md).

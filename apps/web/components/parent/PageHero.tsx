@@ -3,7 +3,8 @@ import { HeroArt, type HeroScene } from "./HeroArt";
 
 // The opening of every parent page (SS-220): what the page is for, in a warm
 // banner with a drawing. Text on every ground is ink, 4.5:1 or more
-// (app/semanticColours.test.ts). The drawing is decoration and hidden on a phone.
+// (app/semanticColours.test.ts). The drawing is decoration, shown only when the
+// banner itself is wide enough: the settings menu narrows it on a tablet.
 
 const grounds: Readonly<Record<HeroScene, string>> = {
   story: "bg-marigold-soft",
@@ -24,13 +25,15 @@ interface Props {
 
 export function PageHero({ scene, title, children }: Props) {
   return (
-    <header className={`flex items-center justify-between gap-8 overflow-hidden rounded-card px-6 py-7 sm:px-9 sm:py-8 ${grounds[scene]}`}>
-      <div className="flex min-w-0 max-w-2xl flex-col items-start gap-3">
-        <h1 className="text-[34px] leading-[1.1] font-semibold wrap-anywhere sm:text-[42px]">{title}</h1>
-        <div className="flex flex-col items-start gap-4 text-lg leading-relaxed">{children}</div>
-      </div>
-      <div className="w-56 flex-none max-md:hidden">
-        <HeroArt scene={scene} />
+    <header className={`@container overflow-hidden rounded-card ${grounds[scene]}`}>
+      <div className="flex items-center justify-between gap-8 px-6 py-7 @lg:px-9 @lg:py-8">
+        <div className="flex min-w-0 max-w-2xl flex-col items-start gap-3">
+          <h1 className="text-[34px] leading-[1.1] font-semibold wrap-anywhere @lg:text-[42px]">{title}</h1>
+          <div className="flex flex-col items-start gap-4 text-lg leading-relaxed">{children}</div>
+        </div>
+        <div className="hidden w-56 flex-none @2xl:block">
+          <HeroArt scene={scene} />
+        </div>
       </div>
     </header>
   );
