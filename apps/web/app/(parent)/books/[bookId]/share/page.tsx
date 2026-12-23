@@ -28,6 +28,7 @@ import { bookSharePathFor } from "@/lib/grownUp/paths";
 import { imageModerationDemoOn, releasePictureOptions } from "@/lib/moderation/server";
 import { loadNotedPicturesView, type NotedPictureView } from "@/lib/preview/notedPicturesView";
 import { shareLinksOpenFor } from "@/lib/share/open";
+import { PageHero } from "@/components/parent/PageHero";
 
 export const metadata: Metadata = { title: "Share with family" };
 
@@ -110,12 +111,15 @@ export default async function BookSharePage({
   }
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
-      <div className="flex flex-col gap-1.5">
-        <BackLink href="/family">Back to your bookshelf</BackLink>
-        <h1 className="text-[32px] font-semibold">Share with family</h1>
-        <p className="leading-relaxed text-ink-muted">{book.title}</p>
-      </div>
+    <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
+      <BackLink href="/family">Back to your bookshelf</BackLink>
+      <PageHero scene="share" title="Share with family">
+        {book.title ? <p className="font-strong">{book.title}</p> : null}
+        <p>
+          Grandparents, aunts, uncles, a favorite cousin: send the people you trust a private link to read this book on their own
+          screen. You decide who to send it to, it stops working by itself, and you can turn it off at any time.
+        </p>
+      </PageHero>
       {demoNotice ? <AiDemoNotice /> : null}
       {query.off ? <Notice role="status">That link is off. It doesn’t work any more.</Notice> : null}
       {query.offError ? (

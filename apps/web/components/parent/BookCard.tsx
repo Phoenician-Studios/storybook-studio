@@ -17,7 +17,7 @@ export function turnOwner(turn: FamilyTurn, children: readonly ChildProfileView[
 }
 
 const statuses: Readonly<Record<BookView["status"], { readonly label: string; readonly className: string }>> = {
-  draft: { label: "Draft", className: "bg-paper" },
+  draft: { label: "Draft", className: "bg-line" },
   review: { label: "Needs your approval", className: "bg-warning-soft" },
   approved: { label: "Approved", className: "bg-teal-soft" },
   printed: { label: "Printed", className: "bg-teal-soft" },
@@ -38,7 +38,7 @@ export function BookCard({ book, turn, owner, canShare }: Props) {
   const status = statuses[book.status];
   const finished = book.status === "approved" || book.status === "printed";
   return (
-    <li className="flex min-w-0 flex-col gap-2.5">
+    <li className="group flex min-w-0 flex-col gap-2.5">
       <BookCover bookId={book.id} title={bookTitle(book.title)} />
       <span className={`self-start rounded-full px-2.5 py-0.5 text-sm font-strong ${status.className}`}>{status.label}</span>
       {turn && owner ? (

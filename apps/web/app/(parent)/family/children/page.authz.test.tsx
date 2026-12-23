@@ -84,7 +84,10 @@ describe("/family/children", () => {
     expect(ai).not.toContain("Enter your grown-up PIN");
     // SS-82: the current level's note, the three-level legend, the shared-book rule and the AI log link.
     expect(ai).toContain("Now: Light.");
-    expect(ai).toContain("No AI calls at all.");
+    expect(ai).toContain("No AI helpers at all.");
+    // The family's AI helpers consent is off, so the page says no helper runs yet (SS-220).
+    expect(ai).toContain("One more switch for Light and Full.");
+    expect(ai).toContain('href="/settings/consent#privacy"');
     expect(ai).toContain("the lower level applies");
     expect(ai).toContain('href="/settings/privacy"');
     // 44 px targets on the grown-up skin: each level is a min-h-control segment.

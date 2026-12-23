@@ -66,6 +66,11 @@ test("parent-facing screens in the kids group get the grown-up skin, kid screens
   await signUpAndVerify(page, `e2e-${crypto.randomUUID()}@example.test`);
   await setGrownUpPin(page);
 
+  // The parent pages (SS-220): the grown-up skin with a cream ground, rounder cards and the serif.
+  await page.goto("/family");
+  expect(await skin(page, "parent")).toEqual({ ...grownUp, radius: 1, ground: "rgb(255, 249, 240)" });
+  expect(await page.getByRole("heading", { level: 1 }).evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^"?Newsreader/);
+
   // The handoff: grown-up values on the screen, kid values still on the layout around it.
   await page.goto("/kids");
   await expect(page.getByRole("heading", { name: "Hand this device to your child" })).toBeVisible();

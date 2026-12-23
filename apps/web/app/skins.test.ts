@@ -86,7 +86,7 @@ describe("skins", () => {
 // skin: not a third skin, and nothing a child-facing group can pick up.
 describe("the marketing tokens", () => {
   const rules = [...css.matchAll(/^((?:\[data-[a-z-]+="[a-z-]+"\],?\s*)+)\{([^}]*)\}/gm)];
-  const marketing = rules.filter((rule) => (rule[2] ?? "").includes("--font-display"));
+  const marketing = rules.filter((rule) => (rule[2] ?? "").includes("--marketing-book-page"));
 
   it("are set in one rule, for the marketing group only", () => {
     expect(marketing).toHaveLength(1);
@@ -107,5 +107,25 @@ describe("the marketing tokens", () => {
     expect(css).toContain("font-family: var(--font-display, inherit);");
     // No font service: globals.css names no other origin.
     expect(css).not.toMatch(/https?:\/\//);
+  });
+});
+
+// SS-220: the parent pages are the grown-up skin, warmer: a cream ground,
+// rounder cards and the serif. Nothing else changes, and no other group does.
+describe("the parent look", () => {
+  const rule = [...css.matchAll(/^\[data-route-group="parent"\] \{([^}]*)\}/gm)];
+  const parent = new Map(declarations(rule[0]?.[1] ?? ""));
+
+  it("sets only the serif, the card corners and the ground, for the parent group only", () => {
+    expect(rule).toHaveLength(1);
+    expect([...parent.keys()]).toEqual(["--font-display", "--radius-card", "--color-ground"]);
+    // After the grown-up rule, so it wins.
+    expect(css.indexOf(rule[0]?.[0] ?? "")).toBeGreaterThan(css.indexOf(grownUpRule?.[0] ?? ""));
+  });
+
+  it("keeps field borders and the focus outline at 3:1 or more on the cream ground", () => {
+    const ground = parent.get("--color-ground") ?? "";
+    expect(contrast(grownUp.get("--color-field") ?? "", ground)).toBeGreaterThanOrEqual(3);
+    expect(contrast(grownUp.get("--color-focus") ?? "", ground)).toBeGreaterThanOrEqual(3);
   });
 });

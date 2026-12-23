@@ -10,6 +10,7 @@ import { safeNext } from "@/lib/grownUp/paths";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
+import { PageHero } from "@/components/parent/PageHero";
 
 export const metadata: Metadata = { title: "Grown-up PIN" };
 
@@ -47,9 +48,12 @@ export default async function GrownUpPinPage({
 
   return (
     <main className="flex max-w-3xl flex-col gap-6 pt-6 pb-10 text-ink md:pt-0">
-      <div className="flex flex-col gap-1.5">
-        <h1 className="text-[32px] font-semibold">{status.isSet ? "Change your grown-up PIN" : "Set your grown-up PIN"}</h1>
-      </div>
+      <PageHero scene="pin" title={status.isSet ? "Change your grown-up PIN" : "Set your grown-up PIN"}>
+        <p>
+          Four digits that keep the grown-up decisions with you. Hand over the device with an easy mind: your settings, sharing and
+          approvals stay locked while your child is busy being an author.
+        </p>
+      </PageHero>
 
       {saved ? (
         <Notice role="status" strong>

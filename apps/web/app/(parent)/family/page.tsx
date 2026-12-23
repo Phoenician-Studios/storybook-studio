@@ -4,6 +4,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChildAvatar } from "@/components/children/ChildAvatar";
 import { BookCard, turnOwner } from "@/components/parent/BookCard";
+import { HowItWorks } from "@/components/parent/HowItWorks";
+import { PageHero } from "@/components/parent/PageHero";
+import { StorySparks } from "@/components/parent/StorySparks";
 import { WaitingOnYou } from "@/components/parent/WaitingOnYou";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
@@ -80,13 +83,30 @@ export default async function FamilyPage({
 
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-[32px] leading-tight font-semibold">Your family’s bookshelf</h1>
-          <p className="text-ink-muted">{status.vpc ? shelfSummary(books.length, children.length) : "Let’s get your family set up."}</p>
-        </div>
-        {status.vpc && books.length > 0 ? writeBook : null}
-      </div>
+      <PageHero scene="story" title="Your family’s bookshelf">
+        {status.vpc ? (
+          books.length > 0 ? (
+            <>
+              <p>
+                Look what your family is making! Pick up a story where you left off, see what needs a grown-up, or start something
+                brand new.
+              </p>
+              <p className="font-strong">{shelfSummary(books.length, children.length)}</p>
+              {writeBook}
+            </>
+          ) : (
+            <p>
+              Every great shelf starts empty. Soon this one will hold stories no one else in the world could have written, with your
+              child’s name on the cover.
+            </p>
+          )
+        ) : (
+          <p>
+            Welcome! We’re so glad you’re here. A couple of quick grown-up steps keep your child safe, and then the storytelling can
+            begin. Let’s get your family set up.
+          </p>
+        )}
+      </PageHero>
       {locked ? (
         <Notice role="status" strong>
           Grown-up choices are locked on this device.
@@ -104,7 +124,7 @@ export default async function FamilyPage({
       {notices.length > 0 ? (
         // SS-115: drafts nobody has edited for 11 months are deleted at 12, after this warning.
         <Card aria-labelledby="retention-h" padding="md">
-          <h2 id="retention-h" className="text-lg font-semibold">
+          <h2 id="retention-h" className="text-[22px] font-semibold">
             Drafts we’ll delete soon
           </h2>
           <p className="leading-relaxed text-ink-muted">
@@ -132,11 +152,11 @@ export default async function FamilyPage({
       {!pin.isSet ? (
         // Set-up step 2 (SS-65), and the path for parents who signed up before the grown-up PIN existed.
         <Card aria-labelledby="pin-h" gap={2} padding="md">
-          <h2 id="pin-h" className="text-lg font-semibold">
+          <h2 id="pin-h" className="text-[22px] font-semibold">
             Next: set your grown-up PIN
           </h2>
           <p className="leading-relaxed text-ink-muted">
-            A 4-digit PIN, separate from your password. You’ll need it to give or change consent, change AI levels,
+            This is the key to the grown-up side. It’s a 4-digit PIN, separate from your password. You’ll need it to give or change consent, change AI levels,
             approve books and leave kid mode.
           </p>
           <Link href="/settings/grown-up-pin" className={`${buttonClass()} self-start`}>
@@ -153,40 +173,44 @@ export default async function FamilyPage({
           ) : null}
           <WaitingOnYou books={books} turns={turns} />
           <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
-            <section aria-labelledby="books-h" className="flex min-w-0 flex-1 flex-col gap-4">
-              <h2 id="books-h" className="text-[22px] font-semibold">
-                Books
-              </h2>
-              {books.length === 0 ? (
-                <div className="flex flex-col items-center gap-4 rounded-card bg-paper px-6 py-12 text-center">
-                  {emptyShelfArt}
-                  <p className="text-xl font-semibold">Your first book starts here</p>
-                  <p className="max-w-md leading-relaxed text-ink-muted">
-                    Your child starts one with “Start a story” in kid mode, or you can write one for them.
-                  </p>
-                  {writeBook}
-                </div>
-              ) : (
-                <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
-                  {books.map((b) => {
-                    const turn = turnOf.get(b.id);
-                    return <BookCard key={b.id} book={b} turn={turn} owner={turn ? turnOwner(turn, children) : null} canShare={canShare} />;
-                  })}
-                </ul>
-              )}
-            </section>
+            <div className="flex min-w-0 flex-1 flex-col gap-10">
+              <section aria-labelledby="books-h" className="flex flex-col gap-4">
+                <h2 id="books-h" className="text-[28px] leading-tight font-semibold">
+                  Books
+                </h2>
+                {books.length === 0 ? (
+                  <div className="flex flex-col items-center gap-4 rounded-card border-card border-line bg-white px-6 py-10 text-center">
+                    {emptyShelfArt}
+                    <p className="font-display text-[26px] leading-tight">Your first book starts here</p>
+                    <p className="max-w-md leading-relaxed text-ink-muted">
+                      There are two ways to begin. Hand over the device in kid mode and your child taps “Start a story”. Or write one for
+                      them yourself: a bedtime tale, a family memory, the day the new puppy came home.
+                    </p>
+                    {writeBook}
+                  </div>
+                ) : (
+                  <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
+                    {books.map((b) => {
+                      const turn = turnOf.get(b.id);
+                      return <BookCard key={b.id} book={b} turn={turn} owner={turn ? turnOwner(turn, children) : null} canShare={canShare} />;
+                    })}
+                  </ul>
+                )}
+              </section>
+              <HowItWorks />
+            </div>
             <aside className="flex flex-col gap-5 lg:w-80 lg:flex-none">
               <Card aria-labelledby="children-h" padding="md">
-                <h2 id="children-h" className="text-lg font-semibold">
+                <h2 id="children-h" className="text-[22px] font-semibold">
                   Children
                 </h2>
                 {children.length === 0 ? (
-                  <p className="leading-relaxed text-ink-muted">Add your child so they can sign in and start their own story.</p>
+                  <p className="leading-relaxed text-ink-muted">Who’s the first author in your family? Add your child so they can sign in with their own animal and PIN, and start their own story.</p>
                 ) : (
                   <ul className="flex flex-col gap-3">
                     {children.map((child) => (
-                      <li key={child.id} className="flex items-center gap-3">
-                        <ChildAvatar avatar={child.avatar} size={44} />
+                      <li key={child.id} className="flex items-center gap-3 rounded-card bg-paper p-3">
+                        <ChildAvatar avatar={child.avatar} size={56} />
                         <div className="min-w-0">
                           <div className="font-strong break-words">{child.nickname}</div>
                           <div className="text-sm text-ink-muted">
@@ -208,12 +232,13 @@ export default async function FamilyPage({
                 ) : null}
               </Card>
               <Card id="kid-mode" aria-labelledby="kid-mode-h" padding="md" className="scroll-mt-4">
-                <h2 id="kid-mode-h" className="text-lg font-semibold">
+                <h2 id="kid-mode-h" className="text-[22px] font-semibold">
                   Hand this device to your child
                 </h2>
                 <p className="leading-relaxed text-ink-muted">
-                  Your child signs in with their avatar and PIN or secret pictures. Your settings, orders and sharing stay locked
-                  on this device until you enter your grown-up PIN.
+                  Ready for some making time? Your child signs in with their avatar and PIN or secret pictures, and lands on their own
+                  page with their own books. Your settings, orders and sharing stay locked on this device until you enter your
+                  grown-up PIN.
                 </p>
                 {pin.isSet ? (
                   <form action={startKidModeAction}>
@@ -226,22 +251,25 @@ export default async function FamilyPage({
                   <p className="font-strong">Set your grown-up PIN first, so you can get back to your settings.</p>
                 )}
               </Card>
+              <StorySparks />
             </aside>
           </div>
         </>
       ) : pin.isSet ? (
         <Card aria-labelledby="consent-h" gap={2} padding="md">
-          <h2 id="consent-h" className="text-lg font-semibold">
+          <h2 id="consent-h" className="text-[22px] font-semibold">
             Next: verify you’re a parent
           </h2>
           <p className="leading-relaxed text-ink-muted">
-            Before your child can use Storybook Studio, read our notice to parents and give your consent.
+            Nearly there! Before your child can use Storybook Studio, read our notice to parents and give your consent. It says exactly
+            what we keep about your child, and what we never ask for.
           </p>
           <Link href="/consent" className={`${buttonClass()} self-start`}>
             Read the notice
           </Link>
         </Card>
       ) : null}
+      {status.vpc ? null : <HowItWorks />}
     </main>
   );
 }

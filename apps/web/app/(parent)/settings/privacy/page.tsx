@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
 import { TextLink, textLinkClass } from "@/components/ui/TextLink";
+import { PageHero } from "@/components/parent/PageHero";
 
 export const metadata: Metadata = { title: "Your children’s data" };
 
@@ -254,13 +255,12 @@ export default async function PrivacyPage({
 
   return (
     <main className="flex max-w-3xl flex-col gap-6 pt-6 pb-10 text-ink md:pt-0">
-      <div className="flex flex-col gap-1.5">
-        <h1 className="text-[32px] font-semibold">Your children’s data</h1>
-        <p className="leading-relaxed text-ink-muted">
-          Everything we keep about each of your children. You can look at it, delete it, or stop us sharing it, at any
-          time, even after you withdraw consent.
+      <PageHero scene="privacy" title="Your children’s data">
+        <p>
+          No small print to dig through. This is everything we keep about each of your children, in plain words. You can look at it,
+          download it, delete it, or stop us sharing it, at any time, even after you withdraw consent.
         </p>
-      </div>
+      </PageHero>
 
       {overview.scheduledDeletion ? (
         <Card aria-labelledby="pending-h" gap={2} padding="md">

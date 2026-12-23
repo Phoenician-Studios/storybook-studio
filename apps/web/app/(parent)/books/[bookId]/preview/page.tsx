@@ -31,6 +31,7 @@ import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
 import { BackLink } from "@/components/ui/BackLink";
 import { TextLink } from "@/components/ui/TextLink";
+import { PageHero } from "@/components/parent/PageHero";
 
 export const metadata: Metadata = { title: "Print checks" };
 
@@ -158,13 +159,15 @@ export default async function BookPreviewPage({
       : null;
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
-      <div className="flex flex-col gap-1.5">
-        <BackLink href="/family">Back to your bookshelf</BackLink>
-        <h1 className="text-[32px] font-semibold">Print checks</h1>
-        <p className="leading-relaxed text-ink-muted">{title}</p>
-      </div>
-
+    <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
+      <BackLink href="/family">Back to your bookshelf</BackLink>
+      <PageHero scene="checks" title="Print checks">
+        {title ? <p className="font-strong">{title}</p> : null}
+        <p>
+          Almost a real book! We look for anything that could spoil the printed copy, such as a blurry picture or words too close to the
+          edge. You have the last look, and nothing is printed or shared until you approve it.
+        </p>
+      </PageHero>
       {demoNotice ? <AiDemoNotice /> : null}
 
       {query.approved ? (

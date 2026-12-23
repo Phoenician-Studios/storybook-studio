@@ -42,6 +42,12 @@ test("a parent can reach every section, add a child and get back from the planne
   await expect(page.getByText("Synthetic Cave Story").first()).toBeVisible();
   await expect(page.getByText("Untitled story")).toHaveCount(0);
 
+  // On a tablet the settings menu narrows the page, so the banner's text keeps the room, not its drawing (SS-220).
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto("/settings/consent");
+  const heading = page.getByRole("heading", { name: "Your consent", exact: true });
+  expect((await heading.locator("xpath=..").boundingBox())?.width).toBeGreaterThan(300);
+
   await page.setViewportSize({ width: 360, height: 740 });
   for (const path of ["/family", "/family/children", "/settings/privacy", "/settings/consent", "/settings/grown-up-pin"]) {
     await page.goto(path);

@@ -18,14 +18,14 @@ export function coverClassFor(bookId: string): (typeof covers)[number] {
 
 export function BookCover({ bookId, title }: { readonly bookId: string; readonly title: string }) {
   return (
-    <div className={`relative aspect-square overflow-hidden rounded-l-sm rounded-r-card shadow-md ${coverClassFor(bookId)}`}>
+    <div className={`relative aspect-square overflow-hidden rounded-l-sm rounded-r-card shadow-md transition-[translate,box-shadow] duration-200 group-hover:-translate-y-1 group-hover:shadow-xl motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 ${coverClassFor(bookId)}`}>
       <svg viewBox="0 0 160 160" aria-hidden="true" className="absolute inset-0 h-full w-full" fill="currentColor">
         <circle cx="122" cy="74" r="15" opacity=".3" />
         <path d="M0 126c36-26 70-14 98-6s42 2 62-10v50H0z" opacity=".16" />
         <path d="M0 144c44-16 96-6 160-10v26H0z" opacity=".2" />
       </svg>
       <span aria-hidden="true" className="absolute inset-y-0 left-0 w-2 bg-ink/25" />
-      <span className="absolute top-3.5 right-3 left-5 line-clamp-3 text-lg leading-tight font-semibold break-words">{title}</span>
+      <span className="absolute top-3.5 right-3 left-5 line-clamp-3 font-display text-xl leading-tight break-words">{title}</span>
     </div>
   );
 }
