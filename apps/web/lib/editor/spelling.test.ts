@@ -83,6 +83,8 @@ describe("swapFirstWord (SS-78)", () => {
     expect(swapFirstWord("The nite was dark. A dark nite!", "nite", "night")).toBe("The night was dark. A dark nite!");
     expect(swapFirstWord("  Big bigger big\nbig", "big", "huge")).toBe("  Big bigger huge\nbig");
     expect(swapFirstWord("Pip's cave", "Pip's", "Pips")).toBe("Pips cave");
+    // The word helper's one capital (SS-209).
+    expect(swapFirstWord("I saw him and i ran", "i", "I")).toBe("I saw him and I ran");
   });
 
   it("never matches inside a longer word, and says so when the word isn't there", () => {

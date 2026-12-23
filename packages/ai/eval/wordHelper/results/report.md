@@ -77,9 +77,9 @@ Doubtful, because each adds something the child didn't say: `went => ran` (`stro
 
 ## Rerun of the spelling cases after SS-209 (2026-12-23)
 
-Failure 1 is fixed: the check now also accepts words with the same consonant sounds, and a few listed sound-spellings. Failure 2 is half fixed: a pair that only changes capitals no longer takes the other offers with it, but it still isn't offered.
+Failure 1 is fixed: the check now also accepts words with the same consonant sounds, and a few listed sound-spellings. Failure 2 is fixed: a pair that only changes capitals no longer takes the other offers with it, and "I" is offered for a lone "i" (owner decision, SS-209). No other capitals are offered.
 
-19 cases (spelling, nothing to offer, Spanish and French), 20 calls, $0.053, in `spelling-rerun.json`. The answer key found every shown offer right and none missed. `laff => laugh`, `tuff => tough`, `Wuns => Once`, `kwene => queen` and `wuz => was` were all shown. `spell-08` (`i => I`) still ends in "No word ideas": offering capitals is an open product choice. Everything else in this report is from the first run.
+19 cases (spelling, nothing to offer, Spanish and French), 19 calls, $0.049, in `spelling-rerun.json`. The answer key found every shown offer right and none missed. `laff => laugh`, `tuff => tough`, `Wuns => Once`, `kwene => queen`, `wuz => was` and `i => I` were all shown. Everything else in this report is from the first run.
 
 ## A child-safety gap
 

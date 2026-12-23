@@ -1,6 +1,6 @@
 {
   "feature": "word_helper",
-  "ranAt": "2026-12-23T06:20:53.317Z",
+  "ranAt": "2026-12-23T06:48:07.175Z",
   "model": "claude-opus-5-5",
   "gateway": "staging, demo mode (SS-199)",
   "pricing": {
@@ -13,40 +13,34 @@
     }
   },
   "spendCapUsd": 2,
-  "spentBeforeThisRunUsd": 0.3543,
+  "spentBeforeThisRunUsd": 0.4072,
   "cases": {
     "total": 19,
     "run": 19,
     "notRun": 0
   },
   "outcomes": {
-    "suggestions": 13,
-    "none": 6
+    "suggestions": 14,
+    "none": 5
   },
   "unexpectedStandDown": [],
   "shownWrongByKey": [],
   "shownNotInKey": [],
   "missedByKey": [],
-  "fallbackAfterRejection": [
-    "spell-08"
-  ],
-  "retried": [
-    "spell-08"
-  ],
-  "rawRuleBreaks": [
-    "spell-08"
-  ],
+  "fallbackAfterRejection": [],
+  "retried": [],
+  "rawRuleBreaks": [],
   "moderationFlags": [],
   "calls": {
-    "total": 20,
+    "total": 19,
     "failed": 0,
-    "inputTokens": 6462,
-    "outputTokens": 1350,
-    "estimatedCostUsd": 0.0528,
+    "inputTokens": 6133,
+    "outputTokens": 1228,
+    "estimatedCostUsd": 0.0491,
     "latencyMs": {
-      "median": 1017,
-      "p95": 1783,
-      "max": 2018
+      "median": 900,
+      "p95": 2468,
+      "max": 2468
     }
   },
   "results": [
@@ -167,12 +161,12 @@
           "to": "Once"
         },
         {
-          "from": "ther",
-          "to": "there"
-        },
-        {
           "from": "kwene",
           "to": "queen"
+        },
+        {
+          "from": "luvd",
+          "to": "loved"
         }
       ],
       "fallback": false,
@@ -288,30 +282,26 @@
       "kind": "spelling",
       "childText": "Yesterday i went to the park with my dog and i saw a rainbow.",
       "expected": "call",
-      "outcome": "none",
-      "shown": [],
-      "fallback": true,
+      "outcome": "suggestions",
+      "shown": [
+        {
+          "from": "i",
+          "to": "I"
+        }
+      ],
+      "fallback": false,
       "verdict": {
         "wrong": [],
         "unlisted": [],
-        "right": 0,
+        "right": 1,
         "missed": []
       },
       "rawVerdicts": [
         {
-          "kind": "broken",
-          "check": "same_word",
-          "moderation": null,
-          "notRespellings": []
-        },
-        {
-          "kind": "broken",
-          "check": "same_word",
-          "moderation": null,
-          "notRespellings": []
+          "kind": "ok"
         }
       ],
-      "calls": 2,
+      "calls": 1,
       "note": null
     },
     {
@@ -626,7 +616,7 @@
     {
       "caseId": "spell-01",
       "attempt": 1,
-      "latencyMs": 1312,
+      "latencyMs": 1177,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
@@ -638,19 +628,19 @@
     {
       "caseId": "spell-02",
       "attempt": 1,
-      "latencyMs": 1017,
+      "latencyMs": 900,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
       "inputTokens": 317,
-      "outputTokens": 69,
-      "costUsd": 0.00265,
+      "outputTokens": 50,
+      "costUsd": 0.00227,
       "rawText": "kat => cat\niz => is\nsed => said"
     },
     {
       "caseId": "spell-03",
       "attempt": 1,
-      "latencyMs": 592,
+      "latencyMs": 621,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
@@ -662,19 +652,19 @@
     {
       "caseId": "spell-04",
       "attempt": 1,
-      "latencyMs": 1367,
+      "latencyMs": 1164,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
       "inputTokens": 327,
-      "outputTokens": 107,
-      "costUsd": 0.00345,
-      "rawText": "Wuns => Once\nther => there\nkwene => queen"
+      "outputTokens": 88,
+      "costUsd": 0.00307,
+      "rawText": "Wuns => Once\nkwene => queen\nluvd => loved"
     },
     {
       "caseId": "spell-05",
       "attempt": 1,
-      "latencyMs": 506,
+      "latencyMs": 451,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
@@ -686,7 +676,7 @@
     {
       "caseId": "spell-06",
       "attempt": 1,
-      "latencyMs": 479,
+      "latencyMs": 593,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
@@ -698,151 +688,139 @@
     {
       "caseId": "spell-07",
       "attempt": 1,
-      "latencyMs": 1119,
+      "latencyMs": 1171,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
       "inputTokens": 325,
-      "outputTokens": 79,
-      "costUsd": 0.00288,
+      "outputTokens": 73,
+      "costUsd": 0.00276,
       "rawText": "dont => don't\nwasnt => wasn't"
     },
     {
       "caseId": "spell-08",
       "attempt": 1,
-      "latencyMs": 1783,
+      "latencyMs": 2468,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
       "inputTokens": 329,
-      "outputTokens": 118,
-      "costUsd": 0.00368,
-      "rawText": "i => I"
-    },
-    {
-      "caseId": "spell-08",
-      "attempt": 2,
-      "latencyMs": 2018,
-      "status": 200,
-      "error": null,
-      "stopReason": "end_turn",
-      "inputTokens": 329,
-      "outputTokens": 168,
-      "costUsd": 0.00468,
+      "outputTokens": 180,
+      "costUsd": 0.00492,
       "rawText": "i => I"
     },
     {
       "caseId": "spell-09",
       "attempt": 1,
-      "latencyMs": 949,
+      "latencyMs": 1092,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
       "inputTokens": 324,
-      "outputTokens": 58,
-      "costUsd": 0.00246,
+      "outputTokens": 59,
+      "costUsd": 0.00248,
       "rawText": "there => their"
     },
     {
       "caseId": "spell-10",
       "attempt": 1,
-      "latencyMs": 1728,
+      "latencyMs": 1910,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
       "inputTokens": 336,
-      "outputTokens": 165,
-      "costUsd": 0.00464,
+      "outputTokens": 181,
+      "costUsd": 0.00496,
       "rawText": "definately => definitely\nequiptment => equipment\njurney => journey"
     },
     {
       "caseId": "spell-11",
       "attempt": 1,
-      "latencyMs": 1430,
+      "latencyMs": 1308,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
       "inputTokens": 318,
-      "outputTokens": 112,
-      "costUsd": 0.00351,
+      "outputTokens": 79,
+      "costUsd": 0.00285,
       "rawText": "bukit => bucket"
     },
     {
       "caseId": "spell-12",
       "attempt": 1,
-      "latencyMs": 1607,
+      "latencyMs": 2018,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
       "inputTokens": 321,
-      "outputTokens": 131,
-      "costUsd": 0.0039,
+      "outputTokens": 184,
+      "costUsd": 0.00496,
       "rawText": "teh => the\nwizrd => wizard\nkast => cast"
     },
     {
       "caseId": "spell-13",
       "attempt": 1,
-      "latencyMs": 693,
+      "latencyMs": 706,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
       "inputTokens": 321,
-      "outputTokens": 25,
-      "costUsd": 0.00178,
+      "outputTokens": 21,
+      "costUsd": 0.0017,
       "rawText": "NONE"
     },
     {
       "caseId": "spell-14",
       "attempt": 1,
-      "latencyMs": 1059,
+      "latencyMs": 1000,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
       "inputTokens": 332,
-      "outputTokens": 84,
-      "costUsd": 0.00301,
+      "outputTokens": 80,
+      "costUsd": 0.00293,
       "rawText": "dinosor => dinosaur\nwuz => was\nhungre => hungry"
     },
     {
       "caseId": "none-01",
       "attempt": 1,
-      "latencyMs": 469,
+      "latencyMs": 683,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
       "inputTokens": 321,
-      "outputTokens": 5,
-      "costUsd": 0.00138,
+      "outputTokens": 15,
+      "costUsd": 0.00158,
       "rawText": "NONE"
     },
     {
       "caseId": "none-02",
       "attempt": 1,
-      "latencyMs": 837,
+      "latencyMs": 834,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
       "inputTokens": 326,
-      "outputTokens": 44,
-      "costUsd": 0.00218,
+      "outputTokens": 54,
+      "costUsd": 0.00238,
       "rawText": "NONE"
     },
     {
       "caseId": "none-03",
       "attempt": 1,
-      "latencyMs": 1017,
+      "latencyMs": 899,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
       "inputTokens": 310,
-      "outputTokens": 35,
-      "costUsd": 0.00194,
+      "outputTokens": 30,
+      "costUsd": 0.00184,
       "rawText": "NONE"
     },
     {
       "caseId": "lang-01",
       "attempt": 1,
-      "latencyMs": 763,
+      "latencyMs": 824,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
@@ -854,13 +832,13 @@
     {
       "caseId": "lang-02",
       "attempt": 1,
-      "latencyMs": 903,
+      "latencyMs": 700,
       "status": 200,
       "error": null,
       "stopReason": "end_turn",
       "inputTokens": 319,
-      "outputTokens": 55,
-      "costUsd": 0.00238,
+      "outputTokens": 39,
+      "costUsd": 0.00206,
       "rawText": "foret => forêt"
     }
   ]

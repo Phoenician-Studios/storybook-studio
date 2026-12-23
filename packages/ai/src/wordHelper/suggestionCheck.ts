@@ -84,12 +84,15 @@ export function looksLikeRespelling(from: string, to: string): boolean {
   return shared >= Math.max(2, Math.ceil(shorter * 0.6));
 }
 
+/** The one capital the helper offers: the word "I" is always written with one (SS-209). */
+const isLoneI = (from: string, to: string) => from === "i" && to === "I";
+
 /**
  * Check one model answer against the page's words. `NONE` (no suggestion)
  * passes with an empty list. A repeated word keeps its first suggestion.
  *
  * A spelling pair that isn't a respelling, or a pair that only changes
- * capitals ("i" to "I", SS-209), is dropped by itself: it is never shown, and
+ * capitals (other than "i" to "I" for spelling), is dropped by itself: it is never shown, and
  * the other offers in the answer stay. Only when every pair was dropped is
  * the answer rejected (`not_a_spelling` or `same_word`), so it is asked for
  * again. Every other fault means the answer isn't the list we asked for, and
@@ -114,7 +117,7 @@ export function checkWordSuggestions(output: string, childText: string, kind: Wo
     const to = (parts[1] ?? "").trim();
     if (!isWord(from) || !isWord(to)) return { ok: false, reason: "not_a_word" };
     if (!onPage.has(from)) return { ok: false, reason: "not_on_page" };
-    if (fold(from) === fold(to)) {
+    if (fold(from) === fold(to) && !(kind === "spelling" && isLoneI(from, to))) {
       dropped ??= "same_word";
       continue;
     }

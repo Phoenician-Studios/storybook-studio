@@ -120,12 +120,22 @@ describe("checkWordSuggestions: only single words for the child's own words pass
   });
 
   it("drops only the pair that changes nothing but capitals and keeps the rest (SS-209)", () => {
-    const page = "Yesterday i saw a kat.";
-    for (const answer of ["i => I\nkat => cat", "kat => cat\ni => I"]) {
+    const page = "Yesterday we saw a kat in paris.";
+    for (const answer of ["paris => Paris\nkat => cat", "kat => cat\nparis => Paris"]) {
       expect(checkWordSuggestions(answer, page, "spelling")).toEqual({ ok: true, suggestions: [{ from: "kat", to: "cat" }] });
     }
-    expect(checkWordSuggestions("i => I", page, "spelling")).toEqual({ ok: false, reason: "same_word" });
-    expect(checkWordSuggestions("i => I\nkat => pet", page, "spelling")).toEqual({ ok: false, reason: "not_a_spelling" });
+    expect(checkWordSuggestions("paris => Paris", page, "spelling")).toEqual({ ok: false, reason: "same_word" });
+    expect(checkWordSuggestions("paris => Paris\nkat => pet", page, "spelling")).toEqual({ ok: false, reason: "not_a_spelling" });
+  });
+
+  it("offers a capital for a lone \"i\" when checking spelling, and for nothing else (SS-209)", () => {
+    const page = "Yesterday i saw a kat. Then I slept.";
+    const loneI = { from: "i", to: "I" };
+    expect(checkWordSuggestions("i => I", page, "spelling")).toEqual({ ok: true, suggestions: [loneI] });
+    expect(checkWordSuggestions("i => I\nkat => cat", page, "spelling")).toEqual({ ok: true, suggestions: [loneI, { from: "kat", to: "cat" }] });
+    for (const [answer, kind] of [["i => I", "stronger"], ["I => i", "spelling"], ["kat => Kat", "spelling"]] as const) {
+      expect(checkWordSuggestions(answer, page, kind)).toEqual({ ok: false, reason: "same_word" });
+    }
   });
 
   it("drops only the spelling pair that isn't a respelling and keeps the rest; all dropped is a rejection (Codex, PR #93)", () => {
