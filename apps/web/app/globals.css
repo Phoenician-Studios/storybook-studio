@@ -126,6 +126,24 @@
   --marketing-book-spine: #cdbf9f;
 }
 
+/* The parent pages (SS-220, docs/skins.md): the grown-up skin made warmer, a
+   cream ground, rounder cards and the landing page's serif for headings.
+   Everything else (controls, borders, focus, fields) stays the grown-up
+   value. Scoped to the parent route group: account, staff and kid screens
+   don't change. Newsreader is self-hosted by the parent layout. */
+[data-route-group="parent"] {
+  --font-display: "Newsreader Variable", Georgia, "Times New Roman", serif;
+  --radius-card: 1rem;
+  --color-ground: #fff9f0;
+}
+
+@layer base {
+  [data-route-group="parent"] :is(h1, h2) {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+}
+
 @utility font-display {
   font-family: var(--font-display, inherit);
   font-weight: 500;

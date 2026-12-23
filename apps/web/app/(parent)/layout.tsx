@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+// The serif of the headings (SS-220), self-hosted: served from our own origin,
+// no font service. Newsreader, SIL OFL 1.1 (public/licenses/newsreader-OFL.txt).
+import "@fontsource-variable/newsreader/wght.css";
 import { SessionKeepAlive } from "@/components/account/SessionKeepAlive";
 import { ParentHeader } from "@/components/parent/ParentHeader";
 import { MaybeStaffViewBanner } from "@/components/staffView/StaffViewBanner";

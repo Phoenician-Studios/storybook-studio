@@ -9,7 +9,8 @@ The app has one set of design tokens (`apps/web/app/globals.css`) and two looks.
 | Route group (`data-route-group`) | Skin |
 |---|---|
 | `kids` (`app/(kids)`), `editor` (`app/(editor)`) | Kid, except the parent-facing screens below |
-| `parent` (`app/(parent)`), `account` (`app/(account)`), `marketing` (`app/(marketing)`) | Grown-up |
+| `parent` (`app/(parent)`) | Grown-up, made warmer (SS-220, below) |
+| `account` (`app/(account)`), `marketing` (`app/(marketing)`) | Grown-up |
 | `staff` (`app/(staff)`), `admin` (`app/(admin)`) | Grown-up |
 | Anything outside a group (the root 404) | Kid values, the default |
 
@@ -39,8 +40,8 @@ Don't put `data-skin` on a layout, on a screen a child reads, or anywhere in the
 
 | | Kid | Grown-up |
 |---|---|---|
-| Ground | Paper-kid `#FFF4E2` | White; cream (`paper`) only as a small accent |
-| Corners | 16 px cards and buttons, 12 px fields | 8 px everywhere |
+| Ground | Paper-kid `#FFF4E2` | White; cream (`paper`) only as a small accent, except on the parent pages (SS-220) |
+| Corners | 16 px cards and buttons, 12 px fields | 8 px everywhere; 16 px cards on the parent pages |
 | Borders | 2 px, coloured outlines allowed | 1 px `line`; no coloured outlines on cards |
 | Type | Fredoka for story text, bold labels | Headings semibold, body regular, labels and buttons semibold |
 | Colour | Teal, coral and marigold | Teal is the one action colour. Marigold only marks the child's own work (SS-86), violet only AI |
@@ -67,10 +68,27 @@ The kid values are the defaults (`@theme static` and `:root` in `globals.css`); 
 ## Rules
 
 - **A component used by both skins reads the variables; it never forks.** `PinInput` and `SignOutButton` are shared today: on a kid screen they render exactly as before.
-- **Grown-up screens:** `rounded-card` / `rounded-control` / `rounded-field`, `border-card border-line` on cards, `font-strong` for labels, buttons and links, `min-h-control` on controls, `focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus`. Primary buttons are teal with white text; secondary ones are white with a 1 px ink border. No `rounded-2xl`, `border-2`, `font-bold` or `min-h-12`, and no marigold or coral for decoration.
+- **Grown-up screens:** `rounded-card` / `rounded-control` / `rounded-field`, `border-card border-line` on cards, `font-strong` for labels, buttons and links, `min-h-control` on controls, `focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus`. Primary buttons are teal with white text; secondary ones are white with a 1 px ink border. No `rounded-2xl`, `border-2`, `font-bold` or `min-h-12`, and no marigold or coral for decoration (except on the parent pages, below).
 - **Kid and editor screens don't change with this.** They keep their own classes (`rounded-2xl`, `min-h-14`, `font-bold` and so on). The staff-view banner (`components/staffView/StaffViewBanner.tsx`) looks the same in every group: it sits on the family's own screens, kid ones included, so it keeps fixed sizes (a 48 px Exit button, 2 px ink border) and the `staff-view` yellow instead of the skin utilities, and never changes with the screen under it.
 - **A new route group** must be added to the grown-up rule in `globals.css` (and to `app/skins.test.ts`) if it is for grown-ups. A child-facing group needs nothing: it gets the kid values.
 - The marketing pages add a serif and the sample-shelf colours on top of the grown-up skin; see the next section.
+
+## The parent pages (SS-220)
+
+Owner decision, 2026-12-23: the parent pages were too plain and should feel warm and inviting. They keep the grown-up skin (controls, borders, weights, fields, focus outline) and add a warmer look on top. It is not a third skin: one more rule in `globals.css`, scoped to `[data-route-group="parent"]`, changes three variables, and `h1` and `h2` there use the serif. The older mockup boards show the plainer look; on a parent page this section wins.
+
+| Variable | Grown-up | Parent |
+|---|---|---|
+| `--color-ground` | `#ffffff` | `#fff9f0` (`paper`); cards stay white on it |
+| `--radius-card` | 0.5rem | 1rem. Buttons and fields stay 0.5rem |
+| `--font-display` | not set | Newsreader, self-hosted, imported by the parent layout |
+
+- **Every parent page opens with `PageHero`** (`components/parent/PageHero.tsx`): a coloured banner with the page's title, a friendly sentence or two on what the page is for, and a drawing (`HeroArt`, our own shapes; decoration, hidden on a phone).
+- **Soft grounds** (`marigold-soft`, `teal-soft`, `cover-rose`, `cover-sky`) are for banners and the panels in `HowItWorks` and `StorySparks`, always with `ink` text. Marigold and coral may decorate these pages. They never fill a button: teal stays the one action colour, and violet stays AI only.
+- **Copy** is warm and says plainly what happens. It never hurries a parent, counts streaks, compares children or sells an AI level. Legal text (the direct notice, the consent sentence, what a deletion removes) is not rewritten for tone.
+- **AI levels** are always shown with everything they include and leave out: `AiLevelDetails`, from `lib/children/aiHelp.ts`. See [child-profiles.md](child-profiles.md).
+
+Account, staff and kids-group grown-up screens keep the plain grown-up look.
 
 ## The marketing pages (SS-45)
 
@@ -78,11 +96,11 @@ The landing page and the waitlist pages are design B, "a real publisher for youn
 
 | Variable | Use it with | Value | For |
 |---|---|---|---|
-| `--font-display` | `font-display` (also sets weight 500 and tight tracking) | Newsreader, then Georgia | Headings, the wordmark, the big step numbers. Outside the marketing group the utility falls back to the inherited font |
+| `--font-display` | `font-display` (also sets weight 500 and tight tracking) | Newsreader, then Georgia | Headings, the wordmark, the big step numbers. Outside the marketing and parent groups the utility falls back to the inherited font |
 | `--marketing-book-page` | `bg-(--marketing-book-page)` | `#fffdf7` | The paper of the sample books |
 | `--marketing-book-edge`, `--marketing-book-spine` | `border-(--…)` | `#d9cdb4`, `#cdbf9f` | Their edges and spine |
 
-- Newsreader is SIL OFL 1.1, self-hosted from npm (`@fontsource-variable/newsreader`, imported by the marketing layout only); the licence is `apps/web/public/licenses/newsreader-OFL.txt`. No font service is called. Body text stays the system font.
+- Newsreader is SIL OFL 1.1, self-hosted from npm (`@fontsource-variable/newsreader`, imported by the marketing and parent layouts); the licence is `apps/web/public/licenses/newsreader-OFL.txt`. No font service is called. Body text stays the system font.
 - The waitlist's form card and state cards have a 1 px **ink** border (`stateCardClass`), the one place a card's border isn't `line`: it marks the page's single form.
 - Teal stays the one action colour; marigold appears only on the shelf ("Words and pictures by the authors") and its bottom rule.
 - Shared pieces are in `apps/web/components/marketing/` (`MarketingShell`, `SampleShelf`, `WaitlistForm`). See [waitlist.md](waitlist.md).
@@ -132,6 +150,7 @@ Staff and admin screens moved onto these in SS-192: sign-in, enrollment and the 
 ## Checks
 
 - `apps/web/app/skins.test.ts` reads `globals.css`: which groups get the grown-up skin, that `data-skin="grown-up"` is the only scoped skin and shares their rule, the kid defaults, the 40–44 px control height and 3:1 contrast for field borders and the focus outline.
+- `apps/web/app/skins.test.ts` also pins the parent rule to its three variables.
 - `apps/web/e2e/skins.spec.ts` checks the computed values in a browser on a grown-up screen and a kid screen, and in the kids group: the handoff and the grown-up PIN screen get the grown-up values while the layout and the picker keep the kid ones, and Back stays 48 px.
 - `app/(kids)/kids/page.authz.test.tsx` and `app/(kids)/kids/grown-up/page.authz.test.tsx` check which states render inside `data-skin="grown-up"` and that the child's screens never do.
 - `apps/web/app/semanticColours.test.ts` checks the contrast of every pairing a `Button` or `Notice` variant draws (4.5:1 for text, 3:1 for icons and edges), and fails if a hex colour appears in the grown-up directories listed above.

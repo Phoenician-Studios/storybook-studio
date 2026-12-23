@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
 import { TextLink } from "@/components/ui/TextLink";
+import { PageHero } from "@/components/parent/PageHero";
 
 export const metadata: Metadata = { title: "Your consent" };
 
@@ -65,9 +66,12 @@ export default async function ConsentSettingsPage({
 
   return (
     <main className="flex max-w-3xl flex-col gap-6 pt-6 pb-10 text-ink md:pt-0">
-      <div className="flex flex-col gap-1.5">
-        <h1 className="text-[32px] font-semibold">Your consent</h1>
-      </div>
+      <PageHero scene="privacy" title="Your consent">
+        <p>
+          You’re in charge here. See what you’ve agreed to and when, choose what we may share, and change your mind at any time. Each
+          choice stands on its own, and turning one off stops it straight away.
+        </p>
+      </PageHero>
 
       {revoked ? (
         <Notice role="status">

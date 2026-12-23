@@ -13,7 +13,7 @@ export function ParentHeader() {
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-8">
         <Link
           href="/family"
-          className="flex items-center gap-2.5 rounded-sm text-lg font-semibold text-ink sm:text-xl no-underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          className="flex items-center gap-2.5 rounded-sm font-display text-xl text-ink sm:text-2xl no-underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
           <svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true">
             <rect x="3" y="6" width="30" height="24" rx="5" className="fill-teal" />

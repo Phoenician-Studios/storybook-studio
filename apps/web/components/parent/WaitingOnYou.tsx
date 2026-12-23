@@ -33,12 +33,13 @@ export function WaitingOnYou({ books, turns }: { readonly books: readonly BookVi
   if (items.length === 0) return null;
   return (
     <section aria-labelledby="waiting-h" className="flex flex-col gap-3">
-      <h2 id="waiting-h" className="text-[22px] font-semibold">
+      <h2 id="waiting-h" className="text-[28px] leading-tight font-semibold">
         Waiting on you
       </h2>
+      <p className="leading-relaxed text-ink-muted">Someone in your family would love your help with these.</p>
       <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {items.map((item) => (
-          <Card as="li" key={item.key} padding="sm" gap={2}>
+          <Card as="li" key={item.key} padding="md" gap={2} className="shadow-sm">
             <p className="font-strong">{item.heading}</p>
             <p className="leading-relaxed text-ink-muted">{item.body}</p>
             <TextLink href={item.href} className="self-start">

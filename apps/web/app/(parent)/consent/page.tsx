@@ -14,6 +14,7 @@ import { methodLabels, vpcVerifierFor } from "@/lib/consent/verifiers";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
 import { TextLink } from "@/components/ui/TextLink";
+import { PageHero } from "@/components/parent/PageHero";
 
 export const metadata: Metadata = { title: "Verify you’re a parent" };
 
@@ -50,13 +51,12 @@ export default async function ConsentPage({
     <main className="mx-auto flex max-w-6xl flex-wrap items-start gap-8 px-4 pt-9 pb-14 sm:px-8">
       <SetupSteps current={3} />
       <div className="flex min-w-0 flex-[999_1_480px] flex-col gap-5">
-        <div className="flex flex-col gap-1.5">
-          <h1 className="text-[34px] font-semibold">Verify you’re a parent</h1>
-          <p className="text-[17px] text-ink-muted">
-            Read what we would collect about your child, then give your consent. Nothing about your child is collected
-            before this.
+        <PageHero scene="privacy" title="Verify you’re a parent">
+          <p>
+            Your child’s stories belong to your family, so we ask you before anything else. Read what we would collect about your
+            child and why, take all the time you need, then give your consent. Nothing about your child is collected before this.
           </p>
-        </div>
+        </PageHero>
 
         {current && status.vpc ? (
           <Card role="status" gap={2} padding="md">

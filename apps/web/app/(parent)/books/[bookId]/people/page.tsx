@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
 import { BackLink } from "@/components/ui/BackLink";
+import { PageHero } from "@/components/parent/PageHero";
 
 export const metadata: Metadata = { title: "Who’s making this book" };
 
@@ -82,9 +83,14 @@ export default async function BookPeoplePage({
   const message = result && result in results ? results[result as keyof typeof results] : null;
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-8 text-ink sm:px-8">
+    <main className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-8 text-ink sm:px-8">
       <BackLink href="/family">Back to your bookshelf</BackLink>
-      <h1 className="text-[32px] font-semibold">Who’s making “{book.title || "Untitled story"}”</h1>
+      <PageHero scene="together" title={`Who’s making “${book.title || "Untitled story"}”`}>
+        <p>
+          The best books are often made together. One of you writes while the other draws, or you swap halfway. Choose who does what,
+          and every page gives credit to the person who really made it.
+        </p>
+      </PageHero>
       {message ? (
         <Notice role="status" strong>
           {message}
@@ -114,30 +120,32 @@ export default async function BookPeoplePage({
           Your family on this book
         </h2>
         <p className="text-sm text-ink-muted">Pick what each person does. Someone with no boxes ticked can read the book but not change it.</p>
-        {family.map((member) => {
-          const current = rolesFor(member.kind, member.id);
-          return (
-            <Card as="div" key={`${member.kind}-${member.id}`} padding="md">
-            <form action={setContributorRolesAction} aria-label={member.name} className="flex flex-col gap-2">
-              <input type="hidden" name="bookId" value={bookId} />
-              <input type="hidden" name="personKind" value={member.kind} />
-              <input type="hidden" name="personId" value={member.id} />
-              <fieldset className="flex flex-col gap-2">
-                <legend className="mb-1 font-strong">{member.name}</legend>
-                {(Object.keys(roleNames) as (keyof typeof roleNames)[]).map((role) => (
-                  <label key={role} className="flex min-h-control items-center gap-3">
-                    <input type="checkbox" name="role" value={role} defaultChecked={current.includes(role)} className="h-5 w-5 accent-teal" />
-                    {roleNames[role]}
-                  </label>
-                ))}
-              </fieldset>
-              <Button type="submit" variant="secondary" className="self-start">
-                Save for {member.name}
-              </Button>
-            </form>
-            </Card>
-          );
-        })}
+        <div className="grid items-start gap-3 md:grid-cols-2">
+          {family.map((member) => {
+            const current = rolesFor(member.kind, member.id);
+            return (
+              <Card as="div" key={`${member.kind}-${member.id}`} padding="md">
+              <form action={setContributorRolesAction} aria-label={member.name} className="flex flex-col gap-2">
+                <input type="hidden" name="bookId" value={bookId} />
+                <input type="hidden" name="personKind" value={member.kind} />
+                <input type="hidden" name="personId" value={member.id} />
+                <fieldset className="flex flex-col gap-2">
+                  <legend className="mb-1 font-strong">{member.name}</legend>
+                  {(Object.keys(roleNames) as (keyof typeof roleNames)[]).map((role) => (
+                    <label key={role} className="flex min-h-control items-center gap-3">
+                      <input type="checkbox" name="role" value={role} defaultChecked={current.includes(role)} className="h-5 w-5 accent-teal" />
+                      {roleNames[role]}
+                    </label>
+                  ))}
+                </fieldset>
+                <Button type="submit" variant="secondary" className="self-start">
+                  Save for {member.name}
+                </Button>
+              </form>
+              </Card>
+            );
+          })}
+        </div>
         {guests.length > 0 ? (
           <p className="text-sm text-ink-muted">
             {guests.length === 1 ? "One invited grown-up is" : `${guests.length} invited grown-ups are`} also on this book. Invitations are changed from the invitation, not here.
