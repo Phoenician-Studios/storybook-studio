@@ -1,0 +1,41 @@
+import { expect, test } from "@playwright/test";
+import { addChild, giveConsent, signUpAndVerify } from "./helpers";
+
+// E2E: finding the way around the parent area (SS-216). Every section is one
+// click away, a parent can leave the planner, buttons say they can be pressed,
+// and nothing scrolls sideways on a phone. Synthetic data only.
+
+test("a parent can reach every section, add a child and get back from the planner", async ({ page }) => {
+  await signUpAndVerify(page, `e2e-${crypto.randomUUID()}@example.test`);
+  await giveConsent(page);
+  const nav = page.getByRole("navigation", { name: "Parent" });
+
+  await page.goto("/family");
+  await expect(nav.getByRole("link", { name: "Bookshelf" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "Add a child" }).click();
+  await expect(nav.getByRole("link", { name: "Children" })).toHaveAttribute("aria-current", "page");
+  await addChild(page, "Pip");
+  await page.getByRole("link", { name: "Back to your bookshelf" }).click();
+  await expect(page.getByRole("region", { name: "Children" }).getByText("Pip")).toBeVisible();
+
+  await nav.getByRole("link", { name: "Settings" }).click();
+  await page.waitForURL("**/settings/privacy");
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Your grown-up PIN" }).click();
+  await page.waitForURL("**/settings/grown-up-pin");
+  await nav.getByRole("link", { name: "Bookshelf" }).click();
+  await page.waitForURL("**/family");
+
+  const write = page.getByRole("button", { name: "Write a book for your child" });
+  expect(await write.evaluate((el) => getComputedStyle(el).cursor)).toBe("pointer");
+  await write.click();
+  await page.waitForURL("**/books/*/plan");
+  await page.getByRole("link", { name: "Back to your bookshelf" }).click();
+  await page.waitForURL("**/family");
+  await expect(page.getByRole("link", { name: "Plan it" })).toBeVisible();
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const path of ["/family", "/family/children", "/settings/privacy", "/settings/consent", "/settings/grown-up-pin"]) {
+    await page.goto(path);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path).toBe(true);
+  }
+});

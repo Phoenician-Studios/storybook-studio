@@ -21,7 +21,7 @@ test("a parent reviews a child's data and deletes the profile behind the grown-u
   await page.waitForURL("**/family/children?added=1");
 
   await page.goto("/family");
-  await page.getByRole("link", { name: "Your children’s data" }).click();
+  await page.getByRole("navigation", { name: "Parent" }).getByRole("link", { name: "Settings" }).click();
   await page.waitForURL("**/settings/privacy");
   const pip = page.getByRole("region", { name: "Pip", exact: true });
   await expect(pip.getByText("No books yet.")).toBeVisible();

@@ -33,6 +33,13 @@
      yellow no family screen uses, the same in both skins; ink on it is 10:1. */
   --color-staff-view: #ffd400;
 
+  /* Stand-in book covers on the family bookshelf (SS-216), from the Family
+     bookshelf board. White on night and lagoon, ink on sky and rose. */
+  --color-cover-night: #1d3a6b;
+  --color-cover-sky: #9ed3e6;
+  --color-cover-rose: #f7d1da;
+  --color-cover-lagoon: #0e5f63;
+
   /* Editor: kid ground, art colors, and fonts self-hosted from npm
      (@fontsource), loaded by app/(editor)/layout.tsx. */
   --color-paper-kid: #fff4e2;
@@ -127,6 +134,18 @@
 
 body {
   @apply bg-white text-slate-900 antialiased;
+}
+
+/* Everything you can press shows a pointer (SS-216): Tailwind's reset leaves
+   buttons with the default arrow. A utility on the element still wins. */
+@layer base {
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  input:is([type="checkbox"], [type="radio"]):not(:disabled),
+  label:has(input:is([type="checkbox"], [type="radio"]):not(:disabled)) {
+    cursor: pointer;
+  }
 }
 
 /* Page text in the editor: rounded story font, sized by the page (PAGE_TEXT). */

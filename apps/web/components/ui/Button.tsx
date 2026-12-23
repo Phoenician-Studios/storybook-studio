@@ -9,14 +9,15 @@ import type { AnchorHTMLAttributes, ButtonHTMLAttributes } from "react";
 
 export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
 
+// The transition names its properties so the focus outline appears at once.
 const base =
-  "inline-flex min-h-control items-center justify-center gap-2 rounded-control font-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60";
+  "inline-flex min-h-control items-center justify-center gap-2 rounded-control font-strong transition-[color,background-color,border-color,box-shadow,translate] duration-150 not-disabled:active:translate-y-px motion-reduce:transition-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60";
 
 const variants: Readonly<Record<ButtonVariant, string>> = {
-  primary: "bg-teal px-5 text-white hover:bg-teal-dark",
-  secondary: "border-card border-ink bg-white px-5 text-ink hover:bg-paper",
-  quiet: "px-3 text-teal hover:bg-teal-soft",
-  danger: "bg-danger px-5 text-white hover:bg-danger-dark",
+  primary: "bg-teal px-5 text-white not-disabled:hover:bg-teal-dark not-disabled:hover:shadow-md",
+  secondary: "border-card border-ink bg-white px-5 text-ink not-disabled:hover:border-teal-dark not-disabled:hover:bg-teal-soft not-disabled:hover:text-teal-dark",
+  quiet: "px-3 text-teal not-disabled:hover:bg-teal-soft",
+  danger: "bg-danger px-5 text-white not-disabled:hover:bg-danger-dark not-disabled:hover:shadow-md",
 };
 
 /** The classes of a button of this variant, for the rare control that can't be a `Button` or `ButtonLink`. */

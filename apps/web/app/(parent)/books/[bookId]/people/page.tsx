@@ -16,7 +16,7 @@ import { getBindings } from "@/lib/bindings";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
-import { TextLink } from "@/components/ui/TextLink";
+import { BackLink } from "@/components/ui/BackLink";
 
 export const metadata: Metadata = { title: "Who’s making this book" };
 
@@ -82,11 +82,9 @@ export default async function BookPeoplePage({
   const message = result && result in results ? results[result as keyof typeof results] : null;
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-5 p-8 text-ink">
-      <TextLink href="/family" className="self-start">
-        Back to family
-      </TextLink>
-      <h1 className="text-2xl font-semibold">Who’s making “{book.title || "Untitled story"}”</h1>
+    <main className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-8 text-ink sm:px-8">
+      <BackLink href="/family">Back to your bookshelf</BackLink>
+      <h1 className="text-[32px] font-semibold">Who’s making “{book.title || "Untitled story"}”</h1>
       {message ? (
         <Notice role="status" strong>
           {message}

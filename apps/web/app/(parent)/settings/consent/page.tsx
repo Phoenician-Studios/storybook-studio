@@ -64,11 +64,8 @@ export default async function ConsentSettingsPage({
   const message = error ? (errors[error] ?? null) : null;
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
+    <main className="flex max-w-3xl flex-col gap-6 pt-6 pb-10 text-ink md:pt-0">
       <div className="flex flex-col gap-1.5">
-        <TextLink href="/family" className="self-start">
-          Back to your family
-        </TextLink>
         <h1 className="text-[32px] font-semibold">Your consent</h1>
       </div>
 

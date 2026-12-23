@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { SessionKeepAlive } from "@/components/account/SessionKeepAlive";
+import { ParentHeader } from "@/components/parent/ParentHeader";
 import { MaybeStaffViewBanner } from "@/components/staffView/StaffViewBanner";
 import { currentKidMode, currentParent } from "@/lib/auth";
 import { currentStaffView } from "@/lib/staffView/session";
@@ -29,6 +30,7 @@ export default async function ParentLayout({ children }: { children: ReactNode }
     <div data-route-group="parent">
       <MaybeStaffViewBanner view={view} />
       {view === null ? <SessionKeepAlive /> : null}
+      <ParentHeader />
       {children}
     </div>
   );

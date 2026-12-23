@@ -253,11 +253,8 @@ export default async function PrivacyPage({
   const granted = new Set<SeparateConsentPurpose>(status.granted.filter(isSeparateConsentPurpose));
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
+    <main className="flex max-w-3xl flex-col gap-6 pt-6 pb-10 text-ink md:pt-0">
       <div className="flex flex-col gap-1.5">
-        <TextLink href="/family" className="self-start">
-          Back to your family
-        </TextLink>
         <h1 className="text-[32px] font-semibold">Your children’s data</h1>
         <p className="leading-relaxed text-ink-muted">
           Everything we keep about each of your children. You can look at it, delete it, or stop us sharing it, at any

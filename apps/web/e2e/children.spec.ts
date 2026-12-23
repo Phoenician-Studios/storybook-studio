@@ -15,8 +15,8 @@ test("a parent adds a child profile only after giving consent", async ({ page })
   await expect(page.getByLabel("First name or nickname")).toHaveCount(0);
 
   await giveConsent(page);
-  await page.getByRole("link", { name: "Your children and their AI help" }).click();
-  await page.waitForURL("**/family/children");
+  await page.getByRole("link", { name: "Add a child" }).click();
+  await page.waitForURL("**/family/children#add");
   await expect(page.getByText("No children yet.")).toBeVisible();
 
   // The form asks only for the minimal fields, and the AI level starts at Off (SS-174); nothing else is pre-selected.

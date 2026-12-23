@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Route authorization test for /family (SS-60, SS-61): the placeholder
+// Route authorization test for /family (SS-60, SS-61): the family
 // bookshelf reads the family's consent status through the policy layer, for
 // the session's own family, and points a family without consent to /consent.
 // Synthetic data only.
@@ -16,7 +16,6 @@ const listChildProfiles = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
-vi.mock("@/components/account/SignOutButton", () => ({ SignOutButton: () => null }));
 vi.mock("@/lib/grownUp/actions", () => ({ unlockGrownUpAction: async () => undefined }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
@@ -126,6 +125,43 @@ describe("/family", () => {
     expect(html).toContain("Kid Aye’s turn: draw the picture on page 2");
     expect(html).toContain("Your turn: write the words anywhere in the book");
     expect(html.split('data-testid="book-turn"').length - 1).toBe(2);
+  });
+
+  it("puts what waits on the parent first: a book to approve and their own turn, never someone else's (SS-216)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "n", recordedAt: new Date(0) }, granted: ["vpc"] });
+    const book = { familyId: "fam-a", title: "Synthetic", mode: "kid", lastEditedAt: new Date(0) };
+    listFamilyBooks.mockResolvedValue([
+      { ...book, id: "book-r", status: "review" },
+      { ...book, id: "book-t", status: "draft" },
+      { ...book, id: "book-o", status: "draft" },
+    ]);
+    const turn = { title: "Synthetic", passedAt: new Date(0), pageNumber: 3, task: "write" };
+    listFamilyTurns.mockResolvedValue([
+      { ...turn, bookId: "book-t", next: { kind: "parent", parentUserId: "parent-a" }, isMine: true },
+      { ...turn, bookId: "book-o", next: { kind: "parent", parentUserId: "parent-other" }, isMine: false },
+    ]);
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html).toContain("Waiting on you");
+    expect(html).toContain('href="/books/book-r/preview"');
+    expect(html).toContain('href="/books/book-t/pages/3"');
+    expect(html).not.toContain('href="/books/book-o/pages/3"');
+  });
+
+  it("lists the children and always offers to add one, once there is consent (SS-216)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "n", recordedAt: new Date(0) }, granted: ["vpc"] });
+    const empty = renderToStaticMarkup(await Page(params()));
+    expect(empty).toContain('href="/family/children#add"');
+    expect(empty).not.toContain("Waiting on you");
+    listChildProfiles.mockResolvedValue([{ id: "child-a", familyId: "fam-a", nickname: "Kid Aye", ageBand: "5-8", avatar: "avatar-fox", aiLevel: "off" }]);
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html).toContain("Kid Aye");
+    expect(html).toContain('href="/family/children#add"');
+    getConsentStatus.mockResolvedValue({ vpc: null, granted: [] });
+    const before = renderToStaticMarkup(await Page(params()));
+    expect(before).not.toContain('href="/family/children#add"');
+    expect(before).not.toContain("Write a book for your child");
   });
 
   it("a parent without a grown-up PIN is asked to set one first, before consent and kid mode (SS-65)", async () => {
