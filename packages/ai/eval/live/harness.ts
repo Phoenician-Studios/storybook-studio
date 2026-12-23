@@ -1,9 +1,10 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { createAiClient, type AiClient } from "../../src/client";
 import { readAiGatewayConfig } from "../../src/config";
 import type { AiAccessCheck, AiFlagRecorder, AiModerationFlagEntry, AiRateLimiter, AiUseEntry, AiUseRecorder } from "../../src/hooks";
 import { createTextModerator } from "../../src/moderation/textModerator";
+import { openLedger } from "./ledger";
 
 // What the live tests of the word helper and parent writing help share: the
 // production AI client on the staging gateway in demo mode (SS-199), a
@@ -74,29 +75,6 @@ function costOf(usage: Usage): number {
   );
 }
 
-/**
- * `SPEND_LEDGER` (a file outside the repo) carries the spend from one process
- * to the next, so the cap holds across both features and every rerun.
- */
-function openLedger(): { readonly spent: number; save(spent: number): void } {
-  const path = process.env.SPEND_LEDGER;
-  if (!path) throw new Error("Set SPEND_LEDGER to a file outside the repo: it keeps the spend cap across runs.");
-  let spent = 0;
-  try {
-    spent = Number((JSON.parse(readFileSync(path, "utf8")) as { spentUsd: unknown }).spentUsd);
-    if (!Number.isFinite(spent) || spent < 0) throw new Error("The spend ledger is unreadable");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
-  return {
-    spent,
-    save(total) {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, `${JSON.stringify({ spentUsd: total })}\n`);
-    },
-  };
-}
-
 export function startLiveRun(maxOutputTokens: number): LiveRun {
   const requested = Number(process.env.SPEND_CAP_USD ?? maxSpendUsd);
   if (!Number.isFinite(requested) || requested <= 0) throw new Error("SPEND_CAP_USD must be a positive number");
@@ -112,7 +90,11 @@ export function startLiveRun(maxOutputTokens: number): LiveRun {
   });
   if (config === null) throw new Error("Set AI_GATEWAY_ACCOUNT_ID (32 hex characters) to run the live test.");
 
-  const ledger = openLedger();
+  // Carries the spend from one process to the next, so the cap holds across both features and every rerun.
+  const ledgerPath = process.env.SPEND_LEDGER;
+  if (!ledgerPath) throw new Error("Set SPEND_LEDGER to a file outside the repo: it keeps the spend cap across runs.");
+  const ledger = openLedger(ledgerPath);
+  process.once("exit", ledger.release);
   const worstCaseCallUsd = costOf({ input_tokens: worstCaseInputTokens, output_tokens: maxOutputTokens });
   const calls: CallRecord[] = [];
   let spent = ledger.spent;
