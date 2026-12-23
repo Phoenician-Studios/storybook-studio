@@ -6,6 +6,7 @@ export {
   type ParentWritingHelpDeps,
   type ParentWritingHelpInput,
   type ParentWritingHelpResult,
+  type WritingHelpStandDownReason,
 } from "./help";
 export {
   checkWritingSuggestions,
@@ -19,6 +20,7 @@ export {
   maxWritingSuggestions,
   parentWritingHelpBody,
   parentWritingHelpInstructions,
+  parentWritingHelpLoveLine,
   parentWritingHelpModel,
   parentWritingHelpNoAnswer,
   parentWritingHelpPath,

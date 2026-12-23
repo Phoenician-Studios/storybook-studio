@@ -23,7 +23,9 @@ import { checkWritingSuggestions } from "./suggestionCheck";
 // on the server, moderation, and the book's AI-use log. A refused, blocked
 // or failed call stops here. Before any call, the words are checked
 // locally, as for Story Coach: personal information or a possible sign of
-// harm means no call (nothing personal goes to a vendor).
+// harm means no call (nothing personal goes to a vendor). One difference
+// from the child helpers: "I love you" (the grooming list's only low-severity
+// entry) doesn't stop a parent's own words (owner decision, SS-211).
 //
 // Who may ask (the family's parent, in a parent session, on a parent-mode
 // book) is decided before this runs, in the data-access layer
@@ -60,20 +62,30 @@ export type ParentWritingHelpResult =
   /** The passage is longer than one page: no call made. */
   | { readonly kind: "too_long" }
   /** The words hold personal information or a possible sign of harm: no call made. */
-  | { readonly kind: "stood_down" };
+  | { readonly kind: "stood_down"; readonly reason: WritingHelpStandDownReason };
+
+/** Why no call was made: personal details, or anything else on the safety list (or words we couldn't check). */
+export type WritingHelpStandDownReason = "personal_details" | "safety_wording";
 
 export interface ParentWritingHelpDeps {
   readonly logger?: Logger;
 }
 
-function shouldStandDown(text: string): boolean {
+/** Why the help must make no call on these words, or null when it may. Personal details win: that is what the parent can fix. */
+function standDownReason(text: string): WritingHelpStandDownReason | null {
   let scan;
   try {
     scan = scanText(text);
   } catch {
-    return true;
+    return "safety_wording";
   }
-  return scan.findings.some((f) => standDownCategories.has(f.category) || atLeast(f.severity, "medium"));
+  const stopping = scan.findings.filter((f) => {
+    if (atLeast(f.severity, "medium")) return true;
+    // Below medium, grooming is only "I love you" (pinned by a test in packages/text-scan).
+    return f.category !== "grooming" && standDownCategories.has(f.category);
+  });
+  if (stopping.length === 0) return null;
+  return stopping.some((f) => f.category === "personal_info") ? "personal_details" : "safety_wording";
 }
 
 function fallback(label: AiOutputLabel): ParentWritingHelpResult {
@@ -92,9 +104,10 @@ export async function askParentWritingHelp(client: AiClient, input: ParentWritin
   const passage = input.passage.trim();
   if (passage.length === 0) return { kind: "needs_words" };
   if (passage.length > maxWritingHelpPassageLength) return { kind: "too_long" };
-  if (shouldStandDown(passage)) {
+  const reason = standDownReason(passage);
+  if (reason !== null) {
     log.log("info", "ai.parent_writing_help.stood_down", { feature: "parent_writing_help" });
-    return { kind: "stood_down" };
+    return { kind: "stood_down", reason };
   }
 
   const context: AiCallContext = { ...input.context, feature: "parent_writing_help" };

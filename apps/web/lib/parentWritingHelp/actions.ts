@@ -78,7 +78,7 @@ export async function askParentWritingHelpAction(raw: unknown): Promise<ParentWr
       case "too_long":
         return { ok: false, reason: "too_long" };
       case "stood_down":
-        return { ok: false, reason: "personal_details" };
+        return { ok: false, reason: result.reason };
     }
   } catch (error) {
     if (error instanceof AiRefusedError) {

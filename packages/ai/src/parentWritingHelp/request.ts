@@ -1,3 +1,4 @@
+import { scanText } from "@storybook-studio/text-scan";
 import type { AiRunRequest } from "../client";
 import type { AiCallContext, AiOutputContent } from "../hooks";
 
@@ -57,13 +58,26 @@ export const parentWritingHelpInstructions: Readonly<Record<WritingHelpKind, str
   ].join("\n"),
 };
 
+/**
+ * Added when the parent's words say "I love you" (SS-211). The parent may
+ * write it, but AI output may not: moderation withholds any answer that
+ * quotes it and flags it for staff, so the parent would get no help.
+ */
+export const parentWritingHelpLoveLine =
+  'The page says "I love you". Never write those three words together in your suggestions, not even in a quote, an edited sentence or an example. Call them "the loving words" instead, and if you show an edited sentence, show only the part without them.';
+
+/** Whether the words hold a low-severity grooming match: only "I love you" (pinned by a test in packages/text-scan). */
+function saysILoveYou(passage: string): boolean {
+  return scanText(passage).findings.some((f) => f.category === "grooming" && f.severity === "low");
+}
+
 /** The provider body: the fixed instructions for the kind and the parent's words, nothing else. */
 export function parentWritingHelpBody(kind: WritingHelpKind, passage: string): Record<string, unknown> {
   return {
     model: parentWritingHelpModel,
     max_tokens: 4096,
     output_config: { effort: "low" },
-    system: parentWritingHelpInstructions[kind],
+    system: saysILoveYou(passage) ? `${parentWritingHelpInstructions[kind]}\n${parentWritingHelpLoveLine}` : parentWritingHelpInstructions[kind],
     messages: [{ role: "user", content: `Here are the parent's words on this page:\n\n${passage}` }],
   };
 }

@@ -29,6 +29,8 @@ const failureText: Readonly<Record<ParentWritingHelpFailure["reason"], string>> 
   not_on_page: "That part isn’t on this page. Copy a sentence from this page’s words, or leave the box empty for the whole page.",
   too_long: "That’s more than one page of words. Writing help works on one page at a time.",
   personal_details: "Writing help doesn’t send words with personal details (like a phone number, address or school). Take them out and try again.",
+  safety_wording:
+    "Some wording here is on our safety list, so writing help can’t work on it. Harmless story lines can be caught too. Your words are unchanged. You can ask about another part of this page.",
   unavailable: "Writing help isn’t available right now.",
 };
 

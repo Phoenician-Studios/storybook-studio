@@ -13,15 +13,16 @@ export type WritingHelpKindOption = (typeof writingHelpKindOptions)[number];
  * - `needs_words`: no words on the page, or in the passage, yet (no AI call).
  * - `not_on_page`: the passage isn't part of the page's saved words (no AI call).
  * - `too_long`: the passage is longer than one page (no AI call).
- * - `personal_details`: the words hold personal details or something the
- *   local checks won't send (no AI call).
+ * - `personal_details`: the words hold personal details (no AI call).
+ * - `safety_wording`: the words hold something else on the safety list, which
+ *   can be harmless in a story (no AI call).
  * - `unavailable`: help can't run right now, whatever the reason (not a
  *   parent-mode book, AI level, consent, no enabled provider, rate limit, a
  *   failed or withheld call). Never says why.
  */
 export type ParentWritingHelpFailure = {
   readonly ok: false;
-  readonly reason: "signed_out" | "needs_words" | "not_on_page" | "too_long" | "personal_details" | "unavailable";
+  readonly reason: "signed_out" | "needs_words" | "not_on_page" | "too_long" | "personal_details" | "safety_wording" | "unavailable";
 };
 
 /**
