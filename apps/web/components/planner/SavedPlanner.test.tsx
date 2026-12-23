@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPendingSaves } from "@/lib/editor/pendingSaves";
 import { juniorCards } from "@/lib/planner/junior-cards";
 import type { PlannerPlan } from "@/lib/planner/plans";
 import { answer, emptyJuniorPlan } from "@/lib/planner/story-plan";
@@ -162,6 +163,20 @@ describe("SavedPlanner", () => {
     expect(screen.getByRole("heading", { name: "Your 16 pages are ready" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Make my pages" })).toBeNull();
     expect(makePages).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the way home wait for the answers to land, and says when they didn't (SS-218)", async () => {
+    const results: ((result: SavePlanResult) => void)[] = [];
+    const save = vi.fn(() => new Promise<SavePlanResult>((resolve) => results.push(resolve)));
+    render(<SavedPlanner bookId="book-a" initialPlan={emptyJuniorPlan} save={save} />);
+    expect(await flushPendingSaves()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "A robot" }));
+    let landed: boolean | undefined;
+    await act(async () => void flushPendingSaves().then((ok) => (landed = ok)));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(landed).toBeUndefined();
+    await act(async () => results[0]?.({ ok: false, reason: "failed" }));
+    expect(landed).toBe(false);
   });
 
   it("sends a waiting save when the planner closes", async () => {

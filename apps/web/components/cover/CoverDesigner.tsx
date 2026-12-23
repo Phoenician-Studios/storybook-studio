@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { registerPendingSave } from "@/lib/editor/pendingSaves";
 import {
   coverGeometry,
   planInterior,
@@ -113,6 +114,8 @@ export function CoverDesigner({
   const mounted = useRef(true);
   const pendingTheme = useRef<ThemeId | null>(null);
   const themeRunning = useRef(false);
+  const failed = useRef(false);
+  const idle = useRef<((ok: boolean) => void)[]>([]);
 
   async function flush() {
     if (running.current) return;
@@ -126,11 +129,13 @@ export function CoverDesigner({
       } catch {
         // Reported below as not saved.
       }
+      failed.current = !result.ok;
       if (!mounted.current) continue;
       if (result.ok) setPersonalInfo((was) => (!result.personalInfo ? "none" : was === "dismissed" ? "dismissed" : "showing"));
       setState(pending.current ? "saving" : result.ok ? "saved" : "failed");
     }
     running.current = false;
+    for (const done of idle.current.splice(0)) done(!failed.current);
   }
 
   async function flushTheme() {
@@ -188,7 +193,14 @@ export function CoverDesigner({
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", sendNow);
     window.addEventListener("beforeunload", onBeforeUnload);
+    // Going home waits for the words to land, so the home shows the title (SS-218).
+    const unregister = registerPendingSave(() => {
+      sendNow();
+      if (!running.current) return Promise.resolve(!failed.current);
+      return new Promise<boolean>((resolve) => idle.current.push(resolve));
+    });
     return () => {
+      unregister();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", sendNow);
       window.removeEventListener("beforeunload", onBeforeUnload);

@@ -1,4 +1,4 @@
-import { AccessDeniedError, getChildProfile, listFamilyTurns, listMyChildBooks, type BookView, type ChildProfileView, type TurnOnBook } from "@storybook-studio/db/access";
+import { AccessDeniedError, getChildProfile, listFamilyTurns, listMyChildBooks, type ChildProfileView, type MyChildBook, type TurnOnBook } from "@storybook-studio/db/access";
 import Link from "next/link";
 import { turnSentence } from "@/components/editor/TurnPanel";
 import type { Metadata } from "next";
@@ -27,7 +27,7 @@ export default async function KidHomePage() {
   const { db } = await getBindings();
   let profile: ChildProfileView | null = null;
   let myTurns: TurnOnBook[] = [];
-  let books: BookView[] = [];
+  let books: MyChildBook[] = [];
   try {
     profile = await getChildProfile({ db, actor: child }, child.childProfileId);
     // "Your turn" (SS-89): only here, inside the app; never an alert to a child.

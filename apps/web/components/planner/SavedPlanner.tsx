@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { StoryPageCount } from "@storybook-studio/book-layout";
+import { registerPendingSave } from "@/lib/editor/pendingSaves";
 import { makeOutlinePagesAction, saveStoryPlanAction, type MakePagesResult, type SavePlanResult } from "@/lib/planner/actions";
 import type { PlannerPlan } from "@/lib/planner/plans";
 import { ExplorerPlanner } from "./ExplorerPlanner";
@@ -16,6 +17,10 @@ type SaveState = "saved" | "saving" | "failed";
 interface SaveQueue {
   pending: PlannerPlan | null;
   running: boolean;
+  /** Whether the last save failed. */
+  failed: boolean;
+  /** Told once nothing is waiting or running. */
+  idle: ((ok: boolean) => void)[];
 }
 
 /** Save the latest waiting plan, one save at a time, until nothing is waiting. */
@@ -32,9 +37,11 @@ async function flushQueue(queue: SaveQueue, saveOne: (plan: PlannerPlan) => Prom
     } catch {
       ok = false;
     }
+    queue.failed = !ok;
     report(queue.pending ? "saving" : ok ? "saved" : "failed");
   }
   queue.running = false;
+  for (const done of queue.idle.splice(0)) done(!queue.failed);
 }
 
 /**
@@ -61,7 +68,7 @@ export function SavedPlanner({
   const [made, setMade] = useState<StoryPageCount | null>(pageCount);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const queue = useRef<SaveQueue>({ pending: null, running: false });
+  const queue = useRef<SaveQueue>({ pending: null, running: false, failed: false, idle: [] });
   const flush = () => flushQueue(queue.current, (plan) => save({ bookId, plan }), setState);
 
   function onPlanChange(plan: PlannerPlan) {
@@ -95,7 +102,14 @@ export function SavedPlanner({
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener("beforeunload", onBeforeUnload);
+    // Going home waits for the answers to land, so the home shows them (SS-218).
+    const unregister = registerPendingSave(() => {
+      sendNow(setState);
+      if (!waiting.running) return Promise.resolve(!waiting.failed);
+      return new Promise<boolean>((resolve) => waiting.idle.push(resolve));
+    });
     return () => {
+      unregister();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("beforeunload", onBeforeUnload);

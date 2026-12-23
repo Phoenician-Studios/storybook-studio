@@ -20,12 +20,10 @@ test("a child goes home from every book screen and finds the book again", async 
   await home.click();
   await page.waitForURL("**/kids/home");
   await expect(shelf.getByRole("link")).toHaveCount(1);
-  await expect(async () => {
-    await page.goto("/kids/home");
-    await shelf.getByRole("link", { name: /Keep making it/ }).click();
-    await page.waitForURL("**/books/*/plan");
-    await expect(page.getByRole("list", { name: "Story spine" })).toContainText("A little dragon", { timeout: 1000 });
-  }).toPass();
+  // Named by its hero at once, with no reload (SS-218).
+  await shelf.getByRole("link", { name: /A little dragon.*Keep making it/ }).click();
+  await page.waitForURL("**/books/*/plan");
+  await expect(page.getByRole("list", { name: "Story spine" })).toContainText("A little dragon");
 
   // A finished plan, then words typed on a page and left at once.
   await home.click();
@@ -42,6 +40,13 @@ test("a child goes home from every book screen and finds the book again", async 
     await page.goto(`/books/${bookId}/pages/1`);
     await expect(words).toContainText("Pip found a cave.", { timeout: 1000 });
   }).toPass();
+
+  // The title typed on the cover replaces the hero, again at once.
+  await page.goto(`/books/${bookId}/cover`);
+  await page.getByLabel("Title", { exact: true }).fill("Synthetic Cave Story");
+  await home.click();
+  await page.waitForURL("**/kids/home");
+  await expect(shelf.getByRole("link", { name: /Synthetic Cave Story/ })).toBeVisible();
 
   // Every book screen has it, big enough to tap, and nothing scrolls sideways on a phone.
   await page.setViewportSize({ width: 360, height: 740 });

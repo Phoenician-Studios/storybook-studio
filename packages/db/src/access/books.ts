@@ -1,10 +1,11 @@
 import { decide, type PersonRef } from "@storybook-studio/policy";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import { book, bookModes, contributor } from "../schema";
+import { book, bookModes, contributor, cover, storyPlan } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
 import { loadBookResource, loadFamilyScope } from "./loaders";
+import { heroOf, type StoryPlanAnswer } from "./storyPlans";
 import { authorizeFlagging, checkFor, flagStatements, scanStoryText, type StoryTextCheck } from "./storyText";
 
 export interface BookView {
@@ -44,21 +45,35 @@ export async function listFamilyBooks(ctx: AccessContext, familyId: string): Pro
 }
 
 /**
+ * One of the child's own books (SS-218). `title` is the cover's title, as in
+ * print, else the book's name; `hero` is from its plan, to name it by while it has neither.
+ */
+export type MyChildBook = BookView & { readonly hero: StoryPlanAnswer | null };
+
+/**
  * The signed-in child's own books for their home (SS-217): the ones in their
  * family they have a role on, newest first. A sibling's book and a grown-up's
- * own draft stay off it. Empty for anyone who isn't a child.
+ * own draft stay off it. Empty for anyone who isn't a child. A grown-up's
+ * plan on a parent-mode book isn't the child's to see (SS-69), so its hero isn't either.
  */
-export async function listMyChildBooks(ctx: AccessContext): Promise<BookView[]> {
+export async function listMyChildBooks(ctx: AccessContext): Promise<MyChildBook[]> {
   const { actor } = ctx;
   if (actor.kind !== "child") return [];
   const family = await loadFamilyScope(ctx.db, actor.familyId);
   await authorize(ctx, "book.list", { type: "family", family }, { type: "family", id: actor.familyId });
   const mine = ctx.db.select({ id: contributor.bookId }).from(contributor).where(eq(contributor.childProfileId, actor.childProfileId));
-  return ctx.db
-    .select(viewColumns)
+  const rows = await ctx.db
+    .select({ view: viewColumns, structure: storyPlan.structure, answers: storyPlan.answers, coverTitle: cover.title })
     .from(book)
+    .leftJoin(cover, eq(cover.bookId, book.id))
+    .leftJoin(storyPlan, eq(storyPlan.bookId, book.id))
     .where(and(eq(book.familyId, actor.familyId), inArray(book.id, mine)))
     .orderBy(desc(book.lastEditedAt));
+  return rows.map(({ view, structure, answers, coverTitle }) => ({
+    ...view,
+    title: coverTitle?.trim() ? coverTitle : view.title,
+    hero: structure === null || (structure === "parent_board" && view.mode === "parent") ? null : heroOf(structure, answers),
+  }));
 }
 
 /**

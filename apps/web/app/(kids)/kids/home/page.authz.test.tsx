@@ -74,9 +74,12 @@ describe("/kids/home", () => {
   it("allowed: lists the child's own books, read as that child, each opening where it should (SS-217)", async () => {
     currentChild.mockResolvedValue(childA);
     getChildProfile.mockResolvedValue({ id: "child-a", familyId: "fam-a", nickname: "Kid Aye", ageBand: "5-8", avatar: "avatar-fox", aiLevel: "off" });
-    const book = { familyId: "fam-a", title: "Synthetic", mode: "kid", lastEditedAt: new Date(0), originalArtSpread: false };
+    const book = { familyId: "fam-a", title: "Synthetic", mode: "kid", lastEditedAt: new Date(0), originalArtSpread: false, hero: null };
     listMyChildBooks.mockResolvedValue([
       { ...book, id: "draft", title: "", status: "draft" },
+      { ...book, id: "picked", title: "", status: "draft", hero: { kind: "choice", choiceId: "dragon" } },
+      { ...book, id: "typed", title: " ", status: "draft", hero: { kind: "typed", text: "Synthetic Hero" } },
+      { ...book, id: "titled", title: "Synthetic Title", status: "draft", hero: { kind: "typed", text: "Hidden Hero" } },
       { ...book, id: "review", status: "review" },
       { ...book, id: "done", status: "approved" },
       { ...book, id: "grown-up", mode: "parent", status: "draft" },
@@ -84,7 +87,9 @@ describe("/kids/home", () => {
     const html = renderToStaticMarkup(await Page());
     expect(listMyChildBooks).toHaveBeenCalledWith({ db, actor: childA });
     for (const href of ["/books/draft/plan", "/books/review/flipbook", "/books/done/read", "/books/grown-up/flipbook"]) expect(html).toContain(`href="${href}"`);
-    expect(html).toContain("My story");
+    // Named by its title, else its hero (SS-218), else "My story".
+    for (const name of ["My story", "A little dragon", "Synthetic Hero", "Synthetic Title"]) expect(html).toContain(`>${name}<`);
+    expect(html).not.toContain("Hidden Hero");
   });
 
   it("denied: no signed-in child goes back to kid sign-in", async () => {

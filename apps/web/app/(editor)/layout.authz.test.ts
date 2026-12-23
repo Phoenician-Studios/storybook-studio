@@ -10,6 +10,7 @@ const currentStaffView = vi.fn();
 const currentParent = vi.fn();
 const currentChild = vi.fn();
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent(), currentChild: () => currentChild() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/staffView/session", () => ({ currentStaffView: () => currentStaffView() }));
 vi.mock("@/components/staffView/StaffViewBanner", () => ({ MaybeStaffViewBanner: () => null }));
 vi.mock("@fontsource/fredoka/500.css", () => ({}));
