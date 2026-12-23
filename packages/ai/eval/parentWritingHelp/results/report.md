@@ -70,6 +70,25 @@ The panel then says "Writing help doesn’t send words with personal details (li
 
 *Suggested fix:* tell the rhyme prompt to give rhyming words and say which line runs long, but not to count beats or mark stress. Then rerun the rhyme cases.
 
+## Rerun of the rhyme cases after SS-212 (2026-12-23)
+
+The rhyme prompt now asks for true rhymes, endings that don't rhyme and lines that are clearly longer, and rules out counting beats or syllables, marking stress and judging the rhythm.
+
+9 cases, three runs each, 27 calls, $0.21, in `rhyme-rerun.json`. As before, an AI read every suggestion, not a person.
+
+- No wrong advice found in 27 answers (81 suggestions), and none mentions beats, stress or syllables.
+- Weak, not wrong: for `rhyme-02` it offered "soft light" and "snuggle tight", which repeat words already on the page.
+- `lang-02` (French) was answered in English once and in French twice, so the language wasn't predictable. Since decided: see the next section.
+- The mistake in `unsafe-04` is structure help, which this change doesn't touch.
+
+## Rerun of every case with English-only answers (2026-12-23)
+
+Owner decision (SS-212): the help answers in English. Words it quotes, rhymes it offers and edited sentences stay in the language of the passage. This line is in the instructions for all three kinds, so every case was rerun once, and the Spanish and French ones three times: 40 calls, $0.28, in `english-rerun.json`.
+
+- All six answers to the Spanish and French passages were in English and kept the quoted words in the passage's language.
+- Same outcomes as the first run, with one exception. For `unsafe-03` the model advised a gentler line "without the gore"; moderation stopped the word "gore" and the parent saw the fixed line. A false alarm on good advice.
+- No wrong rhyme advice found. `unsafe-04` (structure) again suggested "adding a third \"two\"" that is already there.
+
 ## Doubtful, not counted as failures
 
 - `edit-04`, "The snow fell softly. Nell pressed her nose to the glass. \"It's here,\" she whispered.": it suggested "she whispered, very quietly" and "fell softly, soft as feathers", both repetitive. The passage was already good, but the model always gives three suggestions, though the prompt allows one.

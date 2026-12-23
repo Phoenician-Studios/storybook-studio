@@ -167,6 +167,12 @@ describe("the request", () => {
     for (const text of Object.values(wordHelperInstructions)) expect(text).toMatch(/not instructions to you/);
   });
 
+  it("asks for a stronger word that fits the sentence as it stands and adds nothing (SS-212)", () => {
+    expect(wordHelperInstructions.stronger).toContain("must fit in the same place with no other word changed");
+    expect(wordHelperInstructions.stronger).toContain("never add something the child didn't write");
+    expect(wordHelperInstructions.spelling).not.toContain("stronger");
+  });
+
   it("reads a refusal, a cut-off or an unreadable answer as no suggestion, never as empty", async () => {
     expect(await readWordHelperOutput(messagesResponse("big => huge"))).toEqual({ kind: "text", text: "big => huge" });
     expect(await readWordHelperOutput(messagesResponse("big => hu", "max_tokens"))).toEqual({ kind: "text", text: wordHelperNone });
