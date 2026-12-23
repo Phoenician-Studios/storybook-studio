@@ -29,9 +29,18 @@ test("a parent can reach every section, add a child and get back from the planne
   expect(await write.evaluate((el) => getComputedStyle(el).cursor)).toBe("pointer");
   await write.click();
   await page.waitForURL("**/books/*/plan");
+  const bookId = new URL(page.url()).pathname.split("/")[2] ?? "";
   await page.getByRole("link", { name: "Back to your bookshelf" }).click();
   await page.waitForURL("**/family");
   await expect(page.getByRole("link", { name: "Plan it" })).toBeVisible();
+
+  // A title typed on the cover names the book on the bookshelf (SS-219).
+  await page.goto(`/books/${bookId}/cover`);
+  await page.getByLabel("Title", { exact: true }).fill("Synthetic Cave Story");
+  await expect(page.getByText("Saved", { exact: true }).first()).toBeVisible();
+  await page.goto("/family");
+  await expect(page.getByText("Synthetic Cave Story").first()).toBeVisible();
+  await expect(page.getByText("Untitled story")).toHaveCount(0);
 
   await page.setViewportSize({ width: 360, height: 740 });
   for (const path of ["/family", "/family/children", "/settings/privacy", "/settings/consent", "/settings/grown-up-pin"]) {

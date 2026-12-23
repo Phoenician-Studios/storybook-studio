@@ -19,6 +19,7 @@ import { shareGate } from "./shareGate";
 import { loadViewSummaries, noViews, recordShareView, type ShareViewSummary, type ShareVisit } from "./shareLinkViews";
 import { originalArtDrawings, shownPictures } from "./shownPictures";
 import { hashSecret, newSecret } from "./waitlist/tokens";
+import { shownTitle } from "./shownTitle";
 
 // Private family share links (SS-103; product plan §5 Digital, Legal Workplan
 // §1 and Q3; docs/share-links.md). A link shows one approved book, view-only,
@@ -160,7 +161,7 @@ async function loadLinks(db: Database, where: SQL): Promise<FamilyShareLinkView[
     .select({
       id: shareLink.id,
       bookId: shareLink.bookId,
-      bookTitle: book.title,
+      bookTitle: shownTitle,
       createdAt: shareLink.createdAt,
       expiresAt: shareLink.expiresAt,
       working: sql<number>`${shareGate(sql`${shareLink.bookId}`, sql`${shareLink.contentRevision}`)}`,
@@ -308,7 +309,7 @@ export async function readSharedBook(ctx: AccessContext, media: MediaContext, vi
   const { bookId } = link;
   const mayShow = async () => {
     const rows = await ctx.db
-      .select({ title: book.title, originalArt: book.originalArtSpread })
+      .select({ title: shownTitle, originalArt: book.originalArtSpread })
       .from(book)
       .innerJoin(shareLink, eq(shareLink.bookId, book.id))
       .where(and(eq(shareLink.id, link.shareLinkId), isNull(shareLink.revokedAt), shareGate(bookId, link.revision, options)));

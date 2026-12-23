@@ -3,6 +3,7 @@ import { book, retentionWarning } from "../../schema";
 import { authorize } from "../authorize";
 import type { AccessContext } from "../context";
 import { loadBookResource, loadFamilyScope } from "../loaders";
+import { shownTitle } from "../shownTitle";
 
 // The retention warnings on the parent dashboard (SS-115): the channel that
 // works today, while no email provider is set up. A parent sees which drafts
@@ -26,7 +27,7 @@ export async function listRetentionNotices(ctx: AccessContext, familyId: string)
   const scope = await loadFamilyScope(ctx.db, familyId);
   await authorize(ctx, "retentionNotice.read", { type: "family", family: scope }, { type: "family", id: familyId });
   const rows = await ctx.db
-    .select({ bookId: book.id, title: book.title, deletesAfter: retentionWarning.deletesAfter, recordedAt: retentionWarning.recordedAt, lastEditedAt: book.lastEditedAt, status: book.status })
+    .select({ bookId: book.id, title: shownTitle, deletesAfter: retentionWarning.deletesAfter, recordedAt: retentionWarning.recordedAt, lastEditedAt: book.lastEditedAt, status: book.status })
     .from(retentionWarning)
     .innerJoin(book, eq(book.id, retentionWarning.bookId))
     .where(and(eq(retentionWarning.familyId, familyId), eq(retentionWarning.kind, "untouched_draft")))

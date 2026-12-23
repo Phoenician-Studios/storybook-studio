@@ -9,6 +9,7 @@ import { trackedSender } from "./emailContacts";
 import { InvalidInputError } from "./errors";
 import { loadBookResource, loadFamilyScope, loadPageResource } from "./loaders";
 import { grownUpFirstName } from "./personNames";
+import { shownTitle } from "./shownTitle";
 
 // "Your turn" (SS-89, product plan §4 "Async turns"): one person is up next
 // on a book, optionally on a page and for the words or the picture. Passing
@@ -290,7 +291,7 @@ export async function listFamilyTurns(ctx: AccessContext, familyId: string): Pro
   const family = await loadFamilyScope(ctx.db, familyId);
   await authorize(ctx, "book.list", { type: "family", family }, { type: "family", id: familyId });
   const rows = await ctx.db
-    .select({ turn: bookTurn, title: book.title })
+    .select({ turn: bookTurn, title: shownTitle })
     .from(bookTurn)
     .innerJoin(book, eq(book.id, bookTurn.bookId))
     .where(and(eq(bookTurn.familyId, familyId), eq(book.familyId, familyId)))

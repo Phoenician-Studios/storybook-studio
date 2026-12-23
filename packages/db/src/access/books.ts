@@ -1,16 +1,18 @@
 import { decide, type PersonRef } from "@storybook-studio/policy";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import { book, bookModes, contributor, cover, storyPlan } from "../schema";
+import { book, bookModes, contributor, storyPlan } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
 import { loadBookResource, loadFamilyScope } from "./loaders";
+import { shownTitle } from "./shownTitle";
 import { heroOf, type StoryPlanAnswer } from "./storyPlans";
 import { authorizeFlagging, checkFor, flagStatements, scanStoryText, type StoryTextCheck } from "./storyText";
 
 export interface BookView {
   readonly id: string;
   readonly familyId: string;
+  /** What screens call the book: the cover's title, else the book's own name (`shownTitle`). */
   readonly title: string;
   readonly mode: (typeof bookModes)[number];
   readonly status: "draft" | "review" | "approved" | "printed";
@@ -22,7 +24,7 @@ export interface BookView {
 const viewColumns = {
   id: book.id,
   familyId: book.familyId,
-  title: book.title,
+  title: shownTitle,
   mode: book.mode,
   status: book.status,
   lastEditedAt: book.lastEditedAt,
@@ -45,8 +47,7 @@ export async function listFamilyBooks(ctx: AccessContext, familyId: string): Pro
 }
 
 /**
- * One of the child's own books (SS-218). `title` is the cover's title, as in
- * print, else the book's name; `hero` is from its plan, to name it by while it has neither.
+ * One of the child's own books (SS-218). `hero` is from its plan, to name it by while it has no title.
  */
 export type MyChildBook = BookView & { readonly hero: StoryPlanAnswer | null };
 
@@ -63,15 +64,13 @@ export async function listMyChildBooks(ctx: AccessContext): Promise<MyChildBook[
   await authorize(ctx, "book.list", { type: "family", family }, { type: "family", id: actor.familyId });
   const mine = ctx.db.select({ id: contributor.bookId }).from(contributor).where(eq(contributor.childProfileId, actor.childProfileId));
   const rows = await ctx.db
-    .select({ view: viewColumns, structure: storyPlan.structure, answers: storyPlan.answers, coverTitle: cover.title })
+    .select({ view: viewColumns, structure: storyPlan.structure, answers: storyPlan.answers })
     .from(book)
-    .leftJoin(cover, eq(cover.bookId, book.id))
     .leftJoin(storyPlan, eq(storyPlan.bookId, book.id))
     .where(and(eq(book.familyId, actor.familyId), inArray(book.id, mine)))
     .orderBy(desc(book.lastEditedAt));
-  return rows.map(({ view, structure, answers, coverTitle }) => ({
+  return rows.map(({ view, structure, answers }) => ({
     ...view,
-    title: coverTitle?.trim() ? coverTitle : view.title,
     hero: structure === null || (structure === "parent_board" && view.mode === "parent") ? null : heroOf(structure, answers),
   }));
 }
@@ -171,5 +170,5 @@ export async function updateBookTitle(ctx: AccessContext, bookId: string, title:
       .where(eq(book.id, bookId)),
     ...flagStatements(ctx.db, target, found, now, { kind: "stored", text: clean }),
   ]);
-  return { ...(await getBook(ctx, bookId)), textCheck: checkFor(found) };
+  return { ...(await getBook(ctx, bookId)), title: clean, textCheck: checkFor(found) };
 }
