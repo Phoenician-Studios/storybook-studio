@@ -13,7 +13,9 @@ const listRetentionNotices = vi.fn();
 const listFamilyBooks = vi.fn();
 const listFamilyTurns = vi.fn();
 const listChildProfiles = vi.fn();
+const shareLinksOpenFor = vi.fn();
 const db = { synthetic: true };
+vi.mock("@/lib/share/open", () => ({ shareLinksOpenFor: (id: string) => shareLinksOpenFor(id) }));
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
 vi.mock("@/lib/grownUp/actions", () => ({ unlockGrownUpAction: async () => undefined }));
@@ -56,6 +58,8 @@ beforeEach(() => {
   listRetentionNotices.mockResolvedValue([]);
   listFamilyBooks.mockReset();
   listFamilyBooks.mockResolvedValue([]);
+  shareLinksOpenFor.mockReset();
+  shareLinksOpenFor.mockResolvedValue(false);
   listFamilyTurns.mockReset();
   listFamilyTurns.mockResolvedValue([]);
   listChildProfiles.mockReset();
@@ -102,6 +106,22 @@ describe("/family", () => {
     expect(html).toContain('href="/books/book-p/read"');
     expect(html).not.toContain('href="/books/book-d/read"');
     expect(html).not.toContain('href="/books/book-r/read"');
+  });
+
+  it("offers to share a finished book only while share links are open for this family (SS-103, SS-216)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "n", recordedAt: new Date(0) }, granted: ["vpc"] });
+    const book = { familyId: "fam-a", title: "Synthetic", mode: "kid", lastEditedAt: new Date(0) };
+    listFamilyBooks.mockResolvedValue([
+      { ...book, id: "book-d", status: "draft" },
+      { ...book, id: "book-a", status: "approved" },
+    ]);
+    expect(renderToStaticMarkup(await Page(params()))).not.toContain("/share");
+    shareLinksOpenFor.mockResolvedValue(true);
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(shareLinksOpenFor).toHaveBeenCalledWith("fam-a");
+    expect(html).toContain('href="/books/book-a/share"');
+    expect(html).not.toContain('href="/books/book-d/share"');
   });
 
   it("shows whose turn it is on each book, read as the parent (SS-89)", async () => {

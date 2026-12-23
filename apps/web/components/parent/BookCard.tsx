@@ -28,10 +28,12 @@ interface Props {
   readonly turn?: FamilyTurn;
   /** Whose turn it is, from `turnOwner`. */
   readonly owner: string | null;
+  /** Whether share links are open for the family (SS-103); the share page is a 404 while they aren't. */
+  readonly canShare: boolean;
 }
 
 /** One book on the family bookshelf (SS-216): its cover, status, whose turn it is, and what the parent can do. */
-export function BookCard({ book, turn, owner }: Props) {
+export function BookCard({ book, turn, owner, canShare }: Props) {
   const base = `/books/${encodeURIComponent(book.id)}`;
   const status = statuses[book.status];
   const finished = book.status === "approved" || book.status === "printed";
@@ -50,7 +52,7 @@ export function BookCard({ book, turn, owner }: Props) {
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         {/* The web flipbook viewer (SS-102): approved books only. */}
         {finished ? <TextLink href={`${base}/read`}>Read it</TextLink> : null}
-        {finished ? <TextLink href={`${base}/share`}>Share it</TextLink> : null}
+        {finished && canShare ? <TextLink href={`${base}/share`}>Share it</TextLink> : null}
         {book.status === "review" ? <TextLink href={`${base}/preview`}>Review it</TextLink> : null}
         {book.mode === "parent" ? <TextLink href={`${base}/plan`}>Plan it</TextLink> : null}
         <TextLink href={`${base}/people`}>Who’s making it</TextLink>

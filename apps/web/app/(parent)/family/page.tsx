@@ -11,6 +11,7 @@ import { ageBandLabels, aiLevelLabels } from "@/lib/children/labels";
 import { startKidModeAction } from "@/lib/kids/actions";
 import { startStoryAction } from "@/lib/planner/actions";
 import { keepDraftAction } from "@/lib/retention/actions";
+import { shareLinksOpenFor } from "@/lib/share/open";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
@@ -54,7 +55,7 @@ export default async function FamilyPage({
   if (!parent) redirect("/sign-in");
   const { db } = await getBindings();
   const ctx = { db, actor: parent };
-  const [status, pin, notices, books, turns, children] = await Promise.all([
+  const [status, pin, notices, books, turns, children, canShare] = await Promise.all([
     getConsentStatus(ctx, parent.familyId),
     getGrownUpPinStatus(ctx, parent.familyId),
     // Retention warnings (SS-115): the channel that works today, until an email provider is set up.
@@ -64,6 +65,7 @@ export default async function FamilyPage({
     // Whose turn it is on each book (SS-89): the in-app side of the turn alerts.
     listFamilyTurns(ctx, parent.familyId),
     listChildProfiles(ctx, parent.familyId),
+    shareLinksOpenFor(parent.familyId),
   ]);
   const turnOf = new Map(turns.map((t) => [t.bookId, t]));
   const { consent, locked, draft } = await searchParams;
@@ -168,7 +170,7 @@ export default async function FamilyPage({
                 <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
                   {books.map((b) => {
                     const turn = turnOf.get(b.id);
-                    return <BookCard key={b.id} book={b} turn={turn} owner={turn ? turnOwner(turn, children) : null} />;
+                    return <BookCard key={b.id} book={b} turn={turn} owner={turn ? turnOwner(turn, children) : null} canShare={canShare} />;
                   })}
                 </ul>
               )}
