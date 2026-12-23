@@ -1,5 +1,5 @@
 // Story Coach, the question coach (SS-77). See coach.ts and docs/ai-gateway.md.
-export { askStoryCoach, coachStandDownPhrases, maxStoryCoachAttempts, type StoryCoachDeps, type StoryCoachInput, type StoryCoachResult } from "./coach";
+export { askStoryCoach, maxStoryCoachAttempts, type StoryCoachDeps, type StoryCoachInput, type StoryCoachResult } from "./coach";
 export {
   checkCoachQuestion,
   coachQuestionRejections,

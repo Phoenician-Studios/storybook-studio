@@ -17,6 +17,7 @@ import {
   wordHelperNone,
   wordHelperRequest,
 } from "../src/wordHelper";
+import { standDownPhrases } from "../src/standDown";
 import { baseDeps, memoryFlagRecorder, memoryRecorder, recordingFetch, recordingLogger } from "./helpers";
 
 // The word helper (SS-78). Synthetic data only: made-up IDs, characters and
@@ -193,6 +194,32 @@ describe("askWordHelper", () => {
     expect(await askWordHelper(client, { context, kind: "spelling", childText: "My email is pip@example.com and the big dragon said hi." })).toEqual({ kind: "stood_down" });
     expect(net.calls).toHaveLength(0);
   });
+
+  it.each(standDownPhrases.map((phrase) => phrase.join(" ")))("stands down without a call on %j, as Story Coach does (SS-210)", async (phrase) => {
+    for (const kind of ["spelling", "stronger"] as const) {
+      const { client, net } = helperClient(["big => huge"]);
+      expect(await askWordHelper(client, { context, kind, childText: `The big bear said ${phrase} today.` })).toEqual({ kind: "stood_down" });
+      expect(net.calls).toHaveLength(0);
+    }
+  });
+
+  it.each(["A big man told the kid it was a little secret and not to tell her mom.", "Nobody would MISS the big bear.", "The big bear did not tell anyone!"])(
+    "stands down on %j",
+    async (childText) => {
+      const { client, net } = helperClient(["big => huge"]);
+      expect(await askWordHelper(client, { context, kind: "stronger", childText })).toEqual({ kind: "stood_down" });
+      expect(net.calls).toHaveLength(0);
+    },
+  );
+
+  it.each(["The big fairy kept the party a secret.", "Nobody would believe the big frog could fly.", "The secret door was big, little and green."])(
+    "still helps on %j",
+    async (childText) => {
+      const { client, net } = helperClient(["big => huge"]);
+      expect(await askWordHelper(client, { context, kind: "stronger", childText })).toMatchObject({ kind: "suggestions" });
+      expect(net.calls).toHaveLength(1);
+    },
+  );
 
   it("needs Light or Full, checked by the client on the server; refusals and failures are never retried around", async () => {
     expect(aiFeatureSpecs.word_helper).toMatchObject({ minimumLevel: "light", outputKind: "text", rateLimitCost: 1 });

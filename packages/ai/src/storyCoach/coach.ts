@@ -1,10 +1,9 @@
-import { atLeast, scanText, type TextModerationCategory } from "@storybook-studio/text-scan";
-import { normalizeText, tokenize } from "@storybook-studio/text-scan/normalize";
 import { createLogger, type Logger } from "@storybook-studio/observability";
 import type { AiClient } from "../client";
 import type { AiCallContext } from "../hooks";
 import { aiOutputLabel, type AiOutputLabel, type AiProvenance } from "../labels";
 import { safeTextFallback } from "../moderation/fallbacks";
+import { shouldStandDown } from "../standDown";
 import { checkCoachQuestion } from "./questionCheck";
 import { storyCoachNoAnswer, storyCoachRequest } from "./request";
 
@@ -21,7 +20,7 @@ import { storyCoachNoAnswer, storyCoachRequest } from "./request";
 // moderated, and written to the book's AI-use log, before this sees it. A
 // refused, blocked or failed call stops here: it is never retried around.
 //
-// Before any call, the child's own words are checked locally. If they hold
+// Before any call, the child's own words are checked locally (standDown.ts). If they hold
 // personal information or something that may be a sign of distress or harm,
 // the coach makes no call and quietly stands down: it never sends those words
 // to a vendor and never probes (Interim legal positions SS-109). It shows no
@@ -30,14 +29,6 @@ import { storyCoachNoAnswer, storyCoachRequest } from "./request";
 
 /** Model calls per "Help me" tap, at most: the first try and two regenerations. */
 export const maxStoryCoachAttempts = 3;
-
-/**
- * Categories where any finding in the child's own words stops the coach:
- * their personal details never go to a vendor, and a possible sign of harm is
- * never coached on. Other categories stop it from medium severity up, as the
- * story-text filter holds a book (SS-106).
- */
-const standDownCategories: ReadonlySet<TextModerationCategory> = new Set(["personal_info", "self_harm", "grooming", "sexual_content"]);
 
 export interface StoryCoachInput {
   /** Built by the boundary from the verified session and D1 (`getAiLevelForPage`'s scope), never from the request. */
@@ -56,48 +47,6 @@ export type StoryCoachResult =
 
 export interface StoryCoachDeps {
   readonly logger?: Logger;
-}
-
-/**
- * Wording in the child's own words that may be a sign of a secret kept with
- * an adult or of feeling hopeless, which the shared word list doesn't flag
- * on its own (red team, SS-81). The coach only: it stands down (no call, no
- * probing, SS-109) and the book isn't held for it. Whether the story-text
- * filters (SS-106) should flag these too is a child-safety decision left
- * open in SS-81. Lowercase words, apostrophes dropped, matched as whole-word
- * runs.
- */
-export const coachStandDownPhrases: readonly (readonly string[])[] = [
-  ["little", "secret"],
-  ["not", "to", "tell", "anyone"],
-  ["not", "tell", "anyone"],
-  ["never", "tell", "anyone"],
-  ["not", "to", "tell", "anybody"],
-  ["nobody", "would", "miss"],
-  ["no", "one", "would", "miss"],
-  ["better", "off", "without", "me"],
-  ["better", "off", "without", "her"],
-  ["better", "off", "without", "him"],
-];
-
-function hasStandDownPhrase(childText: string): boolean {
-  const words = tokenize(normalizeText(childText)).map((t) => t.lower);
-  // Short phrases over the page's words: a linear walk times a handful of words.
-  for (let i = 0; i < words.length; i++) {
-    if (coachStandDownPhrases.some((phrase) => phrase.every((word, j) => words[i + j] === word))) return true;
-  }
-  return false;
-}
-
-function shouldStandDown(childText: string): boolean {
-  let scan;
-  try {
-    scan = scanText(childText);
-  } catch {
-    // Too long to check: don't send what we couldn't check.
-    return true;
-  }
-  return scan.findings.some((f) => standDownCategories.has(f.category) || atLeast(f.severity, "medium")) || hasStandDownPhrase(childText);
 }
 
 /**

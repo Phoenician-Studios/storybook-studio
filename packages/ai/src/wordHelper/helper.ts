@@ -1,9 +1,9 @@
-import { atLeast, scanText, type TextModerationCategory } from "@storybook-studio/text-scan";
 import { createLogger, type Logger } from "@storybook-studio/observability";
 import type { AiClient } from "../client";
 import type { AiCallContext } from "../hooks";
 import { aiOutputLabel, type AiOutputLabel, type AiProvenance } from "../labels";
 import { safeTextFallback } from "../moderation/fallbacks";
+import { shouldStandDown } from "../standDown";
 import { wordHelperRequest, type WordHelperKind } from "./request";
 import { checkWordSuggestions, type WordSuggestion } from "./suggestionCheck";
 
@@ -21,13 +21,12 @@ import { checkWordSuggestions, type WordSuggestion } from "./suggestionCheck";
 // Every attempt goes through the one AI client: the AI level (Light or Full,
 // on the server), the flags, the quota, moderation and the book's AI-use
 // log. A refused, blocked or failed call stops here. Before any call, the
-// child's words are checked locally, as for Story Coach: personal
-// information or a possible sign of harm means no call.
+// child's words are checked locally, by the same check as Story Coach
+// (standDown.ts): personal information or a possible sign of harm, a secret
+// kept with an adult or hopelessness means no call.
 
 /** Model calls per tap, at most: the first try and one more. */
 export const maxWordHelperAttempts = 2;
-
-const standDownCategories: ReadonlySet<TextModerationCategory> = new Set(["personal_info", "self_harm", "grooming", "sexual_content"]);
 
 export interface WordHelperInput {
   /** Built by the boundary from the verified session and D1 (`getAiLevelForPage`'s scope), never from the request. */
@@ -49,17 +48,6 @@ export type WordHelperResult =
 
 export interface WordHelperDeps {
   readonly logger?: Logger;
-}
-
-function shouldStandDown(childText: string): boolean {
-  let scan;
-  try {
-    scan = scanText(childText);
-  } catch {
-    // Too long to check: don't send what we couldn't check.
-    return true;
-  }
-  return scan.findings.some((f) => standDownCategories.has(f.category) || atLeast(f.severity, "medium"));
 }
 
 function none(label: AiOutputLabel): WordHelperResult {
