@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 
 // A parent-facing screen inside the kids route group (SS-187, docs/skins.md):
 // the device handoff and the grown-up PIN that leaves kid mode. `data-skin`
@@ -19,13 +20,8 @@ export function GrownUpScreen({ children }: { readonly children: ReactNode }) {
   return (
     <div data-skin="grown-up" className="font-sans">
       <header className="border-b border-line bg-white">
-        <div className="mx-auto flex max-w-3xl items-center gap-2.5 px-4 py-3.5 text-xl font-semibold text-ink sm:px-8">
-          <svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true">
-            <rect x="3" y="6" width="30" height="24" rx="5" className="fill-teal" />
-            <path d="M18 9v19M7 11c4-1 8 0 11 2 3-2 7-3 11-2" className="stroke-paper" strokeWidth="2.2" fill="none" strokeLinecap="round" />
-            <circle cx="27" cy="7" r="4" className="fill-marigold" />
-          </svg>
-          Storybook Studio
+        <div className="mx-auto flex max-w-3xl items-center px-4 py-3.5 sm:px-8">
+          <BrandLogo />
         </div>
       </header>
       <main className="mx-auto flex max-w-3xl flex-col items-start gap-5 px-4 py-8 sm:px-8">{children}</main>
