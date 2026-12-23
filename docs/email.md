@@ -32,8 +32,8 @@ Two Worker secrets per environment, on **both** Workers. Never commit a value, a
 
 | State | Web app | Jobs Worker |
 |---|---|---|
-| Both unset (today, everywhere) | Local: the `.dev-outbox/` files. Deployed: no sender, so sign-up fails closed (503) | No mailer: the rules skip and log `retention.reminder.skipped` / `retention.warning_email.skipped` (`reason: "email_not_configured"`); warnings wait in the outbox and on the dashboard; deletions still run on time |
-| Both set and valid | Plunk (local keeps the outbox) | Plunk: the outbox drains on the next sweep |
+| Both unset (today: dev and production) | Local: the `.dev-outbox/` files. Deployed: no sender, so sign-up fails closed (503) | No mailer: the rules skip and log `retention.reminder.skipped` / `retention.warning_email.skipped` (`reason: "email_not_configured"`); warnings wait in the outbox and on the dashboard; deletions still run on time |
+| Both set and valid (staging has both set) | Plunk (local keeps the outbox) | Plunk: the outbox drains on the next sweep |
 | One set, or a malformed value | No sender, and `email.not_configured` (error, alert) | `EmailConfigError` fails the rule: the sweep retries and alerts |
 
 ## Vendor terms check (interim, pending attorney review) **[ATTORNEY]**
@@ -89,7 +89,7 @@ The `email_contact` row is itself personal information (the parent's address): i
 
 Staging's contacts and email records can be cleared in Plunk before go-live.
 
-State on 2026-12-20: the account and project exist and the domain's DNS records are in the `storybookstudio.digital` Cloudflare zone; no key is set on any Worker yet.
+State on 2026-12-23: the account and project exist, the domain's DNS records are in the `storybookstudio.digital` Cloudflare zone, and **staging has both secrets on both Workers**. Dev and production have neither; production waits for the attorney's review of the terms (step 6).
 
 1. **Create the Plunk account** at useplunk.com and the project.
 2. In the project, **Settings → Tracking → Disabled**.
@@ -198,7 +198,7 @@ Nothing below is done or started. It is the list a switch ticket would work from
 | Adapter | `packages/email/src/` | A second adapter beside `plunk.ts` that calls the binding's `send({ from, to, subject, html, text })`. Cloudflare takes our plain-text part, which Plunk derives itself. `config.ts`, `index.ts` (`emailTransportFor`, `emailContactsFor`) and `types.ts` (`provider?: "plunk"`) assume one provider, an API key and `fetch`; they would take a binding. New request-shape and error tests beside `test/plunk.test.ts`; `contacts.ts` and its test go or change (see Retention) |
 | Bindings | `apps/web/wrangler.jsonc`, `workers/jobs/wrangler.jsonc` | A `send_email` binding on **both** Workers, at the top level and in each of the three environments, with `allowed_sender_addresses`. `npm run check:worker` would then cover it |
 | Wiring | `apps/web/lib/bindings.ts`, `apps/web/lib/email.ts`, `workers/jobs/src/runtime.ts`, `workers/jobs/src/email.ts` | Pass the binding in place of `PLUNK_SECRET_KEY`. Keep the local `.dev-outbox/` and the fail-closed states |
-| Settings | `PLUNK_SECRET_KEY`, `EMAIL_FROM`; both `.dev.vars.example` files | `PLUNK_SECRET_KEY` goes (it was never set anywhere, so there is nothing to revoke). `EMAIL_FROM` stays and could become a plain variable. Today "both unset" means email is off; a binding is always present, so `EMAIL_FROM` alone (or a flag) would have to be the switch. A Cloudflare API token returns as a jobs Worker secret only if we clear suppression entries |
+| Settings | `PLUNK_SECRET_KEY`, `EMAIL_FROM`; both `.dev.vars.example` files | `PLUNK_SECRET_KEY` goes (set on staging since this review, so its key would be revoked in Plunk). `EMAIL_FROM` stays and could become a plain variable. Today "both unset" means email is off; a binding is always present, so `EMAIL_FROM` alone (or a flag) would have to be the switch. A Cloudflare API token returns as a jobs Worker secret only if we clear suppression entries |
 | Retention | `packages/db/src/access/emailContacts.ts`, `accountDeletion.ts`, `packages/db/src/schema/enums.ts` (`emailContactProviders`) and `retention.ts` with a migration, `workers/jobs/src/handlers/retention.ts` (the `email-contacts` rule), `packages/policy/src/retention.ts` (`parent_email_contacts`, `emailContactIdleDays`), `packages/policy/src/actions.ts` (`retention.deleteEmailContacts`), and their tests | Removed, or reduced to clearing suppression entries. Deletion code with authorization tests: tests first, as CLAUDE.md asks |
 | Disclosures | `packages/policy/src/disclosures.ts` (`parent_email`: its `recipient` names Plunk), `apps/web/lib/consent/notice.ts` | The row would name Cloudflare, or fold into the hosting row. That changes the table the direct notice renders, so `directNotice.version` goes up (today `direct-notice-2026-12-interim-17`) and families who agreed to an older version are asked again on `/consent` ([consent.md](consent.md)). Before launch that costs nothing; after launch it is a reason not to switch casually **[ATTORNEY]** |
 | Privacy notice | `/privacy` (renders the same tables) and its parent-record wording | Drop the EU transfer and the third-party AI screening; add Cloudflare's automated scanning for malware, phishing and spam, and the new periods |
@@ -222,7 +222,7 @@ Why not yet:
 3. **Liability is not better.** One of the reasons to look was Plunk's low cap; Cloudflare's is the fees we pay, and nothing for a beta.
 4. **Too much is not stated:** where email data is stored, who scans it and how, which subprocessors touch it, the starting daily limit, and whether the docs' retention periods are everything Cloudflare keeps.
 
-Waiting costs nothing today: no email can be sent through either provider until the brand domain exists (SS-47), no Plunk account has been created, and `EmailSender` keeps a later switch small. If the owner prefers to switch now, the conditions would be: Cloudflare's written answers on the beta terms and on storage and scanning; Email preview off; no child content in any email (already true and tested); a limit increase before launch; and launch news kept off Cloudflare.
+Waiting cost nothing at the time of this review, and `EmailSender` keeps a later switch small. (Since then Plunk has been set up on staging, see [Turning email on](#turning-email-on-owner).) If the owner prefers to switch now, the conditions would be: Cloudflare's written answers on the beta terms and on storage and scanning; Email preview off; no child content in any email (already true and tested); a limit increase before launch; and launch news kept off Cloudflare.
 
 Points for the attorney: whether the beta clause applies and whether the DPA covers a beta service; the liability position; the lack of an express no-training term for Email Service and the Network Data clause; automated scanning with the processor or controller role not stated; whether reminders and deletion warnings are "Transactional Emails"; whether launch news can go through the service at all; whether changing the email provider is a material change to the direct notice; and whether to clear suppression entries when an account is deleted.
 

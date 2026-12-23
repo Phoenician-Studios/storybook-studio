@@ -116,11 +116,11 @@ Staging runs on `https://staging.storybookstudio.digital` (SS-195), behind Cloud
 | `TURNSTILE_SITE_KEY` | The staging widget's site key (`wrangler.jsonc`). The widget allows the staging hostnames only, Managed mode |
 | `TURNSTILE_SECRET_KEY` | Set as a Worker secret on `storybook-studio-web-staging` |
 | `BETTER_AUTH_SECRET` | Set as a Worker secret |
-| Email sender | **Not configured** (`PLUNK_SECRET_KEY` and `EMAIL_FROM` unset). See below |
+| Email sender | `PLUNK_SECRET_KEY` and `EMAIL_FROM` set as Worker secrets, on the web app and the jobs Worker. Email goes to real inboxes: use team test inboxes only |
 
-So `/api/auth/*` on staging still answers **503** until the Plunk secrets are set, and the sign-up and sign-in pages say sign-in isn't available. That is the intended fail-closed state, not a bug.
+So every setting parent sign-up and sign-in need is set on staging. Google sign-in is separate and optional: its two secrets aren't set there yet ([above](#google-sign-in-ss-213)).
 
-**Why there is no email sender yet.** The provider is Plunk (owner decision, SS-170, 2026-12-15; it replaced the earlier Cloudflare Email Sending option, which needed a Cloudflare-DNS domain and the Workers Paid plan). The adapter is in the code; what's missing is a Plunk project with a verified sending domain, which waits on a domain (the brand domain is SS-47). To finish it, the owner follows [email.md](email.md#turning-email-on-owner): a Plunk project per environment with tracking off, the sending domain verified, a secret key with `emails: write` and `contacts: write` only (SS-180), then `wrangler secret put PLUNK_SECRET_KEY --env staging` and `wrangler secret put EMAIL_FROM --env staging` from `apps/web` (and from `workers/jobs`, for the retention emails). No code change is needed.
+The email provider is Plunk (owner decision, SS-170, 2026-12-15), one project shared by all environments with a key for each (SS-195). See [email.md](email.md#turning-email-on-owner).
 
 ### Dev and production
 

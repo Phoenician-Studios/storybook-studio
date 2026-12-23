@@ -80,7 +80,7 @@ The form is open only where **all** of these hold; anywhere else the landing pag
 | `WAITLIST_OPEN` = `"true"` | `vars` in `apps/web/wrangler.jsonc` | **`false` everywhere** (SS-213). In production it also needs the copy's legal review first |
 | `APP_URL` (https outside local) | `vars` | Set for staging only |
 | `TURNSTILE_SITE_KEY` and the `TURNSTILE_SECRET_KEY` secret | `vars` / `wrangler secret` | Staging has its widget; the widget's hostname list must include the site's hostname |
-| An email sender: `PLUNK_SECRET_KEY` and `EMAIL_FROM` secrets | `wrangler secret`, [email.md](email.md#turning-email-on-owner) | **Not set anywhere**: no Plunk account exists yet |
+| An email sender: `PLUNK_SECRET_KEY` and `EMAIL_FROM` secrets | `wrangler secret`, [email.md](email.md#turning-email-on-owner) | Set on staging only |
 
 When you turn it back on, also:
 
