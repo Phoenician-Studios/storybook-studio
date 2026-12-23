@@ -34,7 +34,7 @@ function withParam(path: GatedPath, name: string, value: string): string {
   return withQueryParam(path, name, value);
 }
 
-type SetOutcome = "saved" | "wrong_password" | "rate_limited" | "weak_pin" | "matches_child_pin" | "mismatch" | "invalid" | "no_session" | "failed";
+type SetOutcome = "saved" | "wrong_password" | "weak_password" | "rate_limited" | "weak_pin" | "matches_child_pin" | "mismatch" | "invalid" | "no_session" | "failed";
 
 async function set(formData: FormData): Promise<SetOutcome> {
   const form = setForm.safeParse({ password: field(formData, "password"), pin: field(formData, "pin"), pinConfirm: field(formData, "pinConfirm") });

@@ -66,11 +66,11 @@
     // until then sign-up and sign-in are unavailable there (fail closed). APP_URL comes from
     // .dev.vars locally and is set per environment with its hostname.
     "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
-    // The waitlist form on the landing page (SS-45, docs/waitlist.md): open
-    // only where this is "true" AND Turnstile, APP_URL and an email sender are
-    // configured; anything else keeps the form closed. Production stays
-    // "false" until the page's copy has had its legal review.
-    "WAITLIST_OPEN": "true"
+    // The waitlist form on the landing page (SS-45, docs/waitlist.md):
+    // switched off in every environment (owner decision, SS-213), so the
+    // landing page sends visitors to /sign-in. It opens only where this is
+    // "true" AND Turnstile, APP_URL and an email sender are configured.
+    "WAITLIST_OPEN": "false"
   },
   "services": [
     {
@@ -156,7 +156,7 @@
       "vars": {
         "APP_ENV": "dev",
         // The waitlist form (SS-45): see the top-level comment.
-        "WAITLIST_OPEN": "true",
+        "WAITLIST_OPEN": "false",
         // AI Gateway (SS-34, docs/ai-gateway.md). Each environment has its own
         // gateway. No provider is enabled until its no-training terms are
         // signed (packages/ai/src/providers.ts). AI_GATEWAY_ACCOUNT_ID and
@@ -251,8 +251,8 @@
       ],
       "vars": {
         "APP_ENV": "staging",
-        // The waitlist form (SS-45): see the top-level comment. Synthetic test inboxes only.
-        "WAITLIST_OPEN": "true",
+        // The waitlist form (SS-45): see the top-level comment.
+        "WAITLIST_OPEN": "false",
         // AI Gateway (SS-34, docs/ai-gateway.md). Each environment has its own
         // gateway. No provider is enabled until its no-training terms are
         // signed (packages/ai/src/providers.ts). AI_GATEWAY_ACCOUNT_ID and
@@ -345,8 +345,8 @@
       "preview_urls": false,
       "vars": {
         "APP_ENV": "production",
-        // The waitlist form (SS-45): closed until the landing page's copy has
-        // had its legal review. Opening it is a reviewed change to this line.
+        // The waitlist form (SS-45): off (SS-213). Opening it needs the legal
+        // review of the landing page's copy first.
         "WAITLIST_OPEN": "false",
         // AI Gateway (SS-34, docs/ai-gateway.md). Each environment has its own
         // gateway. No provider is enabled until its no-training terms are

@@ -55,6 +55,16 @@ describe("/settings/grown-up-pin", () => {
     expect(html).not.toContain("Lock now");
   });
 
+  it("allowed: a parent who signed up with Google (SS-213) chooses an account password with their first PIN", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getGrownUpPinStatus.mockResolvedValue({ isSet: false, unlocked: false, needsPassword: true });
+    const html = renderToStaticMarkup(await Page(params({ error: "weak_password" })));
+    expect(html).toContain("Choose an account password");
+    expect(html).toContain('autoComplete="new-password"');
+    expect(html).toContain('minLength="12"');
+    expect(html).toContain("Please choose a password of at least 12 characters.");
+  });
+
   it("allowed: changing it asks for the password, not the old PIN, and offers to lock this device", async () => {
     currentParent.mockResolvedValue({ ...parentA, grownUpPinVerified: true });
     getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: true });

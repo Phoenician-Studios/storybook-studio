@@ -5,6 +5,12 @@ import type { EmailSender } from "./email";
 export const appEnvs = ["local", "dev", "staging", "production"] as const;
 export type AppEnv = (typeof appEnvs)[number];
 
+/** A Google OAuth client. Both values are Worker secrets, a different client per environment. */
+export interface GoogleSignInConfig {
+  readonly clientId: string;
+  readonly clientSecret: string;
+}
+
 /** What parent auth needs. Built per request from the Worker's bindings. */
 export interface ParentAuthConfig {
   readonly appEnv: AppEnv;
@@ -17,6 +23,8 @@ export interface ParentAuthConfig {
   /** Hostnames a Turnstile token must have been issued for. Empty skips the check (local test keys). */
   readonly turnstileAllowedHostnames: readonly string[];
   readonly email: EmailSender;
+  /** The Google OAuth client (SS-213). Absent: Google sign-in is off, and its endpoint is refused. */
+  readonly google?: GoogleSignInConfig;
   /** Where Better Auth's warnings and errors go. The caller must scrub them. */
   readonly log?: (level: "warn" | "error", message: string) => void;
 }
@@ -40,6 +48,18 @@ const rawSchema = z.object({
   TURNSTILE_SECRET_KEY: z.string().min(1),
 });
 
+const googleSchema = z.object({ GOOGLE_CLIENT_ID: z.string().min(1), GOOGLE_CLIENT_SECRET: z.string().min(1) });
+
+/**
+ * The Google OAuth client from the raw settings, or undefined when it isn't
+ * fully set (SS-213). Optional: without it, email and password still work.
+ */
+export function parseGoogleSignIn(raw: Readonly<Record<string, unknown>>): GoogleSignInConfig | undefined {
+  const parsed = googleSchema.safeParse(raw);
+  if (!parsed.success) return undefined;
+  return { clientId: parsed.data.GOOGLE_CLIENT_ID, clientSecret: parsed.data.GOOGLE_CLIENT_SECRET };
+}
+
 /**
  * Validates the raw environment values (vars and secrets) at the boundary.
  * Outside local development the app URL must be https.
@@ -55,6 +75,10 @@ export function parseParentAuthConfig(
   if (!parsed.success || !email) throw new AuthNotConfiguredError(missing);
 
   const { APP_ENV, APP_URL, BETTER_AUTH_SECRET, TURNSTILE_SECRET_KEY } = parsed.data;
+  const google = parseGoogleSignIn(raw);
+  if (!google && (raw.GOOGLE_CLIENT_ID || raw.GOOGLE_CLIENT_SECRET)) {
+    log?.("error", "Google sign-in is off: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must both be set");
+  }
   const url = new URL(APP_URL);
   if (APP_ENV !== "local" && url.protocol !== "https:") throw new AuthNotConfiguredError(["APP_URL"]);
   return {
@@ -65,6 +89,7 @@ export function parseParentAuthConfig(
     // Real widgets report the page's hostname; Cloudflare's local test keys don't.
     turnstileAllowedHostnames: APP_ENV === "local" ? [] : [url.hostname],
     email,
+    ...(google ? { google } : {}),
     ...(log ? { log } : {}),
   };
 }

@@ -2,7 +2,7 @@ import { waitlistPeriods } from "@storybook-studio/policy";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { TickIcon } from "@/components/marketing/icons";
-import { eyebrowClass, MarketingFooter, marketingLinkClass, stateCardClass, Wordmark, wrapClass } from "@/components/marketing/MarketingShell";
+import { eyebrowClass, MarketingFooter, marketingLinkClass, Wordmark, wrapClass } from "@/components/marketing/MarketingShell";
 import { SampleShelf } from "@/components/marketing/SampleShelf";
 import { WaitlistForm } from "@/components/marketing/WaitlistForm";
 import { buttonClass } from "@/components/ui/Button";
@@ -12,10 +12,10 @@ import { openWaitlist } from "@/lib/waitlist/server";
 export const metadata: Metadata = {
   title: { absolute: "Storybook Studio: you’re the authors and illustrators, we’re the publisher" },
   description:
-    "Your child writes the story and draws every picture. You approve it. We print it, bind it and ship it to your door. Join the waitlist for parents.",
+    "Your child writes the story and draws every picture. You approve it. We print it, bind it and ship it to your door. Sign in or set up your family.",
 };
 
-// Per request: whether the waitlist form is open depends on this environment's settings.
+// Per request: whether the page offers sign-in or the waitlist form depends on this environment's settings.
 export const dynamic = "force-dynamic";
 
 // The landing page (SS-45), design B: "a real publisher for young authors".
@@ -24,8 +24,10 @@ export const dynamic = "force-dynamic";
 // statistics, awards or dates, and the sample books are synthetic.
 // "Storybook Studio" is a working name (SS-47).
 //
-// It reads nothing from the database: it only asks whether the waitlist is
-// open here (settings), and the form's server action does the rest. Each
+// Its buttons go to /sign-in, where a parent signs in or registers (SS-213).
+// Only where the waitlist is switched on (WAITLIST_OPEN, off everywhere today)
+// do they lead to the waitlist form instead. It reads nothing from the
+// database: it only asks whether the waitlist is open here (settings). Each
 // visit is counted on the server (SS-48, `landing.viewed`: no IDs, no
 // cookie, no script); bots and prefetches aren't.
 
@@ -85,6 +87,7 @@ const aiNotes = [
 
 export default async function HomePage() {
   const [waitlist] = await Promise.all([openWaitlist(), recordLandingVisit()]);
+  const action = waitlist ? { href: "#waitlist", label: "Join the waitlist" } : { href: "/sign-in", label: "Get started" };
   return (
     <div id="top" className="text-base leading-relaxed md:text-[17px]">
       <header className="border-b border-ink">
@@ -103,8 +106,8 @@ export default async function HomePage() {
             <a href="#pricing" className={navLinkClass}>
               Pricing
             </a>
-            <a href="#waitlist" className={buttonClass("primary", "max-md:px-3 max-md:text-[15px]")}>
-              Join the waitlist
+            <a href={action.href} className={buttonClass("primary", "max-md:px-3 max-md:text-[15px]")}>
+              {waitlist ? action.label : "Sign in"}
             </a>
           </nav>
         </div>
@@ -124,14 +127,16 @@ export default async function HomePage() {
               </p>
               <div className="flex flex-col gap-3.5">
                 <div className="flex flex-wrap items-center gap-3">
-                  <a href="#waitlist" className={buttonClass("primary", "max-md:w-full")}>
-                    Join the waitlist
+                  <a href={action.href} className={buttonClass("primary", "max-md:w-full")}>
+                    {action.label}
                   </a>
                   <a href="#how" className={buttonClass("secondary", "max-md:w-full")}>
                     See how it works
                   </a>
                 </div>
-                <p className="text-sm leading-snug text-ink-muted">We aren’t open yet. Leave your email and we’ll write to you when we are.</p>
+                <p className="text-sm leading-snug text-ink-muted">
+                  {waitlist ? "We aren’t open yet. Leave your email and we’ll write to you when we are." : "For parents and guardians. Sign in, or set up your family if you’re new here."}
+                </p>
               </div>
             </div>
           </div>
@@ -254,7 +259,7 @@ export default async function HomePage() {
               <h2 id="pricing-h" className={h2Class}>
                 Prices are still being set
               </h2>
-              <p className={ledeClass}>We’ll publish them here before we open.</p>
+              <p className={ledeClass}>We’ll publish them here before you can order a printed book.</p>
             </div>
             <ul className="border-t border-ink">
               {[
@@ -271,34 +276,31 @@ export default async function HomePage() {
           </div>
         </section>
 
-        <div className={wrapClass}>
-          <hr className="border-ink" />
-        </div>
-        <section id="waitlist" aria-labelledby="waitlist-h" className={sectionClass}>
-          <div className={twoColumns}>
-            <div className="flex flex-col gap-4">
-              <p className={eyebrowClass}>Not open yet</p>
-              <h2 id="waitlist-h" className={h2Class}>
-                Join the waitlist
-              </h2>
-              <p className={ledeClass}>For parents and guardians. Leave your email and we’ll write to you when Storybook Studio opens.</p>
-              <ul className="flex flex-col gap-3">
-                <Tick>We ask for your email address and nothing else.</Tick>
-                <Tick>We send one email first, so you can confirm it’s really you.</Tick>
-                <Tick>We don’t ask for anything about your child here.</Tick>
-                <Tick>We’ll only email you news about our launch, and every email has a link to leave the list.</Tick>
-              </ul>
+        {waitlist ? (
+          <>
+            <div className={wrapClass}>
+              <hr className="border-ink" />
             </div>
-            {waitlist ? (
-              <WaitlistForm siteKey={waitlist.siteKey} linkHours={waitlistPeriods.confirmLinkHours} maxEmails={waitlistPeriods.maxConfirmationEmails} />
-            ) : (
-              <div className={stateCardClass} data-testid="waitlist-closed">
-                <h3 className={h3Class}>The waitlist isn’t open yet</h3>
-                <p>We aren’t taking email addresses here yet. Please come back soon.</p>
+            <section id="waitlist" aria-labelledby="waitlist-h" className={sectionClass}>
+              <div className={twoColumns}>
+                <div className="flex flex-col gap-4">
+                  <p className={eyebrowClass}>Not open yet</p>
+                  <h2 id="waitlist-h" className={h2Class}>
+                    Join the waitlist
+                  </h2>
+                  <p className={ledeClass}>For parents and guardians. Leave your email and we’ll write to you when Storybook Studio opens.</p>
+                  <ul className="flex flex-col gap-3">
+                    <Tick>We ask for your email address and nothing else.</Tick>
+                    <Tick>We send one email first, so you can confirm it’s really you.</Tick>
+                    <Tick>We don’t ask for anything about your child here.</Tick>
+                    <Tick>We’ll only email you news about our launch, and every email has a link to leave the list.</Tick>
+                  </ul>
+                </div>
+                <WaitlistForm siteKey={waitlist.siteKey} linkHours={waitlistPeriods.confirmLinkHours} maxEmails={waitlistPeriods.maxConfirmationEmails} />
               </div>
-            )}
-          </div>
-        </section>
+            </section>
+          </>
+        ) : null}
       </main>
 
       <MarketingFooter />

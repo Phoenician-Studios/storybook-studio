@@ -10,10 +10,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const confirmWaitlist = vi.fn();
 const waitlistDatabase = vi.fn();
+const openWaitlist = vi.fn();
 const log = vi.fn();
 const recordMarketing = vi.fn();
 vi.mock("@/lib/marketing/metrics", () => ({ recordMarketing: (...args: unknown[]) => recordMarketing(...args) }));
-vi.mock("@/lib/waitlist/server", () => ({ waitlistDatabase: () => waitlistDatabase() }));
+vi.mock("@/lib/waitlist/server", () => ({ waitlistDatabase: () => waitlistDatabase(), openWaitlist: () => openWaitlist() }));
 vi.mock("@/lib/log", () => ({ serverLog: { log: (...args: unknown[]) => log(...args) }, errorName: (e: unknown) => (e instanceof Error ? e.name : "unknown") }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
@@ -26,8 +27,9 @@ const db = { synthetic: true };
 const render = async (params: Record<string, string | string[] | undefined>) => renderToStaticMarkup(await Page({ searchParams: Promise.resolve(params) }));
 
 beforeEach(() => {
-  for (const mock of [confirmWaitlist, waitlistDatabase, log, recordMarketing]) mock.mockReset();
+  for (const mock of [confirmWaitlist, waitlistDatabase, openWaitlist, log, recordMarketing]) mock.mockReset();
   waitlistDatabase.mockResolvedValue(db);
+  openWaitlist.mockResolvedValue({ siteKey: "synthetic-site-key" });
 });
 
 describe("/waitlist/confirm", () => {
@@ -71,6 +73,15 @@ describe("/waitlist/confirm", () => {
       expect(html).not.toContain("example.test");
       expect(html).toContain('href="/#waitlist"');
     }
+  });
+
+  it("denied: while the form is closed (SS-213), a dead link offers sign-in, not a form that isn't there", async () => {
+    openWaitlist.mockResolvedValue(null);
+    confirmWaitlist.mockResolvedValue({ status: "expired" });
+    const html = await render({ token: "synthetic-token" });
+    expect(html).toContain("it’s closed for now");
+    expect(html).toContain('href="/sign-in"');
+    expect(html).not.toContain('href="/#waitlist"');
   });
 
   it("denied: no token, or a repeated one, is passed on as no token", async () => {

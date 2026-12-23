@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth";
 import { eq } from "drizzle-orm";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { captcha } from "better-auth/plugins/captcha";
-import { authAccount, authSession, authVerification, family, parentUser } from "../../schema";
+import { authAccount, authSession, authVerification, childSession, family, parentUser } from "../../schema";
 import type { Database } from "../db";
 import type { ParentAuthConfig } from "./config";
 import { trackedSender } from "../emailContacts";
@@ -15,7 +15,8 @@ import { verificationEmail } from "./email";
 // Better Auth is the session layer: it runs before there is an actor, so it
 // can't go through can(actor, ...). It is confined to this module and to its
 // own tables (parent_user, auth_session, auth_account, auth_verification),
-// plus creating the new parent's empty family row at sign-up. Everything
+// plus creating the new parent's empty family row at sign-up and the kid-mode
+// row that locks a Google session (SS-213, databaseHooks below). Everything
 // else reads the verified actor from getParentActor (./session.ts) and goes
 // through the policy layer as usual.
 
@@ -48,7 +49,6 @@ const disabledPaths = [
   "/delete-user",
   "/delete-user/callback",
   "/change-email",
-  "/sign-in/social",
   "/link-social",
   "/unlink-account",
   "/list-accounts",
@@ -59,6 +59,12 @@ const disabledPaths = [
   "/reset-password",
   "/reset-password/:token",
 ];
+
+/** Starts a Google sign-in (SS-213). Disabled where no Google client is configured. */
+const socialSignInPath = "/sign-in/social";
+
+/** Where Google sends the parent back to. Better Auth names the endpoint by its route pattern. */
+const socialCallbackPrefix = "/callback/";
 
 /**
  * Builds the Better Auth instance for one request's environment. Pure
@@ -74,7 +80,9 @@ export function createParentAuth(db: Database, config: ParentAuthConfig) {
     basePath: authBasePath,
     secret: config.secret,
     trustedOrigins: [config.baseURL],
-    disabledPaths,
+    disabledPaths: config.google ? disabledPaths : [...disabledPaths, socialSignInPath],
+    // A Google sign-in that fails before its own return address is known comes back here.
+    onAPIError: { errorURL: `${config.baseURL}/sign-in` },
     // No usage data leaves the Worker.
     telemetry: { enabled: false },
     database: drizzleAdapter(db, {
@@ -98,8 +106,29 @@ export function createParentAuth(db: Database, config: ParentAuthConfig) {
     },
     account: {
       fields: { userId: "parentUserId" },
+      // A Google sign-in never attaches itself to an account made with a
+      // password, even for the same email: the parent signs in the way they
+      // signed up.
       accountLinking: { enabled: false },
+      updateAccountOnSignIn: false,
     },
+    ...(config.google
+      ? {
+          socialProviders: {
+            google: {
+              clientId: config.google.clientId,
+              clientSecret: config.google.clientSecret,
+              // Shared family devices: always ask which Google account.
+              prompt: "select_account" as const,
+              includeGrantedScopes: false,
+              // Only the redirect flow, never an ID token posted by the client.
+              disableIdTokenSignIn: true,
+              // As for a password account: no session until the email is verified.
+              requireEmailVerification: true,
+            },
+          },
+        }
+      : {}),
     emailAndPassword: {
       enabled: true,
       // Acceptance criterion: no usable account until the email is verified.
@@ -135,13 +164,45 @@ export function createParentAuth(db: Database, config: ParentAuthConfig) {
           before: async (user) => ({ data: { ...user, image: null } }),
         },
       },
+      account: {
+        create: {
+          // Google is asked who the parent is, once. We never call it for
+          // them afterwards, so none of its tokens are kept.
+          before: async (account) => ({
+            data: {
+              ...account,
+              accessToken: null,
+              refreshToken: null,
+              idToken: null,
+              accessTokenExpiresAt: null,
+              refreshTokenExpiresAt: null,
+              scope: null,
+            },
+          }),
+        },
+      },
       session: {
         create: {
           // Data minimization: don't keep the parent's IP address or user agent.
           before: async (session) => ({ data: { ...session, ipAddress: null, userAgent: null } }),
           // A new session is a grown-up sign-in: the inactive-account
           // retention rule counts 24 months from the latest one (SS-115).
-          after: async (session) => {
+          after: async (session, context) => {
+            // SS-213: on a shared device where the parent's Google account is
+            // still signed in, "Continue with Google" needs no password, so a
+            // child could sign out of kid mode and straight back in as the
+            // parent. Once a grown-up PIN is set, a Google session therefore
+            // starts in kid mode: the PIN opens the parent area.
+            if (context?.path?.startsWith(socialCallbackPrefix)) {
+              const [parent] = await db
+                .select({ familyId: parentUser.familyId, pinHash: parentUser.grownUpPinHash })
+                .from(parentUser)
+                .where(eq(parentUser.id, session.userId));
+              if (!parent) throw new Error("Session created for a missing parent");
+              if (parent.pinHash !== null) {
+                await db.insert(childSession).values({ authSessionId: session.id, familyId: parent.familyId });
+              }
+            }
             await db.update(parentUser).set({ lastSignedInAt: new Date() }).where(eq(parentUser.id, session.userId));
           },
         },
@@ -154,6 +215,7 @@ export function createParentAuth(db: Database, config: ParentAuthConfig) {
       customRules: {
         "/sign-up/email": { window: 60, max: 5 },
         "/sign-in/email": { window: 60, max: 10 },
+        [socialSignInPath]: { window: 60, max: 10 },
         "/send-verification-email": { window: 60, max: 3 },
       },
     },
@@ -184,7 +246,7 @@ export function createParentAuth(db: Database, config: ParentAuthConfig) {
       captcha({
         provider: "cloudflare-turnstile",
         secretKey: config.turnstileSecretKey,
-        endpoints: ["/sign-up/email", "/sign-in/email", "/send-verification-email"],
+        endpoints: ["/sign-up/email", "/sign-in/email", socialSignInPath, "/send-verification-email"],
         ...(config.turnstileAllowedHostnames.length > 0 ? { allowedHostnames: [...config.turnstileAllowedHostnames] } : {}),
       }),
     ],

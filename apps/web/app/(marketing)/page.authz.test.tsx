@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Route authorization test for the landing page (SS-45). The page is public
 // and loads no family data and no waitlist data: all it asks the server is
-// whether the waitlist is open here. Open: the form, with only the email
-// field and the adult box. Closed (switched off or not configured): no form
-// at all. Synthetic data only.
+// whether the waitlist is open here. Closed (switched off, as everywhere since
+// SS-213, or not configured): no form, and the buttons go to /sign-in. Open:
+// the form, with only the email field and the adult box. Synthetic data only.
 
 const openWaitlist = vi.fn();
 const recordLandingVisit = vi.fn();
@@ -51,12 +51,13 @@ describe("/ (the landing page)", () => {
     expect(recordLandingVisit).toHaveBeenCalledTimes(2);
   });
 
-  it("denied: where the waitlist is closed there is no form, and the rest of the page still renders", async () => {
+  it("denied: where the waitlist is closed there is no form or mention of it, the buttons go to sign-in (SS-213), and the rest of the page still renders", async () => {
     openWaitlist.mockResolvedValue(null);
     const html = renderToStaticMarkup(await Page());
     expect(html).not.toContain("<form");
     expect(html).not.toContain("<input");
-    expect(html).toContain("The waitlist isn’t open yet");
+    expect(html).not.toMatch(/waitlist|aren’t open yet/i);
+    expect(html.match(/<a href="\/sign-in"/g)).toHaveLength(2);
     expect(html).toContain("What we promise parents");
   });
 

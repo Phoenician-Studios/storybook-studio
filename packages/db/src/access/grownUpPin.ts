@@ -1,9 +1,9 @@
 import { isAPIError } from "better-auth/api";
-import { and, count, eq, gt, lte } from "drizzle-orm";
-import { auditLog, childProfile, childSession, grownUpAttempt, grownUpUnlock, parentUser } from "../schema";
+import { and, count, eq, gt, isNotNull, lte } from "drizzle-orm";
+import { auditLog, authAccount, childProfile, childSession, grownUpAttempt, grownUpUnlock, parentUser } from "../schema";
 import type { grownUpAttemptKinds } from "../schema/enums";
 import { resolveSession, type VerifiedSession } from "./auth/session";
-import type { ParentAuth } from "./auth/parentAuth";
+import { minPasswordLength, type ParentAuth } from "./auth/parentAuth";
 import { authorize } from "./authorize";
 import { hashChildPin, verifyChildPin } from "./childPin";
 import type { AccessContext } from "./context";
@@ -22,6 +22,9 @@ import { loadFamilyScope } from "./loaders";
 //   parent_user.grown_up_pin_hash, and is never stored, returned or logged.
 // - Setting or changing it needs the account password (checked by Better
 //   Auth), never the old PIN, so a forgotten PIN can always be replaced.
+// - A parent who signed up with Google (SS-213) has no password. They choose
+//   one with their first PIN, so there is always one to replace a forgotten
+//   PIN with and to delete the account.
 // - It must differ from every child PIN in the family, so a child who knows
 //   their own PIN can't open the gate.
 // - PIN and password attempts are rate-limited per parent, with a lockout.
@@ -57,6 +60,16 @@ export interface GrownUpPinStatus {
   readonly isSet: boolean;
   /** The approval gate is open on this session right now. */
   readonly unlocked: boolean;
+  /** The parent has no account password yet (they signed up with Google, SS-213), so setting the PIN also chooses one. */
+  readonly needsPassword: boolean;
+}
+
+async function hasAccountPassword(db: Database, parentUserId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: authAccount.id })
+    .from(authAccount)
+    .where(and(eq(authAccount.parentUserId, parentUserId), eq(authAccount.providerId, "credential"), isNotNull(authAccount.password)));
+  return row !== undefined;
 }
 
 /** The signed-in parent's own grown-up PIN status. Parents of the family only. */
@@ -69,7 +82,8 @@ export async function getGrownUpPinStatus(ctx: AccessContext, familyId: string):
     .from(parentUser)
     .where(and(eq(parentUser.id, ctx.actor.parentUserId), eq(parentUser.familyId, familyId)));
   const isSet = row !== undefined && row.hash !== null;
-  return { isSet, unlocked: isSet && ctx.actor.grownUpPinVerified };
+  const needsPassword = !(await hasAccountPassword(ctx.db, ctx.actor.parentUserId));
+  return { isSet, unlocked: isSet && ctx.actor.grownUpPinVerified, needsPassword };
 }
 
 /** The session's parent, authorized for `action` on their own family. */
@@ -180,10 +194,10 @@ export async function checkAccountPassword(
   return "ok";
 }
 
-export type SetGrownUpPinResult = "saved" | "wrong_password" | "rate_limited" | "weak_pin" | "matches_child_pin";
+export type SetGrownUpPinResult = "saved" | "wrong_password" | "weak_password" | "rate_limited" | "weak_pin" | "matches_child_pin";
 
 export interface NewGrownUpPin {
-  /** The account password. Checked by Better Auth; never stored or logged here. */
+  /** The account password, or the one a Google parent chooses with their first PIN. Better Auth checks or hashes it; never stored or logged here. */
   readonly password: string;
   /** The new 4-digit PIN. Hashed here; only the hash is stored. */
   readonly pin: string;
@@ -198,7 +212,8 @@ export interface NewGrownUpPin {
  * 3. The PIN must be 4 digits (`InvalidInputError`) and not trivially weak.
  * 4. The password attempt is rate-limited like PIN attempts, then checked by
  *    Better Auth. The old PIN isn't needed, so a forgotten PIN is replaced
- *    this way.
+ *    this way. A parent with no password (SS-213) chooses one here instead,
+ *    only while no PIN is set: there is then no gate for it to bypass.
  * 5. The PIN must differ from every child PIN in the family.
  * 6. Stores the hash, clears the parent's attempts (ending any lockout),
  *    closes the gate on every other session, opens it on this one, and
@@ -223,11 +238,17 @@ export async function setGrownUpPin(
 
   const { parentUserId, familyId } = session.parent;
   const now = Date.now();
-  const attempts = await recordAttempt(db, parentUserId, "password", now);
-  if (attempts === null) return "rate_limited";
-  if (!(await passwordMatches(auth, headers, input.password))) {
-    if (attempts === maxGrownUpAttempts) await lockoutAudit(db, session, "password");
-    return "wrong_password";
+  const [current] = await db.select({ hash: parentUser.grownUpPinHash }).from(parentUser).where(eq(parentUser.id, parentUserId));
+  const choosesPassword = !current?.hash && !(await hasAccountPassword(db, parentUserId));
+  if (choosesPassword) {
+    if (input.password.length < minPasswordLength) return "weak_password";
+  } else {
+    const attempts = await recordAttempt(db, parentUserId, "password", now);
+    if (attempts === null) return "rate_limited";
+    if (!(await passwordMatches(auth, headers, input.password))) {
+      if (attempts === maxGrownUpAttempts) await lockoutAudit(db, session, "password");
+      return "wrong_password";
+    }
   }
 
   const children = await db.select({ pinHash: childProfile.pinHash }).from(childProfile).where(eq(childProfile.familyId, familyId));
@@ -238,8 +259,8 @@ export async function setGrownUpPin(
     }
   }
 
-  const [current] = await db.select({ hash: parentUser.grownUpPinHash }).from(parentUser).where(eq(parentUser.id, parentUserId));
   const hash = await hashChildPin(input.pin);
+  if (choosesPassword) await auth.api.setPassword({ body: { newPassword: input.password }, headers });
   await db.batch([
     db
       .update(parentUser)

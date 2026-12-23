@@ -167,7 +167,7 @@ describe("setGrownUpPin", () => {
   it("allowed: with the account password, stores only a hash, opens the gate here and audits it", async () => {
     const fam = await family("pin-set@example.test");
     expect((await actorOf(fam.cookie))?.grownUpPinVerified).toBe(false);
-    expect(await getGrownUpPinStatus({ db, actor: parent(fam.parentUserId, fam.familyId) }, fam.familyId)).toEqual({ isSet: false, unlocked: false });
+    expect(await getGrownUpPinStatus({ db, actor: parent(fam.parentUserId, fam.familyId) }, fam.familyId)).toEqual({ isSet: false, unlocked: false, needsPassword: false });
 
     expect(await setGrownUpPin(auth, db, h(fam.cookie), { password, pin: grownUpPin })).toBe("saved");
     const [row] = await db.select({ hash: parentUser.grownUpPinHash }).from(parentUser).where(eq(parentUser.id, fam.parentUserId));
@@ -176,7 +176,7 @@ describe("setGrownUpPin", () => {
 
     const actor = await actorOf(fam.cookie);
     expect(actor?.grownUpPinVerified).toBe(true);
-    expect(await getGrownUpPinStatus({ db, actor: actor! }, fam.familyId)).toEqual({ isSet: true, unlocked: true });
+    expect(await getGrownUpPinStatus({ db, actor: actor! }, fam.familyId)).toEqual({ isSet: true, unlocked: true, needsPassword: false });
 
     const audits = await db.select().from(auditLog).where(and(eq(auditLog.familyId, fam.familyId), eq(auditLog.action, "grown_up_pin.set")));
     expect(audits).toHaveLength(1);

@@ -136,6 +136,8 @@ export async function getBindings(): Promise<Bindings> {
       APP_URL: raw.APP_URL,
       BETTER_AUTH_SECRET: raw.BETTER_AUTH_SECRET,
       TURNSTILE_SECRET_KEY: raw.TURNSTILE_SECRET_KEY,
+      GOOGLE_CLIENT_ID: raw.GOOGLE_CLIENT_ID,
+      GOOGLE_CLIENT_SECRET: raw.GOOGLE_CLIENT_SECRET,
     },
     staffAuthSettings: {
       APP_ENV: raw.APP_ENV,

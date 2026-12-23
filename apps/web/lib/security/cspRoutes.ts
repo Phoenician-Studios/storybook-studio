@@ -6,7 +6,8 @@
 /**
  * The pages that show the Turnstile widget (components/account/Turnstile.tsx).
  * Paths, not route groups. "/" is the public landing page, whose waitlist
- * form has the widget (SS-45); it is a grown-up marketing page, never a child
+ * form has the widget when it is open (SS-45; switched off by SS-213, which
+ * a setting can undo, so the policy stays); it is a grown-up marketing page, never a child
  * screen, and a child's screens never link to it. The rest of the marketing
  * group (the privacy notice, the waitlist's confirm and leave pages) stays
  * strict.

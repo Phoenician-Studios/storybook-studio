@@ -31,9 +31,10 @@ export const authSession = sqliteTable(
 );
 
 /**
- * A way to sign in. Today only email and password (`provider_id`
- * "credential"): `password` holds the password hash, never the password.
- * The OAuth token columns are part of Better Auth's model and stay empty.
+ * A way to sign in. `provider_id` "credential" is email and password:
+ * `password` holds the password hash, never the password. "google" (SS-213)
+ * holds Google's account ID in `account_id` and nothing else: the OAuth token
+ * columns are part of Better Auth's model and stay empty.
  */
 export const authAccount = sqliteTable(
   "auth_account",

@@ -179,7 +179,7 @@ We build on **Cloudflare's developer platform**: Workers, D1, R2, Durable Object
 | Editor | Canvas: Konva or Fabric.js; text: TipTap | Mature, touch- and stylus-friendly |
 | Live co-authoring | **Durable Objects**: one per book, holding its Yjs document (y-partyserver / PartyKit pattern) with WebSocket hibernation | Purpose-built for real-time rooms; live and take-turns editing merge cleanly; no separate realtime server |
 | Database | **D1** (SQLite) for families, child profiles, books, pages metadata, orders, consent records, audit log | Small, relational records only; large files live in R2 |
-| Auth | **Better Auth** on D1 (parent accounts, sessions); child profiles sign in by picture password or PIN under the parent's session; grown-up PIN for approvals | Runs on Workers + D1; the COPPA consent flow is custom either way |
+| Auth | **Better Auth** on D1 (parent accounts, sessions; email and password, or Google sign-in for parents only, SS-213); child profiles sign in by picture password or PIN under the parent's session; grown-up PIN for approvals | Runs on Workers + D1; the COPPA consent flow is custom either way |
 | Authorization | **One shared policy layer** in the Worker (e.g. `can(actor, action, resource)`), required on every query, with a dedicated test suite | D1 has no row-level security, so family/child isolation is enforced in code and tested exhaustively |
 | Media storage | **R2** for drawings, uploads, narration audio and print PDFs; signed, short-lived URLs only | No egress fees for an image- and PDF-heavy app |
 | Image processing | **Cloudflare Images** (resize, thumbnails) + an image-model call for Magic Polish | Drawing clean-up and thumbnails at the edge |
@@ -235,7 +235,7 @@ ModerationFlag · ConsentRecord · AuditLog
 ### Follow-ups to the MVP build
 These come after the core build work, not before it:
 - Order sample books from 3 POD vendors; compare quality, cost and shipping time, and pick the MVP print vendor.
-- Landing page and waitlist; test pricing (see business proposal). The landing page and a parent-only waitlist with double opt-in are built (SS-45, [waitlist.md](waitlist.md)): a grown-up's email address and an adult attestation only, nothing about a child; unconfirmed addresses are deleted after 7 days and confirmed ones at most 24 months after confirming (interim). The form stays closed in production until the copy has had its legal review. Pricing is SS-46.
+- Landing page and waitlist; test pricing (see business proposal). The landing page and a parent-only waitlist with double opt-in are built (SS-45, [waitlist.md](waitlist.md)): a grown-up's email address and an adult attestation only, nothing about a child; unconfirmed addresses are deleted after 7 days and confirmed ones at most 24 months after confirming (interim). The waitlist is switched off everywhere for now (owner decision, SS-213): the landing page sends visitors to sign in or register instead. Opening it in production needs the legal review of its copy. Pricing is SS-46.
 - COPPA legal review and choice of consent provider. This one is a launch gate: no real child data until the consent flow is reviewed and live.
 
 ### Phase 2: Delight and growth (≈3 months)

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { postAuth } from "./authApi";
+import { GoogleButton } from "./GoogleButton";
 import { Field, FormError, PrimaryButton } from "./fields";
 import { Turnstile } from "./Turnstile";
 import { TextLink } from "@/components/ui/TextLink";
@@ -10,11 +11,19 @@ import { TextLink } from "@/components/ui/TextLink";
 // Parent sign-in (SS-60). An unconfirmed email is refused on the server, and
 // a fresh confirmation link is sent.
 
-export function SignInForm({ siteKey }: { readonly siteKey: string }) {
+interface SignInFormProps {
+  readonly siteKey: string;
+  /** This environment offers "Continue with Google" (SS-213). */
+  readonly google: boolean;
+  /** Why the last Google sign-in failed, already in plain words. */
+  readonly initialError: string | null;
+}
+
+export function SignInForm({ siteKey, google, initialError }: SignInFormProps) {
   const router = useRouter();
   const [token, setToken] = useState<string | null>(null);
   const [resetKey, setResetKey] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -54,6 +63,7 @@ export function SignInForm({ siteKey }: { readonly siteKey: string }) {
         </p>
         <PrimaryButton disabled={busy}>{busy ? "Signing in…" : "Sign in"}</PrimaryButton>
       </div>
+      {google ? <GoogleButton token={token} onError={setError} onTokenSpent={() => setResetKey((k) => k + 1)} /> : null}
     </form>
   );
 }

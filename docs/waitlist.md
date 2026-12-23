@@ -1,6 +1,8 @@
 # The landing page and the parent-only waitlist (SS-45)
 
-The public home page (`/`) is a marketing page for parents: "You're the authors and illustrators. We're the publisher." It is built from design B, "a real publisher for young authors" (SS-188; the boards are in the private "Landing page and waitlist – second draft" artifact linked from SS-189). At the bottom is the waitlist form.
+The public home page (`/`) is a marketing page for parents: "You're the authors and illustrators. We're the publisher." It is built from design B, "a real publisher for young authors" (SS-188; the boards are in the private "Landing page and waitlist – second draft" artifact linked from SS-189). At the bottom is the waitlist form, when it is open.
+
+> **The waitlist is switched off in every environment (owner decision, SS-213).** `WAITLIST_OPEN` is `"false"` everywhere, so the landing page has no waitlist section, its "Get started" and "Sign in" links go to `/sign-in` (from there to `/sign-up`), and the join action refuses. The code, the table, the confirm and leave links already sent, the nightly deletion and the privacy notice's waitlist section all stay. See [Turning the form on](#turning-the-form-on) to bring it back.
 
 **INTERIM, pending attorney review. [ATTORNEY]** All the copy on the page, in the emails and in the notice's waitlist section is a draft. Nothing here is legal advice. See [Open decisions](#open-decisions).
 
@@ -40,7 +42,7 @@ Indefinite retention is not allowed. The schedule is `waitlistRetentionSchedule`
 | Confirmed | Kept until the owner leaves, and **at most 24 months** after confirming (proposed, see open decisions) | `purgeWaitlist` |
 | A confirmation link's 24 hours are up | Its hash is cleared from the row that night | `purgeWaitlist` |
 | "Leave the waitlist" (the link in every waitlist email) | The page asks first, so a mail scanner that opens the link deletes nothing; the button deletes the row at once, confirmed or not | `/waitlist/leave`, `leaveWaitlistAction`, `leaveWaitlist` |
-| Lost the email | Entering the address on the form again sends a fresh link to leave | `joinWaitlist` |
+| Lost the email | Entering the address on the form again sends a fresh link to leave (only while the form is open) | `joinWaitlist` |
 | The parent deletes their whole account (SS-165) | A waitlist entry with a parent's address goes in the same batch (not while the family is on legal hold: the deletion itself waits) | `waitlistDeletionStatement`, `accountDeletion.ts` |
 | At the email provider | A waitlist address with no parent account is deleted from Plunk the night after each email (the existing `email-contacts` rule, SS-180); every waitlist email goes through `trackedSender` | `emailContacts.ts` |
 | Backups | Roll off within 30 days, as for everything else ([backups.md](backups.md)) | |
@@ -71,14 +73,19 @@ Sending the launch email is not built. It needs its own ticket: an operator or j
 
 ## Turning the form on
 
-The form is open only where **all** of these hold; anything else shows "The waitlist isn't open yet" and the server action refuses (`openWaitlist`, `parseWaitlistConfig`):
+The form is open only where **all** of these hold; anywhere else the landing page leaves it out and sends visitors to `/sign-in`, and the server action refuses (`openWaitlist`, `parseWaitlistConfig`):
 
 | Setting | Where | Today |
 |---|---|---|
-| `WAITLIST_OPEN` = `"true"` | `vars` in `apps/web/wrangler.jsonc` | `true` in local, dev and staging; **`false` in production** until the copy has had its legal review |
+| `WAITLIST_OPEN` = `"true"` | `vars` in `apps/web/wrangler.jsonc` | **`false` everywhere** (SS-213). In production it also needs the copy's legal review first |
 | `APP_URL` (https outside local) | `vars` | Set for staging only |
 | `TURNSTILE_SITE_KEY` and the `TURNSTILE_SECRET_KEY` secret | `vars` / `wrangler secret` | Staging has its widget; the widget's hostname list must include the site's hostname |
 | An email sender: `PLUNK_SECRET_KEY` and `EMAIL_FROM` secrets | `wrangler secret`, [email.md](email.md#turning-email-on-owner) | **Not set anywhere**: no Plunk account exists yet |
+
+When you turn it back on, also:
+
+- Put the waitlist wording on `/privacy#waitlist` back in the present tense (it says the list is closed to new sign-ups), with the line about entering the address again to get a fresh leave link.
+- Bring back the E2E test that fills in the form. `apps/web/e2e/waitlist.spec.ts` covers the closed page and the links already sent; the version before SS-213 in git history covers joining.
 
 Locally the emails go to `apps/web/.dev-outbox/`. The jobs Worker needs nothing new: the `waitlist` rule uses the D1 binding it already has. Migration `0035_add_waitlist.sql` runs with the deploy.
 

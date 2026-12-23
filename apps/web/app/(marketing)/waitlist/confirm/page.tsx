@@ -5,7 +5,7 @@ import { eyebrowClass, marketingLinkClass, MarketingShell, stateCardClass } from
 import { buttonClass } from "@/components/ui/Button";
 import { errorName, serverLog } from "@/lib/log";
 import { recordMarketing } from "@/lib/marketing/metrics";
-import { waitlistDatabase } from "@/lib/waitlist/server";
+import { openWaitlist, waitlistDatabase } from "@/lib/waitlist/server";
 
 export const metadata: Metadata = {
   title: "Confirm your email",
@@ -70,6 +70,8 @@ export default async function WaitlistConfirmPage({ searchParams }: { searchPara
   }
 
   const expired = result.status === "expired";
+  // The form is closed (SS-213): there is no new link to offer, only sign-in.
+  const formOpen = (await openWaitlist()) !== null;
   return (
     <MarketingShell>
       <div className={stateCardClass} data-testid={`waitlist-${result.status}`}>
@@ -80,12 +82,13 @@ export default async function WaitlistConfirmPage({ searchParams }: { searchPara
         ) : (
           <p>
             {expired ? "Confirmation links work for 24 hours. " : "A confirmation link works once, for 24 hours, and a newer email replaces an older link. "}
-            You’re not on the waitlist yet. Enter your email address again and we’ll send you a new link.
+            You’re not on the waitlist{" "}
+            {formOpen ? "yet. Enter your email address again and we’ll send you a new link." : "and it’s closed for now. You can sign in or set up your family instead."}
           </p>
         )}
         <div>
-          <Link href="/#waitlist" className={buttonClass("primary")}>
-            Join the waitlist
+          <Link href={formOpen ? "/#waitlist" : "/sign-in"} className={buttonClass("primary")}>
+            {formOpen ? "Join the waitlist" : "Sign in"}
           </Link>
         </div>
       </div>
