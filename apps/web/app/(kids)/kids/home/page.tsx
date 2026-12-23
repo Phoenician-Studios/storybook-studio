@@ -1,9 +1,10 @@
-import { AccessDeniedError, getChildProfile, listFamilyTurns, type ChildProfileView, type TurnOnBook } from "@storybook-studio/db/access";
+import { AccessDeniedError, getChildProfile, listFamilyTurns, listMyChildBooks, type BookView, type ChildProfileView, type TurnOnBook } from "@storybook-studio/db/access";
 import Link from "next/link";
 import { turnSentence } from "@/components/editor/TurnPanel";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ChildAvatar } from "@/components/children/ChildAvatar";
+import { MyBooks } from "@/components/kids/MyBooks";
 import { currentChild } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { switchChildAction } from "@/lib/kids/actions";
@@ -18,18 +19,20 @@ const focus = "focus-visible:outline-4 focus-visible:outline-offset-3 focus-visi
 
 // The signed-in child's home (SS-64). Only a child signed in under this
 // device's parent session gets here; the profile is read through the policy
-// layer as that child (a child reads only their own profile). The family
-// bookshelf replaces this placeholder in a later ticket.
+// layer as that child (a child reads only their own profile), as are
+// the books they work on (SS-217), so a book they leave can be opened again.
 export default async function KidHomePage() {
   const child = await currentChild();
   if (!child) redirect("/kids");
   const { db } = await getBindings();
   let profile: ChildProfileView | null = null;
   let myTurns: TurnOnBook[] = [];
+  let books: BookView[] = [];
   try {
     profile = await getChildProfile({ db, actor: child }, child.childProfileId);
     // "Your turn" (SS-89): only here, inside the app; never an alert to a child.
     myTurns = (await listFamilyTurns({ db, actor: child }, child.familyId)).filter((t) => t.isMine);
+    books = await listMyChildBooks({ db, actor: child });
   } catch (error) {
     if (!(error instanceof AccessDeniedError)) throw error;
   }
@@ -81,6 +84,7 @@ export default async function KidHomePage() {
           Start a story
         </button>
       </form>
+      <MyBooks books={books} />
       <DoneButton />
     </main>
   );

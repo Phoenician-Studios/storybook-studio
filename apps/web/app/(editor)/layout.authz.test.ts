@@ -4,11 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // page checks the session and the policy layer. It reads the god view (SS-190),
 // so a staff member viewing these screens sees the banner with Exit, and
 // whether a parent is signed in (SS-216), who alone gets the bar back to the
-// bookshelf: a child in kid mode has no parent actor. Synthetic data only.
+// bookshelf. A signed-in child gets the way to their own home (SS-217) instead. Synthetic data only.
 
 const currentStaffView = vi.fn();
 const currentParent = vi.fn();
-vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
+const currentChild = vi.fn();
+vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent(), currentChild: () => currentChild() }));
 vi.mock("@/lib/staffView/session", () => ({ currentStaffView: () => currentStaffView() }));
 vi.mock("@/components/staffView/StaffViewBanner", () => ({ MaybeStaffViewBanner: () => null }));
 vi.mock("@fontsource/fredoka/500.css", () => ({}));
@@ -18,12 +19,16 @@ vi.mock("@fontsource/atkinson-hyperlegible/700.css", () => ({}));
 
 const { default: Layout } = await import("./layout");
 const { EditorBackBar } = await import("@/components/parent/EditorBackBar");
+const { KidBackBar } = await import("@/components/kids/KidBackBar");
+const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } as const;
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
 
 beforeEach(() => {
   currentStaffView.mockReset();
   currentParent.mockReset();
   currentParent.mockResolvedValue(null);
+  currentChild.mockReset();
+  currentChild.mockResolvedValue(null);
 });
 
 const bannerOf = (element: { props: { children: unknown[] } }) => (element.props.children[0] as { props: { view: unknown } }).props.view;
@@ -51,7 +56,18 @@ describe("(editor) layout", () => {
     expect((element.props.children[1] as { type: unknown }).type).toBe(EditorBackBar);
   });
 
-  it("denied: a child in kid mode, or anyone signed out, gets no link to the family area", async () => {
+  it("allowed: a signed-in child gets the way to their own home, never the family area (SS-217)", async () => {
+    currentStaffView.mockResolvedValue(null);
+    currentChild.mockResolvedValue(childA);
+    currentParent.mockResolvedValue(parentA);
+    const element = await Layout({ children: "screen" });
+    expect((element.props.children[1] as { type: unknown }).type).toBe(KidBackBar);
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    expect(renderToStaticMarkup(createElement(KidBackBar)).match(/href="[^"]*"/g)).toEqual(['href="/kids/home"']);
+  });
+
+  it("denied: kid mode with no child signed in, or anyone signed out, gets no bar", async () => {
     currentStaffView.mockResolvedValue(null);
     const element = await Layout({ children: "screen" });
     expect(element.props.children[1]).toBeNull();

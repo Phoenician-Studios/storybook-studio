@@ -12,6 +12,7 @@ import {
   listChildProfiles,
   listConsentHistory,
   listFamilyBooks,
+  listMyChildBooks,
   recordParentalConsent,
   revokeParentalConsent,
   setSeparateConsent,
@@ -317,6 +318,7 @@ describe("revokeParentalConsent", () => {
 
   it("halts child-data processing: children are locked out and no new child data is written", async () => {
     await expectDenied(() => listFamilyBooks(as(childR), famR), "consent_required");
+    await expectDenied(() => listMyChildBooks(as(childR)), "consent_required");
     await expectDenied(() => getBook(as(childR), bookR), "consent_required");
     await expectDenied(() => createBook(as(parentR), famR, { title: "Synthetic", mode: "kid" }), "consent_required");
     await expectDenied(

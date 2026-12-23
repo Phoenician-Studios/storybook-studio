@@ -1,5 +1,5 @@
 import { decide, type PersonRef } from "@storybook-studio/policy";
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { book, bookModes, contributor } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
@@ -41,6 +41,24 @@ export async function listFamilyBooks(ctx: AccessContext, familyId: string): Pro
   const family = await loadFamilyScope(ctx.db, familyId);
   await authorize(ctx, "book.list", { type: "family", family }, { type: "family", id: familyId });
   return ctx.db.select(viewColumns).from(book).where(eq(book.familyId, familyId)).orderBy(desc(book.lastEditedAt));
+}
+
+/**
+ * The signed-in child's own books for their home (SS-217): the ones in their
+ * family they have a role on, newest first. A sibling's book and a grown-up's
+ * own draft stay off it. Empty for anyone who isn't a child.
+ */
+export async function listMyChildBooks(ctx: AccessContext): Promise<BookView[]> {
+  const { actor } = ctx;
+  if (actor.kind !== "child") return [];
+  const family = await loadFamilyScope(ctx.db, actor.familyId);
+  await authorize(ctx, "book.list", { type: "family", family }, { type: "family", id: actor.familyId });
+  const mine = ctx.db.select({ id: contributor.bookId }).from(contributor).where(eq(contributor.childProfileId, actor.childProfileId));
+  return ctx.db
+    .select(viewColumns)
+    .from(book)
+    .where(and(eq(book.familyId, actor.familyId), inArray(book.id, mine)))
+    .orderBy(desc(book.lastEditedAt));
 }
 
 /**

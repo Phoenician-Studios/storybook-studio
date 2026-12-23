@@ -99,7 +99,7 @@ The Preview board shows the flipbook inside the approval screen with a "Play Mia
 - The viewer page: the title, the flipbook, the "Hear page N" buttons under it with the "Computer voice" label and their loading, playing ("Stop") and unavailable states.
 - One page at a time on a phone.
 - The "not ready to read yet" state.
-- The entry points: **Read the book** under the flipbook preview and **Read it** on the family page, for approved and printed books. The kid home has no bookshelf yet (the Dashboard board's bookshelf is a later ticket), so a child reaches the viewer from the preview.
+- The entry points: **Read the book** under the flipbook preview and **Read it** on the family page, for approved and printed books. The kid home's "My books" opens a finished book here too (SS-217).
 
 ## Not covered yet
 

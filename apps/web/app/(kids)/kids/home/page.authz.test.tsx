@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const currentChild = vi.fn();
 const getChildProfile = vi.fn();
 const listFamilyTurns = vi.fn();
+const listMyChildBooks = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
@@ -16,6 +17,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   getChildProfile: (...args: unknown[]) => getChildProfile(...args),
   listFamilyTurns: (...args: unknown[]) => listFamilyTurns(...args),
+  listMyChildBooks: (...args: unknown[]) => listMyChildBooks(...args),
 }));
 
 class Redirected extends Error {
@@ -39,6 +41,8 @@ beforeEach(() => {
   getChildProfile.mockReset();
   listFamilyTurns.mockReset();
   listFamilyTurns.mockResolvedValue([]);
+  listMyChildBooks.mockReset();
+  listMyChildBooks.mockResolvedValue([]);
 });
 
 describe("/kids/home", () => {
@@ -65,6 +69,22 @@ describe("/kids/home", () => {
     expect(html).toContain("Draw the picture on page 6");
     expect(html).toContain('href="/books/book-a/pages/6"');
     expect(html).not.toContain("Someone Else");
+  });
+
+  it("allowed: lists the child's own books, read as that child, each opening where it should (SS-217)", async () => {
+    currentChild.mockResolvedValue(childA);
+    getChildProfile.mockResolvedValue({ id: "child-a", familyId: "fam-a", nickname: "Kid Aye", ageBand: "5-8", avatar: "avatar-fox", aiLevel: "off" });
+    const book = { familyId: "fam-a", title: "Synthetic", mode: "kid", lastEditedAt: new Date(0), originalArtSpread: false };
+    listMyChildBooks.mockResolvedValue([
+      { ...book, id: "draft", title: "", status: "draft" },
+      { ...book, id: "review", status: "review" },
+      { ...book, id: "done", status: "approved" },
+      { ...book, id: "grown-up", mode: "parent", status: "draft" },
+    ]);
+    const html = renderToStaticMarkup(await Page());
+    expect(listMyChildBooks).toHaveBeenCalledWith({ db, actor: childA });
+    for (const href of ["/books/draft/plan", "/books/review/flipbook", "/books/done/read", "/books/grown-up/flipbook"]) expect(html).toContain(`href="${href}"`);
+    expect(html).toContain("My story");
   });
 
   it("denied: no signed-in child goes back to kid sign-in", async () => {
