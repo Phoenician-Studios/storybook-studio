@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { BrandLogo } from "@/components/brand/BrandLogo";
 import { textLinkClass } from "@/components/ui/TextLink";
 
 // The frame of a marketing page (SS-45, design B): the wordmark, an ink
@@ -18,9 +19,9 @@ export function Wordmark() {
   return (
     <Link
       href="/"
-      className="inline-flex min-h-control items-center rounded-sm font-display text-[21px] text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus md:text-2xl"
+      className="inline-flex min-h-control items-center rounded-sm focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus"
     >
-      Storybook Studio
+      <BrandLogo />
     </Link>
   );
 }
@@ -29,7 +30,7 @@ export function MarketingFooter() {
   return (
     <footer className={wrapClass}>
       <div className="flex flex-col items-start gap-x-8 gap-y-3 border-t border-ink pt-8 pb-10 text-sm text-ink-muted md:flex-row md:flex-wrap md:items-center md:justify-between">
-        <span className="font-display text-xl text-ink">Storybook Studio</span>
+        <BrandLogo size="sm" />
         <span>Written and illustrated by children. Approved by parents. Printed and shipped by us.</span>
         <a href="/privacy" className={`inline-flex min-h-control items-center ${marketingLinkClass}`}>
           Privacy notice
