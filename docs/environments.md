@@ -29,7 +29,7 @@ The top level of `wrangler.jsonc` is **local only** (`npm run preview`, `wrangle
 
 Staging is for the team only (SS-162). A Cloudflare Access application covers its hostname and lets in **only members of the Storybook Studio team Access group, managed in the Zero Trust dashboard** (Zero Trust → Access → Access groups). Everyone else is stopped at the Access login before any request reaches the Worker. Sessions last about 24 hours.
 
-**Only synthetic data on staging.** Staging has real sign-up and child-profile screens, but it is a test environment. Never enter a real child's name, photo, voice, drawing or details, or a real family's address. Use made-up names (for example "Test Parent", "Pip") and an email address you own.
+**Only synthetic data on staging.** Staging has real sign-up and child-profile screens, but it is a test environment. Never enter a real child's name, photo, voice, drawing or details, or a real family's address. Use made-up names (for example "Test Parent", "Pip") and an email address you own. Parent verification there is a test checkbox that proves nothing (SS-215, [consent.md](consent.md#the-verification-method-is-pluggable)), so nothing else stops a real child's details from being entered.
 
 ### How a team member signs in
 

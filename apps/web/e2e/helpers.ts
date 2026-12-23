@@ -86,7 +86,7 @@ export async function giveConsent(page: Page) {
     await unlockGate(page);
     await page.waitForURL("**/consent");
   }
-  await page.getByLabel("Mark me as verified for local testing").check();
+  await page.getByLabel("Mark me as verified for testing").check();
   await page.getByLabel(/I have read the notice above/).check();
   await page.getByRole("button", { name: "Give consent" }).click();
   await page.waitForURL("**/family?consent=recorded");

@@ -33,7 +33,7 @@ vi.mock("next/navigation", () => ({
 
 const { AccessDeniedError, ConsentVerificationError } = await import("@storybook-studio/db/access");
 const { directNotice } = await import("./notice");
-const { localTestVerifier } = await import("./verifiers");
+const { localTestVerifier, vpcVerifierFor } = await import("./verifiers");
 const { grantParentalConsent, revokeParentalConsentAction, setSeparateConsentAction } = await import("./actions");
 
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
@@ -95,11 +95,20 @@ describe("grantParentalConsent", () => {
 
   it("fails closed where no verification method is configured", async () => {
     currentParent.mockResolvedValue(parentA);
-    for (const appEnv of ["dev", "staging", "production"]) {
+    for (const appEnv of ["dev", "production", "", "Staging", "unknown"]) {
       getBindings.mockResolvedValue({ db, appEnv });
       await expect(grantParentalConsent(form(validGrant))).rejects.toEqual(new Redirected("/consent?error=unavailable"));
     }
     expect(recordParentalConsent).not.toHaveBeenCalled();
+  });
+
+  it("allowed: the test stand-in works on staging, and still needs its own checkbox (SS-215)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getBindings.mockResolvedValue({ db, appEnv: "staging" });
+    await expect(grantParentalConsent(form(validGrant))).rejects.toBeInstanceOf(Redirected);
+    expect(recordParentalConsent).toHaveBeenCalledTimes(1);
+    expect(vpcVerifierFor("staging")).toBe(localTestVerifier);
+    expect(vpcVerifierFor("staging")?.method).toBe("local_test");
   });
 
   it("reports a failed verification without detail", async () => {

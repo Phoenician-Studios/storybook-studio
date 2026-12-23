@@ -98,13 +98,22 @@ describe("/consent", () => {
     expect(names.sort()).toEqual(["confirmParent", "noticeVersion", "vpc_local_test"]);
   });
 
-  it("fails closed where no verification method is configured: notice, but no form", async () => {
+  it.each(["dev", "production"])("fails closed on %s, where no verification method is configured: notice, but no form", async (appEnv) => {
     currentParent.mockResolvedValue(parentA);
-    getBindings.mockResolvedValue({ db, appEnv: "production" });
+    getBindings.mockResolvedValue({ db, appEnv });
     const html = renderToStaticMarkup(await Page(params()));
     expect(html).toContain(directNotice.title);
     expect(html).not.toContain("<form");
     expect(html).toContain("isn’t available yet");
+  });
+
+  it("staging offers the test check, labelled as one, for made-up children only (SS-215)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getBindings.mockResolvedValue({ db, appEnv: "staging" });
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html).toContain('name="vpc_local_test"');
+    expect(html).toContain("it proves nothing and is recorded as a test");
+    expect(html).toContain("made-up");
   });
 
   it("shows the recorded consent instead of the form once the family has consented to this notice", async () => {

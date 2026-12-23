@@ -62,7 +62,7 @@ describe("/settings/consent", () => {
     const html = renderToStaticMarkup(await Page(params()));
     expect(getConsentStatus).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
     expect(listConsentHistory).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
-    expect(html).toContain("Local test check");
+    expect(html).toContain("Test check (not a real verification)");
     expect(html).toContain("direct-notice-test");
     expect(html).toContain('name="confirmRevoke"');
   });
@@ -109,7 +109,7 @@ describe("/settings/consent", () => {
     const { separateConsentToggles } = await import("@storybook-studio/policy");
     expect(html.match(/disabled=""/g)?.length).toBe(separateConsentToggles.length);
     // The record itself stays readable.
-    expect(html).toContain("Local test check");
+    expect(html).toContain("Test check (not a real verification)");
   });
 
   it("after a withdrawal, shows when the children's data will be deleted (SS-66)", async () => {
