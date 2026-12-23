@@ -4,6 +4,7 @@ import {
   getKidModeState,
   getParentActor,
   listKidModeProfiles,
+  parseGoogleSignIn,
   parseParentAuthConfig,
   type Database,
   type KidModeProfile,
@@ -71,6 +72,11 @@ export async function currentParent(): Promise<ParentActor | null> {
 /** The Turnstile site key (public) for the sign-up and sign-in widgets, or undefined if unset. */
 export async function turnstileSiteKey(): Promise<string | undefined> {
   return (await getBindings()).turnstileSiteKey;
+}
+
+/** Whether this environment offers "Continue with Google" (SS-213): only with a Google client configured. */
+export async function googleSignInEnabled(): Promise<boolean> {
+  return parseGoogleSignIn((await getBindings()).authSettings) !== undefined;
 }
 
 /**

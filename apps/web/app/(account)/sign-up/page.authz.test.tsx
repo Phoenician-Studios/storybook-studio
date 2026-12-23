@@ -8,7 +8,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const currentParent = vi.fn();
 const turnstileSiteKey = vi.fn();
-vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent(), turnstileSiteKey: () => turnstileSiteKey() }));
+const googleSignInEnabled = vi.fn();
+vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent(), googleSignInEnabled: () => googleSignInEnabled(), turnstileSiteKey: () => turnstileSiteKey() }));
 vi.mock("next/script", () => ({ default: () => null }));
 
 class Redirected extends Error {
@@ -27,6 +28,8 @@ const { default: Page } = await import("./page");
 
 beforeEach(() => {
   currentParent.mockReset();
+  googleSignInEnabled.mockReset();
+  googleSignInEnabled.mockResolvedValue(false);
   turnstileSiteKey.mockReset();
   turnstileSiteKey.mockResolvedValue("synthetic-site-key");
 });
@@ -58,6 +61,13 @@ describe("/sign-up", () => {
     const html = renderToStaticMarkup(await Page());
     expect(html).not.toContain("<form");
     expect(html).toContain("aren’t available");
+  });
+
+  it("offers Google only where it is configured (SS-213)", async () => {
+    currentParent.mockResolvedValue(null);
+    expect(renderToStaticMarkup(await Page())).not.toContain("Google");
+    googleSignInEnabled.mockResolvedValue(true);
+    expect(renderToStaticMarkup(await Page())).toContain("Continue with Google");
   });
 
   it("asks nothing about a child", async () => {

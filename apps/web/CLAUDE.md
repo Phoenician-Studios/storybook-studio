@@ -6,9 +6,9 @@ The Next.js app (App Router, TypeScript, Tailwind). It runs on **Cloudflare Work
 
 | Path | What |
 |---|---|
-| `app/(marketing)/` | Public pages. Home is `/`: the landing page with the parent-only waitlist form (SS-45), the only marketing page that loads Turnstile. `/waitlist/confirm` and `/waitlist/leave` are where the waitlist emails' links go (not indexed). See [docs/waitlist.md](../../docs/waitlist.md) |
+| `app/(marketing)/` | Public pages. Home is `/`: the landing page, whose links go to `/sign-in`; with `WAITLIST_OPEN` on (off everywhere since SS-213) it has the parent-only waitlist form (SS-45), the only marketing page that loads Turnstile. `/waitlist/confirm` and `/waitlist/leave` are where the waitlist emails' links go (not indexed). See [docs/waitlist.md](../../docs/waitlist.md) |
 | `components/marketing/`, `lib/waitlist/`, `lib/security/turnstile.ts` | The landing page's pieces (SS-45): `MarketingShell`, `SampleShelf` (synthetic drawings in `public/marketing/`), `WaitlistForm` (email and the adult box only; the same "check your email" for every address); `openWaitlist()` (fails closed unless `WAITLIST_OPEN` is "true" and Turnstile, `APP_URL` and an email sender are set), the public server actions (`joinWaitlistAction`, `leaveWaitlistAction`) and the server-side Turnstile check for forms outside Better Auth |
-| `app/(account)/` | Parent sign-up (`/sign-up`) and sign-in (`/sign-in`), SS-60. With staff sign-in (`/admin/sign-in`, SS-171) and the landing page's waitlist form (`/`, SS-45), the only pages that load the Turnstile widget. Not indexed |
+| `app/(account)/` | Parent sign-up (`/sign-up`) and sign-in (`/sign-in`), SS-60, with "Continue with Google" where `googleSignInEnabled()` (SS-213; a redirect only, never a Google script). With staff sign-in (`/admin/sign-in`, SS-171) and the landing page's waitlist form (`/`, SS-45), the only pages that load the Turnstile widget. Not indexed |
 | `app/(parent)/` | Parent (account owner) area, for example `/family`. Its layout lets in only a signed-in parent with a verified email. Not indexed |
 | `app/(editor)/` | Book editor, kid and parent modes, for example `/editor`. Child-facing. Not indexed |
 | `app/(kids)/` | Kid sign-in (`/kids`) and the signed-in child's home (`/kids/home`), SS-64. Child-facing; only under a parent session in kid mode. Not indexed |

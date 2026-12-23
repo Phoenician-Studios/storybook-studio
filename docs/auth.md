@@ -1,6 +1,6 @@
 # Parent sign-up and sign-in (SS-60)
 
-Parents (account owners) sign up and sign in with email and password. It runs on **Better Auth on D1** (product plan §7), with **Turnstile** on sign-up and sign-in. Children never get an account here: they sign in by picture password or PIN under a parent's session in kid mode (SS-64, [child-profiles.md](child-profiles.md#signing-in-ss-64)). The next set-up step, the direct notice and verifiable parental consent, is in [consent.md](consent.md). Staff sign in separately, with their own accounts, cookie and secret: see [staff-auth.md](staff-auth.md) (SS-171).
+Parents (account owners) sign up and sign in with email and password, or with Google where it is configured (SS-213, [below](#google-sign-in-ss-213)). It runs on **Better Auth on D1** (product plan §7), with **Turnstile** on sign-up and sign-in. Children never get an account here: they sign in by picture password or PIN under a parent's session in kid mode (SS-64, [child-profiles.md](child-profiles.md#signing-in-ss-64)). The next set-up step, the direct notice and verifiable parental consent, is in [consent.md](consent.md). Staff sign in separately, with their own accounts, cookie and secret: see [staff-auth.md](staff-auth.md) (SS-171).
 
 ## What happens
 
@@ -14,6 +14,33 @@ Parents (account owners) sign up and sign in with email and password. It runs on
 | Every request | `currentParent()` (`apps/web/lib/auth.ts`) turns the session cookie into a policy actor. It returns null unless the session is valid **and** the email is verified. The family ID comes from the database, never from the request. |
 | Parent area (`/family`, ...) | The `(parent)` layout sends anyone without a verified session to `/sign-in`. Pages still check the policy layer for every family resource. |
 
+## Google sign-in (SS-213)
+
+"Continue with Google" on `/sign-in` and `/sign-up`, for **parents only**. It is optional: it appears only where both Google secrets are set, and without them `/api/auth/sign-in/social` answers 404 and email sign-in works as before.
+
+| Step | What happens |
+|---|---|
+| The button | Checks the Turnstile token on the server, then sends the browser to `accounts.google.com` as a full page load. No Google script, frame, font or image is on our pages, so the Content Security Policy is unchanged. Google always asks which account to use (`prompt: select_account`) |
+| New parent | Creates the empty family and the parent (name, email) and goes to `/family`. Google must say the email is verified; if it doesn't, there is no session and we send our own verification link |
+| Returning parent, no grown-up PIN yet | Signed in, on to the family |
+| Returning parent with a grown-up PIN | **The session starts in kid mode**, on `/kids/grown-up`: the PIN opens the parent area |
+| Email that already has a password account | Refused, with "Sign in with your password instead". Accounts are never linked by email |
+| Cancelled or failed | Back to `/sign-in` with a plain message; Google's error code is never shown |
+
+**Why a Google session starts in kid mode.** On a shared tablet the parent's Google account usually stays signed in. Without this, a child could sign out of kid mode and tap "Continue with Google" to be back as the parent, with no password. The row is written with the session itself (`databaseHooks.session.create.after` in `parentAuth.ts`), not by the page the parent lands on, so skipping that page doesn't skip the PIN.
+
+**Why a Google parent also chooses a password.** Replacing a forgotten PIN and deleting the account both need the account password. A Google parent has none, so they choose one with their first PIN (`setGrownUpPin`, `needsPassword`). That is possible only while no PIN is set. Afterwards everything works as for any other parent, and they can sign in either way.
+
+**What we keep.** Google's ID for the account (`auth_account.account_id`), the name and the email. Not the profile picture, the access, refresh or ID tokens, or the scopes: we never call Google again. Only the redirect flow is allowed, never an ID token posted by the browser. Nothing about a child is sent to Google; it does learn that the parent signed in here. The wording on `/privacy#google` is interim. **[ATTORNEY]**
+
+**Turning it on (owner), per environment.** Use a separate Google OAuth client for each.
+
+1. In Google Cloud (APIs & Services), set up the OAuth consent screen: external, scopes `openid`, `email` and `profile` only.
+2. Create an OAuth client ID of type "Web application" with one authorized redirect URI: `<APP_URL>/api/auth/callback/google`. No JavaScript origins are needed.
+3. From `apps/web`: `wrangler secret put GOOGLE_CLIENT_ID --env <env>` and `wrangler secret put GOOGLE_CLIENT_SECRET --env <env>`. With only one set, Google sign-in stays off and an error is logged.
+
+It also needs everything email sign-in needs (see [Settings](#settings)): while `/api/auth/*` answers 503, so does this.
+
 ## Grown-up PIN (SS-65)
 
 A separate 4-digit PIN for the **parent approval gate** (product plan §3.5, §7), so the account password never has to be typed on a shared tablet. Code: `packages/db/src/access/grownUpPin.ts`; screens: `/settings/grown-up-pin`, the reusable `GrownUpPinGate` (`apps/web/components/grownUp/`) and `/kids/grown-up`.
@@ -21,12 +48,12 @@ A separate 4-digit PIN for the **parent approval gate** (product plan §3.5, §7
 | What | How |
 |---|---|
 | Set-up | Step 2 of family set-up, before consent: `/family` asks for it until it is set. Parents who signed up before SS-65 see the same prompt, and every gated screen sends them to set one first |
-| Setting or changing it | Needs the **account password** (checked by Better Auth's server-only `verifyPassword`), never the old PIN, so a forgotten PIN is always replaced this way |
+| Setting or changing it | Needs the **account password** (checked by Better Auth's server-only `verifyPassword`), never the old PIN, so a forgotten PIN is always replaced this way. A parent who signed up with Google chooses that password with their first PIN (SS-213) |
 | Rules | Exactly 4 digits; not one digit repeated or a run (1111, 1234, 9876); **different from every child PIN in the family**, and a new child PIN must differ from it. Adding a child needs the gate open, so that check can't be used to guess the grown-up PIN |
 | Storage | PBKDF2-SHA256 hash in `parent_user.grown_up_pin_hash` (as child PINs). The PIN and password are never stored, returned or logged |
 | The gate | A right PIN opens the gate on **this session only**, for 10 minutes (`grown_up_unlock`, `grownUpUnlockTtlMs`). While it is open, `getParentActor` sets `grownUpPinVerified`. It closes when it expires, on "Lock now", when kid mode starts, when the session ends, and on the parent's other sessions when the PIN is changed |
 | What it gates | In the policy (`packages/policy`, `pin: true`): changing consent (giving or withdrawing VPC, any toggle on or off), adding a child and changing a child's AI level, approving print, sharing, publishing, inviting a co-author, ordering and deleting the family. Later tickets reuse `GrownUpPinGate` and the policy flag |
-| Kid mode | "I'm a grown-up" asks for the PIN (`exitKidMode`), ends kid mode and opens the gate. Signing out still works and needs the password to come back |
+| Kid mode | "I'm a grown-up" asks for the PIN (`exitKidMode`), ends kid mode and opens the gate. Signing out still works and needs the password to come back, or Google and then the PIN (SS-213) |
 | Rate limit and lockout | At most **5 wrong PINs per parent in 15 minutes** (across devices), and separately 5 wrong passwords when setting it. Each attempt is recorded before it is checked. Over the limit nothing is checked and the parent is locked out until the window passes; one `grown_up_pin.locked_out` audit row is written. Setting a new PIN with the password ends a PIN lockout |
 | Audit | `grown_up_pin.set`, `grown_up_pin.changed`, `grown_up_gate.unlocked`, `kid_mode.ended`, `grown_up_pin.locked_out`, `child_profile.ai_level_changed`: IDs only |
 
@@ -39,14 +66,14 @@ Why withdrawal also needs the PIN: COPPA lets a parent withdraw consent at any t
 - Sessions last 7 days. While a parent uses the parent area, `SessionKeepAlive` calls `GET /api/auth/get-session` on load and every 6 hours; once a session is more than a day old, that call extends it and sends the refreshed cookie. `currentParent()` never extends a session, because Server Components can't set cookies. Sign-out deletes the session row.
 - The origin check and CSRF check are on everywhere; only `APP_URL` is a trusted origin.
 - No IP address or user agent is stored with a session (data minimization).
-- Rate limits per client: sign-up 5 a minute, sign-in 10 a minute, resending verification 3 a minute. The limiter keeps counts in each Worker instance's memory, so it is a first line only; Turnstile is the main bot protection.
+- Rate limits per client: sign-up 5 a minute, sign-in 10 a minute, starting a Google sign-in 10 a minute, resending verification 3 a minute. The limiter keeps counts in each Worker instance's memory, so it is a first line only; Turnstile is the main bot protection.
 
 ## Data and retention
 
 | Table | Holds | Deleted |
 |---|---|---|
 | `parent_user` | Name, email, verified flag, role. `image` is always empty | With the family |
-| `auth_account` | The password hash (Better Auth's scrypt) | With the parent |
+| `auth_account` | The password hash (Better Auth's scrypt). For Google (SS-213), Google's ID for the account; its token and scope columns stay empty | With the parent |
 | `auth_session` | Session token and expiry | On sign-out, and with the parent |
 | `auth_verification` | One-time verification tokens | When used, and with the parent |
 | `child_session` | Kid mode on one session: which child is signed in (IDs and times only, SS-64) | With the session (sign-out, or leaving kid mode with the grown-up PIN), the family; a deleted child sets it back to the picker |
@@ -66,8 +93,9 @@ Open: a retention job to delete expired sessions, expired verification rows and 
 | `BETTER_AUTH_SECRET` | secret | `wrangler secret put BETTER_AUTH_SECRET --env <env>`; at least 32 characters, different per environment |
 | `TURNSTILE_SECRET_KEY` | secret | `wrangler secret put TURNSTILE_SECRET_KEY --env <env>`. Locally, Cloudflare's published test secret |
 | `PLUNK_SECRET_KEY`, `EMAIL_FROM` | secrets | `wrangler secret put <NAME> --env <env>`. The email sender (Plunk, SS-170, `apps/web/lib/email.ts`). Not used locally: local email goes to `.dev-outbox/`. See [email.md](email.md) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | secrets, optional | `wrangler secret put <NAME> --env <env>`. Google sign-in (SS-213). **Not set anywhere yet**. Locally in `.dev.vars` |
 
-If any of these is missing, `/api/auth/*` answers **503** and the sign-up and sign-in pages say sign-in isn't available. Nothing runs half-configured.
+If any of these except the Google pair is missing, `/api/auth/*` answers **503** and the sign-up and sign-in pages say sign-in isn't available. Nothing runs half-configured.
 
 ## Local development
 
@@ -110,8 +138,9 @@ Both are closed (no `workers.dev`, routes or custom domains). The production dom
 | `packages/db/src/access/auth/` | Better Auth configuration, Turnstile, email verification, `getParentActor` |
 | `packages/db/src/schema/auth.ts` | `auth_session`, `auth_account`, `auth_verification` |
 | `packages/db/test/access/auth.authz.test.ts` | End-to-end tests on a local D1: verification, Turnstile, cookies, cross-family isolation |
+| `packages/db/test/access/googleSignIn.authz.test.ts` | Google sign-in on a local D1, with a stand-in for Google's token endpoint |
 | `apps/web/app/api/auth/[...all]/route.ts` | The auth endpoints |
 | `apps/web/app/(account)/` | Sign-up and sign-in pages |
 | `apps/web/lib/auth.ts`, `apps/web/lib/email.ts` | `currentParent()`, `getParentAuth()`, the email transport |
 
-Better Auth runs before there is an actor, so it is the one place that writes to D1 without `can()`. It is limited to `parent_user`, the `auth_*` tables and the new family row.
+Better Auth runs before there is an actor, so it is the one place that writes to D1 without `can()`. It is limited to `parent_user`, the `auth_*` tables, the new family row and, for a Google sign-in, the `child_session` row that starts it in kid mode.

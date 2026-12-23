@@ -17,6 +17,12 @@ describe("/privacy", () => {
     }
   });
 
+  it("says what Google sign-in tells us and what we never tell Google, and that the waitlist is closed (SS-213)", () => {
+    expect(html).toContain("your name, your email address and an ID for your Google account");
+    expect(html).toContain("We never send Google anything about your child.");
+    expect(html).toContain("closed to new sign-ups for now");
+  });
+
   it("has a waitlist section with its own schedule: a grown-up's email only, double opt-in, how to leave (SS-45)", () => {
     expect(html).toContain('id="waitlist"');
     for (const row of waitlistRetentionSchedule) {

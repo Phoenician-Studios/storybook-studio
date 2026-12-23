@@ -22,6 +22,13 @@ BETTER_AUTH_SECRET=replace-with-openssl-rand-base64-32
 # the real widget's secret.
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 
+# "Continue with Google" for parents (SS-213). See docs/auth.md. Optional: with
+# either one missing there is no Google button and email sign-in still works.
+# Use a separate Google OAuth client per environment. Deployed environments:
+# `wrangler secret put <NAME> --env <env>`.
+# GOOGLE_CLIENT_ID=replace-with-google-oauth-client-id
+# GOOGLE_CLIENT_SECRET=replace-with-google-oauth-client-secret
+
 # Staff sign-in (SS-171). See docs/staff-auth.md.
 # Signs staff session cookies, encrypts TOTP secrets and keys the recovery-code
 # hashes: at least 32 characters, and never the same as BETTER_AUTH_SECRET.

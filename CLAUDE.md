@@ -78,7 +78,7 @@ Internal identifiers (Atlassian site, Jira and Confluence page IDs, the Claude C
 | Live editing | Durable Objects, one per book, holding a Yjs document |
 | Background jobs | Queues (with dead-letter queues) and Cron Triggers |
 | Print PDFs | Browser Rendering, 300 DPI with 0.125 in bleed, preflight with pdf-lib |
-| Auth | Better Auth on D1 for parents; child PIN/picture login under the parent session |
+| Auth | Better Auth on D1 for parents (email and password, or Google, SS-213); child PIN/picture login under the parent session |
 | Payments | Stripe Checkout, Stripe Tax, Stripe Billing; webhooks into a Worker |
 | Bot protection | Turnstile on sign-up, login and checkout |
 | AI | Through AI Gateway (Claude for Story Coach, an image model for Magic Polish, TTS) |

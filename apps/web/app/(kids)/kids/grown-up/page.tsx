@@ -25,12 +25,13 @@ const errors: Record<string, string> = {
 // stopgap): the grown-up enters their PIN to leave kid mode and get back to
 // their settings. The server checks the PIN against the parent of the
 // session this device holds, with the rate limit and lockout. Signing out
-// always works too, and then needs the account password.
-export default async function KidsGrownUpPage({ searchParams }: { readonly searchParams: Promise<{ error?: string }> }) {
+// always works too, and then needs the account password. A parent who signs
+// in with Google and has a PIN lands here to enter it (SS-213).
+export default async function KidsGrownUpPage({ searchParams }: { readonly searchParams: Promise<{ error?: string; from?: string }> }) {
   const session = await currentKidMode();
   if (session.state === "signed_out") redirect("/kids");
   if (session.state === "parent") redirect("/family");
-  const { error } = await searchParams;
+  const { error, from } = await searchParams;
   const message = error ? (errors[error] ?? errors.failed) : null;
 
   // Parent-facing, so the grown-up look inside the kid layout (SS-187). Back
@@ -38,7 +39,9 @@ export default async function KidsGrownUpPage({ searchParams }: { readonly searc
   return (
     <GrownUpScreen>
       <h1 className="text-[32px] font-semibold">Grown-ups only</h1>
-      <p className="leading-relaxed">Enter your grown-up PIN to leave kid mode on this device.</p>
+      <p className="leading-relaxed">
+        {from === "google" ? "Enter your grown-up PIN to finish signing in." : "Enter your grown-up PIN to leave kid mode on this device."}
+      </p>
       <form action={exitKidModeAction} className="flex flex-col gap-4">
         <PinInput id="exit-pin" label="Grown-up PIN" />
         <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { AccountShell, Unavailable } from "@/components/account/AccountShell";
 import { SetupSteps } from "@/components/account/SetupSteps";
 import { SignUpForm } from "@/components/account/SignUpForm";
-import { currentParent, turnstileSiteKey } from "@/lib/auth";
+import { currentParent, googleSignInEnabled, turnstileSiteKey } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Set up your family" };
 
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 // signed in goes to their family; nobody else's family is ever shown here.
 export default async function SignUpPage() {
   if (await currentParent()) redirect("/family");
-  const siteKey = await turnstileSiteKey();
+  const [siteKey, google] = await Promise.all([turnstileSiteKey(), googleSignInEnabled()]);
   return (
     <AccountShell>
       <SetupSteps current={1} />
@@ -23,7 +23,7 @@ export default async function SignUpPage() {
           <h1 className="text-[34px] font-semibold">Set up your family</h1>
           <p className="text-[17px] text-ink-muted">Start with your own account. Your child’s space comes later, after your consent.</p>
         </div>
-        {siteKey ? <SignUpForm siteKey={siteKey} /> : <Unavailable />}
+        {siteKey ? <SignUpForm siteKey={siteKey} google={google} /> : <Unavailable />}
       </div>
     </AccountShell>
   );

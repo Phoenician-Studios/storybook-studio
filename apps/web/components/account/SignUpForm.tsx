@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { postAuth } from "./authApi";
+import { GoogleButton } from "./GoogleButton";
 import { Field, FormError, PrimaryButton } from "./fields";
 import { Turnstile } from "./Turnstile";
 import { Card } from "@/components/ui/Card";
@@ -11,7 +12,7 @@ import { TextLink } from "@/components/ui/TextLink";
 // password: no child fields here (acceptance criterion). The account is
 // unusable until the email is confirmed from the link we send.
 
-export function SignUpForm({ siteKey }: { readonly siteKey: string }) {
+export function SignUpForm({ siteKey, google }: { readonly siteKey: string; readonly google: boolean }) {
   const [token, setToken] = useState<string | null>(null);
   const [resetKey, setResetKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -85,6 +86,7 @@ export function SignUpForm({ siteKey }: { readonly siteKey: string }) {
         </p>
         <PrimaryButton disabled={busy}>{busy ? "Creating your account…" : "Create my account"}</PrimaryButton>
       </div>
+      {google ? <GoogleButton token={token} onError={setError} onTokenSpent={() => setResetKey((k) => k + 1)} /> : null}
     </form>
   );
 }

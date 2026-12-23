@@ -1,4 +1,4 @@
-import { getGrownUpPinStatus } from "@storybook-studio/db/access";
+import { getGrownUpPinStatus, minPasswordLength } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Field, PrimaryButton } from "@/components/account/fields";
@@ -19,6 +19,7 @@ export const dynamic = "force-dynamic";
 
 const errors: Record<string, string> = {
   wrong_password: "That password isn’t right. Your PIN wasn’t changed.",
+  weak_password: "Please choose a password of at least 12 characters.",
   rate_limited: "Too many tries. Please wait 15 minutes and try again.",
   weak_pin: "That PIN is too easy to guess. Avoid repeated digits and runs like 1234.",
   matches_child_pin: "That’s one of your children’s PINs. Pick a different one.",
@@ -30,7 +31,8 @@ const errors: Record<string, string> = {
 // The grown-up PIN (SS-65), "Grown-up PIN" on the Settings mockup board: set
 // it (step 2 of family set-up, and the path for parents who signed up before
 // it existed) or change it. Both need the account password, never the old
-// PIN, so a forgotten PIN can be replaced. Checked on the server.
+// PIN, so a forgotten PIN can be replaced. A parent who signed up with Google
+// has no password yet and chooses one here (SS-213). Checked on the server.
 export default async function GrownUpPinPage({
   searchParams,
 }: {
@@ -74,13 +76,20 @@ export default async function GrownUpPinPage({
           <input type="hidden" name="next" value={next} />
           <Field
             id="pin-password"
-            label="Your account password"
+            label={status.needsPassword ? "Choose an account password" : "Your account password"}
             name="password"
             type="password"
-            autoComplete="current-password"
+            autoComplete={status.needsPassword ? "new-password" : "current-password"}
             required
+            minLength={status.needsPassword ? minPasswordLength : undefined}
             maxLength={128}
-            hint={status.isSet ? "Needed to change your PIN. You don’t need the old PIN." : "To check it’s you."}
+            hint={
+              status.needsPassword
+                ? "At least 12 characters. You’ll need it if you forget your PIN or want to delete your account."
+                : status.isSet
+                  ? "Needed to change your PIN. You don’t need the old PIN."
+                  : "To check it’s you."
+            }
           />
           <div className="flex flex-wrap gap-4">
             <PinInput id="pin-new" label={status.isSet ? "New PIN" : "PIN"} />

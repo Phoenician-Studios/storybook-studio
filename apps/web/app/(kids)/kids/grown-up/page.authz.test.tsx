@@ -46,6 +46,14 @@ describe("/kids/grown-up", () => {
     expect(html).not.toContain("fam-a");
   });
 
+  it("a parent who signed in with Google (SS-213) is asked for the PIN to finish, with no word of the family", async () => {
+    currentKidMode.mockResolvedValue({ state: "kid_mode", child: null });
+    const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ from: "google" }) }));
+    expect(html).toContain("Enter your grown-up PIN to finish signing in.");
+    expect(html).toContain('type="password"');
+    expect(html).not.toContain("fam-a");
+  });
+
   it("a signed-in child goes back to their home, and only known messages are shown", async () => {
     currentKidMode.mockResolvedValue({ state: "kid_mode", child: childA });
     const html = renderToStaticMarkup(await Page(params("<b>x</b>")));
