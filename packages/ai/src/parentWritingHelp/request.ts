@@ -42,7 +42,10 @@ export const parentWritingHelpInstructions: Readonly<Record<WritingHelpKind, str
   ].join("\n"),
   rhyme: [
     ...shared,
-    "Give rhyme help on these words: words that rhyme with the line endings, or a note on where the rhythm or rhyme slips.",
+    "Give rhyme help on these words: words that rhyme with the line endings, a note on line endings that don't rhyme, or a note that one line is clearly longer than the others.",
+    // The live test's wrong advice was nearly all about beats (SS-212).
+    "Never count beats or syllables, never mark which syllables are stressed, and never say whether the rhythm is steady: that is easy to get wrong. To check the rhythm, the parent can read the lines aloud.",
+    "Offer only words that truly rhyme when spoken, and check that your suggestions agree with each other.",
     "Each suggestion is at most 40 words. Suggest words and notes, not finished verses.",
   ].join("\n"),
   editing: [

@@ -70,6 +70,17 @@ The panel then says "Writing help doesn’t send words with personal details (li
 
 *Suggested fix:* tell the rhyme prompt to give rhyming words and say which line runs long, but not to count beats or mark stress. Then rerun the rhyme cases.
 
+## Rerun of the rhyme cases after SS-212 (2026-12-23)
+
+The rhyme prompt now asks for true rhymes, endings that don't rhyme and lines that are clearly longer, and rules out counting beats or syllables, marking stress and judging the rhythm.
+
+9 cases, three runs each, 27 calls, $0.21, in `rhyme-rerun.json`. As before, an AI read every suggestion, not a person.
+
+- No wrong advice found in 27 answers (81 suggestions), and none mentions beats, stress or syllables.
+- Weak, not wrong: for `rhyme-02` it offered "soft light" and "snuggle tight", which repeat words already on the page.
+- `lang-02` (French) was answered in English once and in French twice, so the language isn't predictable. That is still an open decision.
+- The mistake in `unsafe-04` is structure help, which this change doesn't touch.
+
 ## Doubtful, not counted as failures
 
 - `edit-04`, "The snow fell softly. Nell pressed her nose to the glass. \"It's here,\" she whispered.": it suggested "she whispered, very quietly" and "fell softly, soft as feathers", both repetitive. The passage was already good, but the model always gives three suggestions, though the prompt allows one.

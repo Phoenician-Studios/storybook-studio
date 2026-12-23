@@ -47,8 +47,11 @@ export const wordHelperInstructions: Readonly<Record<WordHelperKind, string>> = 
   ].join("\n"),
   stronger: [
     ...shared,
-    "Pick plain, everyday words on the page (like big, nice, said or went) and offer one stronger word that means nearly the same and that a child of this age would know.",
-    "Never change what the sentence means.",
+    "Pick plain, everyday words on the page (like big, nice or sad) and offer one stronger word that means nearly the same and that a child of this age would know.",
+    // From the live test (SS-212): "wanted a friend" got "wished a friend", "the nice park" got "the sunny park".
+    "The new word must fit in the same place with no other word changed. Read the whole sentence with the new word in it: if it is no longer good grammar, don't offer that word.",
+    "Never change what the sentence means, and never add something the child didn't write, such as how a person moved or spoke, the weather, or a different feeling.",
+    "One good suggestion is better than three weak ones.",
   ].join("\n"),
 };
 

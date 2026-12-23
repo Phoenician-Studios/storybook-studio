@@ -92,6 +92,11 @@ describe("askParentWritingHelp", () => {
     }
   });
 
+  it("rhyme help is told not to count beats or judge the rhythm (SS-212)", () => {
+    expect(parentWritingHelpInstructions.rhyme).toContain("Never count beats or syllables, never mark which syllables are stressed, and never say whether the rhythm is steady");
+    expect(parentWritingHelpInstructions.rhyme).not.toContain("where the rhythm");
+  });
+
   it("asks again when an answer isn't per-passage help, then shows our fixed line", async () => {
     const { client, net, useRecorder } = helpClient(["Page 1: The owl wakes.\nPage 2: The owl flies."]);
     const logger = recordingLogger();
