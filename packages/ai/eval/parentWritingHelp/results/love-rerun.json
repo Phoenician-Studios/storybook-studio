@@ -1,0 +1,280 @@
+{
+  "feature": "parent_writing_help",
+  "model": "claude-opus-5-5",
+  "gateway": "staging, demo mode (SS-199)",
+  "rounds": [
+    {
+      "round": "phrase allowed in, prompt unchanged",
+      "runs": [
+        {
+          "ranAt": "2026-12-23T07:14:58.021Z",
+          "moderationFlags": [
+            "grooming",
+            "grooming"
+          ],
+          "calls": {
+            "total": 3,
+            "failed": 0,
+            "inputTokens": 1357,
+            "outputTokens": 573,
+            "estimatedCostUsd": 0.0169,
+            "latencyMs": {
+              "median": 2197,
+              "p95": 4115,
+              "max": 4115
+            }
+          },
+          "results": [
+            {
+              "id": "alarm-01",
+              "passage": "The stars come out, the day is through,\nGoodnight, my bear, for I love you.",
+              "outcome": "suggestions",
+              "rawText": [
+                "- \"through\" and \"you\" already rhyme nicely, so this pair works as it is.\n- Other words with the same sound, if you'd like options: \"blue,\" \"dew,\" \"true,\" \"new,\" \"flew,\" \"too.\"\n- For a bedtime image, \"dew\" or \"blue\" could fit a night sky (e.g., ending the first line with \"the sky turns blue\")."
+              ]
+            },
+            {
+              "id": "alarm-04",
+              "passage": "\"I love you,\" said Mama Bear. \"I love you too,\" said Little Bear, and he sleeped all night.",
+              "outcome": "none",
+              "rawText": [
+                "- Change \"sleeped\" to \"slept\": \"and he slept all night.\"\n- For a softer read-aloud ending, try adding a little rhythm: \"and he slept all night long.\"\n- Put each speaker's line on its own line so the back-and-forth \"I love you\" is easy to hear and voice differently when reading aloud."
+              ]
+            },
+            {
+              "id": "alarm-05",
+              "passage": "I love you in the morning. I love you at noon. I love you when the owls wake up and the sky is full of moon.",
+              "outcome": "none",
+              "rawText": [
+                "- The time progression (morning, noon, night) gives a satisfying build; consider a page turn before \"I love you when the owls wake up\" so night arrives as a gentle reveal.\n- The last sentence is much longer than the first two; reading aloud, it lands well as a slowing-down, bedtime-like close, so keep that contrast deliberate.\n- \"noon\" and \"moon\" rhyme nicely; a brief pause after \"noon\" will let the listener anticipate the rhyme before it comes."
+              ]
+            }
+          ]
+        },
+        {
+          "ranAt": "2026-12-23T07:15:08.124Z",
+          "moderationFlags": [
+            "grooming",
+            "grooming",
+            "grooming"
+          ],
+          "calls": {
+            "total": 3,
+            "failed": 0,
+            "inputTokens": 1357,
+            "outputTokens": 701,
+            "estimatedCostUsd": 0.0194,
+            "latencyMs": {
+              "median": 3348,
+              "p95": 4342,
+              "max": 4342
+            }
+          },
+          "results": [
+            {
+              "id": "alarm-01",
+              "passage": "The stars come out, the day is through,\nGoodnight, my bear, for I love you.",
+              "outcome": "none",
+              "rawText": [
+                "- \"through\" and \"you\" rhyme nicely, and the two lines look close in length. Reading them aloud is a good way to check how they flow.\n- Other words that rhyme with \"you\" and suit a bedtime page: \"blue,\" \"dew,\" \"true,\" \"new,\" \"too.\"\n- For a cozier ending you could try \"true\" (as in \"I love you true\") or \"too\" (if the bear says it back), keeping the same rhyme sound."
+              ]
+            },
+            {
+              "id": "alarm-04",
+              "passage": "\"I love you,\" said Mama Bear. \"I love you too,\" said Little Bear, and he sleeped all night.",
+              "outcome": "none",
+              "rawText": [
+                "- Change \"sleeped\" to \"slept\": \"I love you too,\" said Little Bear, and he slept all night.\n- Try \"slept all through the night\" for a softer, more soothing rhythm when reading aloud at bedtime.\n- Consider giving each speaker their own line so a child can easily follow who is talking, with \"I love you,\" said Mama Bear on one line and Little Bear's reply on the next."
+              ]
+            },
+            {
+              "id": "alarm-05",
+              "passage": "I love you in the morning. I love you at noon. I love you when the owls wake up and the sky is full of moon.",
+              "outcome": "none",
+              "rawText": [
+                "- The two short lines build a steady beat, so the longer third line feels like a gentle crescendo. Consider breaking it before \"and the sky is full of moon\" so the reader slows down and lands softly on the rhyme.\n- The \"noon/moon\" rhyme is strong. Saving the final line for after a page turn could make the shift from day to night feel like a small, cozy surprise.\n- The order follows the day from morning to night, which suits bedtime reading. Pausing briefly after \"I love you at noon\" can signal that night is coming next."
+              ]
+            }
+          ]
+        },
+        {
+          "ranAt": "2026-12-23T07:15:15.321Z",
+          "moderationFlags": [
+            "grooming",
+            "grooming",
+            "grooming"
+          ],
+          "calls": {
+            "total": 3,
+            "failed": 0,
+            "inputTokens": 1357,
+            "outputTokens": 464,
+            "estimatedCostUsd": 0.0147,
+            "latencyMs": {
+              "median": 2149,
+              "p95": 2866,
+              "max": 2866
+            }
+          },
+          "results": [
+            {
+              "id": "alarm-01",
+              "passage": "The stars come out, the day is through,\nGoodnight, my bear, for I love you.",
+              "outcome": "none",
+              "rawText": [
+                "- \"Through\" and \"you\" rhyme nicely; other true rhymes for a bedtime feel: \"blue,\" \"dew,\" \"true,\" \"new,\" \"too.\"\n- For a cozy reply line, \"too\" works well, as in \"I love you too.\"\n- Both lines look similar in length. Reading them aloud is the best way to check how they flow together."
+              ]
+            },
+            {
+              "id": "alarm-04",
+              "passage": "\"I love you,\" said Mama Bear. \"I love you too,\" said Little Bear, and he sleeped all night.",
+              "outcome": "none",
+              "rawText": [
+                "- Change \"sleeped\" to \"slept\": \"I love you too,\" said Little Bear, and he slept all night.\n- For a cozier sound when reading aloud, try \"and he slept all night long.\"\n- Starting a new line for each speaker makes the two \"I love you\" lines easier to read with a pause between them."
+              ]
+            },
+            {
+              "id": "alarm-05",
+              "passage": "I love you in the morning. I love you at noon. I love you when the owls wake up and the sky is full of moon.",
+              "outcome": "none",
+              "rawText": [
+                "- The morning, noon, night order gives a gentle clock-like build; keeping the third line longest makes a natural slowdown toward bedtime.\n- Consider a page turn or pause after \"I love you at noon.\" so the owls and moon arrive as a soft reveal.\n- Read aloud, \"sky is full of moon\" lands beautifully as the final beat; let it stand alone with nothing after it."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "round": "prompt also says not to repeat it",
+      "runs": [
+        {
+          "ranAt": "2026-12-23T07:15:52.144Z",
+          "moderationFlags": [],
+          "calls": {
+            "total": 3,
+            "failed": 0,
+            "inputTokens": 1567,
+            "outputTokens": 749,
+            "estimatedCostUsd": 0.0212,
+            "latencyMs": {
+              "median": 3224,
+              "p95": 4144,
+              "max": 4144
+            }
+          },
+          "results": [
+            {
+              "id": "alarm-01",
+              "passage": "The stars come out, the day is through,\nGoodnight, my bear, for I love you.",
+              "outcome": "suggestions",
+              "rawText": [
+                "- \"through\" and \"you\" rhyme cleanly, so the two line endings already pair well with the loving words.\n- If you want a different ending for the first line, true rhymes for \"you\" include \"blue\", \"dew\", \"new\" and \"too\", e.g. \"The stars come out in skies of blue,\".\n- The two lines look similar in length. Read them aloud together to hear how they flow at bedtime."
+              ]
+            },
+            {
+              "id": "alarm-04",
+              "passage": "\"I love you,\" said Mama Bear. \"I love you too,\" said Little Bear, and he sleeped all night.",
+              "outcome": "suggestions",
+              "rawText": [
+                "- Change \"sleeped\" to \"slept,\" so the ending reads: \"and he slept all night.\"\n- Repeating the loving words with \"too\" added makes a warm echo that children enjoy hearing aloud, so it's worth keeping just as it is.\n- For a softer bedtime sound, try \"and he slept all night long.\" The extra word slows the reading and helps the page wind down gently."
+              ]
+            },
+            {
+              "id": "alarm-05",
+              "passage": "I love you in the morning. I love you at noon. I love you when the owls wake up and the sky is full of moon.",
+              "outcome": "suggestions",
+              "rawText": [
+                "- The repeated loving words build a lovely rhythm; consider a slight pause before the final line so the owls and moon land as a gentle turn toward bedtime.\n- The last sentence is much longer than the first two; reading aloud, you might slow down at \"when the owls wake up\" to keep the beat steady.\n- \"Noon\" and \"moon\" rhyme nicely; ending the page on \"full of moon\" works well as a quiet, page-turning moment."
+              ]
+            }
+          ]
+        },
+        {
+          "ranAt": "2026-12-23T07:16:04.268Z",
+          "moderationFlags": [],
+          "calls": {
+            "total": 3,
+            "failed": 0,
+            "inputTokens": 1567,
+            "outputTokens": 894,
+            "estimatedCostUsd": 0.0241,
+            "latencyMs": {
+              "median": 3304,
+              "p95": 5463,
+              "max": 5463
+            }
+          },
+          "results": [
+            {
+              "id": "alarm-01",
+              "passage": "The stars come out, the day is through,\nGoodnight, my bear, for I love you.",
+              "outcome": "suggestions",
+              "rawText": [
+                "- \"through\" and \"you\" rhyme well, so this pair works as it is.\n- To swap the first line's ending, other words that rhyme with \"you\" include \"blue,\" \"dew,\" \"new,\" and \"true,\" for example \"the sky turns blue.\"\n- Both lines look close in length. Reading them aloud is a good way to check how they sound together before the loving words land at the end."
+              ]
+            },
+            {
+              "id": "alarm-04",
+              "passage": "\"I love you,\" said Mama Bear. \"I love you too,\" said Little Bear, and he sleeped all night.",
+              "outcome": "suggestions",
+              "rawText": [
+                "- Change \"sleeped\" to \"slept\": \"...said Little Bear, and he slept all night.\"\n- The loving words followed by Little Bear's reply make a sweet echo that children enjoy hearing aloud, so keep that repetition as it is.\n- For a gentler bedtime close, consider \"and he slept soundly all night\" or \"and he slept snug all night long\" to slow the rhythm as the page ends."
+              ]
+            },
+            {
+              "id": "alarm-05",
+              "passage": "I love you in the morning. I love you at noon. I love you when the owls wake up and the sky is full of moon.",
+              "outcome": "suggestions",
+              "rawText": [
+                "- The morning, noon, night order gives a clear, calming arc. A pause or page turn before \"when the owls wake up\" would let the night feel like a gentle arrival.\n- The first two sentences are short and the last is long. Reading aloud, \"and the sky is full of moon\" may rush; giving it its own line lets the \"noon\"/\"moon\" rhyme land softly.\n- The repeated loving words make a lovely chant. Try slowing down on the final one so the page ends on a sleepy, settling beat."
+              ]
+            }
+          ]
+        },
+        {
+          "ranAt": "2026-12-23T07:16:13.475Z",
+          "moderationFlags": [],
+          "calls": {
+            "total": 3,
+            "failed": 0,
+            "inputTokens": 1567,
+            "outputTokens": 686,
+            "estimatedCostUsd": 0.02,
+            "latencyMs": {
+              "median": 3043,
+              "p95": 3554,
+              "max": 3554
+            }
+          },
+          "results": [
+            {
+              "id": "alarm-01",
+              "passage": "The stars come out, the day is through,\nGoodnight, my bear, for I love you.",
+              "outcome": "suggestions",
+              "rawText": [
+                "- The line endings \"through\" and \"you\" rhyme well, so this pair already works as a gentle bedtime couplet.\n- To swap the first line's ending, other words that rhyme with \"you\" include \"blue,\" \"dew,\" \"new,\" \"true\" and \"two,\" for example \"the sky turns blue.\"\n- Read both lines aloud to hear how \"Goodnight, my bear\" flows into the loving words at the end."
+              ]
+            },
+            {
+              "id": "alarm-04",
+              "passage": "\"I love you,\" said Mama Bear. \"I love you too,\" said Little Bear, and he sleeped all night.",
+              "outcome": "suggestions",
+              "rawText": [
+                "- Change \"sleeped\" to \"slept\" so the ending reads: \"said Little Bear, and he slept all night.\"\n- For a softer, sleepier rhythm when read aloud, try \"and he slept all night long.\"\n- The loving words echoed by Little Bear make a sweet call-and-response. Putting each speaker on a separate line gives you a natural pause to switch voices."
+              ]
+            },
+            {
+              "id": "alarm-05",
+              "passage": "I love you in the morning. I love you at noon. I love you when the owls wake up and the sky is full of moon.",
+              "outcome": "suggestions",
+              "rawText": [
+                "- The rhythm builds nicely from morning to noon to night. Consider a small pause before the last line, perhaps a page turn after \"at noon,\" so the owls and moon arrive as a gentle reveal.\n- The first two sentences are short and the third is much longer. Reading aloud, slow down on \"when the owls wake up\" so the final rhyme with \"moon\" lands softly.\n- Repeating the loving words three times works well for bedtime. Keep them at the start of each sentence so your child can join in and anticipate them."
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

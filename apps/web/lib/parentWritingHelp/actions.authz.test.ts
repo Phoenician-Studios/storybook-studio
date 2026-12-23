@@ -149,6 +149,16 @@ describe("askParentWritingHelpAction: denied", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["Call us on 555-123-4567 tonight.", "personal_details"],
+    ["\"Meet me by the moon,\" sang the little brown loon.", "safety_wording"],
+  ])("words we won't send: no call, and the true reason (SS-211): %s", async (text, reason) => {
+    currentParent.mockResolvedValue(parentA);
+    getParentWritingHelpSource.mockResolvedValue({ scope: scopeA, pageId: "page-p", text });
+    expect(await askParentWritingHelpAction({ pageId: "page-p", kind: "rhyme" })).toEqual({ ok: false, reason });
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("the client's own refusals and failures come back generic, logging no words", async () => {
     currentParent.mockResolvedValue(parentA);
     for (const reason of ["ai_level_too_low", "provider_not_enabled", "rate_limited", "access_denied"] as const) {

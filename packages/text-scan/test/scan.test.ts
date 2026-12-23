@@ -25,6 +25,12 @@ describe("scanText on story text", () => {
     expect(scanText("This is our little secret").worst).toEqual({ category: "grooming", severity: "high" });
   });
 
+  // Parent writing help lets low-severity grooming matches through (SS-211).
+  // The owner decided that for "I love you" only: a new low entry needs its own decision.
+  it("has one low-severity grooming entry, \"i love you\"", () => {
+    expect(wordList.filter((e) => e.category === "grooming" && e.severity === "low").map((e) => e.words)).toEqual(["i love you"]);
+  });
+
   it("refuses text over its limit rather than checking part of it", () => {
     expect(() => scanText("a".repeat(maxScannedTextLength + 1))).toThrow(RangeError);
   });

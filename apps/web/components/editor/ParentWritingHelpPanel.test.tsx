@@ -64,6 +64,7 @@ describe("ParentWritingHelpPanel (SS-80)", () => {
     ["unavailable", /isn’t available right now/],
     ["not_on_page", /isn’t on this page/],
     ["personal_details", /personal details/],
+    ["safety_wording", /on our safety list/],
     ["needs_words", /Write a few words on this page first/],
   ] as const)("shows a plain message for %s", async (reason, text) => {
     const ask = vi.fn().mockResolvedValue({ ok: false, reason });

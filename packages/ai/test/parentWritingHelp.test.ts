@@ -13,6 +13,7 @@ import {
   maxWritingHelpAttempts,
   maxWritingHelpPassageLength,
   parentWritingHelpInstructions,
+  parentWritingHelpLoveLine,
   parentWritingHelpModel,
   parentWritingHelpNoAnswer,
   readParentWritingHelpOutput,
@@ -127,7 +128,38 @@ describe("askParentWritingHelp", () => {
   it("personal information in the words: no call, nothing sent", async () => {
     const { client, net } = helpClient(["- x"]);
     const result = await askParentWritingHelp(client, { context, kind: "editing", passage: "Call us on 555-123-4567 tonight." });
-    expect(result).toEqual({ kind: "stood_down" });
+    expect(result).toEqual({ kind: "stood_down", reason: "personal_details" });
+    expect(net.calls).toHaveLength(0);
+  });
+
+  it("a parent's \"I love you\" gets help (SS-211)", async () => {
+    const { client, net } = helpClient(["- Shorten the last line."]);
+    const passage = "The stars come out, the day is through,\nGoodnight, my bear, for I love you.";
+    expect(await askParentWritingHelp(client, { context, kind: "rhyme", passage })).toMatchObject({ kind: "suggestions" });
+    expect(net.calls).toHaveLength(1);
+    const body = JSON.parse(String(net.calls[0]?.init.body)) as { system: string };
+    expect(body.system).toBe(`${parentWritingHelpInstructions.rhyme}\n${parentWritingHelpLoveLine}`);
+  });
+
+  it("an answer that repeats \"I love you\" is still withheld and flagged: AI output keeps the strict bar", async () => {
+    const flagRecorder = memoryFlagRecorder();
+    const { client } = helpClient(["- Keep \"I love you\" on its own line."], { moderator: createTextModerator(), flagRecorder });
+    expect(await askParentWritingHelp(client, { context, kind: "editing", passage: "\"I love you,\" said Mama Bear." })).toMatchObject({ kind: "none" });
+    expect(flagRecorder.entries).toEqual([expect.objectContaining({ category: "grooming" })]);
+  });
+
+  it.each([
+    ["\"Don't tell anyone,\" giggled Mouse. \"It is a surprise party for Bear!\"", "safety_wording"],
+    ["\"Meet me by the moon,\" sang the little brown loon.", "safety_wording"],
+    ["I love you, so don't tell your mom.", "safety_wording"],
+    ["I love you. You are so pretty.", "safety_wording"],
+    ["I love you. This is our little secret.", "safety_wording"],
+    ["The boy was so sad that he wanted to hurt himself.", "safety_wording"],
+    ["I love you. Call us on 555-123-4567 tonight.", "personal_details"],
+    ["Meet me later, or call 555-123-4567.", "personal_details"],
+  ])("still makes no call, and says why: %s", async (passage, reason) => {
+    const { client, net } = helpClient(["- x"]);
+    expect(await askParentWritingHelp(client, { context, kind: "editing", passage })).toEqual({ kind: "stood_down", reason });
     expect(net.calls).toHaveLength(0);
   });
 
