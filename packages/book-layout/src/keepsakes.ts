@@ -74,7 +74,8 @@ export function copyrightPage(input: {
   const year = input.finishedOn.getUTCFullYear();
   const date = input.finishedOn.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
   const lines = [
-    input.title,
+    // A book without a title gets no blank line.
+    ...(input.title.trim() ? [input.title] : []),
     `Text and pictures © ${year} ${names}.`,
     `Finished on ${date}.`,
     ...(input.usedAiHelpers ? ["Some pictures or words were polished with AI helpers."] : []),

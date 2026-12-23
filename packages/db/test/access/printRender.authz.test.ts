@@ -32,6 +32,7 @@ import {
   page,
   printJob,
 } from "../../src/schema";
+import { loadPrintBookContent } from "../../src/access/printRender";
 import { localD1 } from "./d1";
 import { actors, ids, parent, revoke, seed } from "./seed";
 
@@ -257,6 +258,19 @@ describe("startPrintRender", () => {
 
   // Regression (Codex review on PR #57): the print credit claimed AI polishing after "Keep my drawing",
   // and for read-aloud. It now follows getBookAiState: credited helpers on a current page, or a shown AI version.
+  it("prints the cover's title as the book's title, copyright page included, else the book's own name (SS-221)", async () => {
+    const titles = async (bookTitle: string, coverTitle: string) => {
+      await db.update(book).set({ title: bookTitle }).where(eq(book.id, ids.bookA));
+      await db.insert(cover).values({ bookId: ids.bookA, title: coverTitle }).onConflictDoUpdate({ target: cover.bookId, set: { title: coverTitle } });
+      const content = await loadPrintBookContent(as(printer), bucket, ids.bookA);
+      return [content?.title, content?.cover.title];
+    };
+    expect(await titles("", "Synthetic cover")).toEqual(["Synthetic cover", "Synthetic cover"]);
+    expect(await titles("Synthetic book", "Synthetic cover")).toEqual(["Synthetic cover", "Synthetic cover"]);
+    expect(await titles("Synthetic book", "  ")).toEqual(["Synthetic book", "Synthetic book"]);
+    expect(await titles("", "")).toEqual(["", ""]);
+  });
+
   it("credits AI helpers on the copyright page only as the editor and preview do", async () => {
     await drawing("d-child");
     await drawing("d-ai");

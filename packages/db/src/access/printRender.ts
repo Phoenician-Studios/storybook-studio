@@ -332,11 +332,15 @@ export async function loadPrintBookContent(ctx: AccessContext, bucket: MediaBuck
   // The credits come from the pages (SS-92): someone on the book who made no page isn't an author.
   const credited = await creditedAuthors(ctx.db, bookId);
 
+  // One title everywhere in the file, the copyright page included (SS-221): the cover's, where the app saves what the
+  // family types, else the book's own name. The release gate checks both.
+  const title = coverRow?.title.trim() ? coverRow.title : bookRow.title;
+
   return {
-    title: bookRow.title,
+    title,
     pages: printPages,
     cover: {
-      title: coverRow?.title || bookRow.title,
+      title,
       backBlurb: coverRow?.backBlurb ?? "",
       dedication: coverRow?.dedication ?? "",
       frontImage: coverRow ? await readImage(bucket, coverRow.imageKey, coverRow.imageType) : null,

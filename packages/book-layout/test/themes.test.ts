@@ -100,6 +100,11 @@ describe("About the Author page", () => {
 describe("copyright page", () => {
   const finishedOn = new Date(Date.UTC(2026, 11, 13));
 
+  it("leaves no blank line for a book without a title (SS-221)", () => {
+    const page = copyrightPage({ title: " ", authors: [mia], finishedOn, usedAiHelpers: false });
+    expect(page.lines[0]).toMatch(/^Text and pictures ©/);
+  });
+
   it("is generated from the title, the authors and the date", () => {
     const page = copyrightPage({ title: "Pip and the Very Dark Night", authors: [mia, dad], finishedOn, usedAiHelpers: false });
     expect(page.lines).toEqual([
