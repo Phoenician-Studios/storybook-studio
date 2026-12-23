@@ -147,19 +147,21 @@ export default async function HomePage() {
                 From a first idea to a bound book
               </h2>
             </div>
-            <ol className="grid grid-cols-1 border-t border-ink md:grid-cols-2 lg:grid-cols-4">
+            <ol className="grid grid-cols-1 border-t border-ink md:grid-cols-2 xl:grid-cols-4">
               {steps.map((step, index) => (
                 <li
                   key={step.title}
-                  className="flex flex-col gap-2.5 border-t border-line py-5 first:border-t-0 md:border-t-0 md:border-l md:px-6 md:pt-6 md:pb-2 md:first:border-l-0 md:first:pl-0 md:nth-[3]:border-l-0 md:nth-[3]:pl-0 lg:nth-[3]:border-l lg:nth-[3]:pl-6"
+                  className="flex flex-col gap-2.5 border-t border-line py-5 first:border-t-0 md:border-t-0 md:border-l md:px-6 md:pt-6 md:pb-2 md:first:border-l-0 md:first:pl-0 md:nth-[3]:border-l-0 md:nth-[3]:pl-0 xl:nth-[3]:border-l xl:nth-[3]:pl-6"
                 >
-                  <span aria-hidden="true" className="font-display text-[44px] leading-none md:text-[56px]">
-                    {index + 1}
-                  </span>
-                  <h3 className={h3Class}>
-                    <span className="sr-only">Step {index + 1}: </span>
-                    {step.title}
-                  </h3>
+                  <div className="flex items-baseline gap-3">
+                    <span aria-hidden="true" className="font-display text-[44px] leading-none md:text-[56px]">
+                      {index + 1}
+                    </span>
+                    <h3 className={h3Class}>
+                      <span className="sr-only">Step {index + 1}: </span>
+                      {step.title}
+                    </h3>
+                  </div>
                   <p className={eyebrowClass}>{step.kicker}</p>
                   <p>{step.text}</p>
                 </li>
