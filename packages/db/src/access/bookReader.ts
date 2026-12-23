@@ -5,6 +5,7 @@ import { authorize } from "./authorize";
 import type { BookView } from "./books";
 import type { AccessContext } from "./context";
 import { loadBookPageResources, loadBookResource } from "./loaders";
+import { shownTitle } from "./shownTitle";
 
 // The web flipbook viewer's reads (SS-102, docs/flipbook-viewer.md). The
 // viewer shows only a book that passed the parent approval gate (SS-96):
@@ -37,7 +38,7 @@ export async function getBookForReading(ctx: AccessContext, bookId: string): Pro
     .select({
       id: book.id,
       familyId: book.familyId,
-      title: book.title,
+      title: shownTitle,
       mode: book.mode,
       status: book.status,
       lastEditedAt: book.lastEditedAt,

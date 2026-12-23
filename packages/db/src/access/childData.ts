@@ -10,6 +10,7 @@ import { childDeletionStatements, childOnlyBooks, childPages, contributorIdsOf, 
 import type { ChildProfileView } from "./childProfiles";
 import { loadViewLog, type ShareViewEntry } from "./shareLinkViews";
 import { scheduledDeletionFor } from "./withdrawal";
+import { shownTitle } from "./shownTitle";
 
 // The parent privacy dashboard (SS-66): everything the service holds about
 // each child, and deleting a child's profile with everything linked to it.
@@ -103,7 +104,7 @@ async function childView(ctx: AccessContext, profile: ChildProfileView): Promise
   const books = await ctx.db
     .select({
       id: book.id,
-      title: book.title,
+      title: shownTitle,
       mode: book.mode,
       status: book.status,
       lastEditedAt: book.lastEditedAt,

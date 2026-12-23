@@ -28,7 +28,7 @@ import {
   type MediaContext,
   type ShareVisit,
 } from "../../src/access";
-import { aiVersion, asset, auditLog, book, consentRecord, family, moderationFlag, page, shareLink, shareLinkView } from "../../src/schema";
+import { aiVersion, asset, auditLog, book, consentRecord, cover, family, moderationFlag, page, shareLink, shareLinkView } from "../../src/schema";
 import { maxMinuteRowsPerLink, maxRecentShareViews } from "../../src/access/shareLinkViews";
 import { localD1 } from "./d1";
 import { actors, grant, ids, parent, seed } from "./seed";
@@ -98,6 +98,7 @@ beforeEach(async () => {
   await db.delete(shareLink);
   await db.delete(moderationFlag);
   await db.delete(aiVersion);
+  await db.delete(cover);
   await db.update(page).set({ drawingAssetId: null, layout: "picture_top" }).where(eq(page.bookId, ids.bookA));
   await db.delete(asset);
   await write(ids.childPage, "Synthetic child text");
@@ -287,6 +288,20 @@ describe("opening a link", () => {
 });
 
 describe("what the shared copy leaves out", () => {
+  it("names the book by its cover title for the visitor, masked, and in the family's list (SS-219)", async () => {
+    await db.insert(cover).values({ bookId: ids.bookA, title: "Synthetic Cover" });
+    await approve();
+    expect((await read(await make()))?.title).toBe("Synthetic Cover");
+    expect((await listFamilyShareLinks(as(parentA), ids.famA, now)).map((l) => l.bookTitle)).toEqual(["Synthetic Cover"]);
+    await db.update(cover).set({ title: "The Tale of Emma Testperson" });
+    await approve();
+    // A reviewer let the name through; the visitor still doesn't see it.
+    await expect(make()).rejects.toBeInstanceOf(BookNeedsReviewError);
+    await db.update(moderationFlag).set({ status: "dismissed", resolvedBy: "staff-1", resolvedAt: new Date(Date.now() + 60_000) });
+    await approve();
+    expect((await read(await make()))?.title).toBe("(private)");
+  });
+
   it("masks personal details in the title and the words, though a reviewer let them through; the family's copy stays as written", async () => {
     const words = "Pip waved. Pip lives at 42 Example Lane. The end.";
     await write(ids.childPage, words);
