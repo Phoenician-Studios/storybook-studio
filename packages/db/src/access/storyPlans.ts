@@ -112,6 +112,20 @@ function toView(row: { bookId: string; structure: string; answers: Record<string
   return { bookId: row.bookId, ...parsed.data, pageCount: row.pageCount, updatedAt: row.updatedAt };
 }
 
+/**
+ * The hero in a stored plan (SS-218): the Junior hero answer, or the name on
+ * the character sheet as typed words. Null when there is none yet, or when
+ * the stored plan can't be read: a book list never fails over a hero.
+ */
+export function heroOf(structure: string, answers: unknown): StoryPlanAnswer | null {
+  const parsed = planSchema.safeParse({ structure, answers });
+  if (!parsed.success) return null;
+  const plan = parsed.data;
+  const hero: StoryPlanAnswer | undefined = plan.structure === "junior_spine" ? plan.answers.hero : { kind: "typed", text: plan.answers.character.name };
+  if (hero === undefined || (hero.kind === "typed" && hero.text.trim() === "")) return null;
+  return hero;
+}
+
 /** The book's story plan, or null if nobody has started it. */
 export async function getStoryPlan(ctx: AccessContext, bookId: string): Promise<StoryPlanView | null> {
   const resource = await loadBookResource(ctx.db, bookId);

@@ -1,6 +1,7 @@
-import type { BookView } from "@storybook-studio/db/access";
+import type { BookView, MyChildBook } from "@storybook-studio/db/access";
 import Link from "next/link";
 import { coverClassFor } from "@/components/parent/BookCover";
+import { answerLabel } from "@/lib/planner/junior-cards";
 
 const words: Readonly<Record<BookView["status"], string>> = {
   draft: "Keep making it",
@@ -17,8 +18,13 @@ export function kidBookHref(book: Pick<BookView, "id" | "status" | "mode">): str
   return book.status === "review" || book.mode === "parent" ? `${base}/flipbook` : `${base}/plan`;
 }
 
+/** The book's title; until it has one, its hero (SS-218), as the planner says it. */
+export function kidBookName({ title, hero }: Pick<MyChildBook, "title" | "hero">): string {
+  return title.trim() || answerLabel("hero", hero ?? undefined)?.trim() || "My story";
+}
+
 /** The child's own books on their home (SS-217): a coloured book, its title and what to do with it. */
-export function MyBooks({ books }: { readonly books: readonly BookView[] }) {
+export function MyBooks({ books }: { readonly books: readonly MyChildBook[] }) {
   if (books.length === 0) return null;
   return (
     <section aria-labelledby="my-books" className="flex w-full flex-col gap-3">
@@ -38,7 +44,7 @@ export function MyBooks({ books }: { readonly books: readonly BookView[] }) {
                 </svg>
               </span>
               <span className="flex min-w-0 flex-col">
-                <span className="font-bold wrap-anywhere">{book.title.trim() || "My story"}</span>
+                <span className="line-clamp-2 font-bold wrap-anywhere">{kidBookName(book)}</span>
                 <span>{words[book.status]}</span>
               </span>
             </Link>

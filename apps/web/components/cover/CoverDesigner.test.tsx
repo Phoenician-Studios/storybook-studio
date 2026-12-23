@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPendingSaves } from "@/lib/editor/pendingSaves";
 import { coverGeometry, planInterior, printSpecs, themes, type LayoutId } from "@storybook-studio/book-layout";
 import type { SaveCoverResult, SaveCoverThemeResult } from "@/lib/cover/actions";
 import { COVER_SAVE_DELAY_MS, CoverDesigner } from "./CoverDesigner";
@@ -115,6 +116,18 @@ describe("CoverDesigner", () => {
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith({ bookId: "book-a", ...initial, title: "Pip teh Brave " });
     expect(screen.getByRole("status").textContent).toBe("Saved");
+  });
+
+  it("lets the way home wait for the words to land (SS-218)", async () => {
+    let land: (result: SaveCoverResult) => void = () => {};
+    const save = setup(vi.fn(() => new Promise<SaveCoverResult>((resolve) => (land = resolve))));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Synthetic" } });
+    let landed: boolean | undefined;
+    await act(async () => void flushPendingSaves().then((ok) => (landed = ok)));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(landed).toBeUndefined();
+    await act(async () => land({ ok: true, personalInfo: false }));
+    expect(landed).toBe(true);
   });
 
   it("shows the gentle prompt when the filter finds personal information, and keeps the words", async () => {

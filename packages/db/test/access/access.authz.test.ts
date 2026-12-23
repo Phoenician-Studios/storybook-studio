@@ -23,7 +23,7 @@ import {
   type AccessContext,
   type Database,
 } from "../../src/access";
-import { asset, auditLog, book, childProfile, consentPurposes, moderationFlag, page } from "../../src/schema";
+import { asset, auditLog, book, childProfile, consentPurposes, cover, moderationFlag, page, storyPlan } from "../../src/schema";
 import { verifyChildPin } from "../../src/access/childPin";
 import { localD1 } from "./d1";
 import { actors, grant, ids, revoke, seed } from "./seed";
@@ -325,6 +325,44 @@ describe("books", () => {
     // Cross-family, and never for a grown-up, who has listFamilyBooks.
     expect((await listMyChildBooks(as(actors.childB))).map((b) => b.familyId)).not.toContain(ids.famA);
     expect(await listMyChildBooks(as(actors.parentA))).toEqual([]);
+  });
+
+  it("a child's own books carry the hero of their plan, never a grown-up's hidden one (SS-218)", async () => {
+    const heroes = async () => (await listMyChildBooks(as(actors.childA))).map((b) => b.hero);
+    expect(await heroes()).toEqual([null]);
+    const plan = async (structure: string, answers: Record<string, unknown>) => {
+      await db.delete(storyPlan).where(eq(storyPlan.bookId, ids.bookA));
+      await db.insert(storyPlan).values({ bookId: ids.bookA, structure, answers });
+    };
+    const hero = { kind: "choice", choiceId: "dragon" };
+    await plan("junior_spine", { hero });
+    expect(await heroes()).toEqual([hero]);
+    await plan("junior_spine", { hero: { kind: "typed", text: "  " } });
+    expect(await heroes()).toEqual([null]);
+
+    const board = { character: { name: "Synthetic Hero", traits: "", wants: "" }, setting: { place: "", when: "" }, storyType: null, board: { beginning: [], middle: [], end: [] } };
+    await plan("explorer_board", board);
+    expect(await heroes()).toEqual([{ kind: "typed", text: "Synthetic Hero" }]);
+    // The parent board is the grown-up's while the book is in parent mode, and opens to the child once it isn't.
+    await plan("parent_board", { ...board, template: null });
+    await db.update(book).set({ mode: "parent" }).where(eq(book.id, ids.bookA));
+    expect(await heroes()).toEqual([null]);
+    await db.update(book).set({ mode: "co" }).where(eq(book.id, ids.bookA));
+    expect(await heroes()).toEqual([{ kind: "typed", text: "Synthetic Hero" }]);
+    // A plan that can't be read never breaks the child's home.
+    await plan("junior_spine", { hero: "not an answer" });
+    expect(await heroes()).toEqual([null]);
+    await db.delete(storyPlan).where(eq(storyPlan.bookId, ids.bookA));
+  });
+
+  it("a child's own books are named by their cover title, else the book's name (SS-218)", async () => {
+    const titles = async () => (await listMyChildBooks(as(actors.childA))).map((b) => b.title);
+    expect(await titles()).toEqual(["Synthetic Book A"]);
+    await db.insert(cover).values({ bookId: ids.bookA, title: "Synthetic Cover" });
+    expect(await titles()).toEqual(["Synthetic Cover"]);
+    await db.update(cover).set({ title: "" }).where(eq(cover.bookId, ids.bookA));
+    expect(await titles()).toEqual(["Synthetic Book A"]);
+    await db.delete(cover).where(eq(cover.bookId, ids.bookA));
   });
 
   it("cross-family: a role on a book outside the session's family shows nothing (SS-217)", async () => {
