@@ -36,6 +36,8 @@ test("a parent can reach every section, add a child and get back from the planne
   await page.setViewportSize({ width: 360, height: 740 });
   for (const path of ["/family", "/family/children", "/settings/privacy", "/settings/consent", "/settings/grown-up-pin"]) {
     await page.goto(path);
+    // Fonts differ per device, so leave room: the text is made wider than ours.
+    await page.addStyleTag({ content: "* { letter-spacing: 0.08em !important; }" });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path).toBe(true);
   }
 });
