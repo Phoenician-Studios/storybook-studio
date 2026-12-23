@@ -19,6 +19,7 @@ These come from the plans. A PR that breaks one of them doesn't merge.
 
 **Consent and child data**
 - No child profile, upload, AI call, recording or cookie before verifiable parental consent is recorded. Check consent on the server, not only in the UI.
+- Exception (owner decision 2026-12-23, SS-215): staging, like local development, may record consent from a test checkbox (`local_test`) that proves nothing, with made-up children only, until the real check lands (SS-164). Never in production.
 - Non-integral third-party disclosures (for example narration, gallery, invited co-authors, analytics) each need their own consent toggle. Don't bundle them.
 - Child profiles hold only nickname, age band, avatar and PIN. No email, password, real surname, school, photo or location. Addresses belong to the parent account.
 - No face recognition anywhere. Character Keeper works from drawings, not faces. Author photos never appear in public copies.

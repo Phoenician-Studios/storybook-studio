@@ -31,7 +31,7 @@ test("a parent reads the notice, gives consent, sees the record and withdraws it
   await expect(page.getByText("Notice version: direct-notice-")).toBeVisible();
 
   // Consent needs both the verification and the agreement.
-  await page.getByLabel("Mark me as verified for local testing").check();
+  await page.getByLabel("Mark me as verified for testing").check();
   await page.getByLabel(/I have read the notice above/).check();
   await submit.click();
   await page.waitForURL("**/family?consent=recorded");
@@ -41,7 +41,7 @@ test("a parent reads the notice, gives consent, sees the record and withdraws it
   // The consent record: method, time and notice version.
   await page.getByRole("link", { name: "Your consent record" }).click();
   await page.waitForURL("**/settings/consent");
-  await expect(page.getByText("Local test check (development only, not a real verification)").first()).toBeVisible();
+  await expect(page.getByText("Test check (not a real verification)").first()).toBeVisible();
   await expect(page.getByText(/^direct-notice-/)).toBeVisible();
   await expect(page.getByText("Parental consent: given")).toBeVisible();
 

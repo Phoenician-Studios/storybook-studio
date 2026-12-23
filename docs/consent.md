@@ -79,12 +79,13 @@ The VPC method or vendor is chosen with counsel in **SS-54** (open). Until then:
 | Environment | Verifier | Effect |
 |---|---|---|
 | local | `localTestVerifier`: a checkbox, recorded as method `local_test` | Lets the flow and the E2E tests run. It proves nothing about who the parent is. |
-| dev, staging, production | none | The notice is shown, but the consent form isn't, and the server refuses to record consent. No child data can be stored. |
+| staging | The same test checkbox (owner decision, 2026-12-23, SS-215) | Lets the team try child profiles and books. Staging is behind Cloudflare Access and holds **made-up children only** ([environments.md](environments.md#staging-access)); the form says so. Removed when the real check lands (SS-164). |
+| dev, production | none | The notice is shown, but the consent form isn't, and the server refuses to record consent. No child data can be stored. |
 
 To plug in the chosen method:
 
 1. Implement `VpcVerifier` (`packages/db/src/access/consent/verifier.ts`). `verify` gets only the form's `vpc_*` fields and must validate them. A redirect or webhook vendor (card check, ID check, consent vendor) also needs a start step and a signed callback; add those behind the same interface.
-2. Return it from `vpcVerifierFor` (`apps/web/lib/consent/verifiers.ts`) for the deployed environments, and put its fields in `components/consent/VerifyFields.tsx`.
+2. Return it from `vpcVerifierFor` (`apps/web/lib/consent/verifiers.ts`) for the deployed environments, take staging out of `testVerifierEnvs`, and put its fields in `components/consent/VerifyFields.tsx`.
 3. Add its secrets with `wrangler secret put`, never in the repo.
 
 ## The notice
