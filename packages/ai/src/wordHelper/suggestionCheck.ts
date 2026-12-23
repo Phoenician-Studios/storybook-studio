@@ -1,4 +1,5 @@
 import { maxWordSuggestions, wordHelperNone, type WordHelperKind } from "./request";
+import { soundsLikeSameWord } from "./soundSpelling";
 
 // The check every word helper output must pass (SS-78). The helper offers
 // single words for words the child already wrote; it never rewrites. So an
@@ -68,11 +69,15 @@ function commonLetters(a: string, b: string): number {
  * Very short words can't share two letters ("iz" and "is", "ov" and "of",
  * "u" and "you"), so for those one shared letter is enough when the words
  * start alike or the shorter one sits whole inside the longer.
+ *
+ * A word spelled by sound can share fewer letters still ("laff" and "laugh"),
+ * so words with the same consonant sounds count too (SS-209).
  */
 export function looksLikeRespelling(from: string, to: string): boolean {
   const a = fold(from);
   const b = fold(to);
   if (Math.abs(a.length - b.length) > 4) return false;
+  if (soundsLikeSameWord(a, b)) return true;
   const shorter = Math.min(a.length, b.length);
   const shared = commonLetters(a, b);
   if (shorter <= 2) return shared >= 1 && (a[0] === b[0] || shared === shorter);
@@ -83,9 +88,10 @@ export function looksLikeRespelling(from: string, to: string): boolean {
  * Check one model answer against the page's words. `NONE` (no suggestion)
  * passes with an empty list. A repeated word keeps its first suggestion.
  *
- * A spelling pair that isn't a respelling is dropped by itself: it is never
- * shown, and the other offers in the answer stay. Only when every pair was
- * dropped is the answer rejected (`not_a_spelling`), so it is asked for
+ * A spelling pair that isn't a respelling, or a pair that only changes
+ * capitals ("i" to "I", SS-209), is dropped by itself: it is never shown, and
+ * the other offers in the answer stay. Only when every pair was dropped is
+ * the answer rejected (`not_a_spelling` or `same_word`), so it is asked for
  * again. Every other fault means the answer isn't the list we asked for, and
  * the whole answer goes.
  */
@@ -100,7 +106,7 @@ export function checkWordSuggestions(output: string, childText: string, kind: Wo
   const onPage = pageWords(childText);
   const suggestions: WordSuggestion[] = [];
   const seen = new Set<string>();
-  let dropped = 0;
+  let dropped: WordSuggestionRejection | null = null;
   for (const line of lines) {
     const parts = line.split("=>");
     if (parts.length !== 2) return { ok: false, reason: "not_a_pair" };
@@ -108,15 +114,18 @@ export function checkWordSuggestions(output: string, childText: string, kind: Wo
     const to = (parts[1] ?? "").trim();
     if (!isWord(from) || !isWord(to)) return { ok: false, reason: "not_a_word" };
     if (!onPage.has(from)) return { ok: false, reason: "not_on_page" };
-    if (fold(from) === fold(to)) return { ok: false, reason: "same_word" };
+    if (fold(from) === fold(to)) {
+      dropped ??= "same_word";
+      continue;
+    }
     if (kind === "spelling" && !looksLikeRespelling(from, to)) {
-      dropped += 1;
+      dropped = "not_a_spelling";
       continue;
     }
     if (seen.has(from)) continue;
     seen.add(from);
     suggestions.push({ from, to });
   }
-  if (suggestions.length === 0 && dropped > 0) return { ok: false, reason: "not_a_spelling" };
+  if (suggestions.length === 0 && dropped !== null) return { ok: false, reason: dropped };
   return { ok: true, suggestions };
 }

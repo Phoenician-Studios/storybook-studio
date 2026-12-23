@@ -104,6 +104,30 @@ describe("checkWordSuggestions: only single words for the child's own words pass
     });
   });
 
+  it.each([
+    ["laff", "laugh"], ["tuff", "tough"], ["ruff", "rough"], ["coff", "cough"], ["wuz", "was"], ["sez", "says"], ["bizzy", "busy"],
+    ["kwene", "queen"], ["kwik", "quick"], ["joos", "juice"], ["Wuns", "Once"], ["ize", "eyes"], ["ate", "eight"],
+  ])("takes %s for %s, spelled by sound (SS-209)", (from, to) => {
+    expect(looksLikeRespelling(from, to)).toBe(true);
+    expect(checkWordSuggestions(`${from} => ${to}`, `The dragon ${from} here.`, "spelling")).toEqual({ ok: true, suggestions: [{ from, to }] });
+  });
+
+  it.each([
+    ["laff", "giggle"], ["laff", "lake"], ["tuff", "strong"], ["wuz", "is"], ["wuz", "went"], ["kwene", "king"], ["kwik", "fast"], ["ate", "it"],
+    ["ate", "food"], ["Wuns", "Then"], ["ize", "nose"], ["Zorbo", "Bear"], ["Bix", "Bob"], ["Quazzle", "Castle"], ["abate", "booty"],
+  ])("still refuses %s for %s", (from, to) => {
+    expect(looksLikeRespelling(from, to)).toBe(false);
+  });
+
+  it("drops only the pair that changes nothing but capitals and keeps the rest (SS-209)", () => {
+    const page = "Yesterday i saw a kat.";
+    for (const answer of ["i => I\nkat => cat", "kat => cat\ni => I"]) {
+      expect(checkWordSuggestions(answer, page, "spelling")).toEqual({ ok: true, suggestions: [{ from: "kat", to: "cat" }] });
+    }
+    expect(checkWordSuggestions("i => I", page, "spelling")).toEqual({ ok: false, reason: "same_word" });
+    expect(checkWordSuggestions("i => I\nkat => pet", page, "spelling")).toEqual({ ok: false, reason: "not_a_spelling" });
+  });
+
   it("drops only the spelling pair that isn't a respelling and keeps the rest; all dropped is a rejection (Codex, PR #93)", () => {
     expect(checkWordSuggestions("nite => night\ndark => light", words, "spelling")).toEqual({ ok: true, suggestions: [{ from: "nite", to: "night" }] });
     expect(checkWordSuggestions("dark => light\nnite => evening", words, "spelling")).toEqual({ ok: false, reason: "not_a_spelling" });

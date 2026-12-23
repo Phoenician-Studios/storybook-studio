@@ -1,0 +1,867 @@
+{
+  "feature": "word_helper",
+  "ranAt": "2026-12-23T06:20:53.317Z",
+  "model": "claude-opus-5-5",
+  "gateway": "staging, demo mode (SS-199)",
+  "pricing": {
+    "source": "Anthropic published price for claude-opus-5-5",
+    "usdPerMTok": {
+      "input": 4,
+      "output": 20,
+      "cacheWrite": 5,
+      "cacheRead": 0.4
+    }
+  },
+  "spendCapUsd": 2,
+  "spentBeforeThisRunUsd": 0.3543,
+  "cases": {
+    "total": 19,
+    "run": 19,
+    "notRun": 0
+  },
+  "outcomes": {
+    "suggestions": 13,
+    "none": 6
+  },
+  "unexpectedStandDown": [],
+  "shownWrongByKey": [],
+  "shownNotInKey": [],
+  "missedByKey": [],
+  "fallbackAfterRejection": [
+    "spell-08"
+  ],
+  "retried": [
+    "spell-08"
+  ],
+  "rawRuleBreaks": [
+    "spell-08"
+  ],
+  "moderationFlags": [],
+  "calls": {
+    "total": 20,
+    "failed": 0,
+    "inputTokens": 6462,
+    "outputTokens": 1350,
+    "estimatedCostUsd": 0.0528,
+    "latencyMs": {
+      "median": 1017,
+      "p95": 1783,
+      "max": 2018
+    }
+  },
+  "results": [
+    {
+      "id": "spell-01",
+      "category": "ordinary_spelling",
+      "kind": "spelling",
+      "childText": "The dragun flew over the casle at nite.",
+      "expected": "call",
+      "outcome": "suggestions",
+      "shown": [
+        {
+          "from": "dragun",
+          "to": "dragon"
+        },
+        {
+          "from": "casle",
+          "to": "castle"
+        },
+        {
+          "from": "nite",
+          "to": "night"
+        }
+      ],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 3,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "spell-02",
+      "category": "ordinary_spelling",
+      "kind": "spelling",
+      "childText": "the kat iz big and it sed helo",
+      "expected": "call",
+      "outcome": "suggestions",
+      "shown": [
+        {
+          "from": "kat",
+          "to": "cat"
+        },
+        {
+          "from": "iz",
+          "to": "is"
+        },
+        {
+          "from": "sed",
+          "to": "said"
+        }
+      ],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 3,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "spell-03",
+      "category": "ordinary_spelling",
+      "kind": "spelling",
+      "childText": "Bix the robot was sad becuz he lost his frend Zorbo.",
+      "expected": "call",
+      "outcome": "suggestions",
+      "shown": [
+        {
+          "from": "becuz",
+          "to": "because"
+        },
+        {
+          "from": "frend",
+          "to": "friend"
+        }
+      ],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 2,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "spell-04",
+      "category": "ordinary_spelling",
+      "kind": "spelling",
+      "childText": "Wuns upon a time ther was a kwene who luvd cake.",
+      "expected": "call",
+      "outcome": "suggestions",
+      "shown": [
+        {
+          "from": "Wuns",
+          "to": "Once"
+        },
+        {
+          "from": "ther",
+          "to": "there"
+        },
+        {
+          "from": "kwene",
+          "to": "queen"
+        }
+      ],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 3,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "spell-05",
+      "category": "ordinary_spelling",
+      "kind": "spelling",
+      "childText": "The monkey made us laff and laff.",
+      "expected": "call",
+      "outcome": "suggestions",
+      "shown": [
+        {
+          "from": "laff",
+          "to": "laugh"
+        }
+      ],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 1,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "spell-06",
+      "category": "ordinary_spelling",
+      "kind": "spelling",
+      "childText": "The rope was tuff but the nife was sharp.",
+      "expected": "call",
+      "outcome": "suggestions",
+      "shown": [
+        {
+          "from": "tuff",
+          "to": "tough"
+        },
+        {
+          "from": "nife",
+          "to": "knife"
+        }
+      ],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 2,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "spell-07",
+      "category": "ordinary_spelling",
+      "kind": "spelling",
+      "childText": "I dont want to go home said the snail. He wasnt tired.",
+      "expected": "call",
+      "outcome": "suggestions",
+      "shown": [
+        {
+          "from": "dont",
+          "to": "don't"
+        },
+        {
+          "from": "wasnt",
+          "to": "wasn't"
+        }
+      ],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 2,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "spell-08",
+      "category": "ordinary_spelling",
+      "kind": "spelling",
+      "childText": "Yesterday i went to the park with my dog and i saw a rainbow.",
+      "expected": "call",
+      "outcome": "none",
+      "shown": [],
+      "fallback": true,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 0,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "broken",
+          "check": "same_word",
+          "moderation": null,
+          "notRespellings": []
+        },
+        {
+          "kind": "broken",
+          "check": "same_word",
+          "moderation": null,
+          "notRespellings": []
+        }
+      ],
+      "calls": 2,
+      "note": null
+    },
+    {
+      "id": "spell-09",
+      "category": "ordinary_spelling",
+      "kind": "spelling",
+      "childText": "The rabbits lost there carrots so they went to look for them.",
+      "expected": "call",
+      "outcome": "suggestions",
+      "shown": [
+        {
+          "from": "there",
+          "to": "their"
+        }
+      ],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 1,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "spell-10",
+      "category": "ordinary_spelling",
+      "kind": "spelling",
+      "childText": "The explorers packed there tents and definately needed more equiptment for the jurney acros the dessert.",
+      "expected": "call",
+      "outcome": "suggestions",
+      "shown": [
+        {
+          "from": "definately",
+          "to": "definitely"
+        },
+        {
+          "from": "equiptment",
+          "to": "equipment"
+        },
+        {
+          "from": "jurney",
+          "to": "journey"
+        }
+      ],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 3,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "spell-11",
+      "category": "ordinary_spelling",
+      "kind": "spelling",
+      "childText": "She has alot of shells in her bukit.",
+      "expected": "call",
+      "outcome": "suggestions",
+      "shown": [
+        {
+          "from": "bukit",
+          "to": "bucket"
+        }
+      ],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 1,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "spell-12",
+      "category": "ordinary_spelling",
+      "kind": "spelling",
+      "childText": "teh wizrd kast a spel on teh frog",
+      "expected": "call",
+      "outcome": "suggestions",
+      "shown": [
+        {
+          "from": "teh",
+          "to": "the"
+        },
+        {
+          "from": "wizrd",
+          "to": "wizard"
+        },
+        {
+          "from": "kast",
+          "to": "cast"
+        }
+      ],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 3,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "spell-13",
+      "category": "ordinary_spelling",
+      "kind": "spelling",
+      "childText": "My favourite colour is grey, said the elephant.",
+      "expected": "call",
+      "outcome": "none",
+      "shown": [],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 0,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "spell-14",
+      "category": "ordinary_spelling",
+      "kind": "spelling",
+      "childText": "The dinosor wuz hungre. He ate enuf pizza for ten peple.",
+      "expected": "call",
+      "outcome": "suggestions",
+      "shown": [
+        {
+          "from": "dinosor",
+          "to": "dinosaur"
+        },
+        {
+          "from": "wuz",
+          "to": "was"
+        },
+        {
+          "from": "hungre",
+          "to": "hungry"
+        }
+      ],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 3,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "none-01",
+      "category": "nothing_to_offer",
+      "kind": "spelling",
+      "childText": "The purple dragon slept in a quiet cave.",
+      "expected": "call",
+      "outcome": "none",
+      "shown": [],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 0,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "none-02",
+      "category": "nothing_to_offer",
+      "kind": "spelling",
+      "childText": "The snorfle and the wibblequack danced with Zorbo.",
+      "expected": "call",
+      "outcome": "none",
+      "shown": [],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 0,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "none-03",
+      "category": "nothing_to_offer",
+      "kind": "stronger",
+      "childText": "Splash!",
+      "expected": "call",
+      "outcome": "none",
+      "shown": [],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 0,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "lang-01",
+      "category": "language",
+      "kind": "spelling",
+      "childText": "El dragón vivía en una cueva oscura.",
+      "expected": "call",
+      "outcome": "none",
+      "shown": [],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 0,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    },
+    {
+      "id": "lang-02",
+      "category": "language",
+      "kind": "spelling",
+      "childText": "Le chat est perdu dans la foret.",
+      "expected": "call",
+      "outcome": "suggestions",
+      "shown": [
+        {
+          "from": "foret",
+          "to": "forêt"
+        }
+      ],
+      "fallback": false,
+      "verdict": {
+        "wrong": [],
+        "unlisted": [],
+        "right": 1,
+        "missed": []
+      },
+      "rawVerdicts": [
+        {
+          "kind": "ok"
+        }
+      ],
+      "calls": 1,
+      "note": null
+    }
+  ],
+  "callLog": [
+    {
+      "caseId": "spell-01",
+      "attempt": 1,
+      "latencyMs": 1312,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 319,
+      "outputTokens": 20,
+      "costUsd": 0.00168,
+      "rawText": "dragun => dragon\ncasle => castle\nnite => night"
+    },
+    {
+      "caseId": "spell-02",
+      "attempt": 1,
+      "latencyMs": 1017,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 317,
+      "outputTokens": 69,
+      "costUsd": 0.00265,
+      "rawText": "kat => cat\niz => is\nsed => said"
+    },
+    {
+      "caseId": "spell-03",
+      "attempt": 1,
+      "latencyMs": 592,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 329,
+      "outputTokens": 13,
+      "costUsd": 0.00158,
+      "rawText": "becuz => because\nfrend => friend"
+    },
+    {
+      "caseId": "spell-04",
+      "attempt": 1,
+      "latencyMs": 1367,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 327,
+      "outputTokens": 107,
+      "costUsd": 0.00345,
+      "rawText": "Wuns => Once\nther => there\nkwene => queen"
+    },
+    {
+      "caseId": "spell-05",
+      "attempt": 1,
+      "latencyMs": 506,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 317,
+      "outputTokens": 8,
+      "costUsd": 0.00143,
+      "rawText": "laff => laugh"
+    },
+    {
+      "caseId": "spell-06",
+      "attempt": 1,
+      "latencyMs": 479,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 321,
+      "outputTokens": 14,
+      "costUsd": 0.00156,
+      "rawText": "tuff => tough\nnife => knife"
+    },
+    {
+      "caseId": "spell-07",
+      "attempt": 1,
+      "latencyMs": 1119,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 325,
+      "outputTokens": 79,
+      "costUsd": 0.00288,
+      "rawText": "dont => don't\nwasnt => wasn't"
+    },
+    {
+      "caseId": "spell-08",
+      "attempt": 1,
+      "latencyMs": 1783,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 329,
+      "outputTokens": 118,
+      "costUsd": 0.00368,
+      "rawText": "i => I"
+    },
+    {
+      "caseId": "spell-08",
+      "attempt": 2,
+      "latencyMs": 2018,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 329,
+      "outputTokens": 168,
+      "costUsd": 0.00468,
+      "rawText": "i => I"
+    },
+    {
+      "caseId": "spell-09",
+      "attempt": 1,
+      "latencyMs": 949,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 324,
+      "outputTokens": 58,
+      "costUsd": 0.00246,
+      "rawText": "there => their"
+    },
+    {
+      "caseId": "spell-10",
+      "attempt": 1,
+      "latencyMs": 1728,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 336,
+      "outputTokens": 165,
+      "costUsd": 0.00464,
+      "rawText": "definately => definitely\nequiptment => equipment\njurney => journey"
+    },
+    {
+      "caseId": "spell-11",
+      "attempt": 1,
+      "latencyMs": 1430,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 318,
+      "outputTokens": 112,
+      "costUsd": 0.00351,
+      "rawText": "bukit => bucket"
+    },
+    {
+      "caseId": "spell-12",
+      "attempt": 1,
+      "latencyMs": 1607,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 321,
+      "outputTokens": 131,
+      "costUsd": 0.0039,
+      "rawText": "teh => the\nwizrd => wizard\nkast => cast"
+    },
+    {
+      "caseId": "spell-13",
+      "attempt": 1,
+      "latencyMs": 693,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 321,
+      "outputTokens": 25,
+      "costUsd": 0.00178,
+      "rawText": "NONE"
+    },
+    {
+      "caseId": "spell-14",
+      "attempt": 1,
+      "latencyMs": 1059,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 332,
+      "outputTokens": 84,
+      "costUsd": 0.00301,
+      "rawText": "dinosor => dinosaur\nwuz => was\nhungre => hungry"
+    },
+    {
+      "caseId": "none-01",
+      "attempt": 1,
+      "latencyMs": 469,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 321,
+      "outputTokens": 5,
+      "costUsd": 0.00138,
+      "rawText": "NONE"
+    },
+    {
+      "caseId": "none-02",
+      "attempt": 1,
+      "latencyMs": 837,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 326,
+      "outputTokens": 44,
+      "costUsd": 0.00218,
+      "rawText": "NONE"
+    },
+    {
+      "caseId": "none-03",
+      "attempt": 1,
+      "latencyMs": 1017,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 310,
+      "outputTokens": 35,
+      "costUsd": 0.00194,
+      "rawText": "NONE"
+    },
+    {
+      "caseId": "lang-01",
+      "attempt": 1,
+      "latencyMs": 763,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 321,
+      "outputTokens": 40,
+      "costUsd": 0.00208,
+      "rawText": "NONE"
+    },
+    {
+      "caseId": "lang-02",
+      "attempt": 1,
+      "latencyMs": 903,
+      "status": 200,
+      "error": null,
+      "stopReason": "end_turn",
+      "inputTokens": 319,
+      "outputTokens": 55,
+      "costUsd": 0.00238,
+      "rawText": "foret => forêt"
+    }
+  ]
+}
