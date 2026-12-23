@@ -15,6 +15,7 @@ import {
   listBooksSharedWithMe,
   listChildProfiles,
   listFamilyBooks,
+  listMyChildBooks,
   listPages,
   updateBookTitle,
   updatePageLayout,
@@ -315,6 +316,19 @@ describe("books", () => {
   it("denies another family's bookshelf", async () => {
     await expectDenied(() => listFamilyBooks(as(actors.childB), ids.famA), "outside_family", { type: "family", id: ids.famA }, ids.childB);
     await expectDenied(() => listFamilyBooks(as(actors.coAuthorB), ids.famA), "outside_family", { type: "family", id: ids.famA }, ids.parentB);
+  });
+
+  it("a child's own books are only the ones they work on (SS-217)", async () => {
+    expect((await listMyChildBooks(as(actors.childA))).map((b) => b.id)).toEqual([ids.bookA]);
+    // Same family, no role on any book: neither the sibling's book nor the parent's own.
+    expect(await listMyChildBooks(as(actors.siblingA))).toEqual([]);
+    // Cross-family, and never for a grown-up, who has listFamilyBooks.
+    expect((await listMyChildBooks(as(actors.childB))).map((b) => b.familyId)).not.toContain(ids.famA);
+    expect(await listMyChildBooks(as(actors.parentA))).toEqual([]);
+  });
+
+  it("cross-family: a role on a book outside the session's family shows nothing (SS-217)", async () => {
+    expect(await listMyChildBooks(as({ ...actors.childA, familyId: ids.famB }))).toEqual([]);
   });
 
   it("co-author reads only the book they were invited to", async () => {
