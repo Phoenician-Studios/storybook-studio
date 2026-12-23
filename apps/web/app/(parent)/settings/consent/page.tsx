@@ -64,11 +64,8 @@ export default async function ConsentSettingsPage({
   const message = error ? (errors[error] ?? null) : null;
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
+    <main className="flex max-w-3xl flex-col gap-6 pt-6 pb-10 text-ink md:pt-0">
       <div className="flex flex-col gap-1.5">
-        <TextLink href="/family" className="self-start">
-          Back to your family
-        </TextLink>
         <h1 className="text-[32px] font-semibold">Your consent</h1>
       </div>
 
@@ -84,7 +81,7 @@ export default async function ConsentSettingsPage({
           Parental consent
         </h2>
         {status.vpc ? (
-          <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
+          <dl className="grid gap-x-6 sm:grid-cols-[max-content_1fr] sm:gap-y-2 [&_dd]:mb-2 [&_dd]:min-w-0 [&_dd]:wrap-anywhere sm:[&_dd]:mb-0">
             <dt className="font-strong">Status</dt>
             <dd>Given</dd>
             <dt className="font-strong">How you were verified</dt>
@@ -187,7 +184,7 @@ export default async function ConsentSettingsPage({
                 </span>
                 <span className="text-ink-muted">{date(entry.recordedAt)}</span>
                 {entry.method ? <span className="text-ink-muted">{methodLabels[entry.method]}</span> : null}
-                <span className="text-ink-muted">Notice {entry.noticeVersion}</span>
+                <span className="min-w-0 wrap-anywhere text-ink-muted">Notice {entry.noticeVersion}</span>
               </li>
             ))}
           </ul>

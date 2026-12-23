@@ -1,24 +1,48 @@
 import { getConsentStatus, getGrownUpPinStatus, listChildProfiles, listFamilyBooks, listFamilyTurns, listRetentionNotices } from "@storybook-studio/db/access";
-import { turnSentence } from "@/components/editor/TurnPanel";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { SignOutButton } from "@/components/account/SignOutButton";
+import { ChildAvatar } from "@/components/children/ChildAvatar";
+import { BookCard, turnOwner } from "@/components/parent/BookCard";
+import { WaitingOnYou } from "@/components/parent/WaitingOnYou";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
+import { ageBandLabels, aiLevelLabels } from "@/lib/children/labels";
 import { startKidModeAction } from "@/lib/kids/actions";
 import { startStoryAction } from "@/lib/planner/actions";
 import { keepDraftAction } from "@/lib/retention/actions";
-import { Button } from "@/components/ui/Button";
+import { shareLinksOpenFor } from "@/lib/share/open";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
 import { TextLink } from "@/components/ui/TextLink";
 
-export const metadata: Metadata = { title: "Family" };
+export const metadata: Metadata = { title: "Your family’s bookshelf" };
+
+const plusIcon = (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+const emptyShelfArt = (
+  <svg width="132" height="96" viewBox="0 0 132 96" aria-hidden="true">
+    <rect x="14" y="20" width="22" height="64" rx="3" className="fill-cover-night" />
+    <rect x="39" y="30" width="18" height="54" rx="3" className="fill-cover-rose" />
+    <rect x="60" y="14" width="24" height="70" rx="3" className="fill-marigold" />
+    <rect x="92" y="25" width="20" height="60" rx="3" className="fill-cover-lagoon" transform="rotate(12 102 84)" />
+    <path d="M4 87h124" className="stroke-ink" strokeWidth="4" strokeLinecap="round" />
+  </svg>
+);
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const shelfSummary = (books: number, kids: number) => `${count(books, "book", "books")} · ${count(kids, "child", "children")}`;
 
 // Per request: it depends on the session and the family's consent.
 export const dynamic = "force-dynamic";
 
-// Placeholder for the family bookshelf (a later ticket). The (parent) layout
+// The family bookshelf (SS-216, the Family bookshelf mockup board): what is
+// waiting on the parent, the books, the children and kid mode. The (parent) layout
 // lets only a signed-in, verified parent reach it (SS-60). Until the family
 // has verifiable parental consent (SS-61), it points the parent to the notice
 // and consent step; the server refuses child data either way.
@@ -31,32 +55,38 @@ export default async function FamilyPage({
   if (!parent) redirect("/sign-in");
   const { db } = await getBindings();
   const ctx = { db, actor: parent };
-  const [status, pin, notices, books, turns, children] = await Promise.all([
+  const [status, pin, notices, books, turns, children, canShare] = await Promise.all([
     getConsentStatus(ctx, parent.familyId),
     getGrownUpPinStatus(ctx, parent.familyId),
     // Retention warnings (SS-115): the channel that works today, until an email provider is set up.
     listRetentionNotices(ctx, parent.familyId),
-    // The family's books (SS-87: who works on each); the full bookshelf is a later ticket.
+    // The family's books (SS-87: who works on each); SS-216: the shelf.
     listFamilyBooks(ctx, parent.familyId),
     // Whose turn it is on each book (SS-89): the in-app side of the turn alerts.
     listFamilyTurns(ctx, parent.familyId),
     listChildProfiles(ctx, parent.familyId),
+    shareLinksOpenFor(parent.familyId),
   ]);
   const turnOf = new Map(turns.map((t) => [t.bookId, t]));
-  const whose = (t: (typeof turns)[number]) => {
-    if (t.isMine) return "Your turn";
-    if (t.next.kind === "child") {
-      const id = t.next.childProfileId;
-      return `${children.find((c) => c.id === id)?.nickname ?? "A child"}’s turn`;
-    }
-    return "Another grown-up’s turn";
-  };
   const { consent, locked, draft } = await searchParams;
   const dateLabel = (at: Date) => at.toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
 
+  // Parent-authored books (SS-69): the parent board with its templates.
+  const writeBook = (
+    <form action={startStoryAction}>
+      <Button type="submit">{plusIcon}Write a book for your child</Button>
+    </form>
+  );
+
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-5 p-8 text-ink">
-      <h1 className="text-2xl font-semibold">Family</h1>
+    <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-[32px] leading-tight font-semibold">Your family’s bookshelf</h1>
+          <p className="text-ink-muted">{status.vpc ? shelfSummary(books.length, children.length) : "Let’s get your family set up."}</p>
+        </div>
+        {status.vpc && books.length > 0 ? writeBook : null}
+      </div>
       {locked ? (
         <Notice role="status" strong>
           Grown-up choices are locked on this device.
@@ -109,9 +139,9 @@ export default async function FamilyPage({
             A 4-digit PIN, separate from your password. You’ll need it to give or change consent, change AI levels,
             approve books and leave kid mode.
           </p>
-          <TextLink href="/settings/grown-up-pin" className="self-start">
+          <Link href="/settings/grown-up-pin" className={`${buttonClass()} self-start`}>
             Set your grown-up PIN
-          </TextLink>
+          </Link>
         </Card>
       ) : null}
       {status.vpc ? (
@@ -121,69 +151,83 @@ export default async function FamilyPage({
               Thank you. Your consent is recorded.
             </Notice>
           ) : null}
-          <Card aria-labelledby="books-h" gap={2} padding="md">
-            <h2 id="books-h" className="text-lg font-semibold">
-              Your family’s books
-            </h2>
-            {books.length === 0 ? (
-              <p className="text-sm text-ink-muted">No books yet. Your child starts one with “Start a story” in kid mode, or you can write one for them.</p>
-            ) : (
-              <ul className="flex flex-col gap-2">
-                {books.map((b) => (
-                  <li key={b.id} className="flex flex-wrap items-center gap-3">
-                    <span className="font-strong">{b.title || "Untitled story"}</span>
-                    {turnOf.has(b.id) ? (
-                      <span data-testid="book-turn" className="rounded-full border border-line bg-paper px-3 py-1 text-sm">
-                        {whose(turnOf.get(b.id)!)}: {turnSentence(turnOf.get(b.id)!, "theirs")}
-                      </span>
-                    ) : null}
-                    <TextLink href={`/books/${encodeURIComponent(b.id)}/people`}>
-                      Who’s making it
-                    </TextLink>
-                    {b.mode === "parent" ? (
-                      <TextLink href={`/books/${encodeURIComponent(b.id)}/plan`}>
-                        Plan it
-                      </TextLink>
-                    ) : null}
-                    {b.status === "approved" || b.status === "printed" ? (
-                      // The web flipbook viewer (SS-102): approved books only.
-                      <TextLink href={`/books/${encodeURIComponent(b.id)}/read`}>
-                        Read it
-                      </TextLink>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {/* Parent-authored books (SS-69): the parent board with its templates. */}
-            <form action={startStoryAction} className="pt-2">
-              <Button type="submit">
-                Write a book for your child
-              </Button>
-            </form>
-          </Card>
-          <TextLink href="/family/children" className="self-start">
-            Your children and their AI help
-          </TextLink>
-          <Card aria-labelledby="kid-mode-h" gap={2} padding="md">
-            <h2 id="kid-mode-h" className="text-lg font-semibold">
-              Hand this device to your child
-            </h2>
-            <p className="leading-relaxed text-ink-muted">
-              Your child signs in with their avatar and PIN or secret pictures. Your settings, orders and sharing stay locked
-              on this device until you enter your grown-up PIN.
-            </p>
-            {pin.isSet ? (
-              <form action={startKidModeAction}>
-                <Button type="submit">
-                  Start kid mode
-                </Button>
-              </form>
-            ) : (
-              // You leave kid mode with the grown-up PIN (SS-65), so set one first.
-              <p className="font-strong">Set your grown-up PIN first, so you can get back to your settings.</p>
-            )}
-          </Card>
+          <WaitingOnYou books={books} turns={turns} />
+          <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
+            <section aria-labelledby="books-h" className="flex min-w-0 flex-1 flex-col gap-4">
+              <h2 id="books-h" className="text-[22px] font-semibold">
+                Books
+              </h2>
+              {books.length === 0 ? (
+                <div className="flex flex-col items-center gap-4 rounded-card bg-paper px-6 py-12 text-center">
+                  {emptyShelfArt}
+                  <p className="text-xl font-semibold">Your first book starts here</p>
+                  <p className="max-w-md leading-relaxed text-ink-muted">
+                    Your child starts one with “Start a story” in kid mode, or you can write one for them.
+                  </p>
+                  {writeBook}
+                </div>
+              ) : (
+                <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
+                  {books.map((b) => {
+                    const turn = turnOf.get(b.id);
+                    return <BookCard key={b.id} book={b} turn={turn} owner={turn ? turnOwner(turn, children) : null} canShare={canShare} />;
+                  })}
+                </ul>
+              )}
+            </section>
+            <aside className="flex flex-col gap-5 lg:w-80 lg:flex-none">
+              <Card aria-labelledby="children-h" padding="md">
+                <h2 id="children-h" className="text-lg font-semibold">
+                  Children
+                </h2>
+                {children.length === 0 ? (
+                  <p className="leading-relaxed text-ink-muted">Add your child so they can sign in and start their own story.</p>
+                ) : (
+                  <ul className="flex flex-col gap-3">
+                    {children.map((child) => (
+                      <li key={child.id} className="flex items-center gap-3">
+                        <ChildAvatar avatar={child.avatar} size={44} />
+                        <div className="min-w-0">
+                          <div className="font-strong break-words">{child.nickname}</div>
+                          <div className="text-sm text-ink-muted">
+                            {ageBandLabels[child.ageBand].mode} · AI help: {aiLevelLabels[child.aiLevel].name}
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <Link href="/family/children#add" className={buttonClass(children.length === 0 ? "primary" : "secondary")}>
+                  {plusIcon}
+                  Add a child
+                </Link>
+                {children.length > 0 ? (
+                  <TextLink href="/family/children" className="self-start">
+                    Manage children and AI help
+                  </TextLink>
+                ) : null}
+              </Card>
+              <Card id="kid-mode" aria-labelledby="kid-mode-h" padding="md" className="scroll-mt-4">
+                <h2 id="kid-mode-h" className="text-lg font-semibold">
+                  Hand this device to your child
+                </h2>
+                <p className="leading-relaxed text-ink-muted">
+                  Your child signs in with their avatar and PIN or secret pictures. Your settings, orders and sharing stay locked
+                  on this device until you enter your grown-up PIN.
+                </p>
+                {pin.isSet ? (
+                  <form action={startKidModeAction}>
+                    <Button type="submit" variant="secondary" className="w-full">
+                      Start kid mode
+                    </Button>
+                  </form>
+                ) : (
+                  // You leave kid mode with the grown-up PIN (SS-65), so set one first.
+                  <p className="font-strong">Set your grown-up PIN first, so you can get back to your settings.</p>
+                )}
+              </Card>
+            </aside>
+          </div>
         </>
       ) : pin.isSet ? (
         <Card aria-labelledby="consent-h" gap={2} padding="md">
@@ -193,25 +237,11 @@ export default async function FamilyPage({
           <p className="leading-relaxed text-ink-muted">
             Before your child can use Storybook Studio, read our notice to parents and give your consent.
           </p>
-          <TextLink href="/consent" className="self-start">
+          <Link href="/consent" className={`${buttonClass()} self-start`}>
             Read the notice
-          </TextLink>
+          </Link>
         </Card>
       ) : null}
-      <TextLink href="/settings/consent" className="self-start">
-        Your consent record
-      </TextLink>
-      <TextLink href="/settings/privacy" className="self-start">
-        Your children’s data
-      </TextLink>
-      {pin.isSet ? (
-        <TextLink href="/settings/grown-up-pin" className="self-start">
-          Your grown-up PIN
-        </TextLink>
-      ) : null}
-      <div>
-        <SignOutButton />
-      </div>
     </main>
   );
 }

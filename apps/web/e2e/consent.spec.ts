@@ -39,7 +39,8 @@ test("a parent reads the notice, gives consent, sees the record and withdraws it
   await expect(page.getByRole("heading", { name: "Next: verify you’re a parent" })).toHaveCount(0);
 
   // The consent record: method, time and notice version.
-  await page.getByRole("link", { name: "Your consent record" }).click();
+  await page.getByRole("navigation", { name: "Parent" }).getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Your consent record" }).click();
   await page.waitForURL("**/settings/consent");
   await expect(page.getByText("Test check (not a real verification)").first()).toBeVisible();
   await expect(page.getByText(/^direct-notice-/)).toBeVisible();

@@ -10,6 +10,7 @@ import { ageBandLabels, aiLevelLabels } from "@/lib/children/labels";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
+import { BackLink } from "@/components/ui/BackLink";
 import { TextLink } from "@/components/ui/TextLink";
 
 export const metadata: Metadata = { title: "Your children" };
@@ -72,9 +73,7 @@ export default async function ChildrenPage({
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
       <div className="flex flex-col gap-1.5">
-        <TextLink href="/family" className="self-start">
-          Back to your family
-        </TextLink>
+        <BackLink href="/family">Back to your bookshelf</BackLink>
         <h1 className="text-[32px] font-semibold">Your children</h1>
       </div>
 

@@ -113,12 +113,17 @@ Warning has its own amber so that marigold stays the mark of the child's own wor
 | `Card` | A white panel: `rounded-card border-card border-line`. `as` (`section`, `div`, `li`), `padding` (`sm`, `md`, `lg`), `gap`. A `section` needs `aria-labelledby` |
 | `Button` | A real `<button>`; `type` is required. `variant`: `primary` (filled teal), `secondary` (white, 1 px ink border), `quiet` (teal text, no border), `danger` (filled danger) |
 | `ButtonLink` | A real `<a>` that looks like a button, for a download |
+| `BackLink` | The way back at the top of a page (SS-216): an arrow and where it goes ("Back to your bookshelf") |
 | `TextLink` | A text link (`next/link`); `textLinkClass` for a plain `<a>` |
 | `Notice` | A short message in a box. `tone`: `neutral`, `info`, `warning`, `danger`; pass the `role` (`status` or `alert`) it had |
 
+**Feedback (SS-216).** Everything you can press shows a pointer (one base rule in `globals.css`, both skins), and `Button`, `ButtonLink` and `TextLink` change on hover. Buttons also move 1 px when pressed. Movement and transitions are off with reduced motion.
+
+**The parent frame (SS-216).** `app/(parent)/layout.tsx` puts `ParentHeader` (`components/parent/`) on every parent page: Bookshelf, Children, Settings, Kid mode and Sign out, with the current section marked. Settings pages also get the settings menu from `settings/layout.tsx`; other pages below the bookshelf start with a `BackLink`. In the editor group a signed-in parent gets `EditorBackBar`, the one grown-up strip there; a child never sees it. The bookshelf's covers are stand-ins (`BookCover`, the `cover-*` tokens), not the child's art.
+
 **Rank actions by weight.** One `primary` per section: the thing the section is for. Other actions in the section are `secondary`; an action repeated on every row of a list is `secondary` too. Going somewhere else, or a minor choice, is a `TextLink` or a `quiet` button. Deleting or withdrawing is `danger`, and its section's heading is `text-danger-dark`. The card itself keeps its `line` border.
 
-**No hex colours** in `app/(parent)`, `app/(account)`, `app/(staff)`, `app/(admin)`, `components/grownUp`, `components/ui`, `components/account`, `components/consent`, `components/privacy`, `components/staff` or `components/staffView`. A new colour is a token in `globals.css` first.
+**No hex colours** in `app/(parent)`, `app/(account)`, `app/(staff)`, `app/(admin)`, `components/grownUp`, `components/ui`, `components/account`, `components/consent`, `components/parent`, `components/privacy`, `components/staff` or `components/staffView`. A new colour is a token in `globals.css` first.
 
 Staff and admin screens moved onto these in SS-192: sign-in, enrollment and the staff account, the review queue and its item page, and `/admin/view-as`. On the review item page each decision form is its own card with one `primary` button; the on-demand views ("Show the text") and the queue's "Review" links are `secondary`. Forms keep their own `<form>` element inside a `Card`, or carry the card classes themselves, since `Card` is never a form.
 

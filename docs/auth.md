@@ -118,7 +118,7 @@ Staging runs on `https://staging.storybookstudio.digital` (SS-195), behind Cloud
 | `BETTER_AUTH_SECRET` | Set as a Worker secret |
 | Email sender | `PLUNK_SECRET_KEY` and `EMAIL_FROM` set as Worker secrets, on the web app and the jobs Worker. Email goes to real inboxes: use team test inboxes only |
 
-So every setting parent sign-up and sign-in need is set on staging. Google sign-in is separate and optional: its two secrets aren't set there yet ([above](#google-sign-in-ss-213)).
+So every setting parent sign-up and sign-in need is set on staging. Google sign-in is separate and optional: its two secrets are set there too ([above](#google-sign-in-ss-213)).
 
 The email provider is Plunk (owner decision, SS-170, 2026-12-15), one project shared by all environments with a key for each (SS-195). See [email.md](email.md#turning-email-on-owner).
 

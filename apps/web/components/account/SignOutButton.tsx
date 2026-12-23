@@ -9,13 +9,16 @@ import { useState, type ReactNode } from "react";
 export function SignOutButton({
   label = "Sign out",
   busyLabel = "Signing out…",
-  className = "min-h-control self-start rounded-control border-card border-ink bg-white px-4 font-strong text-ink",
+  className = "min-h-control self-start rounded-control border-card border-ink bg-white px-4 font-strong text-ink transition-[color,background-color,border-color] duration-150 not-disabled:hover:bg-paper motion-reduce:transition-none",
   icon = null,
+  reserveErrorSpace = true,
 }: {
   readonly label?: string;
   readonly busyLabel?: string;
   readonly className?: string;
   readonly icon?: ReactNode;
+  /** False where an empty line under the button would push the layout around (the parent header). */
+  readonly reserveErrorSpace?: boolean;
 } = {}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -47,7 +50,7 @@ export function SignOutButton({
         {icon}
         {busy ? busyLabel : label}
       </button>
-      <p role="alert" aria-live="assertive" className="min-h-6 font-strong text-error">
+      <p role="alert" aria-live="assertive" className={`font-strong text-error ${reserveErrorSpace ? "min-h-6" : "empty:hidden"}`}>
         {failed ? "We couldn’t sign you out. Check your connection and try again." : ""}
       </p>
     </div>

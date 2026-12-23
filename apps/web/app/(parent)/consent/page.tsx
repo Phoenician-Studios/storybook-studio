@@ -1,7 +1,6 @@
 import { getConsentStatus, getGrownUpPinStatus } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { AccountShell } from "@/components/account/AccountShell";
 import { PrimaryButton } from "@/components/account/fields";
 import { SetupSteps } from "@/components/account/SetupSteps";
 import { DirectNotice } from "@/components/consent/DirectNotice";
@@ -48,7 +47,7 @@ export default async function ConsentPage({
   const current = status.vpc !== null && status.vpc.noticeVersion === directNotice.version;
 
   return (
-    <AccountShell>
+    <main className="mx-auto flex max-w-6xl flex-wrap items-start gap-8 px-4 pt-9 pb-14 sm:px-8">
       <SetupSteps current={3} />
       <div className="flex min-w-0 flex-[999_1_480px] flex-col gap-5">
         <div className="flex flex-col gap-1.5">
@@ -111,6 +110,6 @@ export default async function ConsentPage({
           </>
         )}
       </div>
-    </AccountShell>
+    </main>
   );
 }
