@@ -53,7 +53,7 @@ export const dynamic = "force-dynamic";
 export default async function FamilyPage({
   searchParams,
 }: {
-  readonly searchParams: Promise<{ consent?: string; locked?: string; draft?: string }>;
+  readonly searchParams: Promise<{ consent?: string; locked?: string; draft?: string; bookDeleted?: string }>;
 }) {
   const parent = await currentParent();
   if (!parent) redirect("/sign-in");
@@ -73,7 +73,7 @@ export default async function FamilyPage({
   ]);
   const bookOf = new Map(books.map((b) => [b.id, b]));
   const turnOf = new Map(turns.map((t) => [t.bookId, t]));
-  const { consent, locked, draft } = await searchParams;
+  const { consent, locked, draft, bookDeleted } = await searchParams;
   const dateLabel = (at: Date) => at.toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
 
   // Parent-authored books (SS-69): the parent board with its templates.
@@ -112,6 +112,11 @@ export default async function FamilyPage({
       {locked ? (
         <Notice role="status" strong>
           Grown-up choices are locked on this device.
+        </Notice>
+      ) : null}
+      {bookDeleted ? (
+        <Notice role="status" strong>
+          That book is deleted.
         </Notice>
       ) : null}
       {draft === "kept" ? (

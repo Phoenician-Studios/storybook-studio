@@ -118,6 +118,7 @@ export {
   type WaitlistConfig,
   type WaitlistPurgeResult,
 } from "./waitlist";
+export { BookOnOrderError, deleteBook, type BookDeletion } from "./bookDeletion";
 export { createBook, getBook, listBooksSharedWithMe, listFamilyBooks, listMyChildBooks, updateBookTitle, type BookView, type FamilyBook, type MyChildBook, type NewBook, type SavedBookView } from "./books";
 export { getBookForReading, listReadAloudPages, type BookForReading } from "./bookReader";
 export { createOutlinePages, getPageAbilities, listPages, updatePageLayout, updatePageText, type PageAbilities, type PageTextOptions, type PageView, type SavedPageView } from "./pages";

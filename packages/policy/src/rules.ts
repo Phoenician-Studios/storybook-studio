@@ -249,7 +249,9 @@ export const rules: Rules = {
   "book.read": (_actor, resource, relation) => readBook(resource, relation),
   "book.update": (actor, resource, relation) =>
     relation === "coAuthor" ? deny("co_author_not_allowed") : contributeToBook(actor, resource, relation),
-  "book.delete": parentOnly(ownFamily),
+  // Deleting a book is behind the grown-up PIN (SS-230), like a child's
+  // profile. It stays open without VPC: a parent can always delete (COPPA §312.6).
+  "book.delete": parentOnly(ownFamily, { pin: true }),
   "book.passTurn": (actor, resource, relation) => contributeToBook(actor, resource, relation),
   "book.submitForReview": (actor, resource, relation) =>
     relation === "coAuthor" ? deny("co_author_not_allowed") : contributeToBook(actor, resource, relation),

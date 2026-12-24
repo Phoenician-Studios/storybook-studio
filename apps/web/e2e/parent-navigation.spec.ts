@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addChild, giveConsent, signUpAndVerify } from "./helpers";
+import { addChild, giveConsent, signUpAndVerify, unlockGate } from "./helpers";
 
 // E2E: finding the way around the parent area (SS-216). Every section is one
 // click away, a parent can leave the planner, buttons say they can be pressed,
@@ -35,7 +35,7 @@ test("a parent can reach every section, add a child and get back from the planne
   await expect(page.getByRole("link", { name: "Plan it" })).toBeVisible();
 
   // The cover opens the book: its plan, until it has pages (SS-229).
-  const cover = page.getByRole("link", { name: "Untitled story" });
+  const cover = page.getByRole("link", { name: "Untitled story", exact: true });
   expect(await cover.evaluate((el) => getComputedStyle(el).cursor)).toBe("pointer");
   await cover.click();
   await page.waitForURL(`**/books/${bookId}/plan`);
@@ -47,6 +47,17 @@ test("a parent can reach every section, add a child and get back from the planne
   await page.goto("/family");
   await expect(page.getByText("Synthetic Cave Story").first()).toBeVisible();
   await expect(page.getByText("Untitled story")).toHaveCount(0);
+
+  // Deleting it asks first, and it is gone from the shelf and by its address (SS-230).
+  await page.getByRole("link", { name: "Delete Synthetic Cave Story" }).click();
+  await expect(page.getByRole("heading", { name: "Delete “Synthetic Cave Story”?" })).toBeVisible();
+  if ((await page.getByRole("heading", { name: "Enter your grown-up PIN" }).count()) > 0) await unlockGate(page);
+  await page.getByLabel(/I want to delete/).check();
+  await page.getByRole("button", { name: "Delete this book" }).click();
+  await page.waitForURL("**/family?bookDeleted=1");
+  await expect(page.getByText("That book is deleted.")).toBeVisible();
+  await expect(page.getByText("Synthetic Cave Story")).toHaveCount(0);
+  expect((await page.goto(`/books/${bookId}/plan`))?.status()).toBe(404);
 
   // On a tablet the settings menu narrows the page, so the banner's text keeps the room, not its drawing (SS-220).
   await page.setViewportSize({ width: 768, height: 1024 });
