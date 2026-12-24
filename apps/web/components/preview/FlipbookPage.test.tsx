@@ -61,3 +61,15 @@ describe("an Original art page", () => {
     expect(onPictureError).toHaveBeenCalledOnce();
   });
 });
+
+describe("the copyright page", () => {
+  it("shows our logo at its foot, as print does, and no other keepsake page does (SS-223)", () => {
+    const shown = (keepsake: "copyright" | "about_the_author") =>
+      render(<FlipbookPage trim={trim} page={{ number: 24, kind: "keepsake", keepsake, content: null }} side="right" pxPerIn={pxPerIn} preflight={false} />);
+    shown("copyright");
+    expect(screen.getByTestId("copyright-logo").getAttribute("src")).toBe("/brand/logo.svg");
+    cleanup();
+    shown("about_the_author");
+    expect(screen.queryByTestId("copyright-logo")).toBeNull();
+  });
+});

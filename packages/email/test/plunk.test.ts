@@ -5,6 +5,7 @@ import {
   EmailSendError,
   emailTransportFor,
   plunkApiBase,
+  plunkRequestBody,
   readEmailConfig,
   type EmailMessage,
   type FetchLike,
@@ -40,7 +41,7 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const queued = () => json(200, { success: true, data: { emails: [{ contact: { id: "c1", email: message.to }, email: "e1", status: "queued" }], timestamp: "2026-12-15T00:00:00.000Z" } });
 
 describe("createPlunkSender", () => {
-  it("posts one email to /v1/send with the secret key, the HTML body and subscribed: false", async () => {
+  it("posts one email to /v1/send with the secret key, the logo and the HTML body, and subscribed: false", async () => {
     const f = fakeFetch(queued);
     await createPlunkSender(config, { fetch: f }).send(message);
     expect(f.calls).toHaveLength(1);
@@ -52,16 +53,29 @@ describe("createPlunkSender", () => {
       to: message.to,
       from: { name: "Storybook Studio", email: config.from },
       subject: message.subject,
-      body: message.html,
+      body: expect.stringMatching(/^<p><img [^>]*alt="Storybook Studio"[^>]*><\/p>\n/) as string,
       subscribed: false,
+      attachments: [{ filename: "storybook-studio.png", content: expect.any(String) as string, contentType: "image/png", contentId: "logo", disposition: "inline" }],
     });
+    expect((JSON.parse(String(call.init.body)) as { body: string }).body.endsWith(message.html)).toBe(true);
   });
 
-  it("sends nothing beyond the message: no contact data, headers or attachments", async () => {
+  it("sends nothing beyond the message: no contact data or headers, and the logo as the only attachment", async () => {
     const f = fakeFetch(queued);
     await createPlunkSender(config, { fetch: f }).send(message);
     const body = JSON.parse(String(f.calls[0]!.init.body)) as Record<string, unknown>;
-    expect(Object.keys(body).sort()).toEqual(["body", "from", "subject", "subscribed", "to"]);
+    expect(Object.keys(body).sort()).toEqual(["attachments", "body", "from", "subject", "subscribed", "to"]);
+    expect(body.attachments).toHaveLength(1);
+  });
+
+  it("carries the logo inside the message, the same for everyone, so opening an email loads nothing (SS-223)", () => {
+    const one = plunkRequestBody(message, config.from) as { body: string; attachments: { content: string; contentId: string }[] };
+    const other = plunkRequestBody({ ...message, to: "other-synthetic@example.test" }, config.from) as typeof one;
+    expect([...one.body.matchAll(/src="([^"]+)"/g)].map((m) => m[1])).toEqual([`cid:${one.attachments[0]!.contentId}`]);
+    expect(other.attachments).toEqual(one.attachments);
+    const png = Buffer.from(one.attachments[0]!.content, "base64");
+    expect([...png.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([384, 112]);
   });
 
   it("accepts a scheduled email", async () => {

@@ -36,7 +36,8 @@ The same pages as the printed book and the flipbook preview, built from the same
 - each page is the trimmed page: no bleed, no hardcover wrap;
 - the front cover first and the back cover last, each its own page (no spine);
 - the press's blank padding pages left out;
-- the AI labels on AI pictures, the credits from page credits (children by nickname and age band, grown-ups as "A grown-up") and the keepsake pages ("About the authors", the copyright page with "polished with AI helpers" when AI helped) exactly as in print.
+- the AI labels on AI pictures, the credits from page credits (children by nickname and age band, grown-ups as "A grown-up") and the keepsake pages ("About the authors", the copyright page with "polished with AI helpers" when AI helped) exactly as in print;
+- our logo at the foot of the copyright page (SS-223), as in print. The covers carry no logo.
 
 Pictures are embedded as stored; they aren't downscaled yet.
 

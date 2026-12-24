@@ -15,7 +15,7 @@ Transactional email to parents (SS-170): the Plunk adapter behind the `EmailSend
 
 ## Rules
 
-- **No child content, ever.** Emails go to the parent's own address only. The message copy lives with its sender (packages/db) and must not name a child, a book or anything a child made. This adapter adds nothing to the message: no Plunk `data` fields (they'd be stored on the contact), no extra headers, no attachments. Plunk screens a sample of outgoing email with an AI model as its own controller (docs/email.md), which is another reason.
+- **No child content, ever.** Emails go to the parent's own address only. The message copy lives with its sender (packages/db) and must not name a child, a book or anything a child made. This adapter adds one fixed thing to the message, our logo as an inline picture (SS-223, `src/logo.generated.ts`), the same for everyone and never a link to a server: no Plunk `data` fields (they'd be stored on the contact), no extra headers, no other attachments. Plunk screens a sample of outgoing email with an AI model as its own controller (docs/email.md), which is another reason.
 - **No real Plunk calls in tests or CI.** `fetch` is injected; tests pass a fake. CI has no key.
 - **No logging here.** Callers log error names and codes (`EmailSendError.code`), never `message.to`.
 - **Secrets only through `wrangler secret`.** Never commit a key, and never put one in a test (tests use `sk_plunk_synthetic…`).
