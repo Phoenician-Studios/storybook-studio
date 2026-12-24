@@ -4,6 +4,7 @@ import {
   assertSpecMatchesLayout,
   backCoverText,
   bookCreditLine,
+  COPYRIGHT_LOGO,
   COVER_TYPE,
   coverBylineBox,
   coverTitleBox,
@@ -31,6 +32,7 @@ import {
 } from "@storybook-studio/book-layout";
 import type { PrintBookContent, PrintImage, PrintRenderInput } from "@storybook-studio/db/access";
 import { printFontFaces } from "./fonts.generated";
+import { logoDrawing, logoViewBox } from "./logo.generated";
 
 // The print files' HTML (SS-97), built only from packages/book-layout: the
 // page boxes (`pageGeometry`), the page order (`planInterior`), the cover
@@ -131,6 +133,8 @@ html,body{background:#fff}
 .art-heading{font-family:${fontStack(theme.titleFont)};font-weight:${fontWeights[theme.titleFont].title};font-size:${inches(ORIGINAL_ART_TEXT.headingSizeIn)};line-height:1.2;color:${theme.pageTextColor}}
 .art-subtitle{font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].text};font-size:${inches(ORIGINAL_ART_TEXT.subtitleSizeIn)};line-height:1.4;color:${theme.pageTextColor}}
 .art-caption{font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].text};font-size:${inches(ORIGINAL_ART_TEXT.captionSizeIn)};line-height:1.4;text-align:center;color:${theme.pageTextColor};overflow:hidden;white-space:nowrap}
+.keepsake .box[data-fit]{display:flex;flex-direction:column}
+.keepsake .logo{flex:0 1 ${inches(COPYRIGHT_LOGO.heightIn)};min-height:0;width:${inches(COPYRIGHT_LOGO.widthIn)};margin-top:auto}
 .keepsake h1{font-family:${fontStack(theme.titleFont)};font-weight:${fontWeights[theme.titleFont].title};font-size:0.36in;margin-bottom:0.2in;color:${theme.pageTextColor}}
 .keepsake p{font-family:${fontStack(theme.textFont)};font-weight:${fontWeights[theme.textFont].text};font-size:0.2in;line-height:1.4;margin-bottom:0.12in;color:${theme.pageTextColor}}
 .cover-title{font-family:${fontStack(theme.titleFont)};font-weight:${fontWeights[theme.titleFont].title};color:${theme.coverTextColor};font-size:${inches(COVER_TYPE.title.fontSizeIn)};line-height:${COVER_TYPE.title.lineHeight};text-align:center;overflow-wrap:break-word}
@@ -177,6 +181,9 @@ function storyPage(p: Extract<PlannedPage, { kind: "story" }>, input: PrintBookC
   return `<section class="page" data-kind="story">${storyCanvas(p, input)}</section>`;
 }
 
+/** Our logo on the copyright page (SS-223): an inline drawing with outlined lettering, so no font and no fetch. */
+const copyrightLogo = `<svg class="logo" data-logo aria-hidden="true" viewBox="${logoViewBox}" preserveAspectRatio="xMinYMax meet">${logoDrawing}</svg>`;
+
 /** A keepsake page's text box (bleed box coordinates), for a print page or a screen page (SS-104). */
 export function keepsakeBox(k: KeepsakePage, spec: PrintSpec, theme: Theme): string {
   const safe: Box = {
@@ -186,7 +193,7 @@ export function keepsakeBox(k: KeepsakePage, spec: PrintSpec, theme: Theme): str
     height: spec.trimHeightIn - 2 * spec.safeInsetIn,
   };
   const lines = k.lines.map((l) => `<p>${escapeHtml(l)}</p>`).join("");
-  return `<div class="box" data-fit style="${at(safe)};overflow:hidden;color:${theme.pageTextColor}"><h1>${escapeHtml(k.heading)}</h1>${lines}</div>`;
+  return `<div class="box" data-fit style="${at(safe)};overflow:hidden;color:${theme.pageTextColor}"><h1>${escapeHtml(k.heading)}</h1>${lines}${k.kind === "copyright" ? copyrightLogo : ""}</div>`;
 }
 
 /**
