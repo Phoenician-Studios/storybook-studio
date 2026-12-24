@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { book, page, storyPlan } from "../schema";
 import { authorize } from "./authorize";
@@ -86,9 +86,11 @@ export async function offerPageIdeas(ctx: AccessContext, input: { readonly bookI
   const { bookId, ideas } = parsed.data;
   await authorizePlan(ctx, bookId);
   await authorizeAi(ctx, bookId);
-  const { stored, pageCount } = await readIdeas(ctx, bookId);
-  if (ideas.length !== pageCount) throw new InvalidInputError("ideas");
-  return writeIdeas(ctx, bookId, { offered: { id: crypto.randomUUID(), ideas }, chosen: stored.chosen });
+  const offered = { id: crypto.randomUUID(), ideas };
+  return changeIdeas(ctx, bookId, (stored, pageCount) => {
+    if (ideas.length !== pageCount) throw new InvalidInputError("ideas");
+    return { offered, chosen: stored.chosen };
+  });
 }
 
 /**
@@ -102,32 +104,48 @@ export async function choosePageIdeas(ctx: AccessContext, decision: PageIdeasDec
   const { bookId } = parsed.data;
   await authorizePlan(ctx, bookId);
   if (parsed.data.choice === "use") await authorizeAi(ctx, bookId);
-  const { stored } = await readIdeas(ctx, bookId);
-  switch (parsed.data.choice) {
-    case "use":
-      if (stored.offered === null || stored.offered.id !== parsed.data.offerId) throw new InvalidInputError("offerId");
-      return writeIdeas(ctx, bookId, { offered: null, chosen: stored.offered.ideas });
-    case "keep_mine":
-      return writeIdeas(ctx, bookId, { offered: null, chosen: stored.chosen });
-    case "remove":
-      return writeIdeas(ctx, bookId, { offered: null, chosen: null });
+  const choice = parsed.data;
+  return changeIdeas(ctx, bookId, (stored) => {
+    switch (choice.choice) {
+      case "use":
+        if (stored.offered === null || stored.offered.id !== choice.offerId) throw new InvalidInputError("offerId");
+        return { offered: null, chosen: stored.offered.ideas };
+      case "keep_mine":
+        return { offered: null, chosen: stored.chosen };
+      case "remove":
+        return { offered: null, chosen: null };
+    }
+  });
+}
+
+/** How often a change is worked out again when someone else changed the ideas in between. */
+const maxChangeAttempts = 5;
+
+/**
+ * Change the stored ideas, working from what is stored at the moment of the
+ * write: the update only lands while the column still holds the value `next`
+ * was given. Otherwise another tab or co-author got there first, and `next`
+ * (its offer check included) runs again on the new value, so nobody's
+ * decision is undone from a stale read.
+ */
+async function changeIdeas(ctx: AccessContext, bookId: string, next: (stored: StoredPageIdeas, pageCount: number) => StoredPageIdeas): Promise<StoredPageIdeas> {
+  for (let attempt = 0; attempt < maxChangeAttempts; attempt++) {
+    const [row] = await ctx.db
+      .select({ pageIdeas: storyPlan.pageIdeas, raw: sql<string | null>`${storyPlan.pageIdeas}`, pageCount: storyPlan.pageCount })
+      .from(storyPlan)
+      .where(eq(storyPlan.bookId, bookId));
+    if (!row || row.pageCount === null) throw new InvalidInputError("pages");
+    const changed = next(storedPageIdeas(row.pageIdeas, row.pageCount) ?? { offered: null, chosen: null }, row.pageCount);
+    const now = new Date();
+    const [written] = await ctx.db.batch([
+      ctx.db
+        .update(storyPlan)
+        .set({ pageIdeas: changed.offered === null && changed.chosen === null ? null : changed, updatedAt: now })
+        .where(and(eq(storyPlan.bookId, bookId), sql`${storyPlan.pageIdeas} is ${row.raw}`))
+        .returning({ bookId: storyPlan.bookId }),
+      ctx.db.update(book).set({ lastEditedAt: now }).where(eq(book.id, bookId)),
+    ]);
+    if (written.length > 0) return changed;
   }
-}
-
-async function readIdeas(ctx: AccessContext, bookId: string): Promise<{ readonly stored: StoredPageIdeas; readonly pageCount: number }> {
-  const [row] = await ctx.db.select({ pageIdeas: storyPlan.pageIdeas, pageCount: storyPlan.pageCount }).from(storyPlan).where(eq(storyPlan.bookId, bookId));
-  if (!row || row.pageCount === null) throw new InvalidInputError("pages");
-  return { stored: storedPageIdeas(row.pageIdeas, row.pageCount) ?? { offered: null, chosen: null }, pageCount: row.pageCount };
-}
-
-async function writeIdeas(ctx: AccessContext, bookId: string, next: StoredPageIdeas): Promise<StoredPageIdeas> {
-  const now = new Date();
-  await ctx.db.batch([
-    ctx.db
-      .update(storyPlan)
-      .set({ pageIdeas: next.offered === null && next.chosen === null ? null : next, updatedAt: now })
-      .where(eq(storyPlan.bookId, bookId)),
-    ctx.db.update(book).set({ lastEditedAt: now }).where(eq(book.id, bookId)),
-  ]);
-  return next;
+  throw new InvalidInputError("conflict");
 }

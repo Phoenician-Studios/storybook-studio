@@ -66,6 +66,52 @@ beforeEach(async () => {
   await createOutlinePages(as(actors.childA), kidBook, 12);
 });
 
+/** A session whose next write is beaten by someone else's change. */
+function beatenBy(actor: Actor, other: () => Promise<unknown>): AccessContext {
+  let pending = true;
+  const racing = new Proxy(db, {
+    get(target, key) {
+      if (key !== "batch") return Reflect.get(target, key) as unknown;
+      return async (statements: Parameters<Database["batch"]>[0]) => {
+        if (pending) {
+          pending = false;
+          await other();
+        }
+        return target.batch(statements);
+      };
+    },
+  });
+  return { db: racing, actor };
+}
+
+describe("page ideas: two sessions at once", () => {
+  const stored = async () => (await getStoryPlan(as(actors.childA), kidBook))?.pageIdeas ?? null;
+  const offer = async (word: string) => (await offerPageIdeas(as(actors.childA), { bookId: kidBook, ideas: ideasOf(word) })).offered?.id ?? "";
+  const remove = () => choosePageIdeas(as(actors.parentA), { bookId: kidBook, choice: "remove" });
+
+  it("a new offer never brings back ideas someone else just removed", async () => {
+    await choosePageIdeas(as(actors.childA), { bookId: kidBook, choice: "use", offerId: await offer("Old") });
+    await offerPageIdeas(beatenBy(actors.childA, remove), { bookId: kidBook, ideas: ideasOf("New") });
+    expect(await stored()).toMatchObject({ offered: { ideas: ideasOf("New") }, chosen: null });
+  });
+
+  it("an offer replaced or turned down in between can't be used", async () => {
+    for (const other of [() => offer("Newer"), remove]) {
+      const offerId = await offer("Pip");
+      const error = await choosePageIdeas(beatenBy(actors.childA, other), { bookId: kidBook, choice: "use", offerId }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(InvalidInputError);
+      expect((await stored())?.chosen ?? null).toBeNull();
+    }
+  });
+
+  it("turning an offer down keeps the ideas someone else just started using", async () => {
+    const offerId = await offer("Pip");
+    const use = () => choosePageIdeas(as(actors.parentA), { bookId: kidBook, choice: "use", offerId });
+    await choosePageIdeas(beatenBy(actors.childA, use), { bookId: kidBook, choice: "keep_mine" });
+    expect(await stored()).toEqual({ offered: null, chosen: ideasOf("Pip") });
+  });
+});
+
 describe("page ideas: allowed", () => {
   it.each([
     ["the child writing the book", actors.childA],
