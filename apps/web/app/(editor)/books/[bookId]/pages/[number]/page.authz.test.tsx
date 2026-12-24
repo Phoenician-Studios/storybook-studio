@@ -464,7 +464,7 @@ describe("/books/[bookId]/pages/[number]", () => {
       answers: {
         character: { name: "Nell", traits: "", wants: "" },
         setting: { place: "", when: "" },
-        storyType: null,
+        storyTypes: [],
         board: { beginning: [{ id: "c1", text: "The light goes dark" }], middle: [], end: [] },
       },
       pageCount: 12,

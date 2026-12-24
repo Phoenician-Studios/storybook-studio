@@ -401,6 +401,7 @@ export {
 export {
   getStoryPlan,
   saveStoryPlan,
+  upgradeBoardAnswers,
   explorerStoryTypes,
   maxAnswerTextLength,
   maxBoardCards,

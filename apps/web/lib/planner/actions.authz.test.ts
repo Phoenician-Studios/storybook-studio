@@ -128,7 +128,7 @@ describe("saveStoryPlanAction: the Explorer board (SS-68)", () => {
     answers: {
       character: { name: " Nell ", traits: "", wants: "" },
       setting: { place: "", when: "" },
-      storyType: "mystery",
+      storyTypes: ["mystery", "superhero"],
       board: { beginning: [{ id: "c1", text: "teh light" }], middle: [], end: [] },
     },
   } as const;
@@ -140,9 +140,18 @@ describe("saveStoryPlanAction: the Explorer board (SS-68)", () => {
     expect(saveStoryPlan).toHaveBeenCalledWith({ db, actor: childA }, "book-a", board);
   });
 
+  it("allowed: a page opened before SS-226 sends one story type, saved as a list", async () => {
+    currentChild.mockResolvedValue(childA);
+    saveStoryPlan.mockResolvedValue({});
+    const { character, setting, board: columns } = board.answers;
+    const old = { character, setting, board: columns };
+    expect(await saveStoryPlanAction({ bookId: "book-a", plan: { ...board, answers: { ...old, storyType: "mystery" } } })).toEqual({ ok: true });
+    expect(saveStoryPlan).toHaveBeenCalledWith({ db, actor: childA }, "book-a", { ...board, answers: { ...old, storyTypes: ["mystery"] } });
+  });
+
   it("refuses a malformed board before reading the session", async () => {
     for (const answers of [
-      { ...board.answers, storyType: "write_my_book" },
+      { ...board.answers, storyTypes: ["write_my_book"] },
       { ...board.answers, board: { ...board.answers.board, end: Array.from({ length: 13 }, (_, i) => ({ id: `e${i}`, text: "" })) } },
       { ...board.answers, character: { ...board.answers.character, school: "x" } },
     ]) {
@@ -158,7 +167,7 @@ describe("saveStoryPlanAction: the parent board with templates (SS-69)", () => {
     answers: {
       character: { name: "Sam", traits: "", wants: "" },
       setting: { place: "", when: "" },
-      storyType: null,
+      storyTypes: [],
       template: "new_sibling",
       board: { beginning: [], middle: [], end: [] },
     },

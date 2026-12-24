@@ -17,8 +17,8 @@ export function plannerPlanFrom(saved: StoryPlanView, parentMode: boolean): Plan
       return { structure: "explorer_board", answers: saved.answers };
     case "parent_board": {
       if (parentMode) return { structure: "parent_board", answers: saved.answers };
-      const { character, setting, storyType, board } = saved.answers;
-      return { structure: "explorer_board", answers: { character, setting, storyType, board } };
+      const { character, setting, storyTypes, board } = saved.answers;
+      return { structure: "explorer_board", answers: { character, setting, storyTypes, board } };
     }
     case "junior_spine":
       return { structure: "junior_spine", answers: saved.answers };

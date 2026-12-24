@@ -1,6 +1,6 @@
 /**
  * The Explorer board (SS-68, product plan §3.1): a character sheet, a
- * setting, an optional story type and beginning, middle and end cards. The
+ * setting, optional story types and beginning, middle and end cards. The
  * shape matches `explorer_board` plans in packages/db (`saveStoryPlan`).
  * Everything the child types is kept exactly as entered. Story types are sets
  * of prompts we wrote, never generated text.
@@ -12,9 +12,9 @@ export type BoardColumn = (typeof boardColumns)[number];
 /**
  * Saved plans store the ID (`explorerStoryTypes` in packages/db, kept the
  * same): never rename or remove one. Fairy tale, funny story, animal tale and
- * big feelings came with SS-133 (Phase 2).
+ * big feelings came with SS-133 (Phase 2), the last three with SS-226.
  */
-export const storyTypes = ["adventure", "mystery", "friendship", "how_to", "poems", "fairy_tale", "funny", "animal_tale", "big_feelings"] as const;
+export const storyTypes = ["adventure", "mystery", "friendship", "how_to", "poems", "fairy_tale", "funny", "animal_tale", "big_feelings", "valuable_lesson", "superhero", "supervillain"] as const;
 export type StoryType = (typeof storyTypes)[number];
 
 /** The most cards a column holds (`maxBoardCards` in packages/db). */
@@ -33,7 +33,8 @@ export interface BoardCard {
 export interface BoardAnswers {
   readonly character: { readonly name: string; readonly traits: string; readonly wants: string };
   readonly setting: { readonly place: string; readonly when: string };
-  readonly storyType: StoryType | null;
+  /** Any number of kinds, in the order they were picked (SS-226). */
+  readonly storyTypes: readonly StoryType[];
   readonly board: Readonly<Record<BoardColumn, readonly BoardCard[]>>;
 }
 
@@ -53,7 +54,7 @@ export const emptyExplorerPlan: ExplorerPlan = {
   answers: {
     character: { name: "", traits: "", wants: "" },
     setting: { place: "", when: "" },
-    storyType: null,
+    storyTypes: [],
     board: { beginning: [], middle: [], end: [] },
   },
 };
@@ -116,13 +117,39 @@ export const storyTypeInfo: Readonly<Record<StoryType, StoryTypeInfo>> = {
       end: "How do they feel now, and what did they find out?",
     },
   },
+  // SS-226.
+  valuable_lesson: {
+    name: "Valuable lesson",
+    prompts: {
+      beginning: "What does the hero get wrong, or not know yet?",
+      middle: "What happens because of it? Who or what helps them see it differently?",
+      end: "What do they learn, and what do they do differently now?",
+    },
+  },
+  superhero: {
+    name: "Superhero",
+    prompts: {
+      beginning: "What powers does the hero have, and who needs their help?",
+      middle: "What goes wrong that powers alone can't fix?",
+      end: "How do they save the day, and who do they thank?",
+    },
+  },
+  supervillain: {
+    name: "Supervillain",
+    prompts: {
+      beginning: "Who is the villain, and what is their sneaky plan?",
+      middle: "How does the plan start to go wrong? Who tries to stop it?",
+      end: "Is the plan stopped, or does the villain change their mind?",
+    },
+  },
 };
 
-/** The prompt for a column: the story type's when one is picked. */
-export function columnPrompt(plan: BoardPlan, column: BoardColumn): string {
-  const type = plan.answers.storyType;
-  if (type) return storyTypeInfo[type].prompts[column];
-  return { beginning: "How does the story start?", middle: "What happens in the middle?", end: "How does it end?" }[column];
+const plainPrompts: Readonly<Record<BoardColumn, string>> = { beginning: "How does the story start?", middle: "What happens in the middle?", end: "How does it end?" };
+
+/** The prompts for a column: one from each story type picked, else the plain one. Never empty. */
+export function columnPrompts(plan: BoardPlan, column: BoardColumn): readonly string[] {
+  const types = plan.answers.storyTypes;
+  return types.length > 0 ? types.map((type) => storyTypeInfo[type].prompts[column]) : [plainPrompts[column]];
 }
 
 type Answers = BoardAnswers;
@@ -141,8 +168,12 @@ export function setSetting<P extends BoardPlan>(plan: P, field: keyof Answers["s
   return withAnswers(plan, (a) => ({ ...a, setting: { ...a.setting, [field]: value } }));
 }
 
-export function setStoryType<P extends BoardPlan>(plan: P, type: StoryType | null): P {
-  return withAnswers(plan, (a) => ({ ...a, storyType: type }));
+/** Pick a story type, or drop it if it is already picked. */
+export function toggleStoryType<P extends BoardPlan>(plan: P, type: StoryType): P {
+  return withAnswers(plan, (a) => ({
+    ...a,
+    storyTypes: a.storyTypes.includes(type) ? a.storyTypes.filter((t) => t !== type) : [...a.storyTypes, type],
+  }));
 }
 
 function withColumn<P extends BoardPlan>(plan: P, column: BoardColumn, change: (cards: readonly BoardCard[]) => readonly BoardCard[]): P {
