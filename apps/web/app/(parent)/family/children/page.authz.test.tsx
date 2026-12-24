@@ -13,7 +13,7 @@ const listChildProfiles = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
-vi.mock("@/lib/children/actions", () => ({ createChildProfileAction: async () => undefined, setChildAiLevelAction: async () => undefined }));
+vi.mock("@/lib/children/actions", () => ({ createChildProfileAction: async () => undefined }));
 vi.mock("@/lib/grownUp/actions", () => ({ unlockGrownUpAction: async () => undefined }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
@@ -72,42 +72,26 @@ describe("/family/children", () => {
     expect(html).not.toMatch(/name="(email|birthday|surname|photo)"/);
   });
 
-  it("with the grown-up PIN entered, offers to change each child's AI level, showing the current one (SS-65)", async () => {
+  it("links each child to their details page, and no longer holds their AI level (SS-232)", async () => {
     currentParent.mockResolvedValue({ ...parentA, grownUpPinVerified: true });
     getConsentStatus.mockResolvedValue(withVpc);
     listChildProfiles.mockResolvedValue([kidA]);
-    const html = renderToStaticMarkup(await Page(params({ aiSaved: "1" })));
-    const ai = html.slice(html.indexOf('id="ai"'), html.indexOf('id="add"'));
-    expect(ai).toContain('name="childProfileId" value="child-a"');
-    expect(ai).toContain(`checked="" value="light"`);
-    expect(ai).toContain("Saved.");
-    expect(ai).not.toContain("Enter your grown-up PIN");
-    // SS-82: the current level's note, the three-level legend, the shared-book rule and the AI log link.
-    expect(ai).toContain("Now: Light.");
-    expect(ai).toContain("No AI helpers at all.");
-    // The family's AI helpers consent is off, so the page says no helper runs yet (SS-220).
-    expect(ai).toContain("One more switch for Light and Full.");
-    expect(ai).toContain('href="/settings/consent#privacy"');
-    expect(ai).toContain("the lower level applies");
-    expect(ai).toContain('href="/settings/privacy"');
-    // 44 px targets on the grown-up skin: each level is a min-h-control segment.
-    expect(ai.match(/min-h-control min-w-24/g)?.length).toBe(3);
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html).toContain('href="/family/children/child-a"');
+    expect(html).not.toContain('name="childProfileId"');
+    // The family's AI helpers consent is off, so the add form says no helper runs yet (SS-220).
+    expect(html).toContain("One more switch for Light and Full.");
   });
 
-  it("denied: without the grown-up PIN, the AI levels are behind the PIN gate, with no way to change them", async () => {
+  it("denied: without the grown-up PIN there is no add form, so the child-PIN check can't be used to guess the PIN", async () => {
     currentParent.mockResolvedValue(parentA);
     getConsentStatus.mockResolvedValue(withVpc);
     listChildProfiles.mockResolvedValue([kidA]);
     getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: false });
-    const html = renderToStaticMarkup(await Page(params({ open: "ai", pinError: "wrong_pin" })));
-    const ai = html.slice(html.indexOf('id="ai"'), html.indexOf('id="add"'));
-    expect(ai).toContain("Enter your grown-up PIN");
-    expect(ai).toContain('name="next" value="/family/children?open=ai"');
-    expect(ai).toContain("isn’t your grown-up PIN");
-    expect(ai).not.toContain('name="childProfileId"');
-    // The current level is still shown, read-only (SS-82).
-    expect(ai).toContain("AI level: Light.");
-    // Adding a child is behind the gate too: no add form, so the child-PIN check can't be used to guess the PIN.
+    const html = renderToStaticMarkup(await Page(params({ open: "add", pinError: "wrong_pin" })));
+    expect(html).toContain("Enter your grown-up PIN");
+    expect(html).toContain('name="next" value="/family/children?open=add"');
+    expect(html).toContain("isn’t your grown-up PIN");
     expect(html).not.toContain('name="nickname"');
   });
 
@@ -117,7 +101,7 @@ describe("/family/children", () => {
     listChildProfiles.mockResolvedValue([kidA]);
     getGrownUpPinStatus.mockResolvedValue({ isSet: false, unlocked: false });
     const html = renderToStaticMarkup(await Page(params()));
-    expect(html).toContain('href="/settings/grown-up-pin?next=%2Ffamily%2Fchildren%3Fopen%3Dai"');
+    expect(html).toContain('href="/settings/grown-up-pin?next=%2Ffamily%2Fchildren%3Fopen%3Dadd"');
     expect(html).not.toContain('name="childProfileId"');
   });
 
@@ -145,27 +129,18 @@ describe("/family/children", () => {
     expect(listChildProfiles).toHaveBeenCalledWith({ db, actor: parentB }, "fam-b");
   });
 
-  it("keeps both sections closed until the parent opens one or is sent to it (SS-225)", async () => {
+  it("keeps the add form closed until the parent opens it or is sent to it (SS-225)", async () => {
     currentParent.mockResolvedValue(parentA);
     getConsentStatus.mockResolvedValue(withVpc);
     listChildProfiles.mockResolvedValue([kidA]);
-    const openSections = async (query: Record<string, string> = {}) => {
-      const html = renderToStaticMarkup(await Page(params(query)));
-      return ["ai", "add"].filter((id) => new RegExp(`<section [^>]*id="${id}"[^>]*><details[^>]* open=""`).test(html));
-    };
-    expect(await openSections()).toEqual([]);
-    expect(await openSections({ added: "1" })).toEqual([]);
-    expect(await openSections({ open: "anything-else" })).toEqual([]);
-    for (const [name, value] of [["open", "ai"], ["aiSaved", "1"], ["aiError", "pin"]] as const) expect(await openSections({ [name]: value })).toEqual(["ai"]);
-    for (const [name, value] of [["open", "add"], ["error", "pin_mismatch"]] as const) expect(await openSections({ [name]: value })).toEqual(["add"]);
-    // A wrong PIN comes back to the section it was typed in, and only that gate says so.
-    getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: false });
-    const html = renderToStaticMarkup(await Page(params({ open: "add", pinError: "wrong_pin" })));
-    expect(html.match(/isn’t your grown-up PIN/g)?.length).toBe(1);
-    expect(html.slice(html.indexOf('id="add"'))).toContain("isn’t your grown-up PIN");
+    const addOpen = async (query: Record<string, string> = {}) => /<section [^>]*id="add"[^>]*><details[^>]* open=""/.test(renderToStaticMarkup(await Page(params(query))));
+    expect(await addOpen()).toBe(false);
+    expect(await addOpen({ added: "1" })).toBe(false);
+    expect(await addOpen({ open: "anything-else" })).toBe(false);
+    for (const [name, value] of [["open", "add"], ["error", "pin_mismatch"]] as const) expect(await addOpen({ [name]: value })).toBe(true);
     // No children yet: adding one is all there is to do.
     listChildProfiles.mockResolvedValue([]);
-    expect(await openSections()).toEqual(["add"]);
+    expect(await addOpen()).toBe(true);
   });
 
   it("shows a known error message and nothing from the query string", async () => {

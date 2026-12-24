@@ -41,11 +41,15 @@ test("the grown-up PIN gates consent and AI-level changes, and is changed with t
   await page.waitForURL("**/family/children?added=1");
 
   // While the gate is open, the AI level can be changed.
-  const ai = page.getByRole("region", { name: "AI help for each child" });
-  await ai.getByText("AI help for each child", { exact: true }).click();
-  await ai.getByRole("radio", { name: "Light" }).check();
-  await ai.getByRole("button", { name: "Save AI level for Pip" }).click();
-  await page.waitForURL("**/family/children?aiSaved=1*");
+  // On the child's own page (SS-232).
+  await page.getByRole("link", { name: /Pip.*See details/ }).click();
+  await expect(page.getByRole("heading", { name: "Pip", exact: true })).toBeVisible();
+  const childPath = new URL(page.url()).pathname;
+  await page.getByRole("radio", { name: /^Light/ }).check();
+  await page.getByRole("button", { name: "Save AI level for Pip" }).click();
+  await page.waitForURL(`**${childPath}?aiSaved=1*`);
+  await expect(page.getByText("Now: Light.")).toBeVisible();
+  await page.getByRole("link", { name: "Back to your children" }).click();
   await expect(page.getByText(/AI help:\s*Light/)).toBeVisible();
 
   // Lock the gate: consent and AI levels need the PIN again.
@@ -70,13 +74,12 @@ test("the grown-up PIN gates consent and AI-level changes, and is changed with t
   await page.getByRole("button", { name: "Lock now" }).click();
   // Wait for the lock to land before leaving the page.
   await page.waitForURL("**/family?locked=1");
-  await page.goto("/family/children");
-  await ai.getByText("AI help for each child", { exact: true }).click();
+  await page.goto(childPath);
   await expect(page.getByRole("heading", { name: "Enter your grown-up PIN" }).first()).toBeVisible();
   await unlockGate(page);
-  await page.waitForURL("**/family/children?open=ai&pinError=wrong_pin");
+  await page.waitForURL(`**${childPath}?pinError=wrong_pin`);
   await unlockGate(page, "5082");
-  await page.waitForURL("**/family/children?open=ai");
+  await page.waitForURL(`**${childPath}`);
   await expect(page.getByRole("button", { name: "Save AI level for Pip" })).toBeVisible();
 });
 

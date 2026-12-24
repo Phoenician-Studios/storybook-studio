@@ -216,14 +216,20 @@ export default async function FamilyPage({
                 ) : (
                   <ul className="flex flex-col gap-3">
                     {children.map((child) => (
-                      <li key={child.id} className="flex items-center gap-3 rounded-card bg-paper p-3">
-                        <ChildAvatar avatar={child.avatar} size={56} />
-                        <div className="min-w-0">
-                          <div className="font-strong break-words">{child.nickname}</div>
-                          <div className="text-sm text-ink-muted">
-                            {ageBandLabels[child.ageBand].mode} · AI help: {aiLevelLabels[child.aiLevel].name}
-                          </div>
-                        </div>
+                      <li key={child.id}>
+                        <Link
+                          href={`/family/children/${child.id}`}
+                          className="flex items-center gap-3 rounded-card border-card border-transparent bg-paper p-3 transition-colors duration-150 hover:border-teal focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none"
+                        >
+                          <ChildAvatar avatar={child.avatar} size={56} />
+                          <span className="min-w-0">
+                            <span className="block font-strong wrap-anywhere">{child.nickname}</span>
+                            <span className="block text-sm text-ink-muted">
+                              {ageBandLabels[child.ageBand].mode} · AI help: {aiLevelLabels[child.aiLevel].name}
+                            </span>
+                            <span className="block text-sm font-strong text-teal">See details</span>
+                          </span>
+                        </Link>
                       </li>
                     ))}
                   </ul>
@@ -234,7 +240,7 @@ export default async function FamilyPage({
                 </Link>
                 {children.length > 0 ? (
                   <TextLink href="/family/children" className="self-start">
-                    Manage children and AI help
+                    See all your children
                   </TextLink>
                 ) : null}
               </Card>

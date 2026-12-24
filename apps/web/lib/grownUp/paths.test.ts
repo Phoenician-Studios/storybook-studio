@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookPreviewPathFor, bookDeletePathFor, bookSharePathFor, isGatedPath, safeNext, withQueryParam } from "./paths";
+import { bookPreviewPathFor, bookDeletePathFor, bookSharePathFor, childDetailsPathFor, isGatedPath, safeNext, withQueryParam } from "./paths";
 
 // Where the grown-up PIN screens may send the parent back to (SS-65), with a
 // book's print checks added (SS-173). Never a URL from outside the app.
@@ -12,9 +12,9 @@ describe("gated paths", () => {
   });
 
   it("keeps which section of the children page to open (SS-225), and nothing else", () => {
-    for (const path of ["/family/children?open=ai", "/family/children?open=add"]) expect(isGatedPath(path), path).toBe(true);
-    for (const bad of ["/family/children?open=x", "/family/children?open=ai&x=1", "/family?open=ai"]) expect(isGatedPath(bad), bad).toBe(false);
-    expect(withQueryParam("/family/children?open=ai", "pinError", "locked")).toBe("/family/children?open=ai&pinError=locked");
+    expect(isGatedPath("/family/children?open=add")).toBe(true);
+    for (const bad of ["/family/children?open=x", "/family/children?open=add&x=1", "/family?open=add"]) expect(isGatedPath(bad), bad).toBe(false);
+    expect(withQueryParam("/family/children?open=add", "pinError", "locked")).toBe("/family/children?open=add&pinError=locked");
   });
 
   it("keeps a print format (SS-95) on a book's print checks, and nothing else", () => {
@@ -39,6 +39,13 @@ describe("gated paths", () => {
     for (const bad of ["/books/a/preview?art=2", "/books/a/preview?art=1&trim=softcover_8x8", "/books/a/preview?art=1&x=1", "/books/a/preview?trim=softcover_8x8&art=", "/family?art=1"]) {
       expect(isGatedPath(bad), bad).toBe(false);
     }
+  });
+
+  it("accepts a child's details page (SS-232), and nothing after it", () => {
+    expect(childDetailsPathFor("child-a")).toBe("/family/children/child-a");
+    expect(isGatedPath("/family/children/child-a")).toBe(true);
+    expect(childDetailsPathFor("a/../../x")).toBeNull();
+    for (const bad of ["/family/children/a?x=1", "/family/children/a/b", "/family/children/"]) expect(isGatedPath(bad), bad).toBe(false);
   });
 
   it("accepts the page that deletes a book (SS-230), and nothing after it", () => {
