@@ -1,6 +1,6 @@
 import { decide, type PersonRef } from "@storybook-studio/policy";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import { book, bookModes, contributor, storyPlan } from "../schema";
+import { book, bookModes, contributor, page, storyPlan } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
@@ -39,12 +39,41 @@ function cleanTitle(title: string): string {
   return trimmed;
 }
 
-/** The family's bookshelf: every book the family owns. */
-export async function listFamilyBooks(ctx: AccessContext, familyId: string): Promise<BookView[]> {
+/** A book on the family bookshelf (SS-229), with what the shelf needs to name it and open it. */
+export type FamilyBook = BookView & {
+  /** From its plan, to name it by while it has no title. */
+  readonly hero: StoryPlanAnswer | null;
+  /** Whether its pages have been made, so it opens at page 1 rather than its plan. */
+  readonly hasPages: boolean;
+};
+
+/**
+ * The family's bookshelf: every book the family owns. A child who lists it
+ * never gets the hero of a grown-up's plan on a parent-mode book (SS-69).
+ */
+export async function listFamilyBooks(ctx: AccessContext, familyId: string): Promise<FamilyBook[]> {
   const family = await loadFamilyScope(ctx.db, familyId);
   await authorize(ctx, "book.list", { type: "family", family }, { type: "family", id: familyId });
-  return ctx.db.select(viewColumns).from(book).where(eq(book.familyId, familyId)).orderBy(desc(book.lastEditedAt));
+  const rows = await ctx.db
+    .select({
+      view: viewColumns,
+      structure: storyPlan.structure,
+      answers: storyPlan.answers,
+      pages: sql<number>`EXISTS (SELECT 1 FROM ${page} WHERE ${page.bookId} = ${book.id})`,
+    })
+    .from(book)
+    .leftJoin(storyPlan, eq(storyPlan.bookId, book.id))
+    .where(eq(book.familyId, familyId))
+    .orderBy(desc(book.lastEditedAt));
+  return rows.map(({ view, structure, answers, pages }) => ({
+    ...view,
+    hero: structure === null || (ctx.actor.kind === "child" && hidesPlan(structure, view.mode)) ? null : heroOf(structure, answers),
+    hasPages: Number(pages) === 1,
+  }));
 }
+
+/** A grown-up's plan on a parent-mode book isn't the child's to see (SS-69). */
+const hidesPlan = (structure: string, mode: BookView["mode"]) => structure === "parent_board" && mode === "parent";
 
 /**
  * One of the child's own books (SS-218). `hero` is from its plan, to name it by while it has no title.
@@ -71,7 +100,7 @@ export async function listMyChildBooks(ctx: AccessContext): Promise<MyChildBook[
     .orderBy(desc(book.lastEditedAt));
   return rows.map(({ view, structure, answers }) => ({
     ...view,
-    hero: structure === null || (structure === "parent_board" && view.mode === "parent") ? null : heroOf(structure, answers),
+    hero: structure === null || hidesPlan(structure, view.mode) ? null : heroOf(structure, answers),
   }));
 }
 

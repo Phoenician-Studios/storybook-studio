@@ -12,6 +12,7 @@ const getBook = vi.fn();
 const listBookContributors = vi.fn();
 const listChildProfiles = vi.fn();
 const listPageCredits = vi.fn();
+const listFamilyBooks = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
@@ -21,6 +22,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   getBook: (...args: unknown[]) => getBook(...args),
   listBookContributors: (...args: unknown[]) => listBookContributors(...args),
   listPageCredits: (...args: unknown[]) => listPageCredits(...args),
+  listFamilyBooks: (...args: unknown[]) => listFamilyBooks(...args),
   listChildProfiles: (...args: unknown[]) => listChildProfiles(...args),
 }));
 
@@ -46,7 +48,8 @@ const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", g
 const props = (result?: string) => ({ params: Promise.resolve({ bookId: "book-a" }), searchParams: Promise.resolve(result ? { result } : {}) });
 
 beforeEach(() => {
-  for (const fn of [currentParent, getBook, listBookContributors, listChildProfiles, listPageCredits]) fn.mockReset();
+  for (const fn of [currentParent, getBook, listBookContributors, listChildProfiles, listPageCredits, listFamilyBooks]) fn.mockReset();
+  listFamilyBooks.mockResolvedValue([]);
   listPageCredits.mockResolvedValue([]);
   currentParent.mockResolvedValue(null);
   getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "Pip's night", mode: "kid", status: "draft", lastEditedAt: new Date(0) });
@@ -93,6 +96,15 @@ describe("/books/[bookId]/people", () => {
     const words = /aria-label="Words by on page 1"[^>]*>([\s\S]*?)<\/select>/.exec(html)?.[1] ?? "";
     expect(words).toContain("child:child-a");
     expect(words).toContain("An invited grown-up");
+  });
+
+  it("names an untitled book by its hero, as the bookshelf does (SS-229)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const untitled = { id: "book-a", familyId: "fam-a", title: "", mode: "parent", status: "draft", lastEditedAt: new Date(0) };
+    getBook.mockResolvedValue(untitled);
+    listFamilyBooks.mockResolvedValue([{ ...untitled, hero: { kind: "typed", text: "Synthetic Hero" }, hasPages: false }]);
+    expect(renderToStaticMarkup(await Page(props()))).toContain("Who’s making “Synthetic Hero”");
+    expect(listFamilyBooks).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
   });
 
   it("denied: signed out, or in kid mode, goes to sign-in and reads nothing", async () => {

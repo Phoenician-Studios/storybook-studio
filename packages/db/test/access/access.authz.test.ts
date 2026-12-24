@@ -327,6 +327,23 @@ describe("books", () => {
     expect(await listMyChildBooks(as(actors.parentA))).toEqual([]);
   });
 
+  it("the bookshelf says each book's hero and whether it has pages, and hides a grown-up's plan from a child (SS-229)", async () => {
+    const shelf = async (actor: Actor) => (await listFamilyBooks(as(actor), ids.famA)).find((b) => b.id === ids.bookA);
+    expect(await shelf(actors.parentA)).toMatchObject({ hero: null, hasPages: true });
+    const empty = await createBook(as(actors.parentA), ids.famA, { title: "", mode: "parent" });
+    expect((await listFamilyBooks(as(actors.parentA), ids.famA)).find((b) => b.id === empty.id)).toMatchObject({ hero: null, hasPages: false });
+    await db.delete(book).where(eq(book.id, empty.id));
+
+    const board = { character: { name: "Synthetic Hero", traits: "", wants: "" }, setting: { place: "", when: "" }, storyTypes: [], board: { beginning: [], middle: [], end: [] }, template: null };
+    const [before] = await db.select({ mode: book.mode }).from(book).where(eq(book.id, ids.bookA));
+    await db.insert(storyPlan).values({ bookId: ids.bookA, structure: "parent_board", answers: board });
+    await db.update(book).set({ mode: "parent" }).where(eq(book.id, ids.bookA));
+    expect((await shelf(actors.parentA))?.hero).toEqual({ kind: "typed", text: "Synthetic Hero" });
+    expect((await shelf(actors.childA))?.hero).toBeNull();
+    await db.update(book).set({ mode: before!.mode }).where(eq(book.id, ids.bookA));
+    await db.delete(storyPlan).where(eq(storyPlan.bookId, ids.bookA));
+  });
+
   it("a child's own books carry the hero of their plan, never a grown-up's hidden one (SS-218)", async () => {
     const heroes = async () => (await listMyChildBooks(as(actors.childA))).map((b) => b.hero);
     expect(await heroes()).toEqual([null]);

@@ -1,7 +1,7 @@
 import type { BookView, MyChildBook } from "@storybook-studio/db/access";
 import Link from "next/link";
 import { coverClassFor } from "@/components/parent/BookCover";
-import { answerLabel } from "@/lib/planner/junior-cards";
+import { bookName } from "@/lib/books/name";
 
 const words: Readonly<Record<BookView["status"], string>> = {
   draft: "Keep making it",
@@ -20,7 +20,7 @@ export function kidBookHref(book: Pick<BookView, "id" | "status" | "mode">): str
 
 /** The book's title; until it has one, its hero (SS-218), as the planner says it. */
 export function kidBookName({ title, hero }: Pick<MyChildBook, "title" | "hero">): string {
-  return title.trim() || answerLabel("hero", hero ?? undefined)?.trim() || "My story";
+  return bookName({ title, hero }, "My story");
 }
 
 /** The child's own books on their home (SS-217): a coloured book, its title and what to do with it. */
