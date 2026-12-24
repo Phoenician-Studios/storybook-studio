@@ -1,0 +1,143 @@
+"use client";
+
+import { useId, useState } from "react";
+import { AiHelperLabel } from "@/components/ai/AiHelperLabel";
+import type { AiLabelView } from "@/components/ai/types";
+import { flushPendingSaves } from "@/lib/editor/pendingSaves";
+import { noteActionError } from "@/lib/outdatedPage";
+import type { PageDraftActionResult, PageDraftFailure } from "@/lib/pageDraft/types";
+
+const focus = "focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold";
+const button = `min-h-12 rounded-[14px] bg-white px-5 text-[18px] font-bold text-ai disabled:opacity-60 ${focus}`;
+
+/** Longer than any draft (packages/ai `maxPageDraftLength`), with room for the parent's changes. */
+const maxDraftLength = 1500;
+
+type State =
+  | { readonly kind: "idle" }
+  | { readonly kind: "asking" }
+  | { readonly kind: "draft"; readonly label: AiLabelView; readonly noRoom: boolean }
+  | { readonly kind: "added" }
+  | { readonly kind: "skipped" }
+  | { readonly kind: "failed"; readonly reason: PageDraftFailure };
+
+const failureText: Readonly<Record<PageDraftFailure, string>> = {
+  signed_out: "Sign in as a grown-up to get a draft.",
+  needs_plan: "Add at least three cards to your plan first. A draft starts from your own story.",
+  too_long: "Your plan and pages have too many words for a draft to start from. You can still write this page yourself.",
+  personal_details: "Drafts don’t start from words with personal details (like a phone number, address or school). Take them out of your plan or page and try again.",
+  safety_wording: "Some wording in your plan or page is on our safety list, so a draft can’t start from it. Harmless story lines can be caught too. Your words are unchanged.",
+  no_draft: "No draft came back this time. You can try again.",
+  unavailable: "Drafts aren’t available right now. Your words are unchanged.",
+};
+
+/**
+ * An AI draft of one page's words, for the parent of a parent-written book
+ * (SS-235; product plan §3.3b). The parent asks for this page, changes the
+ * draft as they like, then adds it to the page or skips it. It is labelled
+ * "AI helper" and never added by itself; words already on the page stay, and
+ * the draft goes after them. One page at a time: there is no "write my book".
+ * Never shown on a child's screen (the server decides).
+ */
+export function PageDraftPanel({
+  pageId,
+  label,
+  ask,
+  onAdd,
+}: {
+  pageId: string;
+  /** The AI helper label (packages/ai `aiOutputLabel`), passed in by the server. */
+  label: AiLabelView;
+  ask: (input: { pageId: string }) => Promise<PageDraftActionResult>;
+  /** Add the words after the page's own, as an ordinary edit. False when the page didn't take them. */
+  onAdd: (words: string) => boolean;
+}) {
+  const [state, setState] = useState<State>({ kind: "idle" });
+  const [draft, setDraft] = useState("");
+  const draftId = useId();
+
+  const getDraft = async () => {
+    setState({ kind: "asking" });
+    try {
+      // The draft carries on from the page's saved words: send any the editor hasn't yet.
+      const result: PageDraftActionResult = (await flushPendingSaves()) ? await ask({ pageId }) : { ok: false, reason: "unavailable" };
+      if (result.ok) {
+        setDraft(result.draft);
+        setState({ kind: "draft", label: result.label, noRoom: false });
+      } else setState({ kind: "failed", reason: result.reason });
+    } catch (error) {
+      noteActionError(error);
+      setState({ kind: "failed", reason: "unavailable" });
+    }
+  };
+
+  const add = (shown: AiLabelView) => {
+    if (onAdd(draft.trim())) {
+      setDraft("");
+      setState({ kind: "added" });
+    } else setState({ kind: "draft", label: shown, noRoom: true });
+  };
+
+  return (
+    <section aria-labelledby="page-draft-heading" className="flex max-w-xl flex-col gap-3 rounded-3xl bg-ai-soft p-4 text-ink">
+      <div className="flex items-center gap-2">
+        <h2 id="page-draft-heading" className="flex-1 text-[20px] font-semibold">
+          Draft this page
+        </h2>
+        <AiHelperLabel label={label} />
+      </div>
+      <p className="text-[16px]">
+        A computer helper can write a first draft of this page from your story plan. Change it, add it or skip it. Words already on the page stay.
+      </p>
+
+      {state.kind === "draft" ? (
+        <div className="flex flex-col gap-2 rounded-2xl bg-white p-3">
+          <AiHelperLabel label={state.label} />
+          <label htmlFor={draftId} className="text-[16px] font-bold">
+            Draft for this page
+          </label>
+          <textarea
+            id={draftId}
+            value={draft}
+            maxLength={maxDraftLength}
+            onChange={(e) => setDraft(e.target.value)}
+            rows={7}
+            className={`rounded-[14px] border-2 border-sand bg-white p-3 font-story text-[18px] ${focus}`}
+          />
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap gap-2">
+        {state.kind === "draft" ? (
+          <>
+            <button type="button" className={button} disabled={draft.trim() === ""} onClick={() => add(state.label)}>
+              Add to my page
+            </button>
+            <button
+              type="button"
+              className={button}
+              onClick={() => {
+                setDraft("");
+                setState({ kind: "skipped" });
+              }}
+            >
+              Skip this draft
+            </button>
+          </>
+        ) : (
+          <button type="button" className={button} disabled={state.kind === "asking"} onClick={() => void getDraft()}>
+            {state.kind === "added" || state.kind === "skipped" ? "Get another draft" : "Get a draft"}
+          </button>
+        )}
+      </div>
+
+      <div aria-live="polite" className="text-[16px]">
+        {state.kind === "asking" ? <p className="font-bold text-ai">Writing a draft from your plan…</p> : null}
+        {state.kind === "draft" && state.noRoom ? <p>The draft didn’t fit on this page. Make it shorter, or pick a layout with more room for words.</p> : null}
+        {state.kind === "added" ? <p>Added to your page. Keep changing it until it sounds like you.</p> : null}
+        {state.kind === "skipped" ? <p>Skipped. Nothing on your page changed.</p> : null}
+        {state.kind === "failed" ? <p>{failureText[state.reason]}</p> : null}
+      </div>
+    </section>
+  );
+}

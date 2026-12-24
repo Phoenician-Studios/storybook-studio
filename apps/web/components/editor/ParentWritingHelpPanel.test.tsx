@@ -24,7 +24,7 @@ describe("ParentWritingHelpPanel (SS-80)", () => {
     for (const name of ["Structure", "Rhyme", "Editing"]) expect(screen.getByRole("radio", { name: new RegExp(name) })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Get ideas for this page" })).toBeTruthy();
     expect(screen.getAllByRole("button")).toHaveLength(1);
-    expect(screen.getByText(/never writes your book/)).toBeTruthy();
+    expect(screen.getByText(/Nothing on the page changes unless you edit it yourself/)).toBeTruthy();
     expect(screen.getAllByTestId("ai-helper-label")).toHaveLength(1);
     expect(ask).not.toHaveBeenCalled();
   });

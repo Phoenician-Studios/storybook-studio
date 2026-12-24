@@ -35,6 +35,7 @@ import { loadPageHistory } from "@/lib/editor/versionView";
 import { pageIdeasLabel } from "@/lib/pageIdeas/view";
 import { pageNote, planToOutline } from "@/lib/planner/outline";
 import { plannerPlanFrom } from "@/lib/planner/plans";
+import { loadPageDraftView } from "@/lib/pageDraft/view";
 import { loadParentWritingHelpView } from "@/lib/parentWritingHelp/view";
 import { paperDrawingUploadsOpen } from "@/lib/paperDrawing/server";
 import { loadStoryCoachView } from "@/lib/storyCoach/view";
@@ -61,7 +62,8 @@ const DEFAULT_TRIM: TrimId = "hardcover_8_5x8_5";
 // "Hear my page" (SS-78, `loadWordToolsView`) for the same people while each
 // is switched on, parent-mode writing help
 // (SS-80, `loadParentWritingHelpView`) for the family's parent on their
-// parent-mode book (never a child), who else is in the book and on which page
+// parent-mode book (never a child) with a draft of the page at AI level Full
+// (SS-235, `loadPageDraftView`), who else is in the book and on which page
 // (SS-122, `listBookPeople`; never in a staff view, which doesn't join the
 // book's room), and saving goes through the page server actions (`page.update`). Someone else's book, a missing book and a page number out
 // of range all show "not found".
@@ -133,6 +135,8 @@ export default async function BookPage({
   const wordTools = storyCoach ? await loadWordToolsView(ctx, page.id, abilities.write) : {};
   // Parent-mode writing help (SS-80): only the family's parent, in a parent session, on a parent-mode book.
   const writingHelp = await loadParentWritingHelpView(ctx, page.id, abilities.write);
+  // A draft of this page (SS-235): for the same parent (so a refused read isn't audited twice), at AI level Full.
+  const pageDraft = writingHelp ? await loadPageDraftView(ctx, page.id, abilities.write) : undefined;
   // Voice typing (SS-72): for someone who may dictate here, while it is on for the book's family.
   const voiceTyping = await loadVoiceTypingView(ctx, page.id, abilities.dictate && abilities.write);
   // Scribe mode (SS-72): the family's parent on a co-authored book, writing for a child.
@@ -150,6 +154,7 @@ export default async function BookPage({
     wordTools.wordHelper !== undefined ||
     wordTools.readBack !== undefined ||
     writingHelp !== undefined ||
+    pageDraft !== undefined ||
     magicPolish !== undefined ||
     picture.versions.length > 0;
   const demoNotice = (offersAi && (await aiDemoModeOn())) || (abilities.illustrate && (await imageModerationDemoOn()));
@@ -214,6 +219,7 @@ export default async function BookPage({
           wordHelper: wordTools.wordHelper,
           readBack: wordTools.readBack,
           writingHelp,
+          pageDraft,
           voiceTyping,
           scribe: scribe ?? undefined,
         }}

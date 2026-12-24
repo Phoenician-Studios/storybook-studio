@@ -234,6 +234,7 @@ export {
   type AiQuotaResult,
 } from "./aiQuota";
 export { getAiLevelForPage, type AiLevelForPage } from "./aiAccess";
+export { getPageDraftSource, type PageDraftSourceRow } from "./pageDraft";
 export { getParentWritingHelpSource, type ParentWritingHelpSource } from "./parentWritingHelp";
 export {
   recordAiUse,

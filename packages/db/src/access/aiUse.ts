@@ -60,8 +60,8 @@ export async function recordAiUse(ctx: AccessContext, input: NewAiUse): Promise<
   if (resource === null) throw new Error("authorize() lets a missing page through");
 
   const child = ctx.actor.kind === "child" ? ctx.actor.childProfileId : null;
-  // Parent-mode writing help (SS-80) is never a child's: a row claiming it for one is refused.
-  if (feature === "parent_writing_help" && child !== null) throw new InvalidInputError("feature");
+  // Parent-mode writing help (SS-80) and page drafts (SS-235) are never a child's: a row claiming one for a child is refused.
+  if ((feature === "parent_writing_help" || feature === "page_draft") && child !== null) throw new InvalidInputError("feature");
   // An accepted suggestion (SS-78) is only ever written by `recordWordHelperAccepted`, which checks there was one to accept.
   if (feature === "word_helper_accepted") throw new InvalidInputError("feature");
   await ctx.db.insert(aiUseLog).values({

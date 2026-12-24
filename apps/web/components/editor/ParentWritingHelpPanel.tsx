@@ -89,7 +89,7 @@ export function ParentWritingHelpPanel({
         <AiHelperLabel label={label} />
       </div>
       <p className="text-[16px]">
-        Ideas from a computer helper for this page only. It never writes your book, and nothing on the page changes unless you edit it yourself.
+        Ideas from a computer helper for this page only. Nothing on the page changes unless you edit it yourself.
       </p>
 
       <fieldset className="flex flex-col gap-2">

@@ -18,7 +18,7 @@ describe("the AI levels' contents", () => {
     expect(helpersAt("off")).toEqual([]);
     expect(helpersNotAt("off")).toEqual(aiHelpers);
     expect(helpersAt("light").map((h) => h.key)).not.toContain("magic_polish");
-    expect(helpersNotAt("light").map((h) => h.key)).toEqual(["page_ideas", "magic_polish"]);
+    expect(helpersNotAt("light").map((h) => h.key)).toEqual(["page_ideas", "page_draft", "magic_polish"]);
     expect(helpersAt("full")).toEqual(aiHelpers);
     expect(helpersNotAt("full")).toEqual([]);
   });

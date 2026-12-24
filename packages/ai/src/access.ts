@@ -30,10 +30,11 @@ export const aiFeatureFlags: Readonly<Record<AiFeature, FlagKey>> = {
   magic_polish: "ai-magic-polish",
   parent_writing_help: "ai-parent-writing-help",
   page_ideas: "ai-page-ideas",
+  page_draft: "ai-page-draft",
 };
 
 /** Features only a parent (no acting child) may use. */
-const parentOnlyFeatures: ReadonlySet<AiFeature> = new Set(["parent_writing_help"]);
+const parentOnlyFeatures: ReadonlySet<AiFeature> = new Set(["parent_writing_help", "page_draft"]);
 
 /** Turns every AI helper off, for every family, when it is off. */
 export const aiKillSwitchFlag: FlagKey = "ai-helpers";
@@ -79,7 +80,7 @@ export function createAiAccessCheck(deps: AiAccessCheckDeps): AiAccessCheck {
       const flags = deps.flags;
       if (flags === null) return { allowed: false };
       const feature = context.feature;
-      // Parent-mode writing help (SS-80) is never for a child: a call made in
+      // Parent-mode writing help (SS-80) and page drafts (SS-235) are never for a child: a call made in
       // kid mode carries the acting child (and D1's scope must agree), so it
       // is refused here too, whatever the boundary did.
       if (parentOnlyFeatures.has(feature) && context.childProfileId !== null) {

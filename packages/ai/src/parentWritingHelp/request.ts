@@ -67,7 +67,7 @@ export const parentWritingHelpLoveLine =
   'The page says "I love you". Never write those three words together in your suggestions, not even in a quote, an edited sentence or an example. Call them "the loving words" instead, and if you show an edited sentence, show only the part without them.';
 
 /** Whether the words hold a low-severity grooming match: only "I love you" (pinned by a test in packages/text-scan). */
-function saysILoveYou(passage: string): boolean {
+export function saysILoveYou(passage: string): boolean {
   return scanText(passage).findings.some((f) => f.category === "grooming" && f.severity === "low");
 }
 
