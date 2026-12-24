@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { FormErrors } from "@/components/forms/FormErrors";
 import { CspBoundary } from "@/components/security/CspBoundary";
 import "./globals.css";
 
@@ -18,6 +19,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en">
       <body className="min-h-screen font-sans">
         <CspBoundary />
+        <FormErrors />
         {children}
       </body>
     </html>

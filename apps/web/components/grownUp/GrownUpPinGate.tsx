@@ -59,10 +59,10 @@ export function GrownUpPinGate({ status, next, purpose, lasts = "It stays unlock
         Enter your grown-up PIN
       </h3>
       <p className="leading-relaxed text-ink-muted">To {purpose}, enter your grown-up PIN. {lasts}</p>
-      <form action={unlockGrownUpAction} className="flex flex-wrap items-end gap-3">
+      <form action={unlockGrownUpAction} className="flex flex-wrap items-start gap-3">
         <input type="hidden" name="next" value={next} />
         <PinInput id={`${id}-input`} label="Grown-up PIN" />
-        <Button type="submit">
+        <Button type="submit" className="mt-7.5">
           Unlock
         </Button>
       </form>

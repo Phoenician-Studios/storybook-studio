@@ -64,9 +64,9 @@ export function StaffSignInForm({ siteKey }: { readonly siteKey: string }) {
       <form onSubmit={onCode} className="flex flex-col gap-5 rounded-card border-card border-line bg-white p-6">
         <h2 className="text-2xl font-semibold">{useRecovery ? "Recovery code" : "Code from your authenticator app"}</h2>
         {useRecovery ? (
-          <Field id="code" name="code" label="Recovery code" autoComplete="off" required maxLength={24} hint="Each recovery code works once." />
+          <Field id="code" name="code" label="Recovery code" data-error="Enter a recovery code." autoComplete="off" required maxLength={24} hint="Each recovery code works once." />
         ) : (
-          <Field id="code" name="code" label="6-digit code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required maxLength={6} />
+          <Field id="code" name="code" label="6-digit code" data-error="Enter the 6 digits from your app." inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required maxLength={6} />
         )}
         <FormError message={error} />
         <div className="flex flex-wrap items-center justify-between gap-3">
