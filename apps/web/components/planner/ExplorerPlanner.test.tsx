@@ -112,7 +112,7 @@ describe("Explorer planner", () => {
     render(<ExplorerPlanner newId={ids()} />);
     fireEvent.click(screen.getByRole("button", { name: "Add card to Middle" }));
     for (const el of [...screen.getAllByRole("button"), ...screen.getAllByRole("textbox")]) {
-      expect(el.className).toMatch(/min-h-12|min-h-20|h-12/);
+      expect(el.className).toMatch(/min-h-(12|14|16|20)|h-12/);
     }
   });
 });
@@ -155,5 +155,47 @@ describe("Parent board (SS-69)", () => {
     render(<ExplorerPlanner initialPlan={emptyParentPlan} newId={ids()} />);
     fireEvent.click(screen.getByRole("button", { name: "Memory book" }));
     for (const button of screen.getAllByRole("button")) expect(button.textContent ?? "").not.toMatch(/generate|write (it|my|the) (book|story)|make (it|the book) for me/i);
+  });
+});
+
+describe("The board's pictures (SS-228)", () => {
+  const painted = (container: HTMLElement) => [...container.querySelectorAll("[data-painted]")].map((el) => el.getAttribute("data-painted"));
+
+  it("start as sketches, and each part's own answer colours its picture in", () => {
+    const { container } = render(<ExplorerPlanner newId={ids()} />);
+    // In page order: the little book, the character, the sky (when), the land (where), and the three parts.
+    expect(painted(container)).toEqual(Array(7).fill("false"));
+    fireEvent.change(screen.getByLabelText("When does it happen?"), { target: { value: "at dawn" } });
+    expect(painted(container)).toEqual(["false", "false", "true", "false", "false", "false", "false"]);
+    fireEvent.click(screen.getByRole("button", { name: "Add card to Middle" }));
+    expect(painted(container)[5]).toBe("false");
+    fireEvent.change(screen.getByLabelText("Middle card 1"), { target: { value: "a storm" } });
+    expect(painted(container)[5]).toBe("true");
+    fireEvent.change(screen.getByLabelText("Middle card 1"), { target: { value: "  " } });
+    expect(painted(container)[5]).toBe("false");
+  });
+
+  it("the little book shows only what was typed, as typed, and is hidden from assistive technology", () => {
+    const { container } = render(<ExplorerPlanner newId={ids()} />);
+    const book = container.querySelector("header > div > [aria-hidden]");
+    expect(book?.textContent).toBe("Just for planning. The real cover comes later.");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "nell hraper" } });
+    fireEvent.change(screen.getByLabelText("Where does it happen?"), { target: { value: "a lighthosue" } });
+    expect(book?.textContent).toBe("nell hrapera lighthosueJust for planning. The real cover comes later.");
+  });
+
+  it("every drawing is hidden from assistive technology", () => {
+    const { container } = render(<ExplorerPlanner initialPlan={emptyParentPlan} newId={ids()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add card to End" }));
+    fireEvent.click(screen.getByRole("button", { name: "Poems" }));
+    for (const svg of container.querySelectorAll("svg")) expect(svg.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it("names the page for a parent and for a child", () => {
+    render(<ExplorerPlanner initialPlan={emptyParentPlan} newId={ids()} />);
+    expect(screen.getByRole("heading", { level: 1, name: "Write a book for your child" })).toBeTruthy();
+    cleanup();
+    render(<ExplorerPlanner newId={ids()} />);
+    expect(screen.getByRole("heading", { level: 1, name: "Plan your story" })).toBeTruthy();
   });
 });
