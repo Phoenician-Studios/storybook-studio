@@ -66,6 +66,7 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 | Magic Polish | Built (SS-83): see [below](#magic-polish-ss-83). Refused until OpenAI is reachable (staging demo mode only) and the flags are on; no image is released until image moderation is on |
 | Story Coach | Built (SS-77): see [below](#story-coach-the-question-coach-ss-77). Refused until a provider is enabled |
 | Page ideas | Built (SS-234): see [below](#page-ideas-ss-234). Refused, and hidden in the planner, until a provider is enabled |
+| Page drafts for parents | Built (SS-235): see [below](#page-drafts-for-parents-ss-235). Refused, and hidden in the editor, until a provider is enabled |
 | Word helper and read-back | Built (SS-78): see [word-helper-read-back.md](word-helper-read-back.md). Refused, and hidden in the editor, until Anthropic (word helper) and Azure AI Speech text-to-speech (read-back) are signed and enabled |
 | Providers | None enabled with signed terms (SS-116). Staging's demo mode (SS-199) reaches OpenAI, Anthropic and Azure AI Content Safety unsigned, with synthetic data only; production none. Azure AI Content Safety (image moderation, SS-107) is recorded unsigned, reached through a gateway custom provider (`custom-azure-content-safety`) once signed. Azure AI Speech is recorded unsigned twice, one entry per use: `azure-speech` (voice typing, SS-72) and `azure-speech-tts` (read-back, SS-78), each its own gateway custom provider |
 
@@ -99,7 +100,7 @@ Magic Polish runs in the jobs Worker (SS-83, the `ai-jobs` queue), so `workers/j
 1. Staging Worker secrets `AI_GATEWAY_ACCOUNT_ID` and `AI_GATEWAY_TOKEN` (the staging gateway's authentication token) on the web app **and on the jobs Worker** (`storybook-studio-jobs-staging`, which runs Magic Polish, SS-83), and `PLUNK_SECRET_KEY` and `EMAIL_FROM` so demo parent accounts can sign up. The jobs Worker also needs `FLAG_CONTEXT_SECRET` (the same value as the web app's) and its `FLAGS` binding to read the staging Flagship app.
 2. In the `storybook-studio-staging` gateway, **Provider Keys**: an OpenAI key and an Anthropic key, alias `default`. Our requests send no provider key header, so the gateway adds the stored one.
 3. The Azure AI Content Safety custom provider, below.
-4. In staging's Flagship app, turn on what the demo shows: `ai-helpers` and each feature's flag (`ai-story-coach`, `ai-word-helper`, `ai-parent-writing-help`, `ai-page-ideas`, and `ai-magic-polish`), and `image-moderation` (without it no Magic Polish image is ever released). Each test child still needs AI level Light or Full (Full for Magic Polish), set by the test parent with the family's `ai_features` consent.
+4. In staging's Flagship app, turn on what the demo shows: `ai-helpers` and each feature's flag (`ai-story-coach`, `ai-word-helper`, `ai-parent-writing-help`, `ai-page-ideas`, `ai-page-draft`, and `ai-magic-polish`), and `image-moderation` (without it no Magic Polish image is ever released). Each test child still needs AI level Light or Full (Full for Magic Polish, page ideas and page drafts), set by the test parent with the family's `ai_features` consent.
 
 ### Azure AI Content Safety through the gateway
 
@@ -181,7 +182,7 @@ The shared pieces Story Coach (SS-77), Magic Polish (SS-83) and the author credi
 | Per-book AI state | `getBookAiState` (`book.read`) | Per page: whether a credited helper shaped it (Story Coach or the word helper in the AI-use log, or an AI version as the picture shown), and which picture it shows (original or AI version, with provenance). For the book: `polishedWithAiHelpers` |
 | Credit | `bookCreditLine`, `pageCreditLine` (`packages/book-layout/src/credits.ts`), `copyrightPage` | "… · polished with AI helpers" whenever a page's `usedAiHelpers` is true. Generated only: no input can set or clear it |
 
-**Which helpers count for the credit (interim product decision, 2026-12-14).** `aiCreditFeatures` (`packages/db/src/schema/enums.ts`, the one place to change it): Story Coach, the word helper, Magic Polish, parent writing help and page ideas. Read-aloud alone doesn't, because it never changes the book and has its own "Computer voice" label.
+**Which helpers count for the credit (interim product decision, 2026-12-14).** `aiCreditFeatures` (`packages/db/src/schema/enums.ts`, the one place to change it): Story Coach, the word helper, Magic Polish, parent writing help, page ideas and page drafts. Read-aloud alone doesn't, because it never changes the book and has its own "Computer voice" label.
 
 **The credit follows the picture the child keeps (SS-172, user decision 2026-12-14).** Story Coach and the word helper count from the AI-use log. Magic Polish counts only while one of its versions is the page's picture (chosen and made from the current original): after "Keep my drawing" the page's credit is the child's again, as on the Magic Polish board. This replaces SS-86's interim rule that undo doesn't clear the credit. Polished art that is in the book is still always credited and labelled (Interim legal positions SS-117, rules 1, 2 and 6); nothing there requires crediting an AI version that isn't in the book. The AI-use log is unchanged and keeps every call, kept or not.
 
@@ -242,7 +243,7 @@ The first AI endpoint. When the child is stuck they tap **Help me** in the edito
 
 ## Parent-mode writing help (SS-80)
 
-Product plan §3.3b: parents get stronger writing help (structure, rhyme, editing) for parent-authored books, still without one-click full books. It works on one page, or a passage already on it, and never writes a book.
+Product plan §3.3b: parents get stronger writing help (structure, rhyme, editing) for parent-authored books, still without one-click full books. It works on one page, or a passage already on it, and never writes a book. A first draft of a page is a separate helper: [page drafts](#page-drafts-for-parents-ss-235).
 
 | Piece | Where | What it guarantees |
 |---|---|---|
@@ -278,6 +279,25 @@ Owner decision, 2026-12-24: at AI level **Full**, the author of a book can ask f
 **Credit (interim).** Each logged call turns on "polished with AI helpers", kept ideas or not, like Story Coach.
 
 **Fails closed today.** No provider has signed terms (SS-116). Enabling Anthropic (below) and turning on `ai-helpers` and `ai-page-ideas` turns it on with no code change.
+
+## Page drafts for parents (SS-235)
+
+Owner decision, 2026-12-24: at AI level **Full**, the parent writing a **parent-mode** book can ask for a first draft of one page's words, made from their own story plan. This loosens "without one-click full books" for parents only: one page per ask, and no button that writes the book. A child never gets one: children's books keep "the author writes every word".
+
+| Piece | Where | What it guarantees |
+|---|---|---|
+| Who may ask | `packages/db/src/access/pageDraft.ts` (`getPageDraftSource`, policy `page.useParentWritingHelp`) | The same as parent writing help: the family's parent only, with VPC and `ai_features` consent, on a book in parent mode whose pages came from a story plan. Returns the plan, the page's words and the page before, from D1 |
+| When it shows | `apps/web/lib/pageDraft/view.ts` (`loadPageDraftView`) | In a parent session (never kid mode), when the helper is switched on and the AI level is Full. Display only |
+| Server action | `apps/web/lib/pageDraft/actions.ts` (`askPageDraftAction`) | Takes the page ID only: no prompt, no words and no level from the browser. Refuses a kid-mode device first |
+| Draft | `packages/ai/src/pageDraft/` (`askPageDraft`) | At least three of the parent's own cards, or no call (never a book from a prompt). Everything it would send is checked locally first (the parent writing help stand-down rule). Up to 2 calls through the one client: level, flags (`ai-helpers`, `ai-page-draft`), quota (2 units), moderation, AI-use log (feature `page_draft`, on the page itself). The access check and the log refuse it for a child |
+| Check | `packages/ai/src/pageDraft/draftCheck.ts` (`checkPageDraft`) | One short page (at most 90 words), with no page numbers, formatting or repeat of the words already there, or the answer is thrown away |
+| Panel | `apps/web/components/editor/PageDraftPanel.tsx` | The draft is labelled "AI helper" and editable. Only the parent's "Add to my page" puts it on the page, after any words already there, as an ordinary edit. "Skip this draft" drops it. A draft is never stored by itself |
+
+**Live test.** `packages/ai/eval/pageDraft/live.ts` runs made-up stories against the staging gateway in demo mode (not in CI, spend-capped). Results: [`summary.json`](../packages/ai/eval/pageDraft/results/summary.json).
+
+**Credit.** Each logged call turns on "polished with AI helpers", added or skipped. The owner kept that wording for drafted text too (2026-12-24). **[ATTORNEY]** to review whether it describes drafted text fairly.
+
+**Fails closed today.** No provider has signed terms (SS-116). Enabling Anthropic (below) and turning on `ai-helpers` and `ai-page-draft` turns it on with no code change.
 
 ## Enabling the first provider
 

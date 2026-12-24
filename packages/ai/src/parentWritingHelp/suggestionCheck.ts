@@ -30,7 +30,7 @@ export function maxAnswerLength(passageLength: number): number {
 const pageWords: ReadonlySet<string> = new Set(["page", "pages", "chapter", "chapters"]);
 
 /** True when the text names a page or chapter by number ("Page 2", "chapter three"): a sign of a multi-page story. */
-function namesPages(text: string): boolean {
+export function namesPages(text: string): boolean {
   const words = text.toLowerCase().split(/\s+/);
   for (let i = 0; i < words.length - 1; i++) {
     const word = (words[i] ?? "").replace(/[^a-z]/g, "");

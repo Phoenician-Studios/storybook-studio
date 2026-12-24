@@ -23,6 +23,7 @@ export const aiFeatureLabels: Readonly<Record<string, string>> = {
   magic_polish: "Magic Polish",
   parent_writing_help: "Writing help for you",
   page_ideas: "Page ideas",
+  page_draft: "Page drafts for you",
   voice_to_text: "Voice typing",
   word_helper_accepted: "Word helper suggestion used",
 };

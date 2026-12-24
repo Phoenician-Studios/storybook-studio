@@ -14,6 +14,7 @@ import type { PaperDrawingTile } from "@/lib/editor/paperDrawingTypes";
 import { setPageDrawingAction, startDrawingUploadAction } from "@/lib/editor/drawingActions";
 import { savePageLayoutAction, savePageTextAction } from "@/lib/editor/pageActions";
 import { askParentWritingHelpAction } from "@/lib/parentWritingHelp/actions";
+import { askPageDraftAction } from "@/lib/pageDraft/actions";
 import { askStoryCoachAction } from "@/lib/storyCoach/actions";
 import { magicPolishStatusAction, requestMagicPolishAction, type MagicPolishStatus } from "@/lib/magicPolish/actions";
 import { appendPageWords, flushPendingSaves, registerPendingSave, swapPageWord } from "@/lib/editor/pendingSaves";
@@ -21,6 +22,7 @@ import { acceptWordSuggestionAction, askWordHelperAction } from "@/lib/wordHelpe
 import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
 import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
 import { MagicPolishPanel, type MagicPolishActions } from "./MagicPolishPanel";
+import { PageDraftPanel } from "./PageDraftPanel";
 import { ParentWritingHelpPanel } from "./ParentWritingHelpPanel";
 import { postReadBack, ReadBackButton } from "./ReadBackButton";
 import { WordHelperPanel } from "./WordHelperPanel";
@@ -96,6 +98,13 @@ export interface BookPageView {
    * screen. Display only: the server action checks again.
    */
   readonly writingHelp?: { readonly label: AiLabelView };
+  /**
+   * An AI draft of this page's words (SS-235), for the same parent at AI
+   * level Full while the helper is switched on, on a book made from a story
+   * plan. Never on a child's screen. Display only: the server action checks
+   * again.
+   */
+  readonly pageDraft?: { readonly label: AiLabelView };
   /**
    * Voice typing (SS-72), when this person may write here, the family has
    * turned voice typing on, and the `voice-to-text` flag and a signed speech
@@ -342,6 +351,15 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
           ask={askWordHelperAction}
           accept={acceptWordSuggestionAction}
           onUse={(from, to) => swapPageWord(page.pageId, from, to)}
+        />
+      ) : null}
+      {page.pageDraft && (page.canWrite ?? true) ? (
+        <PageDraftPanel
+          key={`page-draft-${page.pageId}`}
+          pageId={page.pageId}
+          label={page.pageDraft.label}
+          ask={askPageDraftAction}
+          onAdd={(words) => appendPageWords(page.pageId, words)}
         />
       ) : null}
       {page.writingHelp ? <ParentWritingHelpPanel pageId={page.pageId} label={page.writingHelp.label} ask={askParentWritingHelpAction} /> : null}

@@ -53,6 +53,10 @@ export const flagDefinitions = {
     description: "AI page ideas (one idea per page from the author's own story plan). Off stops them only; ideas already chosen stay.",
     purpose: "rollout",
   },
+  "ai-page-draft": {
+    description: "AI page drafts (a first draft of one page's words, for the parent of a parent-written book). Off stops them only.",
+    purpose: "rollout",
+  },
   // SS-107. Not an AI helper: a safety check, run whatever the child's AI
   // level. Off is still the safe value: nothing is sent to the moderation
   // vendor, so no image passes moderation, and an image that must pass it

@@ -66,6 +66,7 @@ describe("AI levels and features", () => {
   });
 
   it("page ideas (SS-234) are text help at Full, costing 5 units", () => {
+    expect(aiFeatureSpecs.page_draft).toEqual({ minimumLevel: "full", outputKind: "text", rateLimitCost: 2 });
     expect(aiFeatureSpecs.page_ideas).toEqual({ minimumLevel: "full", outputKind: "text", rateLimitCost: 5 });
   });
 

@@ -47,6 +47,11 @@ export const aiHelpers: readonly AiHelper[] = [
     "Reads your child’s own story plan and offers one idea for each page, such as what could happen next and a question to answer. Your child decides whether to use them, and still writes every word.",
   ),
   helper(
+    "page_draft",
+    "Page drafts for you",
+    "When you write a book for your child, get a first draft of a page from your own story plan. You change it, add it or skip it, one page at a time. Your child never sees this.",
+  ),
+  helper(
     "magic_polish",
     "Magic Polish",
     "Makes up to three polished versions of your child’s own drawing, and a slider sets how far they go. “Keep my drawing” is always selected first, and the original is always kept.",

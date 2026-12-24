@@ -71,8 +71,8 @@ export interface ParentWritingHelpDeps {
   readonly logger?: Logger;
 }
 
-/** Why the help must make no call on these words, or null when it may. Personal details win: that is what the parent can fix. */
-function standDownReason(text: string): WritingHelpStandDownReason | null {
+/** Why a parent helper (this one, and page drafts, SS-235) must make no call on these words, or null when it may. Personal details win: that is what the parent can fix. */
+export function parentStandDownReason(text: string): WritingHelpStandDownReason | null {
   let scan;
   try {
     scan = scanText(text);
@@ -104,7 +104,7 @@ export async function askParentWritingHelp(client: AiClient, input: ParentWritin
   const passage = input.passage.trim();
   if (passage.length === 0) return { kind: "needs_words" };
   if (passage.length > maxWritingHelpPassageLength) return { kind: "too_long" };
-  const reason = standDownReason(passage);
+  const reason = parentStandDownReason(passage);
   if (reason !== null) {
     log.log("info", "ai.parent_writing_help.stood_down", { feature: "parent_writing_help" });
     return { kind: "stood_down", reason };
