@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { EmailConfig } from "./config";
 import { EmailSendError } from "./errors";
+import { logoHeight, logoPng, logoWidth } from "./logo.generated";
 import type { EmailMessage, EmailTransport, FetchLike } from "./types";
 
 // The Plunk adapter (SS-170): one email per call to `POST /v1/send`
@@ -11,8 +12,11 @@ import type { EmailMessage, EmailTransport, FetchLike } from "./types";
 // What goes to Plunk: the parent's address, the sender, the subject and the
 // HTML body. Our emails carry no child content (no names, titles, drawings or
 // story text; see packages/db retention/warnings.ts and auth/email.ts), and
-// this adapter adds nothing: no `data` (Plunk would store it on the contact),
-// no headers, no attachments. `subscribed: false`, so the parent's contact is
+// this adapter adds one fixed thing, our logo (SS-223): the same picture in
+// every email, carried inside the message (an inline attachment), so opening
+// an email loads nothing from any server and tells nobody it was opened. No
+// `data` (Plunk would store it on the contact), no headers, no other
+// attachments. `subscribed: false`, so the parent's contact is
 // never on a marketing list. Open and click tracking is a project setting in
 // Plunk, and must be Disabled (docs/email.md).
 //
@@ -25,6 +29,10 @@ import type { EmailMessage, EmailTransport, FetchLike } from "./types";
 export const plunkApiBase = "https://next-api.useplunk.com";
 const senderName = "Storybook Studio";
 const defaultTimeoutMs = 10_000;
+
+const logoContentId = "logo";
+/** The top of every email. Mail apps that hold back pictures show the name instead. */
+const logoHtml = `<p><img src="cid:${logoContentId}" alt="Storybook Studio" width="${logoWidth}" height="${logoHeight}" style="display:block;border:0"></p>\n`;
 
 const accepted = z.object({
   success: z.literal(true),
@@ -53,8 +61,9 @@ export function plunkRequestBody(message: EmailMessage, from: string): Record<st
     to: message.to,
     from: { name: senderName, email: from },
     subject: message.subject,
-    body: message.html,
+    body: logoHtml + message.html,
     subscribed: false,
+    attachments: [{ filename: "storybook-studio.png", content: logoPng, contentType: "image/png", contentId: logoContentId, disposition: "inline" }],
   };
 }
 

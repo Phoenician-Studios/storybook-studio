@@ -33,6 +33,14 @@ export interface KeepsakePage {
   readonly lines: readonly string[];
 }
 
+/**
+ * The logo at the foot of the copyright page, like a publisher's mark
+ * (SS-223): print, the parent's PDF and the flipbook all draw it this size, in
+ * the safe area's bottom left. It gives way (shrinks) if the words need the
+ * room, so it can never stop a book from printing.
+ */
+export const COPYRIGHT_LOGO = { widthIn: 2.2, heightIn: 0.5 } as const;
+
 const ageWords: Readonly<Record<AgeBand, string>> = { "5-8": "5 to 8", "9-12": "9 to 12" };
 
 /** "Mia", "Mia and Dad", "Mia, Leo and Dad". */

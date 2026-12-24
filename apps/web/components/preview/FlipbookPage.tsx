@@ -1,4 +1,4 @@
-import { ORIGINAL_ART_TEXT, originalArtCaption, originalArtPageLayout, PAGE_TEXT, printSpecs, type Box, type TrimId } from "@storybook-studio/book-layout";
+import { COPYRIGHT_LOGO, ORIGINAL_ART_TEXT, originalArtCaption, originalArtPageLayout, PAGE_TEXT, printSpecs, type Box, type TrimId } from "@storybook-studio/book-layout";
 import type { AiLabelView } from "@/components/ai/types";
 import type { FlipbookPageView } from "./flipbookTypes";
 import { boxInView, pageFrame } from "./pageFrame";
@@ -92,7 +92,7 @@ export function FlipbookPage({
       ) : null}
       {page.kind === "keepsake" ? (
         // Print's keepsake type (html.ts): a 0.36 in heading, then 0.2 in lines, from the safe area's top left.
-        <div className="absolute overflow-hidden text-ink" style={at(frame.safe)}>
+        <div className="absolute flex flex-col overflow-hidden text-ink" style={at(frame.safe)}>
           <h3 className="font-story font-semibold" style={{ fontSize: 0.36 * pxPerIn, marginBottom: 0.2 * pxPerIn }}>
             {page.content?.heading ?? keepsakeNames[page.keepsake]}
           </h3>
@@ -105,6 +105,17 @@ export function FlipbookPage({
               {line}
             </p>
           ))}
+          {page.keepsake === "copyright" ? (
+            // Our mark at the foot of the page, as print draws it (SS-223). Decorative: the page's words name us.
+            // eslint-disable-next-line @next/next/no-img-element -- a static SVG from public/
+            <img
+              src="/brand/logo.svg"
+              alt=""
+              data-testid="copyright-logo"
+              className="mt-auto min-h-0 object-contain object-left-bottom"
+              style={{ flex: `0 1 ${COPYRIGHT_LOGO.heightIn * pxPerIn}px`, width: COPYRIGHT_LOGO.widthIn * pxPerIn }}
+            />
+          ) : null}
         </div>
       ) : null}
       {page.kind === "original_art" ? (

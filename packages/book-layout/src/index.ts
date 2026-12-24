@@ -46,6 +46,7 @@ export {
   type ChildAuthor,
   type GrownUpAuthor,
   type KeepsakePage,
+  COPYRIGHT_LOGO,
   aboutTheAuthorPage,
   copyrightPage,
   joinNames,
