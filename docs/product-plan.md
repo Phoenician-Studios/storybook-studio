@@ -61,6 +61,7 @@ Plan story → Write pages → Illustrate → Design cover & layout → Preview 
   *More story types and templates (SS-133, 2026-12-20, Phase 2):* four more Explorer story types (fairy tale, funny story, animal tale, big feelings) and four more parent templates (birthday story, a big first, family trip, our pet). Same rules: prompts only, nothing filled in. The kid prompts ask about the story's characters, never about the child, and the new parent tips say a made-up place name works as well as a real one, so nothing nudges a family to put where they live or go to school into a book.
   *Several kinds in one story (SS-226, 2026-12-24):* "What kind of story?" takes more than one story type, and there are three more: valuable lesson, superhero and supervillain. Each one picked adds its own prompt to every part; a parent template's prompts still come first. Same rules: prompts only, nothing filled in.
 - The planner turns into a **page outline** (12, 16 or 24 story pages).
+  *No repeated prompts (SS-233, 2026-12-24):* pages without a card take the parent template's prompt, then each picked story type's, then more questions we wrote with the character's name in them, so a book never asks the same thing twice. No AI, at every AI level.
 
 ### 3.2 Page editor
 - Text box with large kid-friendly fonts, spellcheck with gentle hints (no auto-rewrite) and read-aloud via text-to-speech.
