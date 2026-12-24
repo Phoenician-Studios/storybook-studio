@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { StoryPageCount } from "@storybook-studio/book-layout";
 import { registerPendingSave } from "@/lib/editor/pendingSaves";
+import { askPageIdeasAction, choosePageIdeasAction, loadPageIdeasAction } from "@/lib/pageIdeas/actions";
+import type { PageIdeasChoiceInput, PageIdeasResult, PageIdeasView } from "@/lib/pageIdeas/types";
 import { noteActionError } from "@/lib/outdatedPage";
 import { makeOutlinePagesAction, saveStoryPlanAction, type MakePagesResult, type SavePlanResult } from "@/lib/planner/actions";
 import type { PlannerPlan } from "@/lib/planner/plans";
@@ -57,6 +59,10 @@ export function SavedPlanner({
   pageCount = null,
   save = saveStoryPlanAction,
   makePages = makeOutlinePagesAction,
+  pageIdeas,
+  loadIdeas = loadPageIdeasAction,
+  askIdeas = askPageIdeasAction,
+  chooseIdeas = choosePageIdeasAction,
 }: {
   bookId: string;
   initialPlan: PlannerPlan;
@@ -65,9 +71,32 @@ export function SavedPlanner({
   /** Tests pass fakes. */
   save?: (input: { bookId: string; plan: PlannerPlan }) => Promise<SavePlanResult>;
   makePages?: (input: { bookId: string; storyPages: StoryPageCount }) => Promise<MakePagesResult>;
+  /** AI page ideas (SS-234), for a book whose pages exist. */
+  pageIdeas?: PageIdeasView;
+  loadIdeas?: (input: { bookId: string }) => Promise<PageIdeasView | null>;
+  askIdeas?: (input: { bookId: string }) => Promise<PageIdeasResult>;
+  chooseIdeas?: (input: PageIdeasChoiceInput) => Promise<PageIdeasResult>;
 }) {
   const [state, setState] = useState<SaveState>("saved");
   const [made, setMade] = useState<StoryPageCount | null>(pageCount);
+  const [ideas, setIdeas] = useState<PageIdeasView | null>(pageIdeas ?? null);
+
+  function onMade(storyPages: StoryPageCount) {
+    setMade(storyPages);
+    // The pages exist now, so AI page ideas may be on offer. Without an answer the outline shows as it is.
+    loadIdeas({ bookId }).then(setIdeas, noteActionError);
+  }
+
+  const makePagesFor = (plan: PlannerPlan) => (
+    <MakePages
+      bookId={bookId}
+      plan={plan}
+      made={made}
+      onMade={onMade}
+      makePages={makePages}
+      ideas={ideas ? { view: ideas, onChange: (state) => setIdeas({ ...ideas, ...state }), ask: askIdeas, choose: chooseIdeas } : undefined}
+    />
+  );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const queue = useRef<SaveQueue>({ pending: null, running: false, failed: false, idle: [] });
@@ -126,13 +155,13 @@ export function SavedPlanner({
         <ExplorerPlanner
           initialPlan={initialPlan}
           onPlanChange={onPlanChange}
-          whenReady={(plan) => <MakePages bookId={bookId} plan={plan} made={made} onMade={setMade} makePages={makePages} />}
+          whenReady={makePagesFor}
         />
       ) : (
         <JuniorPlanner
           initialPlan={initialPlan}
           onPlanChange={onPlanChange}
-          whenComplete={(plan) => <MakePages bookId={bookId} plan={plan} made={made} onMade={setMade} makePages={makePages} />}
+          whenComplete={makePagesFor}
         />
       )}
       <p role="status" aria-live="polite" className="text-base text-ink-muted">

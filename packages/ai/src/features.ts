@@ -3,13 +3,13 @@
 // returns and how much of the rate limit one call uses.
 //
 // AI levels (product plan §1, "Parents decide"): Off, Light (clean-up and
-// coaching), Full (illustration enhancement and animation). The parent sets
+// coaching), Full (illustration enhancement, animation and page ideas). The parent sets
 // the level per child; the server enforces it on every call (CLAUDE.md).
 
 export const aiLevels = ["off", "light", "full"] as const;
 export type AiLevel = (typeof aiLevels)[number];
 
-export const aiFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish", "parent_writing_help"] as const;
+export const aiFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish", "parent_writing_help", "page_ideas"] as const;
 export type AiFeature = (typeof aiFeatures)[number];
 
 export type AiOutputKind = "text" | "image" | "audio";
@@ -37,6 +37,10 @@ export const aiFeatureSpecs: Readonly<Record<AiFeature, AiFeatureSpec>> = {
   // child in it the level is Full (getAiLevelForPage); a child on the book
   // holds it to that child's level.
   parent_writing_help: { minimumLevel: "light", outputKind: "text", rateLimitCost: 2 },
+  // One idea per page from the author's own story plan (SS-234, owner
+  // decision 2026-12-24). It suggests what could happen, so Full only.
+  // Offered next to the author's outline; never page text.
+  page_ideas: { minimumLevel: "full", outputKind: "text", rateLimitCost: 5 },
 };
 
 const levelRank: Readonly<Record<AiLevel, number>> = { off: 0, light: 1, full: 2 };

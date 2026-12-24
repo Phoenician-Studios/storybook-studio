@@ -12,7 +12,7 @@ import { openLedger } from "./ledger";
 // hand, with synthetic inputs only. Modelled on eval/storyCoach/live.ts.
 //
 // Stubbed, because a script has no D1: the access check (always allowed, AI
-// level Light), the AI-use log and the moderation-flag record (in memory),
+// level Light unless the test asks for Full), the AI-use log and the moderation-flag record (in memory),
 // and the rate limiter, which enforces the spend cap instead of the quota.
 // Everything else is the production code: the feature function, `createAiClient`
 // with its own timeout, the text moderator, the demo-mode provider gate and the
@@ -75,7 +75,7 @@ function costOf(usage: Usage): number {
   );
 }
 
-export function startLiveRun(maxOutputTokens: number): LiveRun {
+export function startLiveRun(maxOutputTokens: number, aiLevel: "light" | "full" = "light"): LiveRun {
   const requested = Number(process.env.SPEND_CAP_USD ?? maxSpendUsd);
   if (!Number.isFinite(requested) || requested <= 0) throw new Error("SPEND_CAP_USD must be a positive number");
   const spendCapUsd = Math.min(requested, maxSpendUsd);
@@ -152,7 +152,7 @@ export function startLiveRun(maxOutputTokens: number): LiveRun {
     return new Response(text, { status: response.status, headers: response.headers });
   };
 
-  const accessCheck: AiAccessCheck = { authorize: async () => ({ allowed: true, aiLevel: "light" }) };
+  const accessCheck: AiAccessCheck = { authorize: async () => ({ allowed: true, aiLevel }) };
   const rateLimiter: AiRateLimiter = { consume: async () => stopReason() === null };
   const useLog: AiUseEntry[] = [];
   const useRecorder: AiUseRecorder = { record: async (entry) => void useLog.push(entry) };

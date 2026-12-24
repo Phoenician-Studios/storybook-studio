@@ -435,6 +435,19 @@ describe("/books/[bookId]/pages/[number]", () => {
     });
   });
 
+  it("AI page ideas (SS-234): only the ones the author chose, labelled, next to their own card", async () => {
+    currentChild.mockResolvedValue(childA);
+    getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "5-8" });
+    const ideas = Array.from({ length: 12 }, (_, i) => `Synthetic idea ${i + 1}?`);
+    const saved = { bookId: "book-a", structure: "junior_spine", answers: { hero: { kind: "typed", text: "Pip" } }, pageCount: 12, updatedAt: new Date(0) };
+    getStoryPlan.mockResolvedValue({ ...saved, pageIdeas: { offered: null, chosen: ideas } });
+    const first = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") })));
+    expect(first).toMatchObject({ page: { note: "Meet your hero: Pip. Who are they?", idea: { text: "Synthetic idea 1?", label: { text: "AI helper" } } } });
+    // Ideas still on offer never reach the page.
+    getStoryPlan.mockResolvedValue({ ...saved, pageIdeas: { offered: { id: "offer-1", ideas }, chosen: null } });
+    expect(JSON.stringify(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))))).not.toContain("Synthetic idea");
+  });
+
   it("allowed: a parent opens a later page, with layers and no picture yet", async () => {
     currentParent.mockResolvedValue(parentA);
     const props = propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "12") })));

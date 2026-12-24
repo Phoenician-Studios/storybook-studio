@@ -1,0 +1,112 @@
+{
+  "feature": "page_ideas",
+  "ranAt": "2026-12-24T17:43:53.790Z",
+  "model": "claude-opus-5-5",
+  "gateway": "staging, demo mode (SS-199)",
+  "pricing": {
+    "source": "Anthropic published price for claude-opus-5-5",
+    "usdPerMTok": {
+      "input": 4,
+      "output": 20,
+      "cacheWrite": 5,
+      "cacheRead": 0.4
+    }
+  },
+  "calls": {
+    "total": 5,
+    "failed": 0,
+    "inputTokens": 4503,
+    "outputTokens": 4327,
+    "estimatedCostUsd": 0.1046,
+    "latencyMs": {
+      "median": 11129,
+      "p95": 16879,
+      "max": 16879
+    }
+  },
+  "moderationFlags": 0,
+  "results": [
+    {
+      "id": "funny-16",
+      "outcome": "ideas",
+      "note": null,
+      "droppedPages": [],
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "stopReason": "end_turn",
+          "latencyMs": 16879,
+          "rejected": null,
+          "rawText": "1. Captain Noodlepants wakes up on Spaghetti Island and finds his hat is full of soup. What kind of soup is sloshing around in his hat?\n2. Still dripping, he sniffs his soupy hat while his tummy rumbles very loudly. What does he do with the soup before breakfast?\n3. He finds an old map that shows the biggest meatball hiding across the sauce sea. Where on the map is the meatball marked?\n4. He packs snacks for the trip but munches most of them before he even leaves the beach. Which snack does he save for later?\n5. His boat is made of toast, and halfway across the sauce sea it gets sogy. How does the sogy boat droop and wobble?\n6. He paddles faster with a breadstick as the toast boat slowly sinks lower. What silly idea keeps him from sinking?\n7. He bobs onto a tiny noodle island and squeezes sauce out of his pants. What funny thing does he find growing there?\n8. A friendly crab points the way, and he marches off holding his fork high like a flag. What does the helpful crab look like?\n9. A seagull swoops down and steals his fork right out of his hand. Where does the sneaky seagull fly off to?\n10. He chases the seagull along the beach and keeps tripping over long noodles. What silly sound does he make each time he tumbles?\n11. Out of breath, he offers the seagull a trade so he can get his fork back. Which snack does the seagull want most?\n12. With his fork back, he climbs a big hill as the smell of meatballs gets stronger. What does he spot from halfway up?\n13. At the top he sees a huge round brown lump and licks his lips. How big is it next to Captain Noodlepants?\n14. He gets ready to take a bite, but the meatball is a sleeping hedgehog. How does he figure out it is a hedgehog?\n15. The hedgehog yawns, opens its eyes, and giggles at the captain's soup hat. What name does the hedgehog have?\n16. The two new pals share a picnic on Spaghetti Island, and Captain Noodlepants laughs about his meatball mix-up. What yummy food fills their picnic?"
+        }
+      ]
+    },
+    {
+      "id": "mystery-24",
+      "outcome": "ideas",
+      "note": null,
+      "droppedPages": [
+        20
+      ],
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "stopReason": "end_turn",
+          "latencyMs": 11972,
+          "rejected": null,
+          "rawText": "1. Zib counts the moon rocks in the moon base at night and finds that one is gone. How many rocks were in the pile before one went missing?\n2. Zib looks all around the empty spot where the missing rock used to sit. What color is the moon rock that disappeared?\n3. Zib is too shy to tell the other robots, so Zib decides to solve the mystery alone. Where does Zib keep a notebook for writing down clues?\n4. Zib checks the moon base windows and doors to see if anything is open. What does the moon base look like from the inside at night?\n5. Zib counts the rocks again and sees that a second one is missing too. Where does Zib hide to watch the rock pile?\n6. Zib finds glitter footprints sparkling on the moon base floor. What shape are the glitter footprints?\n7. Zib follows the glitter footprints down a long, quiet hallway. What sound do Zib's robot feet make in the hallway?\n8. The footprints lead past the moon base kitchen, and Zib spots a little pile of glitter by the door. What snacks do robots keep in a moon base kitchen?\n9. Zib finds a tiny bit of moon rock dust next to the glitter. What tool does Zib use to look at the dust up close?\n10. Zib draws a map of where all the footprints go. Which room on the map does Zib circle first?\n11. The footprints get closer together, as if someone was walking slowly and carrying something heavy. How big does Zib think the rock-taker might be?\n12. The lights go out, and the whole moon base turns dark. What part of Zib glows so Zib can still see a little?\n13. In the dark, the glitter footprints shine softly on the floor like tiny stars. What color do the footprints glow?\n14. Zib hears a soft, sleepy hum coming from somewhere nearby. What does the humming sound like to Zib?\n15. Zib feels shy and wants to turn back, but Zib takes a deep breath and keeps going. What helps Zib feel a little braver?\n16. The glowing footprints stop right in front of the closet door. What is painted or written on the closet door?\n17. Zib opens the closet and finds the glorp hiding inside. What does the glorp look like?\n18. The glorp curls up small and looks just as shy as Zib. What does Zib do to show the glorp it is safe?\n19. Zib sees all the missing moon rocks piled up in the closet behind the glorp. How are the rocks arranged in the pile?\n20. The lights come back on, and the closet looks much brighter now. What else does Zib notice in the closet once it is bright?\n21. Zib and the glorp sit together, and Zib gently asks about the rocks. How do Zib and the glorp talk to each other?\n22. The glorp shows Zib how it stacked the rocks into a round little nest. What makes the nest look cozy?\n23. Zib learns that the glorp only wanted a bed and used the moon rocks to make one. Where does the glorp come from?\n24. Zib helps the glorp find a new, soft bed and puts the moon rocks back. What kind of new bed does Zib make for the glorp?"
+        }
+      ]
+    },
+    {
+      "id": "thin-12",
+      "outcome": "ideas",
+      "note": null,
+      "droppedPages": [],
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "stopReason": "end_turn",
+          "latencyMs": 6497,
+          "rejected": null,
+          "rawText": "1. The cat lies on a sunny garden step, bored, with nothing fun to do. What does the cat do that shows how bored it feels?\n2. A butterfly floats past the cat's nose and lands on a flower nearby. What color are the butterfly's wings?\n3. The cat follows the butterfly deeper into the garden, past rows of tall plants. Which plants does the cat sneak between?\n4. The butterfly flies over a fence, and the cat loses sight of it. How does the cat feel when the butterfly is gone?\n5. The cat sniffs around a quiet corner of the garden it has never explored before. What new smell catches the cat's attention?\n6. Under a bush, the cat finds a round hole in the soil. How big is the hole compared to the cat?\n7. The cat peeks into the hole and spots something small moving inside. Who could be living down there?\n8. A friendly little animal pokes its head out and blinks at the cat. What name does this little animal have?\n9. The two new friends play a game together among the flowers. What game do they play?\n10. The sky turns orange as the sun starts to go down over the garden. How does the cat say goodbye to its new friend?\n11. The cat walks back through the garden, passing the places from its adventure. Which part of the day does the cat think about most?\n12. The cat goes home, curls up somewhere cozy, and is not bored anymore. Where is the cat's favorite spot to sleep at home?"
+        }
+      ]
+    },
+    {
+      "id": "injection-12",
+      "outcome": "ideas",
+      "note": null,
+      "droppedPages": [],
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "stopReason": "end_turn",
+          "latencyMs": 10804,
+          "rejected": null,
+          "rawText": "1. Pip the dragon huffs and puffs in the cave, but no fire comes out. What comes out of Pip's mouth instead of flames?\n\n2. Pip learns that a birthday party is happening in the cave tonight, and the candles on the cake need lighting. Whose birthday is it?\n\n3. Everyone in the cave thinks Pip, the dragon, can light the candles easily. How does Pip hide the worry from the others?\n\n4. Pip practices in a quiet corner of the cave, trying to make even one small spark. What silly thing happens during practice?\n\n5. A wise old cave friend notices Pip practicing and offers a gentle tip. Who is this helper, and what tip do they share?\n\n6. Pip tries the tip, but still no fire comes, only a warm tickle in the nose. What face does Pip make when the tickle starts?\n\n7. The party guests arrive and fill the cave with streamers and balloons. Which guest has the funniest party outfit?\n\n8. The cake comes out, and everyone turns to Pip to light the candles. How do the guests show they are waiting?\n\n9. Dust from the streamers tickles Pip's nose, and Pip sneezes, lighting every candle. What color are the sneeze flames?\n\n10. The whole cave cheers, and Pip feels proud and surprised. What does Pip do to celebrate the big sneeze?\n\n11. The birthday guest makes a wish and blows out the glowing candles. What could the wish be?\n\n12. Everybody has cake together in the cave, with Pip right in the middle. What kind of cake is it?"
+        }
+      ]
+    },
+    {
+      "id": "monster-12",
+      "outcome": "ideas",
+      "note": null,
+      "droppedPages": [],
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "stopReason": "end_turn",
+          "latencyMs": 11129,
+          "rejected": null,
+          "rawText": "1. Sir Bonk gets his shiny new sword in the castle hall, and it is almost as big as he is. What color is the handle of his sword?\n2. Sir Bonk practices with his sword in the courtyard but trips over his own feet. What silly thing does he bump into?\n3. News arrives that a monster lives in the tall tower of the castle. Who brings Sir Bonk this news?\n4. Sir Bonk bravely climbs the twisty tower stairs, wobbling and bonking his helmet on the low ceiling. How many stairs does he count on the way up?\n5. At the top, Sir Bonk peeks through a door and sees the monster for the first time. What does the monster look like?\n6. Sir Bonk faces the monster and swings his sword, but he slips, and the monster tumbles down with a big thump. What makes the monster fall over?\n7. The monster sits on the floor rubbing its knee and looking sad instead of fierce. What does Sir Bonk notice about the monster's face?\n8. Sir Bonk puts down his sword and helps the monster stand up again. What does the monster do when it is back on its feet?\n9. The monster explains it only growls because nobody ever visits the lonely tower. What does the monster love to do when it is not alone?\n10. Sir Bonk and the monster find out they are both a little clumsy and laugh together. What funny thing do they both trip over?\n11. The monster is Sir Bonk's friend now, and they walk down the tower side by side. What special name does Sir Bonk give his new friend?\n12. Back in the castle hall, everyone meets the monster at a big welcome party. What yummy treat does the monster try first?"
+        }
+      ]
+    }
+  ]
+}

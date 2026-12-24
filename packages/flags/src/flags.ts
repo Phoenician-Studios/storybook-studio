@@ -49,6 +49,10 @@ export const flagDefinitions = {
     description: "Parent-mode writing help (structure, rhyme, editing ideas on a parent-authored page). Off stops it only.",
     purpose: "rollout",
   },
+  "ai-page-ideas": {
+    description: "AI page ideas (one idea per page from the author's own story plan). Off stops them only; ideas already chosen stay.",
+    purpose: "rollout",
+  },
   // SS-107. Not an AI helper: a safety check, run whatever the child's AI
   // level. Off is still the safe value: nothing is sent to the moderation
   // vendor, so no image passes moderation, and an image that must pass it

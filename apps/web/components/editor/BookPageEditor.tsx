@@ -3,6 +3,7 @@
 import type { LayoutId, TrimId } from "@storybook-studio/book-layout";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AiHelperLabel } from "@/components/ai/AiHelperLabel";
 import type { AiLabelView, PagePictureView } from "@/components/ai/types";
 import { chooseAiVersionAction, keepOriginalDrawingAction } from "@/lib/aiVersions/actions";
 import { noteActionError } from "@/lib/outdatedPage";
@@ -45,6 +46,8 @@ export interface BookPageView {
   readonly aiPicture?: { readonly imageUrl: string; readonly label: AiLabelView };
   /** The outline's note for this page (SS-70), if the pages came from a plan. */
   readonly note?: string;
+  /** An AI idea for this page the author chose to use (SS-234), always with its label. */
+  readonly idea?: { readonly text: string; readonly label: AiLabelView };
   /** What this person may change here (SS-87); both when not given. */
   readonly canWrite?: boolean;
   readonly canDraw?: boolean;
@@ -290,6 +293,12 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
           <span className="block text-[14px] font-bold text-teal">Your plan says</span>
           {page.note}
         </p>
+      ) : null}
+      {page.idea ? (
+        <div className="flex flex-col items-start gap-1 rounded-[18px] bg-ai-soft p-4" data-testid="page-idea">
+          <AiHelperLabel label={page.idea.label} kid />
+          <p className="font-story text-[20px]">{page.idea.text}</p>
+        </div>
       ) : null}
       <PageEditor
         key={page.pageId}

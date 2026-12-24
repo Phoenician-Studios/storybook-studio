@@ -13,7 +13,8 @@
     "test": "vitest run",
     "eval:story-coach": "tsx eval/storyCoach/live.ts",
     "eval:word-helper": "tsx eval/wordHelper/live.ts",
-    "eval:parent-writing-help": "tsx eval/parentWritingHelp/live.ts"
+    "eval:parent-writing-help": "tsx eval/parentWritingHelp/live.ts",
+    "eval:page-ideas": "tsx eval/pageIdeas/live.ts"
   },
   "dependencies": {
     "@storybook-studio/flags": "0.0.0",

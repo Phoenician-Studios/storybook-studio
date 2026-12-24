@@ -36,7 +36,7 @@ describe("planToOutline", () => {
     expect(outline[2]?.note).toBe("Show where it happens: A busy city.");
     expect(outline.find((p) => p.beat === "problem")?.note).toBe("Something goes wrong: the moon fell.");
     expect(outline.find((p) => p.beat === "fix")?.note).toBe("How does it get fixed?");
-    for (const page of outline) expect(Object.keys(page).sort()).toEqual(["beat", "label", "note", "position", "startsBeat"]);
+    for (const page of outline) expect(Object.keys(page).sort()).toEqual(["beat", "card", "label", "note", "position", "startsBeat"]);
   });
 
   it("works from an empty plan, with prompts only", () => {

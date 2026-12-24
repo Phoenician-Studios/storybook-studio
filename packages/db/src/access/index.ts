@@ -401,6 +401,7 @@ export {
 } from "./legalHold";
 export {
   getStoryPlan,
+  maxStoredPageIdeaLength,
   saveStoryPlan,
   upgradeBoardAnswers,
   explorerStoryTypes,
@@ -412,11 +413,22 @@ export {
   type ExplorerStoryType,
   type ParentBoardAnswers,
   type ParentTemplate,
+  type PageIdeaList,
+  type StoredPageIdeas,
   type StoryPlanAnswer,
   type StoryPlanInput,
   type StoryPlanStructure,
   type StoryPlanView,
 } from "./storyPlans";
+export {
+  choosePageIdeas,
+  getPageIdeasSource,
+  offerPageIdeas,
+  pageIdeaChoices,
+  type PageIdeaChoice,
+  type PageIdeasDecision,
+  type PageIdeasSource,
+} from "./pageIdeas";
 export { setPageDrawing, type PageDrawingView } from "./pageDrawing";
 export {
   listPageVersions,

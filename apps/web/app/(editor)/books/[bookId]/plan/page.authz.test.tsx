@@ -11,7 +11,11 @@ const currentParent = vi.fn();
 const getStoryPlan = vi.fn();
 const getChildProfile = vi.fn();
 const getBook = vi.fn();
+const getPageIdeasSource = vi.fn();
+const getAiLevelForPage = vi.fn();
+const aiHelperOpenFor = vi.fn();
 const db = { synthetic: true };
+vi.mock("@/lib/ai/server", () => ({ aiHelperOpenFor: (...args: unknown[]) => aiHelperOpenFor(...args), aiDemoModeOn: async () => false }));
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
@@ -19,6 +23,8 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   getStoryPlan: (...args: unknown[]) => getStoryPlan(...args),
   getChildProfile: (...args: unknown[]) => getChildProfile(...args),
   getBook: (...args: unknown[]) => getBook(...args),
+  getPageIdeasSource: (...args: unknown[]) => getPageIdeasSource(...args),
+  getAiLevelForPage: (...args: unknown[]) => getAiLevelForPage(...args),
 }));
 
 class Redirected extends Error {
@@ -44,7 +50,8 @@ const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", g
 const params = (bookId: string) => Promise.resolve({ bookId });
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, getStoryPlan, getChildProfile, getBook]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, getStoryPlan, getChildProfile, getBook, getPageIdeasSource, getAiLevelForPage, aiHelperOpenFor]) fn.mockReset();
+  aiHelperOpenFor.mockResolvedValue(false);
   getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "", mode: "co", status: "draft", lastEditedAt: new Date(0) });
   currentChild.mockResolvedValue(null);
   currentParent.mockResolvedValue(null);
@@ -58,6 +65,24 @@ describe("/books/[bookId]/plan", () => {
     const html = renderToStaticMarkup(await Page({ params: params("book-a") }));
     expect(getStoryPlan).toHaveBeenCalledWith({ db, actor: childA }, "book-a");
     expect(html).toContain("Pip");
+  });
+
+  it("AI page ideas (SS-234): the button only at Full with the helper on, for someone who may ask", async () => {
+    currentChild.mockResolvedValue(childA);
+    const typed = (text: string) => ({ kind: "typed", text });
+    const answers = { hero: typed("Pip"), place: typed("a cave"), problem: typed("no fire"), fix: typed("a sneeze"), ending: typed("cake") };
+    getStoryPlan.mockResolvedValue({ bookId: "book-a", structure: "junior_spine", answers, pageCount: 12, pageIdeas: null, updatedAt: new Date(0) });
+    getPageIdeasSource.mockResolvedValue({ pageId: "page-1" });
+    getAiLevelForPage.mockResolvedValue({ aiLevel: "full" });
+    const html = async () => renderToStaticMarkup(await Page({ params: params("book-a") }));
+    expect(await html()).not.toContain("Get page ideas");
+    aiHelperOpenFor.mockResolvedValue(true);
+    expect(await html()).toContain("Get page ideas");
+    expect(getPageIdeasSource).toHaveBeenCalledWith({ db, actor: childA }, { bookId: "book-a" });
+    getAiLevelForPage.mockResolvedValue({ aiLevel: "light" });
+    expect(await html()).not.toContain("Get page ideas");
+    getPageIdeasSource.mockRejectedValue(new AccessDeniedError("consent_required"));
+    expect(await html()).not.toContain("Get page ideas");
   });
 
   it("allowed: a parent opens a plan nobody has started yet", async () => {

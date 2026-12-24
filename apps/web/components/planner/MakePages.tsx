@@ -5,8 +5,11 @@ import Link from "next/link";
 import { useState } from "react";
 import type { MakePagesResult } from "@/lib/planner/actions";
 import { noteActionError } from "@/lib/outdatedPage";
-import { planToOutline } from "@/lib/planner/outline";
+import type { PageIdeasChoiceInput, PageIdeasResult, PageIdeasState, PageIdeasView } from "@/lib/pageIdeas/types";
+import { pageNote, planToOutline } from "@/lib/planner/outline";
 import type { PlannerPlan } from "@/lib/planner/plans";
+import { AiHelperLabel } from "@/components/ai/AiHelperLabel";
+import { PageIdeas } from "./PageIdeas";
 
 const lengths: Readonly<Record<StoryPageCount, { name: string; picture: string }>> = {
   12: { name: "Short", picture: "📗" },
@@ -14,12 +17,21 @@ const lengths: Readonly<Record<StoryPageCount, { name: string; picture: string }
   24: { name: "Long", picture: "📚" },
 };
 
+export interface PageIdeasControls {
+  readonly view: PageIdeasView;
+  readonly onChange: (state: PageIdeasState) => void;
+  readonly ask: (input: { bookId: string }) => Promise<PageIdeasResult>;
+  readonly choose: (input: PageIdeasChoiceInput) => Promise<PageIdeasResult>;
+}
+
 const focus = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal";
 
 /**
  * Under a finished plan (SS-70): pick how long the book is, then make its
  * pages. Once they're made, the outline shows each page's note: prompts
- * with the child's answers in them, never page text.
+ * with the child's answers in them, never page text. With AI page ideas
+ * (SS-234) the outline also shows the ideas in use, or the ones on offer
+ * while the author decides, each with the AI helper label.
  */
 export function MakePages({
   bookId,
@@ -27,6 +39,7 @@ export function MakePages({
   made,
   onMade,
   makePages,
+  ideas,
 }: {
   bookId: string;
   plan: PlannerPlan;
@@ -37,11 +50,15 @@ export function MakePages({
   made: StoryPageCount | null;
   onMade: (storyPages: StoryPageCount) => void;
   makePages: (input: { bookId: string; storyPages: StoryPageCount }) => Promise<MakePagesResult>;
+  /** AI page ideas (SS-234): absent when there are none and none can be asked for. */
+  ideas?: PageIdeasControls;
 }) {
   const [length, setLength] = useState<StoryPageCount>(16);
   const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
 
   if (made !== null) {
+    const shownIdeas = ideas?.view.offered?.ideas ?? ideas?.view.chosen;
+    const outline = planToOutline(plan, made).map((page) => ({ ...page, ...pageNote(page, shownIdeas) }));
     return (
       <section aria-labelledby="outline-h" className="flex flex-col gap-3 rounded-[28px] bg-white p-6">
         <h2 id="outline-h" className="font-story text-[26px] font-semibold">
@@ -53,8 +70,9 @@ export function MakePages({
         >
           Start writing
         </Link>
+        {ideas ? <PageIdeas bookId={bookId} view={ideas.view} onChange={ideas.onChange} ask={ideas.ask} choose={ideas.choose} /> : null}
         <ol aria-label="Page outline" className="grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2">
-          {planToOutline(plan, made).map((page) => (
+          {outline.map((page) => (
             <li key={page.position}>
               <Link
                 href={`/books/${encodeURIComponent(bookId)}/pages/${page.position + 1}`}
@@ -63,7 +81,13 @@ export function MakePages({
                 <span className="w-16 shrink-0 text-[15px] font-bold text-ink-muted">Page {page.position + 1}</span>
                 <span className="flex flex-col gap-1">
                   {page.startsBeat ? <span className="text-[13px] font-bold text-teal">{page.label}</span> : null}
-                  <span className="text-[17px] break-words">{page.note}</span>
+                  {page.note !== null ? <span className="text-[17px] break-words">{page.note}</span> : null}
+                  {ideas && page.idea !== null ? (
+                    <>
+                      <span className="text-[17px] break-words">{page.idea}</span>
+                      <AiHelperLabel label={ideas.view.label} />
+                    </>
+                  ) : null}
                 </span>
               </Link>
             </li>

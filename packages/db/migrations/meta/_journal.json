@@ -288,6 +288,13 @@
       "when": 1797945219187,
       "tag": "0040_add_share_link_view",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1798133866011,
+      "tag": "0041_add_page_ideas",
+      "breakpoints": true
     }
   ]
 }

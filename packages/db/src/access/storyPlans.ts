@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { book, storyPlan } from "../schema";
+import { book, storyPageCounts, storyPlan } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
@@ -101,10 +101,43 @@ export type StoryPlanInput =
   | { readonly structure: "explorer_board"; readonly answers: ExplorerAnswers }
   | { readonly structure: "parent_board"; readonly answers: ParentBoardAnswers };
 
+/** The longest AI page idea (packages/ai `maxPageIdeaLength`; a test in apps/web keeps the two in step). */
+export const maxStoredPageIdeaLength = 260;
+
+/** One AI idea per page, in page order; null where a page has none (SS-234). */
+export const pageIdeasSchema = z
+  .array(z.string().min(1).max(maxStoredPageIdeaLength).nullable())
+  .refine((ideas) => (storyPageCounts as readonly number[]).includes(ideas.length), "one per page");
+export type PageIdeaList = readonly (string | null)[];
+
+const storedPageIdeasSchema = z
+  .object({ offered: z.object({ id: z.string().min(1).max(64), ideas: pageIdeasSchema }).strict().nullable(), chosen: pageIdeasSchema.nullable() })
+  .strict();
+
+export interface StoredPageIdeas {
+  /** Offered and not answered yet. The ID names this set, so a choice is about the ideas the author saw. */
+  readonly offered: { readonly id: string; readonly ideas: PageIdeaList } | null;
+  /** The ideas the author chose to use. */
+  readonly chosen: PageIdeaList | null;
+}
+
+/** Stored ideas for a book of `pageCount` pages, or null when there are none it can use. */
+export function storedPageIdeas(value: unknown, pageCount: number | null): StoredPageIdeas | null {
+  const parsed = storedPageIdeasSchema.safeParse(value);
+  if (!parsed.success) return null;
+  const { offered, chosen } = parsed.data;
+  return {
+    offered: offered !== null && offered.ideas.length === pageCount ? offered : null,
+    chosen: chosen !== null && chosen.length === pageCount ? chosen : null,
+  };
+}
+
 export type StoryPlanView = StoryPlanInput & {
   readonly bookId: string;
   /** Story pages in the outline, once its pages are made (SS-70); null before. */
   readonly pageCount: number | null;
+  /** AI page ideas (SS-234), apart from the author's answers; null when there are none. */
+  readonly pageIdeas: StoredPageIdeas | null;
   readonly updatedAt: Date;
 };
 
@@ -113,14 +146,15 @@ const viewColumns = {
   structure: storyPlan.structure,
   answers: storyPlan.answers,
   pageCount: storyPlan.pageCount,
+  pageIdeas: storyPlan.pageIdeas,
   updatedAt: storyPlan.updatedAt,
 };
 
-function toView(row: { bookId: string; structure: string; answers: Record<string, unknown>; pageCount: number | null; updatedAt: Date }): StoryPlanView {
+function toView(row: { bookId: string; structure: string; answers: Record<string, unknown>; pageCount: number | null; pageIdeas: unknown; updatedAt: Date }): StoryPlanView {
   // Stored plans were validated on the way in; re-check so a view never carries anything else.
   const parsed = planSchema.safeParse({ structure: row.structure, answers: row.answers });
   if (!parsed.success) throw new Error("Stored story plan doesn't match its schema");
-  return { bookId: row.bookId, ...parsed.data, pageCount: row.pageCount, updatedAt: row.updatedAt };
+  return { bookId: row.bookId, ...parsed.data, pageCount: row.pageCount, pageIdeas: storedPageIdeas(row.pageIdeas, row.pageCount), updatedAt: row.updatedAt };
 }
 
 /**

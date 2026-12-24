@@ -240,7 +240,7 @@ export const aiQuotaScopes = ["family", "child"] as const;
  * names one of these. A new AI feature needs a migration that widens the
  * CHECKs.
  */
-export const aiHelperFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish", "parent_writing_help"] as const;
+export const aiHelperFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish", "parent_writing_help", "page_ideas"] as const;
 
 /**
  * What a per-book AI-use log row can name (SS-82): the AI helpers, and voice
@@ -266,8 +266,10 @@ export const aiUseFeatures = [...aiHelperFeatures, "voice_to_text", "word_helper
  * Parent-mode writing help (SS-80) counts from the AI-use log like Story
  * Coach: its suggestions shape the parent's words, so the honest credit
  * says AI helped (Legal Workplan §2.4, "made by" claims).
+ * Page ideas (SS-234) count from the AI-use log for the same reason: they
+ * suggest what happens on the pages.
  */
-export const aiCreditFeatures = ["story_coach", "word_helper", "magic_polish", "parent_writing_help"] as const satisfies readonly (typeof aiUseFeatures)[number][];
+export const aiCreditFeatures = ["story_coach", "word_helper", "magic_polish", "parent_writing_help", "page_ideas"] as const satisfies readonly (typeof aiUseFeatures)[number][];
 
 /**
  * What an AI version replaces on its page (SS-86). Only the picture today:

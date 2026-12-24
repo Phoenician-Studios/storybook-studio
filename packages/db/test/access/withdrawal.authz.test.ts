@@ -351,11 +351,12 @@ describe("exportChildData", () => {
 
   it("includes each book's story plan, answers as entered, and null where there's none", async () => {
     const answers = { hero: { kind: "typed", text: " Pip teh dragon " } };
-    await db.insert(storyPlan).values({ bookId: ids.bookA, structure: "junior_spine", answers });
+    const pageIdeas = { offered: null, chosen: ["Pip wakes up. What is for breakfast?"] };
+    await db.insert(storyPlan).values({ bookId: ids.bookA, structure: "junior_spine", answers, pageIdeas });
     try {
       const data = await exportChildData(as({ ...actors.parentA, grownUpPinVerified: true }), ids.famA);
       const kid = data.children.find((c) => c.profile.id === ids.childA)!;
-      expect(kid.books.find((b) => b.id === ids.bookA)?.storyPlan).toEqual({ structure: "junior_spine", answers });
+      expect(kid.books.find((b) => b.id === ids.bookA)?.storyPlan).toEqual({ structure: "junior_spine", answers, aiPageIdeas: pageIdeas });
       const sibling = data.children.find((c) => c.profile.id === ids.siblingA)!;
       expect(sibling.books.every((b) => b.storyPlan === null)).toBe(true);
     } finally {
