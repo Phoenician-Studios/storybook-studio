@@ -24,6 +24,18 @@ export interface OutlinePage {
   /** The first page of a beat starts it; the others keep it going. */
   readonly startsBeat: boolean;
   readonly note: string;
+  /** The author's own words on this page (SS-234): the cards or answer that start here, or null when the note is only our prompt. */
+  readonly card: string | null;
+}
+
+/**
+ * What a page shows once the author uses AI page ideas (SS-234): their own
+ * card always stays, with the idea next to it; an idea takes the place of a
+ * prompt we wrote. The idea is always shown with the AI helper label.
+ */
+export function pageNote(page: OutlinePage, ideas: readonly (string | null)[] | null | undefined): { readonly note: string | null; readonly idea: string | null } {
+  const idea = ideas?.[page.position] ?? null;
+  return { note: idea !== null && page.card === null ? null : page.note, idea };
 }
 
 /** Share of the story each beat gets, in twelfths: the fix gets the most room, the ending the least. */
@@ -77,7 +89,7 @@ function spineToOutline(plan: StoryPlan, storyPages: StoryPageCount): OutlinePag
     const prompts = juniorPagePrompts[beat];
     for (let i = 0; i < perBeat[beat]; i++) {
       const note = i === 0 ? startNotes[beat](answer) : (prompts[(i - 1) % prompts.length] ?? "");
-      pages.push({ position: pages.length, beat, label: cardFor(beat).name, startsBeat: i === 0, note });
+      pages.push({ position: pages.length, beat, label: cardFor(beat).name, startsBeat: i === 0, note, card: i === 0 ? (answer ?? null) : null });
     }
   }
   return pages;
@@ -107,9 +119,10 @@ function boardToOutline(plan: BoardPlan, storyPages: StoryPageCount): OutlinePag
       const from = Math.ceil((i * cards.length) / n);
       const to = Math.ceil(((i + 1) * cards.length) / n);
       const starting = cards.slice(from, to);
-      let note = starting.length > 0 ? starting.map((c) => c.text).join(" · ") : (prompts[prompted++ % prompts.length] ?? "");
+      const card = starting.length > 0 ? starting.map((c) => c.text).join(" · ") : null;
+      let note = card ?? (prompts[prompted++ % prompts.length] ?? "");
       if (pages.length === 0 && plan.answers.character.name.trim()) note = `Meet ${plan.answers.character.name}. ${note}`;
-      pages.push({ position: pages.length, beat: column, label: columnNames[column], startsBeat: i === 0, note });
+      pages.push({ position: pages.length, beat: column, label: columnNames[column], startsBeat: i === 0, note, card });
     }
   }
   return pages;

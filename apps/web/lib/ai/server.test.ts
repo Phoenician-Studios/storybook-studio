@@ -31,8 +31,8 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   recordAiModerationFlag: (...args: unknown[]) => recordAiModerationFlag(...args),
 }));
 
-const { aiFeatures, textModerationCategories } = await import("@storybook-studio/ai");
-const { aiHelperFeatures, moderationCategories } = await import("@storybook-studio/db/access");
+const { aiFeatures, maxPageIdeaLength, textModerationCategories } = await import("@storybook-studio/ai");
+const { aiHelperFeatures, maxStoredPageIdeaLength, moderationCategories } = await import("@storybook-studio/db/access");
 const { aiClientFor, aiDataAccessFor, aiDemoModeOn } = await import("./server");
 
 const db = { synthetic: true };
@@ -55,6 +55,10 @@ beforeEach(() => {
 describe("AI client wiring (SS-82)", () => {
   it("the AI-use log takes exactly the AI client's features", () => {
     expect([...aiHelperFeatures].sort()).toEqual([...aiFeatures].sort());
+  });
+
+  it("the longest page idea is the same for the AI client and the database (SS-234)", () => {
+    expect(maxStoredPageIdeaLength).toBe(maxPageIdeaLength);
   });
 
   it("every AI text moderation category can be stored as a moderation flag (SS-159)", () => {

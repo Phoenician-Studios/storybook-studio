@@ -11,6 +11,7 @@ import type { SavePlanResult } from "@/lib/planner/actions";
 
 // The server action module is replaced: these tests pass their own `save`.
 vi.mock("@/lib/planner/actions", () => ({ saveStoryPlanAction: vi.fn(), makeOutlinePagesAction: vi.fn() }));
+vi.mock("@/lib/pageIdeas/actions", () => ({ loadPageIdeasAction: vi.fn(async () => null), askPageIdeasAction: vi.fn(), choosePageIdeasAction: vi.fn() }));
 const { SavedPlanner, SAVE_DELAY_MS } = await import("./SavedPlanner");
 
 beforeEach(() => {

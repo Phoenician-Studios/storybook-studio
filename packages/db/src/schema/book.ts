@@ -183,7 +183,11 @@ export const contributor = sqliteTable(
   ],
 );
 
-/** The story planner's output: the chosen structure and the child's answers. */
+/**
+ * The story planner's output: the chosen structure and the child's answers.
+ * `pageIdeas` (SS-234) holds AI page ideas, offered and in use, apart from
+ * the answers, which stay the author's own (src/access/pageIdeas.ts).
+ */
 export const storyPlan = sqliteTable(
   "story_plan",
   {
@@ -195,6 +199,7 @@ export const storyPlan = sqliteTable(
     structure: text("structure").notNull(),
     answers: text("answers", { mode: "json" }).$type<Record<string, unknown>>().notNull().default({}),
     pageCount: integer("page_count"),
+    pageIdeas: text("page_ideas", { mode: "json" }).$type<unknown>(),
     ...timestamps(),
   },
   (t) => [check("story_plan_page_count_check", sql`${t.pageCount} is null or ${t.pageCount} in (${sql.raw(storyPageCounts.join(", "))})`)],

@@ -29,6 +29,7 @@ The closed list is in `packages/flags/src/flags.ts`. Every flag is a boolean, an
 | `ai-read-aloud` | Rollout | No read-aloud |
 | `ai-magic-polish` | Rollout | No Magic Polish (the child's drawing is untouched) |
 | `ai-parent-writing-help` | Rollout | No parent-mode writing help (SS-80) |
+| `ai-page-ideas` | Rollout | No new AI page ideas in the planner (SS-234); ideas already in use stay |
 | `image-moderation` | Rollout | No image is sent to the moderation vendor (SS-107); uploads and AI images stay hidden, since they can't pass moderation. Not an AI helper: `ai-helpers` doesn't touch it, and it runs whatever the child's AI level |
 | `voice-to-text` | Rollout | The mic ("Say my words") is hidden and the speech endpoint sends no audio anywhere (SS-72); typing always works. Not an AI helper (user decision 2026-12-19): `ai-helpers` and the child's AI level don't apply. Also off while Azure AI Speech isn't signed and enabled ([voice-typing.md](voice-typing.md)) |
 | `family-share-links` | Rollout | Private family share links are hidden, no link can be made and no existing link opens (SS-103); a parent can still end links by turning the consent off. Keep it off for real families until counsel answers Q3 ([share-links.md](share-links.md)). Not an AI helper. On in staging only (synthetic data), off everywhere else |

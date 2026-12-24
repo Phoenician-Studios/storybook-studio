@@ -214,10 +214,26 @@ export function checkCoachQuestion(output: string): CoachQuestionCheck {
   if (!openQuestionWords.has(list[0] ?? "")) return { ok: false, reason: "not_open_question" };
   if (suggestionOpenings.some((opening) => startsWith(list, opening))) return { ok: false, reason: "suggests_story" };
   if (list.some((w) => suggestionWords.has(w))) return { ok: false, reason: "suggests_story" };
-  if (list.some((w) => personaWords.has(w) || endearmentWords.has(w))) return { ok: false, reason: "persona" };
-  // The word limit above keeps these walks to a few dozen steps.
-  if (asksAboutRealLife(list)) return { ok: false, reason: "personal_question" };
-  if (list.some((w) => memoryWords.has(w)) || memoryPhrases.some((phrase) => containsRun(list, phrase))) return { ok: false, reason: "memory" };
-  if (list.some((w) => offPlatformWords.has(w))) return { ok: false, reason: "off_platform" };
-  return { ok: true, question };
+  // The word limit above keeps this to a few dozen steps.
+  const unsafe = safetyRejection(list);
+  return unsafe === null ? { ok: true, question } : { ok: false, reason: unsafe };
+}
+
+type SafetyRejection = Extract<CoachQuestionRejection, "persona" | "personal_question" | "memory" | "off_platform">;
+
+function safetyRejection(list: readonly string[]): SafetyRejection | null {
+  if (list.some((w) => personaWords.has(w) || endearmentWords.has(w))) return "persona";
+  if (asksAboutRealLife(list)) return "personal_question";
+  if (list.some((w) => memoryWords.has(w)) || memoryPhrases.some((phrase) => containsRun(list, phrase))) return "memory";
+  if (list.some((w) => offPlatformWords.has(w))) return "off_platform";
+  return null;
+}
+
+/**
+ * The safety rules above on their own, for another helper's short text
+ * (SS-234, page ideas): no persona or pet names, nothing about the child's
+ * real life, no memory, nothing off the page. Null when it keeps them all.
+ */
+export function helperSafetyRejection(text: string): SafetyRejection | null {
+  return safetyRejection(words(text));
 }

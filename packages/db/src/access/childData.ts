@@ -217,8 +217,8 @@ export interface ExportedChild {
     readonly pages: readonly ExportedPage[];
     /** Earlier versions of pages credited to the child then (SS-76 page history), newest first. */
     readonly earlierVersions: readonly (ExportedPage & { readonly savedAt: string })[];
-    /** The book's story plan (SS-67): the planner's answers, as entered. */
-    readonly storyPlan: { readonly structure: string; readonly answers: Record<string, unknown> } | null;
+    /** The book's story plan (SS-67): the planner's answers, as entered, and any AI page ideas kept with them (SS-234). */
+    readonly storyPlan: { readonly structure: string; readonly answers: Record<string, unknown>; readonly aiPageIdeas: unknown } | null;
   })[];
   readonly files: readonly (Omit<ChildUploadView, "createdAt"> & { readonly createdAt: string })[];
   readonly aiUse: PlannedSection<AiUseEntry>;
@@ -266,7 +266,7 @@ export async function exportChildData(ctx: AccessContext, familyId: string): Pro
         .from(page)
         .where(and(eq(page.bookId, b.id), sql`(page.writer_contributor_id IN ${mine} OR page.illustrator_contributor_id IN ${mine})`))
         .orderBy(asc(page.position));
-      const [plan] = await ctx.db.select({ structure: storyPlan.structure, answers: storyPlan.answers }).from(storyPlan).where(eq(storyPlan.bookId, b.id));
+      const [plan] = await ctx.db.select({ structure: storyPlan.structure, answers: storyPlan.answers, aiPageIdeas: storyPlan.pageIdeas }).from(storyPlan).where(eq(storyPlan.bookId, b.id));
       const versions = await ctx.db
         .select({ position: page.position, layout: pageVersion.layout, text: pageVersion.text, drawing: pageVersion.drawingAssetId, savedAt: pageVersion.savedAt })
         .from(pageVersion)

@@ -24,7 +24,7 @@ test("a parent adds a child profile only after giving consent", async ({ page })
   await expect(form.getByRole("radio", { checked: true })).toHaveCount(1);
   await expect(form.getByRole("radio", { name: /^Off/ })).toBeChecked();
   // Each level says what it includes (SS-220), and that the family's own AI switch is still off.
-  await expect(form.getByRole("radio", { name: /^Light/ })).toHaveAccessibleDescription(/Story Coach.*Word helper.*Hear my page.*Not included: Magic Polish/);
+  await expect(form.getByRole("radio", { name: /^Light/ })).toHaveAccessibleDescription(/Story Coach.*Word helper.*Hear my page.*Not included: Page ideas.*Magic Polish/);
   await expect(form.getByRole("radio", { name: /^Full/ })).toHaveAccessibleDescription(/Magic Polish.*aren’t available yet/);
   await expect(form.getByRole("link", { name: "Go to Privacy and sharing" })).toBeVisible();
   await form.getByLabel("First name or nickname").fill("Pip");

@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { SavedPlanner } from "@/components/planner/SavedPlanner";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
+import { loadPageIdeasView } from "@/lib/pageIdeas/view";
 import { emptyExplorerPlan } from "@/lib/planner/explorer-plan";
 import { emptyParentPlan } from "@/lib/planner/parent-plan";
 import { plannerPlanFrom, type PlannerPlan } from "@/lib/planner/plans";
@@ -31,9 +32,12 @@ export default async function BookPlanPage({ params }: { params: Promise<{ bookI
   const ctx: AccessContext = { db, actor };
   let saved: StoryPlanView | null;
   let parentMode: boolean;
+  let familyId: string;
   try {
     saved = await getStoryPlan(ctx, bookId);
-    parentMode = (await getBook(ctx, bookId)).mode === "parent";
+    const book = await getBook(ctx, bookId);
+    parentMode = book.mode === "parent";
+    familyId = book.familyId;
   } catch (error) {
     if (error instanceof AccessDeniedError) notFound();
     throw error;
@@ -54,6 +58,9 @@ export default async function BookPlanPage({ params }: { params: Promise<{ bookI
   else if (actor.kind === "parent" && parentMode) plan = emptyParentPlan;
   else plan = (await startsAsExplorer(ctx)) ? emptyExplorerPlan : emptyJuniorPlan;
 
+  // AI page ideas (SS-234): at AI level Full, while the helper is on, or ideas already in use.
+  const pageIdeas = await loadPageIdeasView(ctx, familyId, saved);
+
   // The boards are wider than the Junior cards: three parts side by side (SS-228).
   const frame = plan.structure === "junior_spine" ? "max-w-5xl p-6" : "max-w-6xl px-3 py-4 sm:p-6";
   return (
@@ -63,6 +70,7 @@ export default async function BookPlanPage({ params }: { params: Promise<{ bookI
           bookId={bookId}
           initialPlan={plan}
           pageCount={saved?.pageCount != null && isStoryPageCount(saved.pageCount) ? saved.pageCount : null}
+          pageIdeas={pageIdeas}
         />
       </main>
     </div>

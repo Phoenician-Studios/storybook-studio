@@ -15,9 +15,9 @@ We use AI to **amplify the child's imagination, not replace it**. The child's id
 |---|---|
 | **Kid first, AI second** | Every AI feature starts from something the child made: a sketch, a sentence, a story idea. There is no "generate a book from a prompt" button |
 | **The original is always kept** | Any AI-enhanced page keeps the child's original next to it. The kid picks which goes in the book, and the book can include a "behind the scenes" spread of the originals |
-| **AI asks, the kid decides** | AI story coaching asks questions ("What is your dragon afraid of?"). It doesn't write the plot |
+| **AI asks, the kid decides** | AI story coaching asks questions ("What is your dragon afraid of?"). It doesn't write the plot. *At AI level Full (owner decision, 2026-12-24, SS-234)* the author can also ask for one idea per page from their own finished plan; they choose whether to use them and still write every word |
 | **Honest credits** | Each book shows "Story and art by Mia · polished with AI helpers" when AI was used. Magic Polish counts only for pages where an AI version is the chosen picture: when the child picks "Keep my drawing", that page's credit returns to the child (user decision, 2026-12-14, SS-172). The AI-use log still records every call |
-| **Parents decide** | Parents set how much AI help each child gets: Off, Light (clean-up and coaching) or Full (illustration enhancement and animation) |
+| **Parents decide** | Parents set how much AI help each child gets: Off, Light (clean-up and coaching) or Full (illustration enhancement, animation and page ideas from the child's own plan) |
 
 ### Working assumptions (confirm or change)
 | Decision | Assumption |
@@ -62,6 +62,7 @@ Plan story → Write pages → Illustrate → Design cover & layout → Preview 
   *Several kinds in one story (SS-226, 2026-12-24):* "What kind of story?" takes more than one story type, and there are three more: valuable lesson, superhero and supervillain. Each one picked adds its own prompt to every part; a parent template's prompts still come first. Same rules: prompts only, nothing filled in.
 - The planner turns into a **page outline** (12, 16 or 24 story pages).
   *No repeated prompts (SS-233, 2026-12-24):* pages without a card take the parent template's prompt, then each picked story type's, then more questions we wrote with the character's name in them, so a book never asks the same thing twice. No AI, at every AI level.
+  *AI page ideas (SS-234, 2026-12-24, owner decision, built and switched off):* once the pages are made, the author can ask for one connected idea per page, made from their own cards and answers. It needs at least three of them, so it is never a book from a prompt. The ideas are shown with the "AI helper" label, and the author picks "Use these ideas" or "Keep my own plan"; neither is picked for them. Their own cards always stay. An idea is a note next to the page, never page text. AI level Full, consent and the flags are checked on the server. Any use turns on the book's "polished with AI helpers" credit (interim). Off until an AI vendor's terms are signed (SS-116). Details: [ai-gateway.md](ai-gateway.md#page-ideas-ss-234).
 
 ### 3.2 Page editor
 - Text box with large kid-friendly fonts, spellcheck with gentle hints (no auto-rewrite) and read-aloud via text-to-speech.

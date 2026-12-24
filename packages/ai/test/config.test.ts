@@ -65,6 +65,10 @@ describe("AI levels and features", () => {
     expect(aiFeatures.filter((f) => aiLevelAllows("light", f))).toEqual(["story_coach", "word_helper", "read_aloud", "parent_writing_help"]);
   });
 
+  it("page ideas (SS-234) are text help at Full, costing 5 units", () => {
+    expect(aiFeatureSpecs.page_ideas).toEqual({ minimumLevel: "full", outputKind: "text", rateLimitCost: 5 });
+  });
+
   it("parent writing help (SS-80) is text help at Light, costing 2 units", () => {
     expect(aiFeatureSpecs.parent_writing_help).toEqual({ minimumLevel: "light", outputKind: "text", rateLimitCost: 2 });
   });

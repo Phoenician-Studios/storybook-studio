@@ -85,7 +85,7 @@ describe("parent-mode templates (SS-69)", () => {
         const outline = planToOutline(setTemplate(emptyParentPlan, t), count);
         expect(outline).toHaveLength(count);
         for (const page of outline) {
-          expect(Object.keys(page).sort()).toEqual(["beat", "label", "note", "position", "startsBeat"]);
+          expect(Object.keys(page).sort()).toEqual(["beat", "card", "label", "note", "position", "startsBeat"]);
           const ours = boardColumns.flatMap((c) => [parentTemplateInfo[t].prompts[c], ...boardPagePrompts(emptyParentPlan.answers, c)]);
           expect(ours).toContain(page.note);
         }

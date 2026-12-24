@@ -54,6 +54,8 @@ import type { MagicPolishForm } from "./magicPolish/provider";
 
 /** The gateway timeout for one Magic Polish image edit. */
 export const magicPolishTimeoutMs = 120_000;
+/** The gateway timeout for one page plan (SS-234): up to 24 ideas in one answer. */
+export const pageIdeasTimeoutMs = 60_000;
 
 const opaqueId = z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/);
 
@@ -162,7 +164,7 @@ export function createAiClient(deps: AiClientDeps): AiClient {
   const timeoutMs = deps.timeoutMs ?? 30_000;
   // An image edit often takes longer than a text answer (SS-83); it runs in a
   // background job, never while a request waits.
-  const timeoutFor = (feature: string) => deps.timeoutMs ?? (feature === "magic_polish" ? magicPolishTimeoutMs : timeoutMs);
+  const timeoutFor = (feature: string) => deps.timeoutMs ?? (feature === "magic_polish" ? magicPolishTimeoutMs : feature === "page_ideas" ? pageIdeasTimeoutMs : timeoutMs);
   const registry = deps.registry ?? vendorTerms;
 
   function refuse(feature: string, reason: AiRefusedError["reason"]): never {

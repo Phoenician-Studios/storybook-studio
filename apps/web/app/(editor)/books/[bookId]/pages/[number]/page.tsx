@@ -32,7 +32,8 @@ import { loadPagePictureView } from "@/lib/aiVersions/view";
 import { loadMagicPolishView } from "@/lib/magicPolish/view";
 import { imageModerationDemoOn } from "@/lib/moderation/server";
 import { loadPageHistory } from "@/lib/editor/versionView";
-import { planToOutline } from "@/lib/planner/outline";
+import { pageIdeasLabel } from "@/lib/pageIdeas/view";
+import { pageNote, planToOutline } from "@/lib/planner/outline";
 import { plannerPlanFrom } from "@/lib/planner/plans";
 import { loadParentWritingHelpView } from "@/lib/parentWritingHelp/view";
 import { paperDrawingUploadsOpen } from "@/lib/paperDrawing/server";
@@ -157,10 +158,12 @@ export default async function BookPage({
 
   // The note keeps a parent template's prompts (SS-69) even if the book later leaves parent mode.
   const plan = await getStoryPlan(ctx, bookId);
-  const note =
+  const outlinePage =
     plan?.pageCount != null && isStoryPageCount(plan.pageCount) && plan.pageCount === pages.length
-      ? planToOutline(plannerPlanFrom(plan, true), plan.pageCount)[position]?.note
+      ? planToOutline(plannerPlanFrom(plan, true), plan.pageCount)[position]
       : undefined;
+  // AI page ideas the author chose (SS-234), next to their own card or in place of our prompt.
+  const { note, idea } = outlinePage ? pageNote(outlinePage, plan?.pageIdeas?.chosen) : { note: null, idea: null };
 
   // Layers are for Explorer mode (9 to 12) and for grown-ups (product plan §2).
   let mode: EditorMode = "explorer";
@@ -204,7 +207,8 @@ export default async function BookPage({
           characters: characters ? { initial: characters, limit: maxCharactersPerFamily } : undefined,
           paperDrawings: paperDrawings ?? undefined,
           aiPicture: shownVersion ? { imageUrl: shownVersion.imageUrl, label: shownVersion.label } : undefined,
-          note,
+          note: note ?? undefined,
+          idea: idea === null ? undefined : { text: idea, label: pageIdeasLabel() },
           magicPolish: magicPolish ? { ...magicPolish, picture, madeBy } : undefined,
           storyCoach,
           wordHelper: wordTools.wordHelper,

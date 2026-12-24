@@ -29,6 +29,7 @@ export const aiFeatureFlags: Readonly<Record<AiFeature, FlagKey>> = {
   read_aloud: "ai-read-aloud",
   magic_polish: "ai-magic-polish",
   parent_writing_help: "ai-parent-writing-help",
+  page_ideas: "ai-page-ideas",
 };
 
 /** Features only a parent (no acting child) may use. */

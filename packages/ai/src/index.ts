@@ -56,6 +56,7 @@ export {
 } from "./wiring";
 export * from "./storyCoach";
 export * from "./parentWritingHelp";
+export * from "./pageIdeas";
 export * from "./speech";
 export * from "./readAloud";
 export * from "./wordHelper";
