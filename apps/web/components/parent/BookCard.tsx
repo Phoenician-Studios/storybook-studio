@@ -69,6 +69,10 @@ export function BookCard({ book, turn, owner, canShare }: Props) {
         {book.status === "review" ? <TextLink href={`${base}/preview`}>Review it</TextLink> : null}
         {book.mode === "parent" ? <TextLink href={`${base}/plan`}>Plan it</TextLink> : null}
         <TextLink href={`${base}/people`}>Who’s making it</TextLink>
+        {/* Asks first, behind the grown-up PIN (SS-230). */}
+        <TextLink href={`${base}/delete`} aria-label={`Delete ${bookName(book)}`}>
+          Delete
+        </TextLink>
       </div>
     </li>
   );

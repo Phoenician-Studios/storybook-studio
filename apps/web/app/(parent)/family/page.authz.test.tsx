@@ -74,6 +74,7 @@ describe("/family", () => {
     const html = renderToStaticMarkup(await Page(params()));
     expect(listFamilyBooks).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a");
     expect(html).toContain("Untitled story");
+    expect(html).toContain('href="/books/book-a/delete"');
     expect(html).toContain('href="/books/book-a/people"');
   });
 
@@ -104,7 +105,8 @@ describe("/family", () => {
     ]);
     listRetentionNotices.mockResolvedValue([{ bookId: "book-a", title: "", deletesAfter: new Date("2031-01-01T00:00:00Z") }]);
     const html = renderToStaticMarkup(await Page(params()));
-    expect(html.match(/Synthetic Hero/g)).toHaveLength(3);
+    // The cover, its Delete link, "Waiting on you" and the draft-deletion warning.
+    expect(html.match(/Synthetic Hero/g)).toHaveLength(4);
     expect(html).toContain("Synthetic Title");
     expect(html).not.toContain("Other Hero");
     expect(html).not.toContain("Untitled");

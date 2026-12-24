@@ -239,7 +239,7 @@ const expected: { readonly [A in Action]: Row } = {
     staffView: "view_only", staffViewChild: "view_only", visitor: "visitor_not_allowed",
   },
   "book.delete": {
-    parent: Y, parentPin: Y, parentNoVpc: Y,
+    parent: "grown_up_pin_required", parentPin: Y, parentNoVpc: Y,
     child: "child_not_allowed", sibling: "child_not_allowed", childNoVpc: "consent_required",
     coAuthor: "co_author_not_allowed", coAuthorUninvited: "outside_family", coAuthorRevoked: "consent_required",
     otherParent: "outside_family", otherChild: "outside_family",
@@ -1031,6 +1031,7 @@ describe("exhaustive authorization matrix: every action × subject", () => {
       "order.create",
       "family.delete",
       "childProfile.delete",
+      "book.delete",
       "childData.export",
       "book.downloadPdf",
     ];

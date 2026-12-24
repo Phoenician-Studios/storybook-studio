@@ -82,7 +82,7 @@ Rows with no rule, and why: `child_profile` (no period; deleted by the parent), 
 
 ## Deletion requests from the privacy dashboard
 
-A parent's deletion (`deleteChildProfile`, SS-66) removes the rows at once and the R2 objects straight after. Objects R2 refuses wait in `media_deletion` for the nightly `deleted-media` rule. The posted window is "within 7 days, and always within 30". `deletion-window` alerts every night on anything queued past 7 days that isn't on legal hold, so the 30-day limit is never reached silently.
+A parent's deletion (`deleteChildProfile`, SS-66) removes the rows at once and the R2 objects straight after. Objects R2 refuses wait in `media_deletion` for the nightly `deleted-media` rule. The posted window is "within 7 days, and always within 30". Deleting one book (`deleteBook`, SS-230, `/books/<id>/delete`, behind the grown-up PIN) works the same way, for a draft or a finished book; its audit row is `book.deleted`. A paid copy that hasn't shipped keeps the book until it has. `deletion-window` alerts every night on anything queued past 7 days that isn't on legal hold, so the 30-day limit is never reached silently.
 
 ## Monitoring
 

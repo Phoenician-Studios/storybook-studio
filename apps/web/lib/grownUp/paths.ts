@@ -25,7 +25,10 @@ export type BookPreviewPath =
 /** A book's share links (SS-103): `/books/<id>/share`. */
 export type BookSharePath = `/books/${string}/share`;
 
-export type GatedPath = (typeof gatedPaths)[number] | BookPreviewPath | BookSharePath;
+/** Deleting a book (SS-230): `/books/<id>/delete`. */
+export type BookDeletePath = `/books/${string}/delete`;
+
+export type GatedPath = (typeof gatedPaths)[number] | BookPreviewPath | BookSharePath | BookDeletePath;
 
 const bookSharePath = /^\/books\/[A-Za-z0-9_-]{1,64}\/share$/;
 
@@ -33,6 +36,14 @@ const bookSharePath = /^\/books\/[A-Za-z0-9_-]{1,64}\/share$/;
 export function bookSharePathFor(bookId: string): BookSharePath | null {
   const path = `/books/${bookId}/share`;
   return bookSharePath.test(path) ? (path as BookSharePath) : null;
+}
+
+const bookDeletePath = /^\/books\/[A-Za-z0-9_-]{1,64}\/delete$/;
+
+/** The page that deletes a book, or null for an ID with unsafe characters. */
+export function bookDeletePathFor(bookId: string): BookDeletePath | null {
+  const path = `/books/${bookId}/delete`;
+  return bookDeletePath.test(path) ? (path as BookDeletePath) : null;
 }
 
 const bookPreviewPath = new RegExp(`^/books/[A-Za-z0-9_-]{1,64}/preview(\\?(trim=(${trimIds.join("|")})(&art=[01])?|art=[01]))?$`);
@@ -52,7 +63,7 @@ export function withQueryParam(path: string, name: string, value: string): strin
 }
 
 export function isGatedPath(value: unknown): value is GatedPath {
-  return typeof value === "string" && ((gatedPaths as readonly string[]).includes(value) || bookPreviewPath.test(value) || bookSharePath.test(value));
+  return typeof value === "string" && ((gatedPaths as readonly string[]).includes(value) || bookPreviewPath.test(value) || bookSharePath.test(value) || bookDeletePath.test(value));
 }
 
 /** `value` if it is one of `gatedPaths`, else the fallback. */
