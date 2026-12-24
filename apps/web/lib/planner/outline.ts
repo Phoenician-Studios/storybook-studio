@@ -1,6 +1,7 @@
 import type { StoryPageCount } from "@storybook-studio/book-layout";
 import { boardColumns, columnNames, type BoardColumn, type BoardPlan } from "./explorer-plan";
 import { answerLabel, cardFor } from "./junior-cards";
+import { boardPagePrompts, juniorPagePrompts } from "./page-prompts";
 import { boardPrompts } from "./parent-plan";
 import type { PlannerPlan } from "./plans";
 import { juniorSteps, type JuniorStep, type StoryPlan } from "./story-plan";
@@ -63,14 +64,6 @@ const startNotes: Readonly<Record<JuniorStep, (answer: string | undefined) => st
   ending: (a) => (a ? `The ending: ${a}.` : "How does it end?"),
 };
 
-const moreNotes: Readonly<Record<JuniorStep, string>> = {
-  hero: "What does your hero like to do?",
-  place: "What can your hero see, hear or smell there?",
-  problem: "What happens next? Does it get worse?",
-  fix: "What does your hero try? Does it work?",
-  ending: "How does everyone feel now?",
-};
-
 /** The outline for a plan: one note per story page. */
 export function planToOutline(plan: PlannerPlan, storyPages: StoryPageCount): OutlinePage[] {
   return plan.structure === "junior_spine" ? spineToOutline(plan, storyPages) : boardToOutline(plan, storyPages);
@@ -81,8 +74,10 @@ function spineToOutline(plan: StoryPlan, storyPages: StoryPageCount): OutlinePag
   const pages: OutlinePage[] = [];
   for (const beat of juniorSteps) {
     const answer = answerLabel(beat, plan.answers[beat]);
+    const prompts = juniorPagePrompts[beat];
     for (let i = 0; i < perBeat[beat]; i++) {
-      pages.push({ position: pages.length, beat, label: cardFor(beat).name, startsBeat: i === 0, note: i === 0 ? startNotes[beat](answer) : moreNotes[beat] });
+      const note = i === 0 ? startNotes[beat](answer) : (prompts[(i - 1) % prompts.length] ?? "");
+      pages.push({ position: pages.length, beat, label: cardFor(beat).name, startsBeat: i === 0, note });
     }
   }
   return pages;
@@ -94,8 +89,8 @@ function spineToOutline(plan: StoryPlan, storyPages: StoryPageCount): OutlinePag
  * starts on a page with its own words as the note; when a column has more
  * cards than pages, a page's note joins the cards that start there, so none
  * is dropped. The pages a card keeps going on, and a column with no cards,
- * get the column's prompt (a parent template's, SS-69, when one is picked).
- * With several story types (SS-226) those pages take their prompts in turn.
+ * take the column's prompts in turn: the parent template's (SS-69), each
+ * story type's (SS-226), then the page prompts (SS-233), so none repeats.
  */
 function boardToOutline(plan: BoardPlan, storyPages: StoryPageCount): OutlinePage[] {
   const perColumn = pagesPerColumn(storyPages);
@@ -103,7 +98,7 @@ function boardToOutline(plan: BoardPlan, storyPages: StoryPageCount): OutlinePag
   for (const column of boardColumns) {
     const cards = plan.answers.board[column].filter((c) => c.text.trim() !== "");
     const n = perColumn[column];
-    const prompts = boardPrompts(plan, column);
+    const prompts = [...boardPrompts(plan, column), ...boardPagePrompts(plan.answers, column)];
     let prompted = 0;
     for (let i = 0; i < n; i++) {
       // The cards that start on this page, in order. With more cards than

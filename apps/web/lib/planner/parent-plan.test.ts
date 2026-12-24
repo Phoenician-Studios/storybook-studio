@@ -1,8 +1,9 @@
 import { storyPageCounts } from "@storybook-studio/book-layout";
 import { parentTemplates as storedTemplates } from "@storybook-studio/db/access";
 import { describe, expect, it } from "vitest";
-import { addCard, boardColumns, editCard, emptyExplorerPlan, setCharacter, toggleStoryType } from "./explorer-plan";
+import { addCard, boardColumns, editCard, emptyExplorerPlan, setCharacter, storyTypeInfo, toggleStoryType } from "./explorer-plan";
 import { planToOutline } from "./outline";
+import { boardPagePrompts } from "./page-prompts";
 import { boardPrompts, emptyParentPlan, parentTemplateInfo, parentTemplates, setTemplate, templateOf } from "./parent-plan";
 
 describe("parent-mode templates (SS-69)", () => {
@@ -56,9 +57,26 @@ describe("parent-mode templates (SS-69)", () => {
     const typed = toggleStoryType(emptyParentPlan, "mystery");
     expect(boardPrompts(typed, "middle")).toEqual(["What clues are found? Who seems suspicious?"]);
     const templated = setTemplate(typed, "bedtime");
-    for (const column of boardColumns) expect(boardPrompts(templated, column)).toEqual([parentTemplateInfo.bedtime.prompts[column]]);
+    for (const column of boardColumns) expect(boardPrompts(templated, column)).toEqual([parentTemplateInfo.bedtime.prompts[column], storyTypeInfo.mystery.prompts[column]]);
+    const onlyTemplate = setTemplate(emptyParentPlan, "bedtime");
+    for (const column of boardColumns) expect(boardPrompts(onlyTemplate, column)).toEqual([parentTemplateInfo.bedtime.prompts[column]]);
     expect(boardPrompts(emptyExplorerPlan, "end")).toEqual(["How does it end?"]);
     expect(templateOf(emptyExplorerPlan)).toBeNull();
+  });
+
+  it("a template with story types: every picked kind reaches the outline and no prompt repeats (SS-233)", () => {
+    let plan = setCharacter(setTemplate(emptyParentPlan, "bedtime"), "name", "Wobble-Bot");
+    for (const type of ["funny", "valuable_lesson", "supervillain"] as const) plan = toggleStoryType(plan, type);
+    for (const column of boardColumns) for (const n of [1, 2, 3]) plan = editCard(addCard(plan, column, `${column}${n}`), `${column}${n}`, `${column} card ${n}`);
+    const middle = planToOutline(plan, 16).filter((p) => p.beat === "middle").map((p) => p.note);
+    const prompts = middle.filter((note) => !note.startsWith("middle card"));
+    expect(prompts).toEqual([
+      parentTemplateInfo.bedtime.prompts.middle,
+      storyTypeInfo.funny.prompts.middle,
+      storyTypeInfo.valuable_lesson.prompts.middle,
+      storyTypeInfo.supervillain.prompts.middle,
+      "What does Wobble-Bot try first?",
+    ]);
   });
 
   it("no one-click book: a template alone makes an outline of notes only, never page text", () => {
@@ -68,7 +86,8 @@ describe("parent-mode templates (SS-69)", () => {
         expect(outline).toHaveLength(count);
         for (const page of outline) {
           expect(Object.keys(page).sort()).toEqual(["beat", "label", "note", "position", "startsBeat"]);
-          expect(Object.values(parentTemplateInfo[t].prompts)).toContain(page.note);
+          const ours = boardColumns.flatMap((c) => [parentTemplateInfo[t].prompts[c], ...boardPagePrompts(emptyParentPlan.answers, c)]);
+          expect(ours).toContain(page.note);
         }
       }
     }

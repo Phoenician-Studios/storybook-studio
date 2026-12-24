@@ -158,8 +158,13 @@ export function templateOf(plan: BoardPlan): ParentTemplate | null {
   return isParentPlan(plan) ? plan.answers.template : null;
 }
 
-/** The prompts for a column on either board: the template's, else one per story type, else the plain one. Never empty. */
+/**
+ * The prompts for a column on either board: the template's first, then one per
+ * story type picked. The plain one only when there is neither. Never empty.
+ */
 export function boardPrompts(plan: BoardPlan, column: BoardColumn): readonly string[] {
   const template = templateOf(plan);
-  return template ? [parentTemplateInfo[template].prompts[column]] : columnPrompts(plan, column);
+  if (!template) return columnPrompts(plan, column);
+  const first = parentTemplateInfo[template].prompts[column];
+  return plan.answers.storyTypes.length > 0 ? [first, ...columnPrompts(plan, column)] : [first];
 }

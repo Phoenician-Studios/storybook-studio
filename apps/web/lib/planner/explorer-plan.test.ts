@@ -2,6 +2,7 @@ import { storyPageCounts } from "@storybook-studio/book-layout";
 import { explorerStoryTypes as storedStoryTypes } from "@storybook-studio/db/access";
 import { describe, expect, it } from "vitest";
 import { planToOutline } from "./outline";
+import { boardPagePrompts } from "./page-prompts";
 import {
   addCard,
   canAddCard,
@@ -105,7 +106,8 @@ describe("story types (SS-68, more in SS-133)", () => {
     plan = editCard(addCard(plan, "end", "e1"), "e1", "The city cheers");
     const notes = planToOutline(plan, 12).map((p) => p.note);
     const [hero, villain] = [storyTypeInfo.superhero.prompts, storyTypeInfo.supervillain.prompts];
-    expect(notes.slice(0, 3)).toEqual([hero.beginning, villain.beginning, hero.beginning]);
+    // Then the page prompts, rather than the first one again (SS-233).
+    expect(notes.slice(0, 3)).toEqual([hero.beginning, villain.beginning, boardPagePrompts(plan.answers, "beginning")[0]]);
     // A card takes its own page; the prompts still start from the first one.
     expect(notes.slice(9)).toEqual(["The city cheers", hero.end, villain.end]);
   });
@@ -125,7 +127,8 @@ describe("story types (SS-68, more in SS-133)", () => {
       for (const count of storyPageCounts) {
         const outline = planToOutline(toggleStoryType(emptyExplorerPlan, t), count);
         expect(outline).toHaveLength(count);
-        for (const page of outline) expect(Object.values(storyTypeInfo[t].prompts)).toContain(page.note);
+        const ours = boardColumns.flatMap((c) => [storyTypeInfo[t].prompts[c], ...boardPagePrompts(emptyExplorerPlan.answers, c)]);
+        for (const page of outline) expect(ours).toContain(page.note);
       }
     }
   });

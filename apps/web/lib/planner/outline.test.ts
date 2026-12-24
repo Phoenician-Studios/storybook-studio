@@ -44,6 +44,17 @@ describe("planToOutline", () => {
     expect(outline[0]?.note).toBe("Meet your hero. Who are they?");
     expect(outline.at(-1)?.note).toBe("How does it end?");
   });
+
+  it("never asks the same thing on two pages, on either board and at every length (SS-233)", () => {
+    const named = setCharacter(setCharacter(emptyExplorerPlan, "name", "Nell"), "wants", "a lighthouse");
+    for (const p of [emptyJuniorPlan, someAnswers, emptyExplorerPlan, named]) {
+      for (const count of storyPageCounts) {
+        const notes = planToOutline(p, count).map((page) => page.note);
+        expect(new Set(notes).size).toBe(count);
+        for (const note of notes) expect(note).not.toMatch(/your (name|school|address|street|town|city|family|mum|dad|phone)|where you live|how old are you/i);
+      }
+    }
+  });
 });
 
 describe("planToOutline: a column with more cards than pages", () => {
@@ -80,10 +91,10 @@ describe("planToOutline: the Explorer board", () => {
     expect(outline.slice(3, 9).map((p) => p.note)).toEqual([
       "A torn map",
       "What happens in the middle?",
-      "What happens in the middle?",
+      "What does Nell try first?",
       "The ferry captain",
-      "What happens in the middle?",
-      "What happens in the middle?",
+      "Does it work? What happens instead?",
+      "Who helps Nell, or gets in the way?",
     ]);
     expect(outline[9]).toMatchObject({ label: "End", startsBeat: true, note: "How does it end?" });
   });
