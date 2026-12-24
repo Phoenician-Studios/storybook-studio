@@ -84,9 +84,9 @@ describe("/books/[bookId]/people", () => {
     ]);
     const html = renderToStaticMarkup(await Page(props("no_role")));
     expect(listPageCredits).toHaveBeenCalledWith({ db, actor: parentA }, "book-a");
-    expect(html).toContain("Words by Pip");
-    expect(html).toContain("Pictures by No one yet");
-    expect(html).toContain("Save pictures on page 1");
+    expect(html).toContain("Words by <strong class=\"font-strong\">Pip");
+    expect(html).toContain("Pictures by <strong class=\"font-strong\">No one yet");
+    expect(html).toMatch(/Save<span class="sr-only"> pictures on page (<!-- -->)?1</);
     expect(html).toContain("Tick their box above first");
     // Pictures: only Pip draws, so only Pip is offered (the invited writer isn't).
     const pictures = /aria-label="Pictures by on page 1"[^>]*>([\s\S]*?)<\/select>/.exec(html)?.[1] ?? "";
