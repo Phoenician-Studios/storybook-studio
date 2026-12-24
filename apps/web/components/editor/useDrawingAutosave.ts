@@ -3,6 +3,7 @@
 import { pageGeometry, type LayoutId, type TrimId } from "@storybook-studio/book-layout";
 import { useEffect, useRef, useState } from "react";
 import { itemCount } from "@/lib/drawing/edit";
+import { noteActionError } from "@/lib/outdatedPage";
 import { renderForPrint } from "@/lib/drawing/export";
 import type { Drawing } from "@/lib/drawing/types";
 import { drawingSavesHeld, registerPendingSave } from "@/lib/editor/pendingSaves";
@@ -173,7 +174,8 @@ export function useDrawingAutosave({
             throw error;
           }
           ok = await saveNow(await renderNow(item.drawing, trimNow, item.layout, under));
-        } catch {
+        } catch (error) {
+          noteActionError(error);
           // Not saved: the saved picture stays as it was, and the next change tries again.
         }
         q.failed = !ok;

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { flushPendingSaves, holdDrawingSaves, lockPageWords } from "@/lib/editor/pendingSaves";
+import { noteActionError } from "@/lib/outdatedPage";
 import { restorePageVersionAction, type RestoreVersionResult } from "@/lib/editor/versionActions";
 
 const focus = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink";
@@ -30,7 +31,8 @@ export function RestoreVersionButton({ bookId, number, pageId, versionId }: { bo
     try {
       // A change that didn't save is only on screen: going back now would lose it.
       result = (await flushPendingSaves()) ? await restorePageVersionAction({ pageId, versionId }) : "unsaved";
-    } catch {
+    } catch (error) {
+      noteActionError(error);
       result = { ok: false, reason: "failed" };
     }
     if (result === "unsaved" || (!result.ok && result.reason !== "changed")) {

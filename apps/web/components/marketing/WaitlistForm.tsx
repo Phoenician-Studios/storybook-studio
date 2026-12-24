@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Turnstile } from "@/components/account/Turnstile";
 import { Button } from "@/components/ui/Button";
 import { joinWaitlistAction } from "@/lib/waitlist/actions";
+import { noteActionError } from "@/lib/outdatedPage";
 import { AlertIcon } from "./icons";
 import { eyebrowClass, marketingLinkClass, stateCardClass } from "./MarketingShell";
 
@@ -78,7 +79,8 @@ export function WaitlistForm({ siteKey, linkHours, maxEmails }: WaitlistFormProp
     let result: Awaited<ReturnType<typeof joinWaitlistAction>>;
     try {
       result = await joinWaitlistAction({ email: address, adultAttested: true, turnstileToken: token });
-    } catch {
+    } catch (error) {
+      noteActionError(error);
       result = { status: "try_later" };
     }
     setBusy(false);

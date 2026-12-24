@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AiLabelView, PagePictureView } from "@/components/ai/types";
 import { chooseAiVersionAction, keepOriginalDrawingAction } from "@/lib/aiVersions/actions";
+import { noteActionError } from "@/lib/outdatedPage";
 import { listCharactersAction, removeCharacterAction, startCharacterSaveAction } from "@/lib/editor/characterActions";
 import type { CharacterTile } from "@/lib/editor/characterTypes";
 import { listPaperDrawingsAction, processPaperDrawingAction, removePaperDrawingAction, startPaperDrawingUploadAction } from "@/lib/editor/paperDrawingActions";
@@ -200,7 +201,10 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
   };
   const saveText = async (text: string): Promise<SaveTextResult> => {
     const forChild = scribeRef.current;
-    const result = await savePageTextAction(forChild === null ? { pageId: page.pageId, text } : { pageId: page.pageId, text, scribeFor: forChild });
+    const result = await savePageTextAction(forChild === null ? { pageId: page.pageId, text } : { pageId: page.pageId, text, scribeFor: forChild }).catch((error: unknown) => {
+      noteActionError(error);
+      throw error;
+    });
     if (result.ok) setCredit((was) => creditAfterSave(was, text, forChild));
     // Someone else's first words landed first (code-review, PR #92): stop
     // scribing and say so; the words stay on screen and the next save goes
@@ -235,7 +239,10 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
           if (result.ok && state.unsaved === layout) state.unsaved = null;
           return result.ok;
         },
-        () => false,
+        (error: unknown) => {
+          noteActionError(error);
+          return false;
+        },
       );
     },
     [pageId],

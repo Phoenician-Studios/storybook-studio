@@ -4,6 +4,7 @@ import { storyPageCounts, type StoryPageCount } from "@storybook-studio/book-lay
 import Link from "next/link";
 import { useState } from "react";
 import type { MakePagesResult } from "@/lib/planner/actions";
+import { noteActionError } from "@/lib/outdatedPage";
 import { planToOutline } from "@/lib/planner/outline";
 import type { PlannerPlan } from "@/lib/planner/plans";
 
@@ -81,7 +82,8 @@ export function MakePages({
         onMade(length);
         return;
       }
-    } catch {
+    } catch (error) {
+      noteActionError(error);
       // Shown below; the child can try again.
     }
     setState("failed");

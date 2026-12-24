@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AiHelperLabel } from "@/components/ai/AiHelperLabel";
 import type { AiLabelView } from "@/components/ai/types";
 import { flushPendingSaves } from "@/lib/editor/pendingSaves";
+import { noteActionError } from "@/lib/outdatedPage";
 import type { StoryCoachActionResult } from "@/lib/storyCoach/types";
 import { HearItButton } from "./HearItButton";
 
@@ -52,7 +53,8 @@ export function StoryCoachPanel({
       const result = await ask({ pageId });
       if (result.ok) setState({ kind: "question", text: result.question.text, label: result.question.label });
       else setState({ kind: result.reason === "needs_words" ? "needs_words" : "unavailable" });
-    } catch {
+    } catch (error) {
+      noteActionError(error);
       setState({ kind: "unavailable" });
     }
   };
