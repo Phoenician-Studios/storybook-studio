@@ -54,9 +54,11 @@ export default async function BookPlanPage({ params }: { params: Promise<{ bookI
   else if (actor.kind === "parent" && parentMode) plan = emptyParentPlan;
   else plan = (await startsAsExplorer(ctx)) ? emptyExplorerPlan : emptyJuniorPlan;
 
+  // The boards are wider than the Junior cards: three parts side by side (SS-228).
+  const frame = plan.structure === "junior_spine" ? "max-w-5xl p-6" : "max-w-6xl px-3 py-4 sm:p-6";
   return (
     <div className={`min-h-screen ${plan.structure === "parent_board" ? "bg-paper" : "bg-paper-kid"}`}>
-      <main className="mx-auto max-w-5xl p-6 font-body text-ink">
+      <main className={`mx-auto font-body text-ink ${frame}`}>
         <SavedPlanner
           bookId={bookId}
           initialPlan={plan}
