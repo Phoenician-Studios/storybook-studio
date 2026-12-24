@@ -59,6 +59,7 @@ Plan story → Write pages → Illustrate → Design cover & layout → Preview 
 - **Parent mode:** the same structures plus templates such as bedtime story, first-day-of-school, new sibling, family-history and memory book.
   *Parent templates (SS-69, 2026-12-17):* the five templates are sets of prompts we wrote on the Explorer board (character and setting tips, a prompt per part). They fill in nothing and write nothing, so there is no one-click book. Only the family's parent can use them, on a book in parent mode; a child on that book sees that a grown-up is planning it.
   *More story types and templates (SS-133, 2026-12-20, Phase 2):* four more Explorer story types (fairy tale, funny story, animal tale, big feelings) and four more parent templates (birthday story, a big first, family trip, our pet). Same rules: prompts only, nothing filled in. The kid prompts ask about the story's characters, never about the child, and the new parent tips say a made-up place name works as well as a real one, so nothing nudges a family to put where they live or go to school into a book.
+  *Several kinds in one story (SS-226, 2026-12-24):* "What kind of story?" takes more than one story type, and there are three more: valuable lesson, superhero and supervillain. Each one picked adds its own prompt to every part; a parent template's prompts still come first. Same rules: prompts only, nothing filled in.
 - The planner turns into a **page outline** (12, 16 or 24 story pages).
 
 ### 3.2 Page editor

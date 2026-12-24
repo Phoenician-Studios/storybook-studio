@@ -340,7 +340,7 @@ describe("books", () => {
     await plan("junior_spine", { hero: { kind: "typed", text: "  " } });
     expect(await heroes()).toEqual([null]);
 
-    const board = { character: { name: "Synthetic Hero", traits: "", wants: "" }, setting: { place: "", when: "" }, storyType: null, board: { beginning: [], middle: [], end: [] } };
+    const board = { character: { name: "Synthetic Hero", traits: "", wants: "" }, setting: { place: "", when: "" }, storyTypes: [], board: { beginning: [], middle: [], end: [] } };
     await plan("explorer_board", board);
     expect(await heroes()).toEqual([{ kind: "typed", text: "Synthetic Hero" }]);
     // The parent board is the grown-up's while the book is in parent mode, and opens to the child once it isn't.

@@ -19,20 +19,20 @@ import {
   removeCard,
   setCharacter,
   setSetting,
-  setStoryType,
   storyTypeInfo,
   storyTypes,
+  toggleStoryType,
   type BoardCard,
   type BoardColumn,
 } from "@/lib/planner/explorer-plan";
-import { type AnyBoardPlan, boardPrompt, isParentPlan, parentTemplateInfo, parentTemplates, setTemplate, templateOf } from "@/lib/planner/parent-plan";
+import { type AnyBoardPlan, boardPrompts, isParentPlan, parentTemplateInfo, parentTemplates, setTemplate, templateOf } from "@/lib/planner/parent-plan";
 
 const focus = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal";
 const typedHelpOff = { spellCheck: false, autoCorrect: "off", autoCapitalize: "off", "data-gramm": "false" } as const;
 const columnColors: Readonly<Record<BoardColumn, string>> = { beginning: "bg-[#FDEFD3]", middle: "bg-teal-soft", end: "bg-[#F7D1DA]" };
 
 /**
- * The Explorer planner (SS-68): a character sheet, a setting, a story type
+ * The Explorer planner (SS-68): a character sheet, a setting, story types
  * and a beginning, middle and end board. Cards move by dragging their handle
  * (finger, mouse or stylus) or with the move buttons (keyboard and switch
  * users). Everything typed is kept exactly as entered; nothing changes the
@@ -121,32 +121,32 @@ export function ExplorerPlanner({
           </h2>
           {tips ? <p className="text-[16px] text-ink-muted">{tips.characterTip}</p> : null}
           <Field label="Name" value={plan.answers.character.name} onChange={(v) => update(setCharacter(plan, "name", v))} />
-          <Field label="What are they like?" value={plan.answers.character.traits} onChange={(v) => update(setCharacter(plan, "traits", v))} />
-          <Field label="What do they want?" value={plan.answers.character.wants} onChange={(v) => update(setCharacter(plan, "wants", v))} />
+          <Field multiline label="What are they like?" value={plan.answers.character.traits} onChange={(v) => update(setCharacter(plan, "traits", v))} />
+          <Field multiline label="What do they want?" value={plan.answers.character.wants} onChange={(v) => update(setCharacter(plan, "wants", v))} />
         </section>
         <section aria-labelledby="setting-h" className="flex flex-col gap-3 rounded-[22px] bg-white p-5">
           <h2 id="setting-h" className="font-story text-[24px] font-semibold">
             Setting
           </h2>
           {tips ? <p className="text-[16px] text-ink-muted">{tips.settingTip}</p> : null}
-          <Field label="Where does it happen?" value={plan.answers.setting.place} onChange={(v) => update(setSetting(plan, "place", v))} />
-          <Field label="When does it happen?" value={plan.answers.setting.when} onChange={(v) => update(setSetting(plan, "when", v))} />
+          <Field multiline label="Where does it happen?" value={plan.answers.setting.place} onChange={(v) => update(setSetting(plan, "place", v))} />
+          <Field multiline label="When does it happen?" value={plan.answers.setting.when} onChange={(v) => update(setSetting(plan, "when", v))} />
         </section>
       </div>
 
       <section aria-labelledby="type-h" className="flex flex-col gap-3 rounded-[22px] bg-white p-5">
         <h2 id="type-h" className="font-story text-[24px] font-semibold">
-          What kind of story? <span className="text-[16px] font-normal text-ink-muted">(you can skip this)</span>
+          What kind of story? <span className="text-[16px] font-normal text-ink-muted">(pick as many as you like, or skip this)</span>
         </h2>
         <div role="group" aria-labelledby="type-h" className="flex flex-wrap gap-2">
           {storyTypes.map((type) => {
-            const on = plan.answers.storyType === type;
+            const on = plan.answers.storyTypes.includes(type);
             return (
               <button
                 key={type}
                 type="button"
                 aria-pressed={on}
-                onClick={() => update(setStoryType(plan, on ? null : type))}
+                onClick={() => update(toggleStoryType(plan, type))}
                 className={`min-h-12 rounded-full border-2 px-5 text-[17px] font-bold ${on ? "border-teal bg-teal-soft" : "border-line bg-paper"} ${focus}`}
               >
                 {storyTypeInfo[type].name}
@@ -166,7 +166,7 @@ export function ExplorerPlanner({
               <Column
                 key={column}
                 column={column}
-                prompt={boardPrompt(plan, column)}
+                prompts={boardPrompts(plan, column)}
                 cards={plan.answers.board[column]}
                 canAdd={canAddCard(plan, column)}
                 onAdd={() => update(addCard(plan, column, newId()))}
@@ -205,28 +205,28 @@ export function ExplorerPlanner({
   );
 }
 
-function Field({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+/** One answer. A multiline one starts at two lines, grows with its text where the browser can, and drags taller. */
+function Field({ label, value, onChange, multiline = false }: { label: string; value: string; onChange: (value: string) => void; multiline?: boolean }) {
   const id = useId();
+  const box = `w-full rounded-[14px] border-2 border-line bg-paper px-3 text-[18px] ${focus}`;
+  const shared = { id, value, maxLength: MAX_FIELD_TEXT, ...typedHelpOff };
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-[16px] font-bold">
         {label}
       </label>
-      <input
-        id={id}
-        value={value}
-        maxLength={MAX_FIELD_TEXT}
-        onChange={(e) => onChange(e.target.value)}
-        className={`min-h-12 rounded-[14px] border-2 border-line bg-paper px-3 text-[18px] ${focus}`}
-        {...typedHelpOff}
-      />
+      {multiline ? (
+        <textarea {...shared} rows={2} onChange={(e) => onChange(e.target.value)} className={`${box} field-sizing-content min-h-20 resize-y py-2`} />
+      ) : (
+        <input {...shared} onChange={(e) => onChange(e.target.value)} className={`${box} min-h-12`} />
+      )}
     </div>
   );
 }
 
 function Column({
   column,
-  prompt,
+  prompts,
   cards,
   canAdd,
   onAdd,
@@ -240,7 +240,7 @@ function Column({
   onFocused,
 }: {
   column: BoardColumn;
-  prompt: string;
+  prompts: readonly string[];
   cards: readonly BoardCard[];
   canAdd: boolean;
   onAdd: () => void;
@@ -267,7 +267,11 @@ function Column({
       <h3 id={headingId} className="text-[15px] font-bold tracking-wide text-ink-muted uppercase">
         {columnNames[column]}
       </h3>
-      <p className="text-[15px] text-ink-muted">{prompt}</p>
+      {prompts.map((prompt) => (
+        <p key={prompt} className="text-[15px] text-ink-muted">
+          {prompt}
+        </p>
+      ))}
       <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
         <ol aria-labelledby={headingId} className="flex list-none flex-col gap-2 p-0">
           {cards.map((card, i) => (

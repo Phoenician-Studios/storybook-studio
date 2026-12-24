@@ -83,7 +83,7 @@ describe("/books/[bookId]/plan", () => {
     getStoryPlan.mockResolvedValue({
       bookId: "book-a",
       structure: "explorer_board",
-      answers: { character: { name: "Nell", traits: "", wants: "" }, setting: { place: "", when: "" }, storyType: null, board: { beginning: [], middle: [], end: [] } },
+      answers: { character: { name: "Nell", traits: "", wants: "" }, setting: { place: "", when: "" }, storyTypes: [], board: { beginning: [], middle: [], end: [] } },
       pageCount: null,
       updatedAt: new Date(0),
     });
@@ -122,7 +122,7 @@ describe("/books/[bookId]/plan", () => {
     const saved = {
       bookId: "book-p",
       structure: "parent_board",
-      answers: { character: { name: "Sam", traits: "", wants: "" }, setting: { place: "", when: "" }, storyType: null, template: "bedtime", board: { beginning: [], middle: [], end: [] } },
+      answers: { character: { name: "Sam", traits: "", wants: "" }, setting: { place: "", when: "" }, storyTypes: [], template: "bedtime", board: { beginning: [], middle: [], end: [] } },
       pageCount: null,
       updatedAt: new Date(0),
     };
@@ -143,7 +143,7 @@ describe("/books/[bookId]/plan", () => {
     getStoryPlan.mockResolvedValue({
       bookId: "book-a",
       structure: "parent_board",
-      answers: { character: { name: "Sam", traits: "", wants: "" }, setting: { place: "", when: "" }, storyType: null, template: "bedtime", board: { beginning: [], middle: [], end: [] } },
+      answers: { character: { name: "Sam", traits: "", wants: "" }, setting: { place: "", when: "" }, storyTypes: [], template: "bedtime", board: { beginning: [], middle: [], end: [] } },
       pageCount: null,
       updatedAt: new Date(0),
     });

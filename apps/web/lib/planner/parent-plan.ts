@@ -1,4 +1,4 @@
-import { columnPrompt, emptyExplorerPlan, type BoardAnswers, type BoardColumn, type BoardPlan, type ExplorerPlan } from "./explorer-plan";
+import { columnPrompts, emptyExplorerPlan, type BoardAnswers, type BoardColumn, type BoardPlan, type ExplorerPlan } from "./explorer-plan";
 
 /**
  * Parent mode (SS-69, product plan §2 and §3.1): a parent writing a book for
@@ -48,7 +48,7 @@ export const parentTemplateInfo: Readonly<Record<ParentTemplate, ParentTemplateI
     characterTip: "Who is the story about? Your child can be the hero.",
     settingTip: "Where do they get cosy, and how does the day wind down?",
     prompts: {
-      beginning: "How does the day end? What does the hero do before bed?",
+      beginning: "It is almost bedtime: what is the hero doing, and are they sleepy yet?",
       middle: "A gentle adventure: where do they go in their imagination?",
       end: "How do they settle down to sleep? What is the last quiet thing they see?",
     },
@@ -158,8 +158,8 @@ export function templateOf(plan: BoardPlan): ParentTemplate | null {
   return isParentPlan(plan) ? plan.answers.template : null;
 }
 
-/** The prompt for a column on either board: the template's, else the story type's, else the plain one. */
-export function boardPrompt(plan: BoardPlan, column: BoardColumn): string {
+/** The prompts for a column on either board: the template's, else one per story type, else the plain one. Never empty. */
+export function boardPrompts(plan: BoardPlan, column: BoardColumn): readonly string[] {
   const template = templateOf(plan);
-  return template ? parentTemplateInfo[template].prompts[column] : columnPrompt(plan, column);
+  return template ? [parentTemplateInfo[template].prompts[column]] : columnPrompts(plan, column);
 }

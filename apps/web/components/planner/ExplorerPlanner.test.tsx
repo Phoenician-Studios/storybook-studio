@@ -34,7 +34,31 @@ describe("Explorer planner", () => {
     expect(mystery.getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("What clues are found? Who seems suspicious?")).toBeTruthy();
     fireEvent.click(mystery);
-    expect(last(onPlanChange).answers.storyType).toBeNull();
+    expect(last(onPlanChange).answers.storyTypes).toEqual([]);
+  });
+
+  it("takes more than one story type and shows each one's prompt (SS-226)", () => {
+    const onPlanChange = vi.fn();
+    render(<ExplorerPlanner onPlanChange={onPlanChange} newId={ids()} />);
+    for (const name of ["Valuable lesson", "Superhero", "Supervillain"]) fireEvent.click(screen.getByRole("button", { name }));
+    expect(last(onPlanChange).answers.storyTypes).toEqual(["valuable_lesson", "superhero", "supervillain"]);
+    for (const name of ["Valuable lesson", "Superhero", "Supervillain"]) expect(screen.getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("What powers does the hero have, and who needs their help?")).toBeTruthy();
+    expect(screen.getByText("Who is the villain, and what is their sneaky plan?")).toBeTruthy();
+  });
+
+  it("gives every answer but the name a resizable text box, kept exactly as typed (SS-226)", () => {
+    const onPlanChange = vi.fn();
+    render(<ExplorerPlanner onPlanChange={onPlanChange} newId={ids()} />);
+    expect(screen.getByLabelText("Name").tagName).toBe("INPUT");
+    for (const label of ["What are they like?", "What do they want?", "Where does it happen?", "When does it happen?"]) {
+      const box = screen.getByLabelText(label);
+      expect(box.tagName).toBe("TEXTAREA");
+      expect(box.className).toContain("resize-y");
+      expect(box.getAttribute("spellcheck")).toBe("false");
+    }
+    fireEvent.change(screen.getByLabelText("What do they want?"), { target: { value: " a dragon\nand a nap " } });
+    expect(last(onPlanChange).answers.character.wants).toBe(" a dragon\nand a nap ");
   });
 
   it("adds, writes, moves and removes cards with buttons, announcing each move", () => {
@@ -88,7 +112,7 @@ describe("Explorer planner", () => {
     render(<ExplorerPlanner newId={ids()} />);
     fireEvent.click(screen.getByRole("button", { name: "Add card to Middle" }));
     for (const el of [...screen.getAllByRole("button"), ...screen.getAllByRole("textbox")]) {
-      expect(el.className).toMatch(/min-h-12|h-12/);
+      expect(el.className).toMatch(/min-h-12|min-h-20|h-12/);
     }
   });
 });

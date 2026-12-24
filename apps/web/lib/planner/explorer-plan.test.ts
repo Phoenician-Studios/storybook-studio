@@ -5,7 +5,7 @@ import { planToOutline } from "./outline";
 import {
   addCard,
   canAddCard,
-  columnPrompt,
+  columnPrompts,
   editCard,
   emptyExplorerPlan,
   isBoardReady,
@@ -13,7 +13,7 @@ import {
   moveCard,
   removeCard,
   setCharacter,
-  setStoryType,
+  toggleStoryType,
   boardColumns,
   storyTypeInfo,
   storyTypes,
@@ -56,9 +56,9 @@ describe("Explorer board model", () => {
   });
 
   it("uses the story type's prompts, and is ready with a name and words in each part", () => {
-    expect(columnPrompt(emptyExplorerPlan, "middle")).toBe("What happens in the middle?");
-    const mystery = setStoryType(emptyExplorerPlan, "mystery");
-    expect(columnPrompt(mystery, "middle")).toBe("What clues are found? Who seems suspicious?");
+    expect(columnPrompts(emptyExplorerPlan, "middle")).toEqual(["What happens in the middle?"]);
+    const mystery = toggleStoryType(emptyExplorerPlan, "mystery");
+    expect(columnPrompts(mystery, "middle")).toEqual(["What clues are found? Who seems suspicious?"]);
     let plan = setCharacter(mystery, "name", "Nell");
     for (const column of ["beginning", "middle", "end"] as const) plan = addCard(plan, column, column);
     expect(isBoardReady(plan)).toBe(false);
@@ -69,7 +69,7 @@ describe("Explorer board model", () => {
 });
 
 describe("story types (SS-68, more in SS-133)", () => {
-  it("offers the five from the product plan and the four from SS-133, the same ones the server saves", () => {
+  it("offers the five from the product plan the four from SS-133 and the three from SS-226, the same ones the server saves", () => {
     expect(storyTypes.map((t) => storyTypeInfo[t].name)).toEqual([
       "Adventure",
       "Mystery",
@@ -80,14 +80,34 @@ describe("story types (SS-68, more in SS-133)", () => {
       "Funny story",
       "Animal tale",
       "Big feelings",
+      "Valuable lesson",
+      "Superhero",
+      "Supervillain",
     ]);
     expect([...storyTypes]).toEqual([...storedStoryTypes]);
   });
 
   it("picking a story type writes nothing: only the story type changes", () => {
     for (const t of storyTypes) {
-      expect(setStoryType(emptyExplorerPlan, t)).toEqual({ ...emptyExplorerPlan, answers: { ...emptyExplorerPlan.answers, storyType: t } });
+      expect(toggleStoryType(emptyExplorerPlan, t)).toEqual({ ...emptyExplorerPlan, answers: { ...emptyExplorerPlan.answers, storyTypes: [t] } });
     }
+  });
+
+  it("keeps several story types, in the order picked, and drops one when it's picked again (SS-226)", () => {
+    const both = toggleStoryType(toggleStoryType(emptyExplorerPlan, "supervillain"), "funny");
+    expect(both.answers.storyTypes).toEqual(["supervillain", "funny"]);
+    expect(columnPrompts(both, "end")).toEqual([storyTypeInfo.supervillain.prompts.end, storyTypeInfo.funny.prompts.end]);
+    expect(toggleStoryType(both, "supervillain").answers.storyTypes).toEqual(["funny"]);
+  });
+
+  it("with several story types, the outline's prompt pages take turns", () => {
+    let plan = toggleStoryType(toggleStoryType(emptyExplorerPlan, "superhero"), "supervillain");
+    plan = editCard(addCard(plan, "end", "e1"), "e1", "The city cheers");
+    const notes = planToOutline(plan, 12).map((p) => p.note);
+    const [hero, villain] = [storyTypeInfo.superhero.prompts, storyTypeInfo.supervillain.prompts];
+    expect(notes.slice(0, 3)).toEqual([hero.beginning, villain.beginning, hero.beginning]);
+    // A card takes its own page; the prompts still start from the first one.
+    expect(notes.slice(9)).toEqual(["The city cheers", hero.end, villain.end]);
   });
 
   it("prompts ask about the story, never about the child (name, school, home, family)", () => {
@@ -103,7 +123,7 @@ describe("story types (SS-68, more in SS-133)", () => {
   it("no one-click book: a story type alone makes an outline of its prompts only", () => {
     for (const t of storyTypes) {
       for (const count of storyPageCounts) {
-        const outline = planToOutline(setStoryType(emptyExplorerPlan, t), count);
+        const outline = planToOutline(toggleStoryType(emptyExplorerPlan, t), count);
         expect(outline).toHaveLength(count);
         for (const page of outline) expect(Object.values(storyTypeInfo[t].prompts)).toContain(page.note);
       }

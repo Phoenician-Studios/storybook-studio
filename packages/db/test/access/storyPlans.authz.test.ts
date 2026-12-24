@@ -12,6 +12,7 @@ import {
   type Database,
   type StoryPlanInput,
 } from "../../src/access";
+import { heroOf } from "../../src/access/storyPlans";
 import { auditLog, book, storyPlan } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, ids, revoke, seed } from "./seed";
@@ -120,7 +121,7 @@ describe("saveStoryPlan: the Explorer board (SS-68)", () => {
     answers: {
       character: { name: " Nell Hraper ", traits: "brave, nosy", wants: "find the keeper" },
       setting: { place: "a lighthouse", when: "a stormy night" },
-      storyType: "mystery",
+      storyTypes: ["mystery", "superhero"],
       board: { beginning: [card("c1", "The light goes dark")], middle: [card("c2", "A torn map"), card("c3", "The ferry captain")], end: [] },
     },
   };
@@ -130,19 +131,36 @@ describe("saveStoryPlan: the Explorer board (SS-68)", () => {
     expect(await getStoryPlan(as(actors.parentA), ids.bookA)).toMatchObject({ structure: "explorer_board", answers: board.answers });
   });
 
-  it("saves every story type, including the four from SS-133", async () => {
+  it("saves every story type, including those from SS-133 and SS-226", async () => {
     const a = board.answers as Extract<StoryPlanInput, { structure: "explorer_board" }>["answers"];
     for (const storyType of explorerStoryTypes) {
-      const saved = await saveStoryPlan(as(actors.childA), ids.bookA, { structure: "explorer_board", answers: { ...a, storyType } });
-      expect(saved).toMatchObject({ structure: "explorer_board", answers: { storyType } });
+      const saved = await saveStoryPlan(as(actors.childA), ids.bookA, { structure: "explorer_board", answers: { ...a, storyTypes: [storyType] } });
+      expect(saved).toMatchObject({ structure: "explorer_board", answers: { storyTypes: [storyType] } });
     }
-    expect(explorerStoryTypes).toEqual(expect.arrayContaining(["fairy_tale", "funny", "animal_tale", "big_feelings"]));
+    expect(explorerStoryTypes).toEqual(expect.arrayContaining(["fairy_tale", "funny", "animal_tale", "big_feelings", "valuable_lesson", "superhero", "supervillain"]));
+    // And all of them together (SS-226).
+    expect(await saveStoryPlan(as(actors.childA), ids.bookA, { structure: "explorer_board", answers: { ...a, storyTypes: [...explorerStoryTypes] } })).toMatchObject({
+      answers: { storyTypes: [...explorerStoryTypes] },
+    });
+  });
+
+  it("reads a board saved with one story type (before SS-226) as a list, on either board", async () => {
+    const { character, setting, board: columns } = board.answers as Extract<StoryPlanInput, { structure: "explorer_board" }>["answers"];
+    const old = { character, setting, board: columns };
+    await saveStoryPlan(as(actors.childA), ids.bookA, board);
+    for (const [storyType, storyTypes] of [["mystery", ["mystery"]], [null, []]] as const) {
+      await db.update(storyPlan).set({ answers: { ...old, storyType } }).where(eq(storyPlan.bookId, ids.bookA));
+      expect((await getStoryPlan(as(actors.parentA), ids.bookA))?.answers).toEqual({ ...old, storyTypes });
+      expect(heroOf("explorer_board", { ...old, storyType })).toEqual({ kind: "typed", text: " Nell Hraper " });
+      expect(heroOf("parent_board", { ...old, storyType, template: "bedtime" })).toEqual({ kind: "typed", text: " Nell Hraper " });
+    }
   });
 
   it("refuses a malformed board, saving nothing", async () => {
     const a = board.answers as Extract<StoryPlanInput, { structure: "explorer_board" }>["answers"];
     const bad: unknown[] = [
-      { structure: "explorer_board", answers: { ...a, storyType: "write_my_book" } },
+      { structure: "explorer_board", answers: { ...a, storyTypes: ["write_my_book"] } },
+      { structure: "explorer_board", answers: { ...a, storyTypes: ["mystery", "mystery"] } },
       { structure: "explorer_board", answers: { ...a, board: { ...a.board, middle: [card("same", "x"), card("same", "y")] } } },
       { structure: "explorer_board", answers: { ...a, board: { ...a.board, end: Array.from({ length: 13 }, (_, i) => card(`c${i}`, "x")) } } },
       { structure: "explorer_board", answers: { ...a, board: { ...a.board, end: [card("c9", "x".repeat(201))] } } },
@@ -169,7 +187,7 @@ describe("saveStoryPlan: the parent board with templates (SS-69)", () => {
     answers: {
       character: { name: "Sam", traits: "sleepy, curious", wants: "one more story" },
       setting: { place: "a cosy bedroom", when: "bedtime" },
-      storyType: null,
+      storyTypes: [],
       template: "bedtime",
       board: { beginning: [{ id: "p1", text: "Pyjamas on" }], middle: [], end: [] },
     },
@@ -233,8 +251,8 @@ describe("saveStoryPlan: the parent board with templates (SS-69)", () => {
     // A parent board can't be saved on a family book…
     await expect(saveStoryPlan(as(actors.parentA), ids.bookA, parentBoard)).rejects.toBeInstanceOf(InvalidInputError);
     // …but the board, as an Explorer board, can: by the parent or the child writing the book.
-    const { character, setting, storyType, board } = parentBoard.answers as Extract<StoryPlanInput, { structure: "parent_board" }>["answers"];
-    const answers = { character, setting, storyType, board };
+    const { character, setting, storyTypes, board } = parentBoard.answers as Extract<StoryPlanInput, { structure: "parent_board" }>["answers"];
+    const answers = { character, setting, storyTypes, board };
     const explorer: StoryPlanInput = { structure: "explorer_board", answers };
     expect(await saveStoryPlan(as(actors.parentA), ids.bookA, explorer)).toMatchObject({ structure: "explorer_board" });
     await db.update(storyPlan).set({ structure: "parent_board", answers: parentBoard.answers }).where(eq(storyPlan.bookId, ids.bookA));

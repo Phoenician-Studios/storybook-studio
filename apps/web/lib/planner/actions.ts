@@ -1,6 +1,6 @@
 "use server";
 
-import { AccessDeniedError, InvalidInputError, createBook, createOutlinePages, saveStoryPlan } from "@storybook-studio/db/access";
+import { AccessDeniedError, InvalidInputError, createBook, createOutlinePages, saveStoryPlan, upgradeBoardAnswers } from "@storybook-studio/db/access";
 import { storyPageCounts } from "@storybook-studio/book-layout";
 import type { Actor } from "@storybook-studio/policy";
 import { redirect } from "next/navigation";
@@ -33,19 +33,20 @@ const boardAnswers = z
   .object({
     character: z.object({ name: field, traits: field, wants: field }).strict(),
     setting: z.object({ place: field, when: field }).strict(),
-    storyType: z.enum(storyTypes).nullable(),
+    storyTypes: z.array(z.enum(storyTypes)).max(storyTypes.length),
     board: z.object(Object.fromEntries(boardColumns.map((c) => [c, cards])) as Record<(typeof boardColumns)[number], typeof cards>).strict(),
   })
   .strict();
 
+// A planner page opened before SS-226 still sends one `storyType`: its autosave is upgraded, not refused.
 const saveInput = z
   .object({
     bookId: z.string().min(1).max(64),
     plan: z.discriminatedUnion("structure", [
       z.object({ structure: z.literal("junior_spine"), answers: z.partialRecord(z.enum(juniorSteps), answerInput) }).strict(),
-      z.object({ structure: z.literal("explorer_board"), answers: boardAnswers }).strict(),
+      z.object({ structure: z.literal("explorer_board"), answers: z.preprocess(upgradeBoardAnswers, boardAnswers) }).strict(),
       // Parent mode (SS-69): the data-access layer saves it only for the family's parent, on a parent-mode book.
-      z.object({ structure: z.literal("parent_board"), answers: boardAnswers.extend({ template: z.enum(parentTemplates).nullable() }).strict() }).strict(),
+      z.object({ structure: z.literal("parent_board"), answers: z.preprocess(upgradeBoardAnswers, boardAnswers.extend({ template: z.enum(parentTemplates).nullable() }).strict()) }).strict(),
     ]),
   })
   .strict();

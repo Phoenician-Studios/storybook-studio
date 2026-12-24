@@ -1,9 +1,9 @@
 import { storyPageCounts } from "@storybook-studio/book-layout";
 import { parentTemplates as storedTemplates } from "@storybook-studio/db/access";
 import { describe, expect, it } from "vitest";
-import { addCard, boardColumns, editCard, emptyExplorerPlan, setCharacter, setStoryType } from "./explorer-plan";
+import { addCard, boardColumns, editCard, emptyExplorerPlan, setCharacter, toggleStoryType } from "./explorer-plan";
 import { planToOutline } from "./outline";
-import { boardPrompt, emptyParentPlan, parentTemplateInfo, parentTemplates, setTemplate, templateOf } from "./parent-plan";
+import { boardPrompts, emptyParentPlan, parentTemplateInfo, parentTemplates, setTemplate, templateOf } from "./parent-plan";
 
 describe("parent-mode templates (SS-69)", () => {
   it("offers the five templates from the product plan and the four from SS-133, the same ones the server saves", () => {
@@ -47,17 +47,17 @@ describe("parent-mode templates (SS-69)", () => {
     let plan = setTemplate(emptyParentPlan, "memory_book");
     plan = setCharacter(plan, "name", " Sam teh brave ");
     plan = editCard(addCard(plan, "middle", "m1"), "m1", "  the beach  ");
-    plan = setStoryType(plan, "adventure");
+    plan = toggleStoryType(plan, "adventure");
     expect(plan.structure).toBe("parent_board");
     expect(plan.answers).toMatchObject({ template: "memory_book", character: { name: " Sam teh brave " }, board: { middle: [{ id: "m1", text: "  the beach  " }] } });
   });
 
   it("uses the template's prompts first, then the story type's, then the plain ones", () => {
-    const typed = setStoryType(emptyParentPlan, "mystery");
-    expect(boardPrompt(typed, "middle")).toBe("What clues are found? Who seems suspicious?");
+    const typed = toggleStoryType(emptyParentPlan, "mystery");
+    expect(boardPrompts(typed, "middle")).toEqual(["What clues are found? Who seems suspicious?"]);
     const templated = setTemplate(typed, "bedtime");
-    for (const column of boardColumns) expect(boardPrompt(templated, column)).toBe(parentTemplateInfo.bedtime.prompts[column]);
-    expect(boardPrompt(emptyExplorerPlan, "end")).toBe("How does it end?");
+    for (const column of boardColumns) expect(boardPrompts(templated, column)).toEqual([parentTemplateInfo.bedtime.prompts[column]]);
+    expect(boardPrompts(emptyExplorerPlan, "end")).toEqual(["How does it end?"]);
     expect(templateOf(emptyExplorerPlan)).toBeNull();
   });
 

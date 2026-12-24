@@ -26,10 +26,10 @@ export type StoryPlanStructure = (typeof storyPlanStructures)[number];
 
 /**
  * The Explorer story types (product plan §3.1). Each is a set of prompts,
- * never generated text. Plans store the ID: never rename or remove one (the
- * last four came with SS-133).
+ * never generated text. Plans store the ID: never rename or remove one (fairy
+ * tale to big feelings came with SS-133, the last three with SS-226).
  */
-export const explorerStoryTypes = ["adventure", "mystery", "friendship", "how_to", "poems", "fairy_tale", "funny", "animal_tale", "big_feelings"] as const;
+export const explorerStoryTypes = ["adventure", "mystery", "friendship", "how_to", "poems", "fairy_tale", "funny", "animal_tale", "big_feelings", "valuable_lesson", "superhero", "supervillain"] as const;
 export type ExplorerStoryType = (typeof explorerStoryTypes)[number];
 
 /**
@@ -57,11 +57,22 @@ const cards = z
   .max(maxBoardCards)
   .refine((list) => new Set(list.map((c) => c.id)).size === list.length, "duplicate card");
 
+/**
+ * Boards saved before SS-226 hold one `storyType` (or null). They read as a
+ * list, and are stored as one from their next save. Anything else is left for
+ * the schema to check.
+ */
+export function upgradeBoardAnswers(answers: unknown): unknown {
+  if (typeof answers !== "object" || answers === null || !("storyType" in answers) || "storyTypes" in answers) return answers;
+  const { storyType, ...rest } = answers;
+  return { ...rest, storyTypes: storyType === null ? [] : [storyType] };
+}
+
 const explorerSchema = z
   .object({
     character: z.object({ name: field, traits: field, wants: field }).strict(),
     setting: z.object({ place: field, when: field }).strict(),
-    storyType: z.enum(explorerStoryTypes).nullable(),
+    storyTypes: z.array(z.enum(explorerStoryTypes)).refine((list) => new Set(list).size === list.length, "duplicate story type"),
     board: z.object({ beginning: cards, middle: cards, end: cards }).strict(),
   })
   .strict();
@@ -77,8 +88,8 @@ const planSchema = z.discriminatedUnion("structure", [
         .refine((answers) => Object.keys(answers).length <= maxAnswers, "too many answers"),
     })
     .strict(),
-  z.object({ structure: z.literal("explorer_board"), answers: explorerSchema }).strict(),
-  z.object({ structure: z.literal("parent_board"), answers: parentBoardSchema }).strict(),
+  z.object({ structure: z.literal("explorer_board"), answers: z.preprocess(upgradeBoardAnswers, explorerSchema) }).strict(),
+  z.object({ structure: z.literal("parent_board"), answers: z.preprocess(upgradeBoardAnswers, parentBoardSchema) }).strict(),
 ]);
 
 export type StoryPlanAnswer = z.infer<typeof answerSchema>;

@@ -1,7 +1,7 @@
 import type { StoryPageCount } from "@storybook-studio/book-layout";
 import { boardColumns, columnNames, type BoardColumn, type BoardPlan } from "./explorer-plan";
 import { answerLabel, cardFor } from "./junior-cards";
-import { boardPrompt } from "./parent-plan";
+import { boardPrompts } from "./parent-plan";
 import type { PlannerPlan } from "./plans";
 import { juniorSteps, type JuniorStep, type StoryPlan } from "./story-plan";
 
@@ -95,6 +95,7 @@ function spineToOutline(plan: StoryPlan, storyPages: StoryPageCount): OutlinePag
  * cards than pages, a page's note joins the cards that start there, so none
  * is dropped. The pages a card keeps going on, and a column with no cards,
  * get the column's prompt (a parent template's, SS-69, when one is picked).
+ * With several story types (SS-226) those pages take their prompts in turn.
  */
 function boardToOutline(plan: BoardPlan, storyPages: StoryPageCount): OutlinePage[] {
   const perColumn = pagesPerColumn(storyPages);
@@ -102,6 +103,8 @@ function boardToOutline(plan: BoardPlan, storyPages: StoryPageCount): OutlinePag
   for (const column of boardColumns) {
     const cards = plan.answers.board[column].filter((c) => c.text.trim() !== "");
     const n = perColumn[column];
+    const prompts = boardPrompts(plan, column);
+    let prompted = 0;
     for (let i = 0; i < n; i++) {
       // The cards that start on this page, in order. With more cards than
       // pages, a page gathers several, so every card is kept; with fewer, the
@@ -109,7 +112,7 @@ function boardToOutline(plan: BoardPlan, storyPages: StoryPageCount): OutlinePag
       const from = Math.ceil((i * cards.length) / n);
       const to = Math.ceil(((i + 1) * cards.length) / n);
       const starting = cards.slice(from, to);
-      let note = starting.length > 0 ? starting.map((c) => c.text).join(" · ") : boardPrompt(plan, column);
+      let note = starting.length > 0 ? starting.map((c) => c.text).join(" · ") : (prompts[prompted++ % prompts.length] ?? "");
       if (pages.length === 0 && plan.answers.character.name.trim()) note = `Meet ${plan.answers.character.name}. ${note}`;
       pages.push({ position: pages.length, beat: column, label: columnNames[column], startsBeat: i === 0, note });
     }
