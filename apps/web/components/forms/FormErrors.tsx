@@ -34,7 +34,7 @@ export function FormErrors() {
   useEffect(() => {
     const stop = new AbortController();
     const listen = { capture: true, signal: stop.signal };
-    let goingToFirst = false;
+    let goingToFirst: ReturnType<typeof setTimeout> | undefined;
 
     // The browser reports every wrong field, in page order, before a submit is given up.
     document.addEventListener(
@@ -45,15 +45,13 @@ export function FormErrors() {
         const message = showProblem(field);
         if (!message) return;
         event.preventDefault();
-        if (goingToFirst) return;
-        goingToFirst = true;
+        if (goingToFirst !== undefined) return;
         // Once every message is in place, so nothing moves after the scroll.
-        queueMicrotask(() => {
-          setTimeout(() => {
-            goingToFirst = false;
-            field.focus({ preventScroll: true });
-            bringIntoView(message.isConnected ? message : field);
-          });
+        goingToFirst = setTimeout(() => {
+          goingToFirst = undefined;
+          if (!field.isConnected) return;
+          field.focus({ preventScroll: true });
+          bringIntoView(message.isConnected ? message : field);
         });
       },
       listen,
@@ -104,6 +102,7 @@ export function FormErrors() {
 
     return () => {
       stop.abort();
+      clearTimeout(goingToFirst);
       answer.disconnect();
     };
   }, []);

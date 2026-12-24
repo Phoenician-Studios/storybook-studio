@@ -51,7 +51,8 @@ test("a wrong PIN twice in a row is shown both times", async ({ page }) => {
   await signUpAndVerify(page, `form-errors-pin-${Date.now()}@example.test`);
   await giveConsent(page);
   await page.goto("/settings/grown-up-pin");
-  await page.getByRole("button", { name: /Lock/ }).click();
+  await page.getByRole("button", { name: "Lock now" }).click();
+  await page.waitForURL("**/family?locked=1");
   await page.goto("/settings/consent");
   const wrong = page.getByRole("alert").filter({ hasText: "isn’t your grown-up PIN" });
   for (let i = 0; i < 2; i++) {
