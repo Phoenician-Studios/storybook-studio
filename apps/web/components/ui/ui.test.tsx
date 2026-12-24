@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button, ButtonLink, buttonClass, type ButtonVariant } from "./Button";
 import { Card } from "./Card";
+import { CollapsibleCard } from "./CollapsibleCard";
 import { Notice } from "./Notice";
 import { TextLink } from "./TextLink";
 
@@ -125,5 +126,30 @@ describe("Notice", () => {
     const notice = screen.getByRole("status");
     expect(notice.classList.contains(ground)).toBe(true);
     expect(notice.classList.contains("text-ink")).toBe(true);
+  });
+});
+
+describe("CollapsibleCard", () => {
+  it("is a named region that starts closed, opened from its heading with a focus outline", () => {
+    render(
+      <CollapsibleCard id="extra" title="Extra choices" summary="What is inside.">
+        <p>Inside</p>
+      </CollapsibleCard>,
+    );
+    const details = screen.getByRole("region", { name: "Extra choices" }).querySelector("details");
+    expect(details?.open).toBe(false);
+    const summary = details?.querySelector("summary");
+    expect(summary?.textContent).toBe("Extra choicesWhat is inside.");
+    expect(summary?.classList.contains("min-h-control")).toBe(true);
+    expect(summary?.classList.contains("focus-visible:outline-focus")).toBe(true);
+  });
+
+  it("starts open when asked", () => {
+    render(
+      <CollapsibleCard id="extra" title="Extra choices" summary="What is inside." open>
+        <p>Inside</p>
+      </CollapsibleCard>,
+    );
+    expect(screen.getByRole("region", { name: "Extra choices" }).querySelector("details")?.open).toBe(true);
   });
 });

@@ -4,7 +4,8 @@
 
 import { isTrimId, trimIds, type TrimId } from "@storybook-studio/book-layout";
 
-export const gatedPaths = ["/family", "/family/children", "/consent", "/settings/consent", "/settings/grown-up-pin", "/settings/privacy"] as const;
+// `?open=` on the children page keeps the section with the PIN gate open (SS-225).
+export const gatedPaths = ["/family", "/family/children", "/family/children?open=ai", "/family/children?open=add", "/consent", "/settings/consent", "/settings/grown-up-pin", "/settings/privacy"] as const;
 
 /** `?art=` on a book's print checks (SS-131): "1" adds the "Original art" spread, "0" leaves it out. */
 export type OriginalArtParam = "0" | "1";

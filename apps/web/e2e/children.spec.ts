@@ -16,7 +16,7 @@ test("a parent adds a child profile only after giving consent", async ({ page })
 
   await giveConsent(page);
   await page.getByRole("link", { name: "Add a child" }).click();
-  await page.waitForURL("**/family/children#add");
+  await page.waitForURL("**/family/children?open=add#add");
   await expect(page.getByText("No children yet.")).toBeVisible();
 
   // The form asks only for the minimal fields, and the AI level starts at Off (SS-174); nothing else is pre-selected.
@@ -53,6 +53,11 @@ test("a parent adds a child profile only after giving consent", async ({ page })
   const list = page.getByRole("region", { name: "Meet your storytellers" });
   await expect(list.getByText("Pip")).toBeVisible();
   await expect(list.getByText(/Explorer · ages 9–12 · AI help: Light/)).toBeVisible();
+  // Both sections are closed now; the heading opens the form again (SS-225).
+  await expect(form.getByLabel("First name or nickname")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Save AI level for Pip" })).toBeHidden();
+  await form.getByText("Add a child", { exact: true }).click();
+  await expect(form.getByLabel("First name or nickname")).toBeVisible();
   // The PIN is never shown back.
   await expect(page.getByText("2468")).toHaveCount(0);
 });

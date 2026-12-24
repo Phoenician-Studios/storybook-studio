@@ -99,10 +99,10 @@ describe("/family/children", () => {
     getConsentStatus.mockResolvedValue(withVpc);
     listChildProfiles.mockResolvedValue([kidA]);
     getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: false });
-    const html = renderToStaticMarkup(await Page(params({ pinError: "wrong_pin" })));
+    const html = renderToStaticMarkup(await Page(params({ open: "ai", pinError: "wrong_pin" })));
     const ai = html.slice(html.indexOf('id="ai"'), html.indexOf('id="add"'));
     expect(ai).toContain("Enter your grown-up PIN");
-    expect(ai).toContain('name="next" value="/family/children"');
+    expect(ai).toContain('name="next" value="/family/children?open=ai"');
     expect(ai).toContain("isn’t your grown-up PIN");
     expect(ai).not.toContain('name="childProfileId"');
     // The current level is still shown, read-only (SS-82).
@@ -117,7 +117,7 @@ describe("/family/children", () => {
     listChildProfiles.mockResolvedValue([kidA]);
     getGrownUpPinStatus.mockResolvedValue({ isSet: false, unlocked: false });
     const html = renderToStaticMarkup(await Page(params()));
-    expect(html).toContain('href="/settings/grown-up-pin?next=%2Ffamily%2Fchildren"');
+    expect(html).toContain('href="/settings/grown-up-pin?next=%2Ffamily%2Fchildren%3Fopen%3Dai"');
     expect(html).not.toContain('name="childProfileId"');
   });
 
@@ -143,6 +143,29 @@ describe("/family/children", () => {
     listChildProfiles.mockRejectedValue(new AccessDeniedError("outside_family"));
     await expect(Page(params())).rejects.toBeInstanceOf(AccessDeniedError);
     expect(listChildProfiles).toHaveBeenCalledWith({ db, actor: parentB }, "fam-b");
+  });
+
+  it("keeps both sections closed until the parent opens one or is sent to it (SS-225)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue(withVpc);
+    listChildProfiles.mockResolvedValue([kidA]);
+    const openSections = async (query: Record<string, string> = {}) => {
+      const html = renderToStaticMarkup(await Page(params(query)));
+      return ["ai", "add"].filter((id) => new RegExp(`<section [^>]*id="${id}"[^>]*><details[^>]* open=""`).test(html));
+    };
+    expect(await openSections()).toEqual([]);
+    expect(await openSections({ added: "1" })).toEqual([]);
+    expect(await openSections({ open: "anything-else" })).toEqual([]);
+    for (const [name, value] of [["open", "ai"], ["aiSaved", "1"], ["aiError", "pin"]] as const) expect(await openSections({ [name]: value })).toEqual(["ai"]);
+    for (const [name, value] of [["open", "add"], ["error", "pin_mismatch"]] as const) expect(await openSections({ [name]: value })).toEqual(["add"]);
+    // A wrong PIN comes back to the section it was typed in, and only that gate says so.
+    getGrownUpPinStatus.mockResolvedValue({ isSet: true, unlocked: false });
+    const html = renderToStaticMarkup(await Page(params({ open: "add", pinError: "wrong_pin" })));
+    expect(html.match(/isn’t your grown-up PIN/g)?.length).toBe(1);
+    expect(html.slice(html.indexOf('id="add"'))).toContain("isn’t your grown-up PIN");
+    // No children yet: adding one is all there is to do.
+    listChildProfiles.mockResolvedValue([]);
+    expect(await openSections()).toEqual(["add"]);
   });
 
   it("shows a known error message and nothing from the query string", async () => {

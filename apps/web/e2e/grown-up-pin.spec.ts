@@ -42,6 +42,7 @@ test("the grown-up PIN gates consent and AI-level changes, and is changed with t
 
   // While the gate is open, the AI level can be changed.
   const ai = page.getByRole("region", { name: "AI help for each child" });
+  await ai.getByText("AI help for each child", { exact: true }).click();
   await ai.getByRole("radio", { name: "Light" }).check();
   await ai.getByRole("button", { name: "Save AI level for Pip" }).click();
   await page.waitForURL("**/family/children?aiSaved=1*");
@@ -70,11 +71,12 @@ test("the grown-up PIN gates consent and AI-level changes, and is changed with t
   // Wait for the lock to land before leaving the page.
   await page.waitForURL("**/family?locked=1");
   await page.goto("/family/children");
+  await ai.getByText("AI help for each child", { exact: true }).click();
   await expect(page.getByRole("heading", { name: "Enter your grown-up PIN" }).first()).toBeVisible();
   await unlockGate(page);
-  await page.waitForURL("**/family/children?pinError=wrong_pin");
+  await page.waitForURL("**/family/children?open=ai&pinError=wrong_pin");
   await unlockGate(page, "5082");
-  await page.waitForURL("**/family/children");
+  await page.waitForURL("**/family/children?open=ai");
   await expect(page.getByRole("button", { name: "Save AI level for Pip" })).toBeVisible();
 });
 

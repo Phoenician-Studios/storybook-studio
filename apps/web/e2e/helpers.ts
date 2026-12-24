@@ -96,7 +96,7 @@ const childPin = "2468"; // Tree, Fish, Star, Apple
 
 /** Add a Junior child with AI off and the PIN above. */
 export async function addChild(page: Page, nickname: string) {
-  await page.goto("/family/children");
+  await page.goto("/family/children?open=add");
   const form = page.getByRole("region", { name: "Add a child" });
   await form.getByLabel("First name or nickname").fill(nickname);
   await form.getByRole("radio", { name: /Junior/ }).check();
