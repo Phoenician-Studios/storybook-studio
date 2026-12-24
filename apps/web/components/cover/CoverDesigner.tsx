@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { registerPendingSave } from "@/lib/editor/pendingSaves";
+import { noteActionError } from "@/lib/outdatedPage";
 import {
   coverGeometry,
   planInterior,
@@ -126,7 +127,8 @@ export function CoverDesigner({
       let result: SaveCoverResult = { ok: false, reason: "failed" };
       try {
         result = await save({ bookId, ...next });
-      } catch {
+      } catch (error) {
+        noteActionError(error);
         // Reported below as not saved.
       }
       failed.current = !result.ok;
@@ -147,7 +149,8 @@ export function CoverDesigner({
       let result: SaveCoverThemeResult = { ok: false, reason: "failed" };
       try {
         result = await saveTheme({ bookId, themeId: next });
-      } catch {
+      } catch (error) {
+        noteActionError(error);
         // Reported below as not saved.
       }
       if (!mounted.current) continue;

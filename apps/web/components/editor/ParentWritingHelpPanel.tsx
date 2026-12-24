@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { AiHelperLabel } from "@/components/ai/AiHelperLabel";
 import type { AiLabelView } from "@/components/ai/types";
 import { flushPendingSaves } from "@/lib/editor/pendingSaves";
+import { noteActionError } from "@/lib/outdatedPage";
 import type { ParentWritingHelpActionResult, ParentWritingHelpFailure, WritingHelpKindOption } from "@/lib/parentWritingHelp/types";
 
 const focus = "focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold";
@@ -72,7 +73,8 @@ export function ParentWritingHelpPanel({
       const result = await ask(part.length > 0 ? { pageId, kind, passage: part } : { pageId, kind });
       if (result.ok) setState({ kind: "result", suggestions: result.suggestions, note: result.note, label: result.label });
       else setState({ kind: "failed", reason: result.reason });
-    } catch {
+    } catch (error) {
+      noteActionError(error);
       setState({ kind: "failed", reason: "unavailable" });
     }
   };

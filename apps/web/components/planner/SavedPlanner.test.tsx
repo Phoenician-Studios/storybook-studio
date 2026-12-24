@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPendingSaves } from "@/lib/editor/pendingSaves";
+import { isPageOutdated, resetOutdatedPage } from "@/lib/outdatedPage";
 import { juniorCards } from "@/lib/planner/junior-cards";
 import type { PlannerPlan } from "@/lib/planner/plans";
 import { answer, emptyJuniorPlan } from "@/lib/planner/story-plan";
@@ -30,6 +32,18 @@ function deferred() {
 }
 
 describe("SavedPlanner", () => {
+  it("says the page is outdated when a deploy has replaced the save action (SS-227)", async () => {
+    const save = vi.fn(async () => Promise.reject(new UnrecognizedActionError("gone")));
+    render(<SavedPlanner bookId="book-a" initialPlan={emptyJuniorPlan} save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "A robot" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+    });
+    expect(status()).toContain("Not saved yet");
+    expect(isPageOutdated()).toBe(true);
+    resetOutdatedPage();
+  });
+
   it("saves the plan for this book once the child pauses", async () => {
     const save = vi.fn(async () => ({ ok: true }) as const);
     render(<SavedPlanner bookId="book-a" initialPlan={emptyJuniorPlan} save={save} />);

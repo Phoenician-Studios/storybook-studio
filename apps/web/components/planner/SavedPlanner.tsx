@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { StoryPageCount } from "@storybook-studio/book-layout";
 import { registerPendingSave } from "@/lib/editor/pendingSaves";
+import { noteActionError } from "@/lib/outdatedPage";
 import { makeOutlinePagesAction, saveStoryPlanAction, type MakePagesResult, type SavePlanResult } from "@/lib/planner/actions";
 import type { PlannerPlan } from "@/lib/planner/plans";
 import { ExplorerPlanner } from "./ExplorerPlanner";
@@ -34,7 +35,8 @@ async function flushQueue(queue: SaveQueue, saveOne: (plan: PlannerPlan) => Prom
     let ok = false;
     try {
       ok = (await saveOne(plan)).ok;
-    } catch {
+    } catch (error) {
+      noteActionError(error);
       ok = false;
     }
     queue.failed = !ok;

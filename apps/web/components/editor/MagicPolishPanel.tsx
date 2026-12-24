@@ -6,6 +6,7 @@ import { AiHelperLabel } from "@/components/ai/AiHelperLabel";
 import { AiVersionPicker } from "@/components/ai/AiVersionPicker";
 import type { AiLabelView, PagePictureView } from "@/components/ai/types";
 import type { AiVersionActionResult } from "@/lib/aiVersions/actions";
+import { noteActionError } from "@/lib/outdatedPage";
 import { flushPendingSaves } from "@/lib/editor/pendingSaves";
 import type { MagicPolishActionResult, MagicPolishStatus } from "@/lib/magicPolish/actions";
 import type { MagicPolishStyle } from "@storybook-studio/db/access";
@@ -112,7 +113,8 @@ export function MagicPolishPanel({
       let result: MagicPolishActionResult;
       try {
         result = await status({ pageId });
-      } catch {
+      } catch (error) {
+        noteActionError(error);
         result = { ok: false, reason: "failed" };
       }
       if (stopped) return;
@@ -158,7 +160,8 @@ export function MagicPolishPanel({
         setPhase({ kind: "picking", opened: nextOpening() });
       } else if (open(result.request.status)) setPhase({ kind: "working" });
       else setPhase({ kind: "unavailable" });
-    } catch {
+    } catch (error) {
+      noteActionError(error);
       setPhase({ kind: "unavailable" });
     }
   };
@@ -182,7 +185,8 @@ export function MagicPolishPanel({
         setChosen({ from: picture, picture: result.picture });
         onPictureChange(result.picture);
         setPhase({ kind: "saved", original: result.picture.shownVersionId === null });
-      } catch {
+      } catch (error) {
+        noteActionError(error);
         setPhase({ kind: "unavailable" });
       }
     },

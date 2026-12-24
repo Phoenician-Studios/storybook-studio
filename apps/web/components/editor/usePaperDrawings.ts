@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PaperDrawingTile, PaperListResult, PaperProcessResult, PaperRemoveResult, PaperUploadResult } from "@/lib/editor/paperDrawingTypes";
+import { noteActionError } from "@/lib/outdatedPage";
 import { paperPhotoTypes } from "@/lib/editor/paperDrawingTypes";
 
 /** Largest photo the editor sends (the server checks again). */
@@ -138,7 +139,8 @@ export function usePaperDrawings({
         if (!processed.ok) return processed.reason === "off" ? "off" : "failed";
         await reload();
         return "sent";
-      } catch {
+      } catch (error) {
+        noteActionError(error);
         return "failed";
       } finally {
         setStep(null);

@@ -20,6 +20,9 @@ name: Deploy
 #                  secret with that name on the environment (dev, staging,
 #                  production) overrides the repository one: one token per
 #                  environment.
+#   build          NEXT_SERVER_ACTIONS_ENCRYPTION_KEY (SS-227), a secret on
+#                  each GitHub Environment: the same value on every build
+#                  of an environment, a different one per environment.
 #   access check   CLOUDFLARE_READONLY_API_TOKEN (a repository secret with
 #                  D1 Read only), falling back to the repository
 #                  CLOUDFLARE_API_TOKEN while that is still the shared token.
@@ -114,8 +117,23 @@ jobs:
       - name: Install
         run: npm ci
 
+      # SS-227: Next.js makes server action IDs from this key. Without it every
+      # build makes a new one, and pages already open can't save after a deploy.
+      - name: Check the server action key
+        run: |
+          if [ -z "$NEXT_SERVER_ACTIONS_ENCRYPTION_KEY" ]; then
+            echo "::warning::NEXT_SERVER_ACTIONS_ENCRYPTION_KEY isn't set for $TARGET_ENV: pages open during this deploy can't save until they're reloaded. See docs/environments.md."
+          elif [ "$(printf %s "$NEXT_SERVER_ACTIONS_ENCRYPTION_KEY" | base64 -d 2>/dev/null | wc -c)" -ne 32 ]; then
+            echo "::error::NEXT_SERVER_ACTIONS_ENCRYPTION_KEY must be 32 bytes in base64 (openssl rand -base64 32)."
+            exit 1
+          fi
+        env:
+          NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${{ secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY }}
+
       - name: Build for Cloudflare Workers
         run: npm run build:worker
+        env:
+          NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${{ secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY }}
 
       # Migrations first: they must be backwards compatible with the code
       # that is still deployed (packages/db/CLAUDE.md).

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { AiHelperLabel, SparkleIcon } from "@/components/ai/AiHelperLabel";
 import type { AiLabelView } from "@/components/ai/types";
 import { flushPendingSaves } from "@/lib/editor/pendingSaves";
+import { noteActionError } from "@/lib/outdatedPage";
 import type { AcceptWordSuggestionResult, WordHelperActionResult, WordHelperKindChoice, WordSuggestionView } from "@/lib/wordHelper/types";
 import { HearItButton } from "./HearItButton";
 
@@ -75,7 +76,8 @@ export function WordHelperPanel({
       if (!result.ok) setState({ kind: result.reason === "needs_words" ? "needs_words" : "unavailable" });
       else if (result.kind === "none") setState({ kind: "none", text: result.text, label: result.label });
       else setState({ kind: "offers", help: kind, offers: result.suggestions.map((s) => ({ ...s, status: "open" })), label: result.label });
-    } catch {
+    } catch (error) {
+      noteActionError(error);
       setState({ kind: "unavailable" });
     }
   };
@@ -91,7 +93,8 @@ export function WordHelperPanel({
       const logged = await accept({ pageId });
       if (!logged.ok) setOffer(offer.from, "not_logged");
       else setOffer(offer.from, onUse(offer.from, offer.to) ? "used" : "not_changed");
-    } catch {
+    } catch (error) {
+      noteActionError(error);
       setOffer(offer.from, "not_logged");
     } finally {
       busy.current = false;

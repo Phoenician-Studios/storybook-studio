@@ -4,6 +4,7 @@ import { BLEED_IN, pageGeometry, type Box, type LayoutId, type TrimId } from "@s
 import type { JSONContent } from "@tiptap/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cutOutCharacter } from "@/lib/drawing/character";
+import { noteActionError } from "@/lib/outdatedPage";
 import { addItem, addLayer, canAddLayer, findItem, flipCharacter, removeItem, setLayerVisible, updatePlaced, itemCount } from "@/lib/drawing/edit";
 import { fillAt } from "@/lib/drawing/fill-raster";
 import { canRedo, canUndo, commit, redo, startHistory, undo, type History } from "@/lib/drawing/history";
@@ -516,7 +517,8 @@ export function PageEditor({
       setCharacterNotice(
         outcome === "saved" ? "Saved to My characters!" : outcome === "full" ? "Your characters are full. Remove one to save another." : "That didn’t save. Try again.",
       );
-    } catch {
+    } catch (error) {
+      noteActionError(error);
       setCharacterNotice("That didn’t save. Try again.");
     } finally {
       setLibraryBusy(false);
