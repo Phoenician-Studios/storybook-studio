@@ -17,6 +17,7 @@ Nothing else: no email, password, birthday, surname, school, photo or location (
 ## Creating a profile
 
 - **Screen:** `/family/children` (`apps/web/app/(parent)/family/children/page.tsx`) lists the family's children with their mode and AI level, and has the add form. Without VPC it shows no form, only a link to the consent step.
+- **Closed sections (SS-225):** "AI help for each child" and "Add a child" start closed. The server opens one when the parent was sent to it: `?open=ai` or `?open=add` (the bookshelf's link and the PIN gate use them), or a saved or error message. With no children yet, "Add a child" is open.
 - **AI levels on the screen (SS-220):** the form and each child's AI card spell out what a level includes and leaves out (`AiLevelDetails`, from `lib/children/aiHelp.ts`). Each AI helper's level comes from `aiFeatureSpecs`, the table the server enforces, and a test fails if a new helper isn't described. Character Keeper and the animated flipbook aren't built, so they are named only as "not available yet". While the family's "AI helpers" consent is off, the page says that no helper runs until it is on.
 - **Server action:** `createChildProfileAction` (`apps/web/lib/children/actions.ts`) takes the actor and family from the verified session, never from the form. It reads only the known fields and validates them with zod.
 - **Data access:** `createChildProfile` (`packages/db/src/access/childProfiles.ts`):

@@ -221,7 +221,7 @@ export default async function FamilyPage({
                     ))}
                   </ul>
                 )}
-                <Link href="/family/children#add" className={buttonClass(children.length === 0 ? "primary" : "secondary")}>
+                <Link href="/family/children?open=add#add" className={buttonClass(children.length === 0 ? "primary" : "secondary")}>
                   {plusIcon}
                   Add a child
                 </Link>

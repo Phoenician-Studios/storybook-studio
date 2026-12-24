@@ -11,6 +11,12 @@ describe("gated paths", () => {
     expect(bookPreviewPathFor("3f1c2b9e-0000-4000-8000-000000000001")).toBe("/books/3f1c2b9e-0000-4000-8000-000000000001/preview");
   });
 
+  it("keeps which section of the children page to open (SS-225), and nothing else", () => {
+    for (const path of ["/family/children?open=ai", "/family/children?open=add"]) expect(isGatedPath(path), path).toBe(true);
+    for (const bad of ["/family/children?open=x", "/family/children?open=ai&x=1", "/family?open=ai"]) expect(isGatedPath(bad), bad).toBe(false);
+    expect(withQueryParam("/family/children?open=ai", "pinError", "locked")).toBe("/family/children?open=ai&pinError=locked");
+  });
+
   it("keeps a print format (SS-95) on a book's print checks, and nothing else", () => {
     expect(isGatedPath("/books/book-a/preview?trim=softcover_8x8")).toBe(true);
     expect(isGatedPath("/books/book-a/preview?trim=hardcover_8_5x8_5")).toBe(true);

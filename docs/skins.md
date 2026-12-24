@@ -129,6 +129,7 @@ Warning has its own amber so that marigold stays the mark of the child's own wor
 | Component | What it is |
 |---|---|
 | `Card` | A white panel: `rounded-card border-card border-line`. `as` (`section`, `div`, `li`), `padding` (`sm`, `md`, `lg`), `gap`. A `section` needs `aria-labelledby` |
+| `CollapsibleCard` | A `Card` that opens and closes from its heading (SS-225), a native `<details>` that starts closed. Pass `open` when the parent was sent to that section |
 | `Button` | A real `<button>`; `type` is required. `variant`: `primary` (filled teal), `secondary` (white, 1 px ink border), `quiet` (teal text, no border), `danger` (filled danger) |
 | `ButtonLink` | A real `<a>` that looks like a button, for a download |
 | `BackLink` | The way back at the top of a page (SS-216): an arrow and where it goes ("Back to your bookshelf") |
