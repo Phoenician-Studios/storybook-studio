@@ -267,6 +267,7 @@ export default async function ChildrenPage({
               <input
                 name="nickname"
                 required
+                data-error="Enter a first name or nickname."
                 maxLength={30}
                 autoComplete="off"
                 aria-describedby="nickname-hint"
@@ -280,7 +281,7 @@ export default async function ChildrenPage({
               <div className="grid gap-2 sm:grid-cols-2">
                 {ageBands.map((band) => (
                   <label key={band} className={choice}>
-                    <input type="radio" name="ageBand" value={band} required className={radio} />
+                    <input type="radio" name="ageBand" value={band} required data-error="Pick an age group." className={radio} />
                     <span>
                       <span className="font-strong">{ageBandLabels[band].mode}</span> · {ageBandLabels[band].ages}
                       <span className="block text-ink-muted">{ageBandLabels[band].about}</span>
@@ -296,7 +297,7 @@ export default async function ChildrenPage({
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {childAvatars.map((avatar) => (
                   <label key={avatar} className={choice}>
-                    <input type="radio" name="avatar" value={avatar} required className={radio} />
+                    <input type="radio" name="avatar" value={avatar} required data-error="Pick an avatar." className={radio} />
                     <ChildAvatar avatar={avatar} size={48} />
                     <span className="font-strong">{avatarArt[avatar].label}</span>
                   </label>
@@ -316,6 +317,7 @@ export default async function ChildrenPage({
                     type="password"
                     name="pin"
                     required
+                    data-error="Enter all 4 digits."
                     inputMode="numeric"
                     pattern="[0-9]{4}"
                     minLength={4}
@@ -331,6 +333,9 @@ export default async function ChildrenPage({
                     type="password"
                     name="pinConfirm"
                     required
+                    data-error="Type the 4 digits again."
+                    data-match="pin"
+                    data-match-error="The two PINs don’t match."
                     inputMode="numeric"
                     pattern="[0-9]{4}"
                     minLength={4}

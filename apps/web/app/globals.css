@@ -166,6 +166,43 @@ body {
   }
 }
 
+/* Our own form errors (SS-224, components/forms): the message beside a field
+   that needs fixing, and the field itself. An icon, words and a thicker
+   border, never colour alone. The icon is drawn here, so screen readers don't
+   read a "!". */
+.field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  font-size: 0.9375rem;
+  font-weight: var(--font-weight-strong);
+  line-height: 1.375;
+  letter-spacing: normal;
+  color: var(--color-error);
+}
+.field-error::before {
+  content: "!" / "";
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: 0.0625rem;
+  border-radius: 999px;
+  background: var(--color-error);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.125rem;
+  text-align: center;
+}
+[data-field-invalid]:not([type="checkbox"], [type="radio"]) {
+  border-color: var(--color-error);
+  box-shadow: 0 0 0 1px var(--color-error);
+}
+[data-field-invalid]:is([type="checkbox"], [type="radio"]):not(:focus-visible) {
+  outline: 2px solid var(--color-error);
+  outline-offset: 2px;
+}
+
 /* Page text in the editor: rounded story font, sized by the page (PAGE_TEXT). */
 .story-text {
   font-family: var(--font-story);

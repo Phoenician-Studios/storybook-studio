@@ -101,8 +101,8 @@ export function StaffEnrollForm() {
         <li>Choose a password of 15 characters or more, and enter the 6-digit code the app shows.</li>
       </ol>
       <Field id="password" name="password" type="password" label="New password" autoComplete="new-password" required minLength={15} maxLength={128} />
-      <Field id="confirm" name="confirm" type="password" label="New password again" autoComplete="new-password" required minLength={15} maxLength={128} />
-      <Field id="code" name="code" label="6-digit code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required maxLength={6} />
+      <Field id="confirm" name="confirm" type="password" data-error="Type the new password again." data-match="password" data-match-error="The two passwords don't match." label="New password again" autoComplete="new-password" required minLength={15} maxLength={128} />
+      <Field id="code" name="code" label="6-digit code" data-error="Enter the 6 digits from your app." inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required maxLength={6} />
       <FormError message={error} />
       <div className="flex justify-end">
         <PrimaryButton disabled={busy}>{busy ? "Setting up…" : "Finish set-up"}</PrimaryButton>

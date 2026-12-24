@@ -93,7 +93,7 @@ export default async function GrownUpPinPage({
           />
           <div className="flex flex-wrap gap-4">
             <PinInput id="pin-new" label={status.isSet ? "New PIN" : "PIN"} />
-            <PinInput id="pin-confirm" name="pinConfirm" label="Type it again" />
+            <PinInput id="pin-confirm" name="pinConfirm" label="Type it again" data-match="pin" data-match-error="The two PINs don’t match." />
           </div>
           <p role="alert" aria-live="assertive" className="min-h-6 font-strong text-error">
             {message ?? ""}

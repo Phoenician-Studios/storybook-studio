@@ -6,6 +6,9 @@ import type { InputHTMLAttributes } from "react";
 // managers' "don't save" alike.
 
 interface PinInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "size"> {
+  /** The name of the PIN field this one repeats (components/forms). */
+  readonly "data-match"?: string;
+  readonly "data-match-error"?: string;
   readonly id: string;
   readonly label: string;
   readonly size?: "parent" | "kid";
@@ -26,6 +29,7 @@ export function PinInput({ id, label, size = "parent", name = "pin", ...input }:
         maxLength={4}
         autoComplete="off"
         required
+        data-error="Enter all 4 digits."
         className={`${kid ? "min-h-14 w-44 text-3xl" : "min-h-control w-36 text-2xl"} rounded-field border-card border-field bg-white px-3.5 text-center font-normal tracking-[0.5em] text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-focus`}
         {...input}
       />

@@ -58,14 +58,14 @@ export function SignUpForm({ siteKey, google }: { readonly siteKey: string; read
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate={false} className="flex flex-col gap-5 rounded-card border-card border-line bg-white p-6">
+    <form onSubmit={onSubmit} className="flex flex-col gap-5 rounded-card border-card border-line bg-white p-6">
       <div className="flex flex-col gap-1.5">
         <h2 className="text-2xl font-semibold">1 · Your parent account</h2>
         <p className="leading-relaxed text-ink-muted">
           You’re the account owner: you give consent, approve anything your child wants to share or print, and you’re the only one who pays.
         </p>
       </div>
-      <Field id="name" name="name" label="Your name" autoComplete="name" required maxLength={100} />
+      <Field id="name" name="name" label="Your name" data-error="Enter your name." autoComplete="name" required maxLength={100} />
       <Field id="email" name="email" type="email" label="Your email" autoComplete="email" required maxLength={254} />
       <Field
         id="password"

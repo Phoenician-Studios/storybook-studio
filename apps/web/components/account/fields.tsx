@@ -7,6 +7,10 @@ import { Button } from "@/components/ui/Button";
 interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
   readonly label: string;
   readonly hint?: string;
+  /** Our words for a missing or wrong value, and for a repeat of another field (components/forms). */
+  readonly "data-error"?: string;
+  readonly "data-match"?: string;
+  readonly "data-match-error"?: string;
 }
 
 export function Field({ label, hint, id, ...input }: FieldProps) {
