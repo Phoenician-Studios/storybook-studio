@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { pageGeometry, planInterior, printSpecs, spineWidthIn } from "@storybook-studio/book-layout";
 import type { PrintRenderInput } from "@storybook-studio/db/access";
 import { PDFDict, PDFDocument, PDFName, StandardFonts } from "pdf-lib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildPrintDocuments, escapeHtml, PrintLayoutError, printAiLabel } from "../src/print/html";
+import { logoDrawing, logoViewBox } from "../src/print/logo.generated";
 import { buildScreenDocument } from "../src/print/screen";
 import { blockingLayoutIssues } from "../src/print/layoutChecks";
 import { preflight } from "../src/print/preflight";
@@ -134,6 +136,20 @@ describe("print documents from the layout module", () => {
     expect(docs.cover.html).toMatch(/class="box cover-byline" data-fit/);
     const textBoxes = docs.interior.html.split('class="text"').length - 1;
     expect(docs.interior.html.split('class="text" data-fit').length - 1).toBe(textBoxes);
+  });
+
+  it("draws our logo once, on the copyright page only, from the app's own drawing (SS-223)", () => {
+    const svg = readFileSync(new URL("../../../apps/web/public/brand/logo.svg", import.meta.url), "utf8");
+    expect(svg).toContain(`viewBox="${logoViewBox}"`);
+    expect(svg).toContain(logoDrawing);
+    const docs = buildPrintDocuments(input());
+    for (const html of [docs.interior.html, buildScreenDocument(input()).html]) {
+      const withLogo = html.split("<section").filter((s) => s.includes("data-logo"));
+      expect(withLogo).toHaveLength(1);
+      expect(withLogo[0]).toContain("Made with Storybook Studio.");
+    }
+    // The cover is the family's own.
+    expect(docs.cover.html).not.toContain("data-logo");
   });
 
   it("is self-contained: no scripts and nothing fetched from anywhere", () => {

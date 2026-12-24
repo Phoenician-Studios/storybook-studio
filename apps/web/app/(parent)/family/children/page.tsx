@@ -12,6 +12,7 @@ import { createChildProfileAction, setChildAiLevelAction } from "@/lib/children/
 import { ageBandLabels, aiLevelLabels } from "@/lib/children/labels";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { CollapsibleCard } from "@/components/ui/CollapsibleCard";
 import { Notice } from "@/components/ui/Notice";
 import { BackLink } from "@/components/ui/BackLink";
 import { TextLink } from "@/components/ui/TextLink";
@@ -66,7 +67,7 @@ const segment =
 export default async function ChildrenPage({
   searchParams,
 }: {
-  readonly searchParams: Promise<{ added?: string; error?: string; aiSaved?: string; aiError?: string; pinError?: string }>;
+  readonly searchParams: Promise<{ open?: string; added?: string; error?: string; aiSaved?: string; aiError?: string; pinError?: string }>;
 }) {
   const parent = await currentParent();
   if (!parent) redirect("/sign-in");
@@ -77,9 +78,14 @@ export default async function ChildrenPage({
     listChildProfiles(ctx, parent.familyId),
     getGrownUpPinStatus(ctx, parent.familyId),
   ]);
-  const { added, error, aiSaved, aiError, pinError } = await searchParams;
+  const { open, added, error, aiSaved, aiError, pinError } = await searchParams;
   const aiMessage = aiError ? (aiErrors[aiError] ?? aiErrors.failed) : null;
   const message = error ? (errors[error] ?? errors.failed) : null;
+
+  // Both sections start closed so the page stays calm (SS-225). One opens when the parent was sent to it: from the
+  // bookshelf or the PIN gate (`open`), or with a message to read. With no children yet, adding one is all there is to do.
+  const aiOpen = open === "ai" || Boolean(aiSaved) || aiMessage !== null;
+  const addOpen = open === "add" || message !== null || children.length === 0;
 
   // The level is one switch and the family's AI helpers consent is the other: without it no helper runs.
   const aiConsentNotice = status.granted.includes("ai_features") ? null : (
@@ -136,11 +142,8 @@ export default async function ChildrenPage({
       </Card>
 
       {children.length > 0 ? (
-        <Card id="ai" aria-labelledby="ai-h" gap={4}>
+        <CollapsibleCard id="ai" title="AI help for each child" summary="See what each level includes, and pick one for each child." open={aiOpen}>
           <div className="flex flex-col gap-1.5">
-            <h2 id="ai-h" className="text-[22px] font-semibold">
-              AI help for each child
-            </h2>
             <p className="leading-relaxed text-ink-muted">
               Some children want to do every bit themselves. Others love a nudge when the page stays blank. Pick what suits
               each child. AI only ever works from their own drawings and words, it never writes a story for them, and every AI
@@ -215,7 +218,7 @@ export default async function ChildrenPage({
             ))}
           </ul>
           {pin.unlocked ? null : (
-            <GrownUpPinGate id="ai-pin" status={pin} next="/family/children" purpose="change AI levels" error={pinError} />
+            <GrownUpPinGate id="ai-pin" status={pin} next="/family/children?open=ai" purpose="change AI levels" error={open === "ai" ? pinError : undefined} />
           )}
           {pin.unlocked ? null : (
             <div className="flex flex-col gap-3">
@@ -235,20 +238,22 @@ export default async function ChildrenPage({
           <TextLink href="/settings/privacy" className="self-start">
             See each child’s AI help log
           </TextLink>
-        </Card>
+        </CollapsibleCard>
       ) : null}
 
       {status.vpc ? (
-        <Card id="add" aria-labelledby="add-h" gap={4}>
-          <div className="flex flex-col gap-1.5">
-            <h2 id="add-h" className="text-[22px] font-semibold">
-              Add a child
-            </h2>
-            <p className="leading-relaxed text-ink-muted">
-              A new author joins the family! Tell us what to call them and let them help pick an animal. We only keep a first name or nickname, an age group, an avatar and a PIN. No email, password, birthday,
-              surname, school, photo or location.
-            </p>
-          </div>
+        // The key closes it again once a child is added, even if the parent had opened it by hand.
+        <CollapsibleCard
+          key={children.length}
+          id="add"
+          title="Add a child"
+          summary="Make a place for a new author. It takes about a minute."
+          open={addOpen}
+        >
+          <p className="leading-relaxed text-ink-muted">
+            A new author joins the family! Tell us what to call them and let them help pick an animal. We only keep a first name or nickname, an age group, an avatar and a PIN. No email, password, birthday,
+            surname, school, photo or location.
+          </p>
           <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
             {message ?? ""}
           </p>
@@ -374,9 +379,9 @@ export default async function ChildrenPage({
             </Button>
           </form>
           ) : (
-            <GrownUpPinGate id="add-pin" status={pin} next="/family/children" purpose="add a child" error={pinError} />
+            <GrownUpPinGate id="add-pin" status={pin} next="/family/children?open=add" purpose="add a child" error={open === "add" ? pinError : undefined} />
           )}
-        </Card>
+        </CollapsibleCard>
       ) : (
         <Card aria-labelledby="consent-h" gap={2} padding="md">
           <h2 id="consent-h" className="text-lg font-semibold">

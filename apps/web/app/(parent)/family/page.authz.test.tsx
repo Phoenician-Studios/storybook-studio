@@ -172,15 +172,15 @@ describe("/family", () => {
     currentParent.mockResolvedValue(parentA);
     getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "n", recordedAt: new Date(0) }, granted: ["vpc"] });
     const empty = renderToStaticMarkup(await Page(params()));
-    expect(empty).toContain('href="/family/children#add"');
+    expect(empty).toContain('href="/family/children?open=add#add"');
     expect(empty).not.toContain("Waiting on you");
     listChildProfiles.mockResolvedValue([{ id: "child-a", familyId: "fam-a", nickname: "Kid Aye", ageBand: "5-8", avatar: "avatar-fox", aiLevel: "off" }]);
     const html = renderToStaticMarkup(await Page(params()));
     expect(html).toContain("Kid Aye");
-    expect(html).toContain('href="/family/children#add"');
+    expect(html).toContain('href="/family/children?open=add#add"');
     getConsentStatus.mockResolvedValue({ vpc: null, granted: [] });
     const before = renderToStaticMarkup(await Page(params()));
-    expect(before).not.toContain('href="/family/children#add"');
+    expect(before).not.toContain('href="/family/children?open=add#add"');
     expect(before).not.toContain("Write a book for your child");
   });
 
