@@ -20,8 +20,8 @@ export function PlanHero({ plan }: { plan: AnyBoardPlan }) {
           </h1>
           <p className="text-[18px] leading-snug text-pretty lg:text-[20px]">
             {parent
-              ? "Plan it here, in any order. Fill in as much or as little as you like, and your words colour the pictures in."
-              : "Start anywhere you like. Your words colour the pictures in!"}
+              ? "Plan it here, in any order. Fill in as much or as little as you like, and your words color the pictures in."
+              : "Start anywhere you like. Your words color the pictures in!"}
           </p>
         </div>
         <LittleBook plan={plan} />
