@@ -8,6 +8,7 @@ import { HowItWorks } from "@/components/parent/HowItWorks";
 import { PageHero } from "@/components/parent/PageHero";
 import { StorySparks } from "@/components/parent/StorySparks";
 import { WaitingOnYou } from "@/components/parent/WaitingOnYou";
+import { bookName } from "@/lib/books/name";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { ageBandLabels, aiLevelLabels } from "@/lib/children/labels";
@@ -70,6 +71,7 @@ export default async function FamilyPage({
     listChildProfiles(ctx, parent.familyId),
     shareLinksOpenFor(parent.familyId),
   ]);
+  const bookOf = new Map(books.map((b) => [b.id, b]));
   const turnOf = new Map(turns.map((t) => [t.bookId, t]));
   const { consent, locked, draft } = await searchParams;
   const dateLabel = (at: Date) => at.toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
@@ -135,7 +137,7 @@ export default async function FamilyPage({
             {notices.map((n) => (
               <li key={n.bookId} className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
                 <span>
-                  <span className="font-strong">{n.title.trim() || "Untitled draft"}</span>
+                  <span className="font-strong">{bookName(bookOf.get(n.bookId) ?? n, "Untitled draft")}</span>
                   <span className="text-ink-muted"> · deleted on or after {dateLabel(n.deletesAfter)}</span>
                 </span>
                 <form action={keepDraftAction}>

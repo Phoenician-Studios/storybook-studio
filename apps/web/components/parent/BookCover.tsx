@@ -18,7 +18,7 @@ export function coverClassFor(bookId: string): (typeof covers)[number] {
 
 export function BookCover({ bookId, title }: { readonly bookId: string; readonly title: string }) {
   return (
-    <div className={`relative aspect-square overflow-hidden rounded-l-sm rounded-r-card shadow-md transition-[translate,box-shadow] duration-200 group-hover:-translate-y-1 group-hover:shadow-xl motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 ${coverClassFor(bookId)}`}>
+    <div className={`relative aspect-square w-full overflow-hidden rounded-l-sm rounded-r-card shadow-md transition-[translate,box-shadow] duration-200 group-hover:-translate-y-1 group-hover:shadow-xl motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 ${coverClassFor(bookId)}`}>
       <svg viewBox="0 0 160 160" aria-hidden="true" className="absolute inset-0 h-full w-full" fill="currentColor">
         <circle cx="122" cy="74" r="15" opacity=".3" />
         <path d="M0 126c36-26 70-14 98-6s42 2 62-10v50H0z" opacity=".16" />

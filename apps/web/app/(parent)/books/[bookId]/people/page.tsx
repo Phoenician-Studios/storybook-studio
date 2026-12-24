@@ -3,6 +3,7 @@ import {
   getBook,
   listBookContributors,
   listChildProfiles,
+  listFamilyBooks,
   listPageCredits,
   type BookContributorView,
   type PageCreditsView,
@@ -11,6 +12,7 @@ import type { PersonRef } from "@storybook-studio/policy";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { reassignPageCreditAction, setBookModeAction, setContributorRolesAction } from "@/lib/books/contributorActions";
+import { bookName } from "@/lib/books/name";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { Button } from "@/components/ui/Button";
@@ -61,7 +63,8 @@ export default async function BookPeoplePage({
     if (error instanceof AccessDeniedError) notFound();
     throw error;
   }
-  const children = await listChildProfiles(ctx, parent.familyId);
+  const [children, shelf] = await Promise.all([listChildProfiles(ctx, parent.familyId), listFamilyBooks(ctx, parent.familyId)]);
+  const name = bookName(shelf.find((b) => b.id === bookId) ?? book);
 
   const rolesFor = (kind: "parent" | "child", id: string) =>
     people.find((p) => (p.person.kind === "parent" ? kind === "parent" && p.person.parentUserId === id : kind === "child" && p.person.childProfileId === id))?.roles ?? [];
@@ -85,7 +88,7 @@ export default async function BookPeoplePage({
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-8 text-ink sm:px-8">
       <BackLink href="/family">Back to your bookshelf</BackLink>
-      <PageHero scene="together" title={`Who’s making “${book.title || "Untitled story"}”`}>
+      <PageHero scene="together" title={`Who’s making “${name}”`}>
         <p>
           The best books are often made together. One of you writes while the other draws, or you swap halfway. Choose who does what,
           and every page gives credit to the person who really made it.

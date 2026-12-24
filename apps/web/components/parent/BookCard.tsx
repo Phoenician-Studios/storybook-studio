@@ -1,12 +1,20 @@
-import type { BookView, ChildProfileView, listFamilyTurns } from "@storybook-studio/db/access";
+import type { BookView, ChildProfileView, FamilyBook, listFamilyTurns } from "@storybook-studio/db/access";
+import Link from "next/link";
 import { turnSentence } from "@/components/editor/TurnPanel";
 import { LocalTime } from "@/components/ui/LocalTime";
 import { TextLink } from "@/components/ui/TextLink";
+import { bookName } from "@/lib/books/name";
 import { BookCover } from "./BookCover";
 
 export type FamilyTurn = Awaited<ReturnType<typeof listFamilyTurns>>[number];
 
-export const bookTitle = (title: string) => title.trim() || "Untitled story";
+/** Where the bookshelf opens a book (SS-229): finished ones to read, one to approve at its checks, the rest where the work is. */
+export function parentBookHref({ id, status, hasPages }: Pick<FamilyBook, "id" | "status" | "hasPages">): string {
+  const base = `/books/${encodeURIComponent(id)}`;
+  if (status === "approved" || status === "printed") return `${base}/read`;
+  if (status === "review") return `${base}/preview`;
+  return hasPages ? `${base}/pages/1` : `${base}/plan`;
+}
 
 /** "Your turn", "Pip’s turn" or "Another grown-up’s turn" (SS-89). */
 export function turnOwner(turn: FamilyTurn, children: readonly ChildProfileView[]): string {
@@ -24,7 +32,7 @@ const statuses: Readonly<Record<BookView["status"], { readonly label: string; re
 };
 
 interface Props {
-  readonly book: BookView;
+  readonly book: FamilyBook;
   readonly turn?: FamilyTurn;
   /** Whose turn it is, from `turnOwner`. */
   readonly owner: string | null;
@@ -39,7 +47,12 @@ export function BookCard({ book, turn, owner, canShare }: Props) {
   const finished = book.status === "approved" || book.status === "printed";
   return (
     <li className="group flex min-w-0 flex-col gap-2.5">
-      <BookCover bookId={book.id} title={bookTitle(book.title)} />
+      <Link
+        href={parentBookHref(book)}
+        className="block cursor-pointer rounded-l-sm rounded-r-card focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-focus"
+      >
+        <BookCover bookId={book.id} title={bookName(book)} />
+      </Link>
       <span className={`self-start rounded-full px-2.5 py-0.5 text-sm font-strong ${status.className}`}>{status.label}</span>
       {turn && owner ? (
         <p data-testid="book-turn" className="text-sm">

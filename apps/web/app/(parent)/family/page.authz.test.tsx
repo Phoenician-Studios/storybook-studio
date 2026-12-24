@@ -88,7 +88,40 @@ describe("/family", () => {
     const html = renderToStaticMarkup(await Page(params()));
     expect(html).toContain("Write a book for your child");
     expect(html).toContain('href="/books/book-p/plan"');
-    expect(html).not.toContain('href="/books/book-k/plan"');
+    expect(html.match(/>Plan it</g)).toHaveLength(1);
+  });
+
+  it("names an untitled book by its hero, everywhere on the page (SS-229)", async () => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "n", recordedAt: new Date(0) }, granted: ["vpc"] });
+    const book = { familyId: "fam-a", title: "", mode: "parent", status: "draft", lastEditedAt: new Date(0), hasPages: false };
+    listFamilyBooks.mockResolvedValue([
+      { ...book, id: "book-a", hero: { kind: "typed", text: "Synthetic Hero" } },
+      { ...book, id: "book-b", title: "Synthetic Title", hero: { kind: "typed", text: "Other Hero" } },
+    ]);
+    listFamilyTurns.mockResolvedValue([
+      { bookId: "book-a", title: "", passedAt: new Date(0), pageNumber: 1, task: "write", next: { kind: "parent", parentUserId: "parent-a" }, isMine: true },
+    ]);
+    listRetentionNotices.mockResolvedValue([{ bookId: "book-a", title: "", deletesAfter: new Date("2031-01-01T00:00:00Z") }]);
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(html.match(/Synthetic Hero/g)).toHaveLength(3);
+    expect(html).toContain("Synthetic Title");
+    expect(html).not.toContain("Other Hero");
+    expect(html).not.toContain("Untitled");
+  });
+
+  it.each([
+    ["draft", false, "/books/book-a/plan"],
+    ["draft", true, "/books/book-a/pages/1"],
+    ["review", true, "/books/book-a/preview"],
+    ["approved", true, "/books/book-a/read"],
+    ["printed", true, "/books/book-a/read"],
+  ])("the cover of a %s book (pages made: %s) opens %s (SS-229)", async (status, hasPages, href) => {
+    currentParent.mockResolvedValue(parentA);
+    getConsentStatus.mockResolvedValue({ vpc: { method: "local_test", noticeVersion: "n", recordedAt: new Date(0) }, granted: ["vpc"] });
+    listFamilyBooks.mockResolvedValue([{ id: "book-a", familyId: "fam-a", title: "Synthetic", mode: "kid", status, lastEditedAt: new Date(0), hero: null, hasPages }]);
+    const html = renderToStaticMarkup(await Page(params()));
+    expect(/<a [^>]*href="([^"]+)"[^>]*><div class="relative aspect-square/.exec(html)?.[1]).toBe(href);
   });
 
   it("links an approved or printed book to the web flipbook viewer, and no other book (SS-102)", async () => {

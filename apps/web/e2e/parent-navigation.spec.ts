@@ -34,6 +34,12 @@ test("a parent can reach every section, add a child and get back from the planne
   await page.waitForURL("**/family");
   await expect(page.getByRole("link", { name: "Plan it" })).toBeVisible();
 
+  // The cover opens the book: its plan, until it has pages (SS-229).
+  const cover = page.getByRole("link", { name: "Untitled story" });
+  expect(await cover.evaluate((el) => getComputedStyle(el).cursor)).toBe("pointer");
+  await cover.click();
+  await page.waitForURL(`**/books/${bookId}/plan`);
+
   // A title typed on the cover names the book on the bookshelf (SS-219).
   await page.goto(`/books/${bookId}/cover`);
   await page.getByLabel("Title", { exact: true }).fill("Synthetic Cave Story");
