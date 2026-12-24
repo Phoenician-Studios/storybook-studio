@@ -170,7 +170,7 @@ describe("setChildAiLevelAction (SS-65)", () => {
     currentParent.mockResolvedValue(withPin);
     setChildAiLevel.mockResolvedValue({ id: "child-a", aiLevel: "light" });
     await expect(setChildAiLevelAction(form({ childProfileId: "child-a", aiLevel: "light" }))).rejects.toEqual(
-      new Redirected("/family/children?aiSaved=1#ai"),
+      new Redirected("/family/children/child-a?aiSaved=1#ai"),
     );
     expect(setChildAiLevel).toHaveBeenCalledWith({ db, actor: withPin }, "child-a", "light");
   });
@@ -179,12 +179,13 @@ describe("setChildAiLevelAction (SS-65)", () => {
     currentParent.mockResolvedValue(parentA);
     setChildAiLevel.mockRejectedValue(new AccessDeniedError("grown_up_pin_required"));
     await expect(setChildAiLevelAction(form({ childProfileId: "child-a", aiLevel: "full" }))).rejects.toEqual(
-      new Redirected("/family/children?aiError=pin#ai"),
+      new Redirected("/family/children/child-a?aiError=pin#ai"),
     );
     setChildAiLevel.mockClear();
     await expect(setChildAiLevelAction(form({ childProfileId: "child-a", aiLevel: "max" }))).rejects.toEqual(
-      new Redirected("/family/children?aiError=invalid#ai"),
+      new Redirected("/family/children/child-a?aiError=invalid#ai"),
     );
+    await expect(setChildAiLevelAction(form({ childProfileId: "../../x", aiLevel: "max" }))).rejects.toEqual(new Redirected("/family/children"));
     expect(setChildAiLevel).not.toHaveBeenCalled();
     currentParent.mockResolvedValue(null);
     await expect(setChildAiLevelAction(form({ childProfileId: "child-a", aiLevel: "full" }))).rejects.toEqual(new Redirected("/sign-in"));
@@ -194,7 +195,7 @@ describe("setChildAiLevelAction (SS-65)", () => {
     currentParent.mockResolvedValue({ ...parentA, parentUserId: "parent-c", familyId: "fam-c", grownUpPinVerified: true });
     setChildAiLevel.mockRejectedValue(new AccessDeniedError("outside_family"));
     await expect(setChildAiLevelAction(form({ childProfileId: "child-a", aiLevel: "full", familyId: "fam-a" }))).rejects.toEqual(
-      new Redirected("/family/children?aiError=failed#ai"),
+      new Redirected("/family/children/child-a?aiError=failed#ai"),
     );
     expect(setChildAiLevel).toHaveBeenCalledWith({ db, actor: expect.objectContaining({ familyId: "fam-c" }) }, "child-a", "full");
   });

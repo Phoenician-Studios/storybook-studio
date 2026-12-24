@@ -54,9 +54,8 @@ test("a parent adds a child profile only after giving consent", async ({ page })
   const list = page.getByRole("region", { name: "Meet your storytellers" });
   await expect(list.getByText("Pip")).toBeVisible();
   await expect(list.getByText(/Explorer · ages 9–12 · AI help: Light/)).toBeVisible();
-  // Both sections are closed now; the heading opens the form again (SS-225).
+  // The form is closed now; the heading opens the form again (SS-225).
   await expect(form.getByLabel("First name or nickname")).toBeHidden();
-  await expect(page.getByRole("button", { name: "Save AI level for Pip" })).toBeHidden();
   await form.getByText("Add a child", { exact: true }).click();
   await expect(form.getByLabel("First name or nickname")).toBeVisible();
   // The PIN is never shown back.

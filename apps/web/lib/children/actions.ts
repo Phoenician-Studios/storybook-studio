@@ -14,6 +14,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
+import { childDetailsPathFor } from "@/lib/grownUp/paths";
 import { errorName, serverLog } from "@/lib/log";
 
 // Server action for adding a child profile (SS-63). The actor and the family
@@ -112,6 +113,8 @@ async function changeAiLevel(formData: FormData): Promise<AiLevelOutcome> {
 export async function setChildAiLevelAction(formData: FormData): Promise<void> {
   const outcome = await changeAiLevel(formData);
   if (outcome === "signed_out") redirect("/sign-in");
-  if (outcome === "saved") redirect("/family/children?aiSaved=1#ai");
-  redirect(`/family/children?aiError=${outcome}#ai`);
+  // Back to the child's page (SS-232), or the list for an ID that can't be one.
+  const page = childDetailsPathFor(String(formData.get("childProfileId")));
+  if (page === null) redirect("/family/children");
+  redirect(outcome === "saved" ? `${page}?aiSaved=1#ai` : `${page}?aiError=${outcome}#ai`);
 }
