@@ -1,4 +1,4 @@
-import type { LayoutId } from "@storybook-studio/book-layout";
+import { layoutHasPicture, layoutIds, type LayoutId } from "@storybook-studio/book-layout";
 import { and, asc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { aiVersion, asset, page, storyPlan } from "../schema";
 import type { AccessContext } from "./context";
@@ -36,6 +36,8 @@ export async function loadPagePictureInputs(ctx: AccessContext, bucket: MediaBuc
         and(
           eq(page.bookId, at.bookId),
           ne(page.id, at.pageId),
+          // A words-only page keeps its picture but shows none.
+          inArray(page.layout, layoutIds.filter((l) => layoutHasPicture(l))),
           eq(aiVersion.familyId, at.familyId),
           eq(aiVersion.feature, "page_picture"),
           isNotNull(aiVersion.chosenAt),

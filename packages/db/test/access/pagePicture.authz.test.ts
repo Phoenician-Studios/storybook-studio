@@ -213,6 +213,12 @@ describe("the AI job's run", () => {
     const found = await reference();
     expect(found?.contentType).toBe("image/jpeg");
     expect([...(found?.bytes ?? [])]).toEqual([...jpeg()]);
+    // A words-only page keeps its picture but shows none.
+    const [before] = await db.select({ layout: page.layout }).from(page).where(eq(page.id, otherPage));
+    await db.update(page).set({ layout: "text_only" }).where(eq(page.id, otherPage));
+    expect(await reference()).toBeNull();
+    await db.update(page).set({ layout: before!.layout }).where(eq(page.id, otherPage));
+    expect(await reference()).not.toBeNull();
     await db.update(asset).set({ moderationStatus: "blocked" }).where(eq(asset.id, made.assetId));
     expect(await reference()).toBeNull();
   });
