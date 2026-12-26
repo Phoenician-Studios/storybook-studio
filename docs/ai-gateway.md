@@ -359,16 +359,20 @@ Adding a draft logs `draft_kept` on the page, before the words go on it: `keepPa
 
 Owner direction, 2026-12-26: a user can write the story from scratch or work with AI, and can change every page the AI writes. Once a book has its pages, the planner offers its author two equal choices: "Write it myself" and "Draft it with AI". The draft gives first words to every **empty** page, from the author's own story plan. Children's and family books get it too, at AI level Full (owner decision, 2026-12-26, SS-240).
 
+Owner direction, 2026-12-26 (SS-247): the pages should already hold those words when the author opens them. So one tap writes them straight onto the empty pages, and the author reads and changes them there. This replaces the screen where they ticked pages and added them. It holds for every kind of book.
+
 | Piece | Where | What it guarantees |
 |---|---|---|
 | Who may ask | `packages/db/src/access/storyDraft.ts` (`getStoryDraftSource`) | The same as page drafts |
 | When it shows | `apps/web/lib/storyDraft/view.ts` (`loadStoryDraftView`) | To whoever may ask, when the helper is switched on, the AI level is Full and a page is still empty. Display only |
-| Ask | `askStoryDraftAction` | Takes the book ID only: no prompt, no words and no level from the browser |
+| Ask | `writeStoryDraftAction` | One call that drafts and saves, so the pages fill even if the author moves on. Takes the book ID only: no prompt, no words and no level from the browser |
 | Draft | `packages/ai/src/storyDraft/` (`askStoryDraft`) | At least three cards in the plan (the author's own, or from a storyline they picked), or page ideas they chose to use (`hasDraftStart`, SS-244); otherwise no call (never a book from a prompt). Everything it would send is checked locally first. Up to 2 calls through the one client (the second also when moderation stops the first: one page is enough to lose a whole book, and the second is moderated too): level, flags (`ai-helpers`, `ai-page-draft`), quota (5 units), moderation, AI-use log (feature `story_draft`) |
 | Check | `checkStoryDraft` | One labelled line ("P8: ...") for each page asked for, each held to the page draft check. A bad page is left out and named on the screen; under three quarters of the pages, the whole answer is thrown away |
-| Choice | `apps/web/components/planner/StoryDraft.tsx` | Two cards that say what each way does; neither is picked for the author, and the picked one stays marked (SS-244). Nothing starts until "Write my draft". Without enough story for a draft it says so and links to the storylines or the plot board |
-| Review | `apps/web/components/planner/StoryDraft.tsx` | Labelled "AI helper". The author can change every page, untick any, or drop the draft. Nothing reaches the book, or is stored, before "Add to my book" |
-| Add | `addStoryDraftPageAction`, `addStoryDraftPage` | One call per page, as the author left it. It never writes over words already on a page, needs a story draft of this book from the last 24 hours, and logs `draft_kept` on each page that keeps a draft |
+| Choice | `apps/web/components/planner/StoryDraft.tsx` | Two cards that say what each way does; neither is picked for the author, and the picked one stays marked (SS-244). Nothing starts until "Write my pages". Without enough story for a draft it says so and links to the storylines or the plot board |
+| From the page ideas | `apps/web/components/planner/PageIdeas.tsx` | Ideas on offer can be used and written from in the same tap ("Use these ideas and write my pages"), or used as notes only. Both are the author's choice (SS-247) |
+| From a page | `apps/web/components/editor/WriteEmptyPages.tsx` | A page with no words offers "Write my empty pages" to whoever may have it drafted, when the plan has enough story. The open page is locked while it runs, so nothing typed is replaced |
+| Save | `addStoryDraftPage` | One save per page. It never writes over words already on a page, needs a story draft of this book from the last 24 hours, and logs `draft_kept` on each page that gets words. A page that can't be saved stays empty and is named on the screen |
+| Label | `pageWordsDraftedByAi` | A page that got drafted words says so above the editor, with the "AI helper" label, also after the author changes them |
 
 **Live test.** `packages/ai/eval/storyDraft/live.ts`, run as for page drafts. Results: [`summary.json`](../packages/ai/eval/storyDraft/results/summary.json).
 

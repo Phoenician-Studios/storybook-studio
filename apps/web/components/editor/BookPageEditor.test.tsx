@@ -20,6 +20,8 @@ vi.mock("@/lib/editor/pageActions", () => ({
   savePageTextAction: (input: unknown) => savePageTextAction(input),
   savePageLayoutAction: (input: unknown) => savePageLayoutAction(input),
 }));
+const writeStoryDraftAction = vi.fn();
+vi.mock("@/lib/storyDraft/actions", () => ({ writeStoryDraftAction: (input: unknown) => writeStoryDraftAction(input) }));
 vi.mock("@/lib/storyCoach/actions", () => ({ askStoryCoachAction: vi.fn() }));
 vi.mock("@/lib/editor/drawingActions", () => ({ startDrawingUploadAction: vi.fn(), setPageDrawingAction: vi.fn() }));
 
@@ -213,5 +215,25 @@ describe("BookPageEditor", () => {
     });
     expect(savePageTextAction).toHaveBeenLastCalledWith({ pageId: "page-1", text: "Synthetic words" });
     expect(saved).toBe(true);
+  });
+
+  it("an empty page offers to write the empty pages, and shows this page's new words, labelled and not sent back (SS-247)", async () => {
+    const label = { text: "AI helper", kidText: "A computer helped with this." };
+    savePageTextAction.mockClear();
+    const { rerender } = render(<BookPageEditor trim="hardcover_8_5x8_5" mode="junior" page={{ ...page, aiPicture: undefined }} />);
+    expect(screen.queryByRole("button", { name: "Write my empty pages" })).toBeNull();
+    rerender(<BookPageEditor trim="hardcover_8_5x8_5" mode="junior" page={{ ...page, aiPicture: undefined, emptyPages: { label } }} />);
+    expect(screen.queryByTestId("drafted-words")).toBeNull();
+    writeStoryDraftAction.mockResolvedValue({ ok: false, reason: "no_draft" });
+    fireEvent.click(screen.getByRole("button", { name: "Write my empty pages" }));
+    await screen.findByText(/No draft came back/);
+    writeStoryDraftAction.mockResolvedValue({ ok: true, filled: [{ pageId: "page-1", number: 2, words: "Olo flew home." }, { pageId: "page-2", number: 3, words: "Olo slept." }], missing: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Write my empty pages" }));
+    await screen.findByText(/2 pages have their first words/);
+    expect(writeStoryDraftAction).toHaveBeenLastCalledWith({ bookId: "book-a" });
+    expect((await screen.findByRole("textbox", { name: "Words for this page" })).textContent).toContain("Olo flew home.");
+    expect(screen.getByTestId("drafted-words").textContent).toContain("AI helper");
+    await act(async () => void (await flushPendingSaves()));
+    expect(savePageTextAction).not.toHaveBeenCalled();
   });
 });

@@ -10,8 +10,8 @@ export interface StoryDraftView {
   readonly demo: boolean;
 }
 
-/** One page's drafted words. */
-export interface DraftedPageView {
+/** One page the helper wrote first words onto. */
+export interface FilledPageView {
   readonly pageId: string;
   /** 1-based, as the author sees it. */
   readonly number: number;
@@ -20,15 +20,12 @@ export interface DraftedPageView {
 
 export type StoryDraftFailure = "signed_out" | "all_written" | "needs_plan" | "too_long" | "personal_details" | "safety_wording" | "check_words" | "no_draft" | "unavailable";
 
-export type StoryDraftAskResult =
+export type StoryDraftWriteResult =
   | {
       readonly ok: true;
-      readonly pages: readonly DraftedPageView[];
-      /** Empty pages the helper gave no usable words for (1-based). */
+      /** The pages that have their first words now. */
+      readonly filled: readonly FilledPageView[];
+      /** Pages that are still empty (1-based): no usable words came back, or they couldn't be saved. */
       readonly missing: readonly number[];
-      readonly label: AiLabelView;
     }
   | { readonly ok: false; readonly reason: StoryDraftFailure };
-
-/** `added` is false when the page already had words, which stay. */
-export type StoryDraftAddResult = { readonly ok: true; readonly added: boolean } | { readonly ok: false; readonly reason: "signed_out" | "failed" };

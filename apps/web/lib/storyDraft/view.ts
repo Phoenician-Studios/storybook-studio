@@ -1,7 +1,14 @@
 import { aiLevelAllows, aiOutputLabel, storyDraftProvider } from "@storybook-studio/ai";
 import { AccessDeniedError, InvalidInputError, getAiLevelForPage, getStoryDraftSource, type AccessContext } from "@storybook-studio/db/access";
+import type { AiLabelView } from "@/components/ai/types";
 import { aiDemoModeOn, aiHelperOpenFor } from "@/lib/ai/server";
 import type { StoryDraftView } from "./types";
+
+/** The label on words AI drafted (packages/ai). */
+export function storyDraftLabel(): AiLabelView {
+  const label = aiOutputLabel("story_draft");
+  return { text: label.text, kidText: label.kidText };
+}
 
 /**
  * Whether the planner offers an AI draft of the book's empty pages (SS-238).
@@ -24,6 +31,5 @@ export async function loadStoryDraftView(ctx: AccessContext, familyId: string, b
     if (error instanceof AccessDeniedError || error instanceof InvalidInputError) return undefined;
     throw error;
   }
-  const label = aiOutputLabel("story_draft");
-  return { label: { text: label.text, kidText: label.kidText }, demo: await aiDemoModeOn() };
+  return { label: storyDraftLabel(), demo: await aiDemoModeOn() };
 }

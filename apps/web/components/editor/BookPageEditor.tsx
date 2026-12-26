@@ -16,6 +16,7 @@ import { savePageLayoutAction, savePageTextAction } from "@/lib/editor/pageActio
 import { askParentWritingHelpAction } from "@/lib/parentWritingHelp/actions";
 import { askPageDraftAction, keepPageDraftAction } from "@/lib/pageDraft/actions";
 import { askStoryCoachAction } from "@/lib/storyCoach/actions";
+import { writeStoryDraftAction } from "@/lib/storyDraft/actions";
 import { magicPolishStatusAction, requestMagicPolishAction, type MagicPolishStatus } from "@/lib/magicPolish/actions";
 import { pagePictureStatusAction, requestPagePictureAction } from "@/lib/pagePicture/actions";
 import { useSaveReporter, useSaveState } from "@/lib/editor/saveState";
@@ -33,6 +34,7 @@ import { WordHelperPanel } from "./WordHelperPanel";
 import { creditAfterSave, scribeChoices, type ScribeCredit } from "@/lib/voice/scribe";
 import { ScribePanel, type ScribeChoice } from "./ScribePanel";
 import { StoryCoachPanel } from "./StoryCoachPanel";
+import { WriteEmptyPages } from "./WriteEmptyPages";
 import { postVoiceClip, VoiceTypingPanel } from "./VoiceTypingPanel";
 import { loadAsObjectUrl, useCharacterLibrary, type LibraryActions } from "./useCharacterLibrary";
 import { putPhoto, usePaperDrawings, type PaperActions } from "./usePaperDrawings";
@@ -56,6 +58,14 @@ export interface BookPageView {
   readonly noteLabel?: AiLabelView;
   /** An AI idea for this page the author chose to use (SS-234), always with its label. */
   readonly idea?: { readonly text: string; readonly label: AiLabelView };
+  /**
+   * AI can write the book's empty pages (SS-247): this page has no words, this
+   * person writes here, and the plan has enough story. Display only: the
+   * server action checks again.
+   */
+  readonly emptyPages?: { readonly label: AiLabelView };
+  /** The AI helper label, when AI drafted words that went onto this page (SS-247). */
+  readonly draftedLabel?: AiLabelView;
   /** What this person may change here (SS-87); both when not given. */
   readonly canWrite?: boolean;
   readonly canDraw?: boolean;
@@ -212,6 +222,8 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
     creditedChild: page.scribe?.creditedChild ?? null,
     lockedToOther: page.scribe?.lockedToOther ?? false,
   }));
+  // Whether to say that AI drafted words on this page (SS-247).
+  const [draftedLabel, setDraftedLabel] = useState(page.draftedLabel);
   const choices = page.scribe ? scribeChoices(page.scribe.children, credit) : [];
   // A child the page can no longer be written for is no longer chosen.
   const scribing = choices.some((c) => c.childProfileId === scribeFor) ? scribeFor : null;
@@ -337,6 +349,26 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
         <div className="flex flex-col items-start gap-1 rounded-[18px] bg-ai-soft p-4" data-testid="page-idea">
           <AiHelperLabel label={page.idea.label} kid />
           <p className="font-story text-[20px]">{page.idea.text}</p>
+        </div>
+      ) : null}
+      {page.emptyPages ? (
+        <WriteEmptyPages
+          key={`write-empty-${page.pageId}`}
+          bookId={page.bookId}
+          pageId={page.pageId}
+          label={page.emptyPages.label}
+          empty={!credit.hasWords}
+          write={writeStoryDraftAction}
+          onWritten={(words) => {
+            setCredit((was) => creditAfterSave(was, words, null));
+            setDraftedLabel(page.emptyPages?.label);
+          }}
+        />
+      ) : null}
+      {draftedLabel && credit.hasWords ? (
+        <div className="flex flex-wrap items-center gap-2 text-[16px]" data-testid="drafted-words">
+          <AiHelperLabel label={draftedLabel} />
+          <p>First words on this page were drafted by AI. Change anything you like.</p>
         </div>
       ) : null}
       <PageEditor
