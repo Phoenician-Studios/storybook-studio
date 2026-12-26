@@ -310,9 +310,6 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
   return (
     <div className="flex flex-col gap-4">
       <nav aria-label="Pages" className="flex flex-wrap items-center gap-3">
-        <Link href={`${base}/plan`} className={link}>
-          My plan
-        </Link>
         {page.number > 1 ? (
           <Link href={`${base}/pages/${page.number - 1}`} className={link}>
             Back a page

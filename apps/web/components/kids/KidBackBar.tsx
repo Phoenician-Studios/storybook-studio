@@ -1,43 +1,23 @@
-"use client";
+import { BookNav } from "@/components/navigation/BookNav";
+import { NavIcon } from "@/components/navigation/icons";
+import { SaveFirstLink } from "@/components/navigation/SaveFirstLink";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useRef, type MouseEvent } from "react";
-import { saveBeforeLeaving } from "@/lib/editor/saveBeforeLeaving";
-
-// The child's way home from a book (SS-217): a slim bar above the planner,
-// editor, cover, flipbook and reader. It leads to the kid home only, never to
-// the parent area. A tap first lets
-// the last save land, so the home shows the newest hero or title (SS-218); a
-// slow or failed save never holds the child here, and the screen sends its
-// unsaved work again as it closes.
+// The child's bar above every book screen (SS-217, SS-243): the way home, and
+// the parts of the book they are in. It leads to the kid home and the book
+// only, never to the parent area. On a phone the icon sits over the word.
 export function KidBackBar() {
-  const router = useRouter();
-  const leaving = useRef(false);
-
-  async function goHome(event: MouseEvent<HTMLAnchorElement>) {
-    // Opening it in a new tab leaves this page, and its autosave, as they are.
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    if (leaving.current) return;
-    leaving.current = true;
-    await saveBeforeLeaving();
-    leaving.current = false;
-    router.push("/kids/home");
-  }
-
   return (
-    <nav aria-label="My books" className="bg-paper-kid px-3 pt-3 font-body text-ink sm:px-6">
-      <Link
-        href="/kids/home"
-        onClick={(event) => void goHome(event)}
-        className="inline-flex min-h-14 items-center gap-2.5 rounded-2xl border-2 border-sand bg-white px-5 text-lg font-bold transition-colors duration-150 hover:bg-teal-soft active:bg-teal-soft focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold motion-reduce:transition-none"
-      >
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6" />
-        </svg>
-        My books
-      </Link>
-    </nav>
+    <div className="flex items-stretch gap-1 bg-paper-kid px-2 pt-3 font-body text-ink sm:gap-4 sm:px-6">
+      <nav aria-label="My books" className="flex flex-none">
+        <SaveFirstLink
+          href="/kids/home"
+          className="flex min-h-14 flex-col items-center justify-center rounded-2xl border-2 border-sand bg-white px-1.5 text-[15px] leading-tight font-bold transition-colors duration-150 hover:bg-teal-soft active:bg-teal-soft focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold motion-reduce:transition-none sm:flex-row sm:gap-2.5 sm:px-5 sm:text-lg"
+        >
+          <NavIcon name="home" size={24} />
+          My books
+        </SaveFirstLink>
+      </nav>
+      <BookNav viewer="child" />
+    </div>
   );
 }

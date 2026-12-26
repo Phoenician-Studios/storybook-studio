@@ -30,7 +30,25 @@ test("a parent can reach every section, add a child and get back from the planne
   await write.click();
   await page.waitForURL("**/books/*/plan");
   const bookId = new URL(page.url()).pathname.split("/")[2] ?? "";
-  await page.getByRole("link", { name: "Back to your bookshelf" }).click();
+
+  // Inside the book, every part is one click away and the app's menu stays (SS-243).
+  const book = page.getByRole("navigation", { name: "This book" });
+  for (const [part, path, heading] of [
+    ["Pages", "pages/1", "No pages yet"],
+    ["Cover", "cover", null],
+    ["Preview", "flipbook", null],
+    ["Checks", "preview", "Print checks"],
+    ["People", "people", null],
+    ["Plan", "plan", null],
+  ] as const) {
+    await book.getByRole("link", { name: part }).click();
+    await page.waitForURL(`**/books/${bookId}/${path}`);
+    await pageReady(page);
+    await expect(book.getByRole("link", { name: part })).toHaveAttribute("aria-current", "page");
+    if (heading) await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(nav.getByRole("link")).toHaveText(["Bookshelf", "Children", "Settings", "Kid mode"]);
+  }
+  await nav.getByRole("link", { name: "Bookshelf" }).click();
   await page.waitForURL("**/family");
   await expect(page.getByRole("link", { name: "Plan it" })).toBeVisible();
 
@@ -65,11 +83,25 @@ test("a parent can reach every section, add a child and get back from the planne
   // On a tablet the settings menu narrows the page, so the banner's text keeps the room, not its drawing (SS-220).
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto("/settings/consent");
+  await pageReady(page);
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const heading = page.getByRole("heading", { name: "Your consent", exact: true });
   expect((await heading.locator("xpath=..").boundingBox())?.width).toBeGreaterThan(300);
 
+  // A second book, for the book's menu on a phone.
+  await page.goto("/family");
+  await page.getByRole("button", { name: "Write a book for your child" }).click();
+  await page.waitForURL("**/books/*/plan");
+  const keptId = new URL(page.url()).pathname.split("/")[2] ?? "";
+
   await page.setViewportSize({ width: 360, height: 740 });
-  for (const path of ["/family", "/family/children", "/settings/privacy", "/settings/consent", "/settings/grown-up-pin"]) {
+  // The sections stay in reach at the bottom of a long page (SS-243).
+  await page.goto("/family");
+  await pageReady(page);
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await expect(nav.getByRole("link", { name: "Settings" })).toBeInViewport({ ratio: 1 });
+  for (const path of [`/books/${keptId}/plan`, `/books/${keptId}/cover`, `/books/${keptId}/people`, "/family", "/family/children", "/settings/privacy", "/settings/consent", "/settings/grown-up-pin"]) {
     await page.goto(path);
     await pageReady(page);
     // Fonts differ per device, so leave room: the text is made wider than ours.

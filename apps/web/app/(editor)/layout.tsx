@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { KidBackBar } from "@/components/kids/KidBackBar";
-import { EditorBackBar } from "@/components/parent/EditorBackBar";
+import { BookNav } from "@/components/navigation/BookNav";
+import { ParentHeader } from "@/components/parent/ParentHeader";
 import { MaybeStaffViewBanner } from "@/components/staffView/StaffViewBanner";
 import { currentChild, currentParent } from "@/lib/auth";
 import { currentStaffView } from "@/lib/staffView/session";
@@ -17,8 +18,8 @@ export const metadata: Metadata = {
 
 // Route group for the book editor (kid and parent modes). Child-facing: no
 // third-party scripts, SDKs or trackers may be added here.
-// A parent gets a bar back to the bookshelf (SS-216); a child gets one to their
-// own home (SS-217), never to the parent area.
+// A parent keeps the app's menu and gets the book's (SS-243); a child gets the
+// way to their own home (SS-217) and their parts of the book, never the parent area.
 // The god view's banner (SS-190) while a staff member views these screens.
 export default async function EditorLayout({ children }: { children: ReactNode }) {
   // The child first, as the book pages do.
@@ -26,7 +27,14 @@ export default async function EditorLayout({ children }: { children: ReactNode }
   return (
     <div data-route-group="editor">
       <MaybeStaffViewBanner view={await currentStaffView()} />
-      {child ? <KidBackBar /> : (await currentParent()) ? <EditorBackBar /> : null}
+      {child ? (
+        <KidBackBar />
+      ) : (await currentParent()) ? (
+        <>
+          <ParentHeader inBook />
+          <BookNav viewer="parent" />
+        </>
+      ) : null}
       {children}
     </div>
   );

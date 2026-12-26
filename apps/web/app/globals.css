@@ -166,6 +166,12 @@ body {
   }
 }
 
+/* The parent pages' menu stays at the top while scrolling (SS-243), so a jump
+   to a card, a field or a focused control stops below it (WCAG 2.4.11). */
+html:has([data-app-header="sticky"]) {
+  scroll-padding-top: 5rem;
+}
+
 /* Our own form errors (SS-224, components/forms): the message beside a field
    that needs fixing, and the field itself. An icon, words and a thicker
    border, never colour alone. The icon is drawn here, so screen readers don't
