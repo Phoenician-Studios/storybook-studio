@@ -11,6 +11,7 @@ import { revokeParentalConsentAction, setSeparateConsentAction } from "@/lib/con
 import { methodLabels } from "@/lib/consent/verifiers";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { FlashToast } from "@/components/toast/FlashToast";
 import { Notice } from "@/components/ui/Notice";
 import { TextLink } from "@/components/ui/TextLink";
 import { PageHero } from "@/components/parent/PageHero";
@@ -129,9 +130,7 @@ export default async function ConsentSettingsPage({
         {!status.vpc ? (
           <p className="mb-2 font-strong">These unlock once you’ve given parental consent.</p>
         ) : null}
-        <p role="status" aria-live="polite" className="min-h-6 font-strong text-success">
-          {saved && !toggleMessage ? "Saved." : ""}
-        </p>
+        {saved && !toggleMessage ? <FlashToast topic="saved" message="Saved." /> : null}
         <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
           {toggleMessage ?? ""}
         </p>

@@ -15,6 +15,7 @@ import { shareLinksOpenFor } from "@/lib/share/open";
 import { ShareLinkList } from "@/components/share/ShareLinkList";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { FlashToast } from "@/components/toast/FlashToast";
 import { Notice } from "@/components/ui/Notice";
 import { TextLink, textLinkClass } from "@/components/ui/TextLink";
 import { PageHero } from "@/components/parent/PageHero";
@@ -308,9 +309,7 @@ export default async function PrivacyPage({
         <p className="mb-2 leading-relaxed text-ink-muted">
           Turn any of these off and it stops straight away, on our servers as well as in the app.
         </p>
-        <p role="status" aria-live="polite" className="min-h-6 font-strong text-success">
-          {saved && !toggleMessage ? "Saved." : ""}
-        </p>
+        {saved && !toggleMessage ? <FlashToast topic="saved" message="Saved." /> : null}
         <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
           {toggleMessage ?? ""}
         </p>

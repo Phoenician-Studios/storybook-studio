@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { KidBackBar } from "@/components/kids/KidBackBar";
 import { EditorBackBar } from "@/components/parent/EditorBackBar";
 import { MaybeStaffViewBanner } from "@/components/staffView/StaffViewBanner";
+import { Toaster } from "@/components/toast/Toaster";
 import { currentChild, currentParent } from "@/lib/auth";
 import { currentStaffView } from "@/lib/staffView/session";
 // Self-hosted fonts from npm (served from our own origin, no third-party request).
@@ -28,6 +29,7 @@ export default async function EditorLayout({ children }: { children: ReactNode }
       <MaybeStaffViewBanner view={await currentStaffView()} />
       {child ? <KidBackBar /> : (await currentParent()) ? <EditorBackBar /> : null}
       {children}
+      <Toaster hearIt />
     </div>
   );
 }

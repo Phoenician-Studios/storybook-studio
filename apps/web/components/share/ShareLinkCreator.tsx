@@ -4,6 +4,7 @@ import { useActionState, useState, useSyncExternalStore, type ReactNode } from "
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { createShareLinkAction } from "@/lib/share/actions";
+import { showToast } from "@/lib/toast";
 import { shareDate, type ShareLinkProblem } from "@/lib/share/types";
 
 // "Make a new link" on a book's share page (SS-103). The link comes back in
@@ -75,12 +76,11 @@ function NewLink({ path, expiresOn, onDone }: { readonly path: string; readonly 
     () => window.location.origin,
     () => "",
   );
-  const [copied, setCopied] = useState<"no" | "yes" | "failed">("no");
   const link = `${origin}${path}`;
   const copy = () =>
     navigator.clipboard.writeText(link).then(
-      () => setCopied("yes"),
-      () => setCopied("failed"),
+      () => showToast({ topic: "copy-link", message: "Copied." }),
+      () => showToast({ topic: "copy-link", tone: "error", message: "Couldn’t copy. Select the link and copy it yourself." }),
     );
   return (
     <div className="flex flex-col gap-3">
@@ -104,7 +104,6 @@ function NewLink({ path, expiresOn, onDone }: { readonly path: string; readonly 
         <Button type="button" variant="quiet" onClick={onDone}>
           Done
         </Button>
-        <span role="status">{copied === "yes" ? "Copied." : copied === "failed" ? "Couldn’t copy. Select the link and copy it yourself." : ""}</span>
       </div>
     </div>
   );

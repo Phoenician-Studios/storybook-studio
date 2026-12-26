@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/toast/Toaster";
 import { loadTestSpeller } from "@/lib/editor/test-speller";
 import type { PaperDrawingTile } from "@/lib/editor/paperDrawingTypes";
 import { PageEditor } from "./PageEditor";
@@ -15,6 +17,14 @@ import { usePaperDrawings, type PaperActions, type PaperDrawingTray } from "./us
 // loading is a fake.
 
 const speller = loadTestSpeller();
+/** The editor with the toasts its layout shows (SS-241). */
+const shown = (editor: ReactElement) =>
+  render(
+    <>
+      {editor}
+      <Toaster />
+    </>,
+  );
 afterEach(cleanup);
 
 const image = { synthetic: true } as unknown as CanvasImageSource;
@@ -35,7 +45,7 @@ function tray(overrides: Partial<PaperDrawingTray> = {}): PaperDrawingTray {
 
 function editor(paper: PaperDrawingTray) {
   const loadImage = vi.fn(async () => ({ image, aspect: 0.75 }));
-  render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} paperDrawings={paper} loadImage={loadImage} />);
+  shown(<PageEditor trim="hardcover_8_5x8_5" speller={speller} paperDrawings={paper} loadImage={loadImage} />);
   return { loadImage };
 }
 
@@ -112,7 +122,7 @@ describe("Photo of paper panel", () => {
   });
 
   it("has no Photo of paper button without the tray (the preview)", () => {
-    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    shown(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
     expect(screen.queryByRole("button", { name: /Photo of paper/ })).toBeNull();
   });
 });

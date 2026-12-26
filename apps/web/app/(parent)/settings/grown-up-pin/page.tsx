@@ -9,7 +9,7 @@ import { lockGrownUpAction, setGrownUpPinAction } from "@/lib/grownUp/actions";
 import { safeNext } from "@/lib/grownUp/paths";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Notice } from "@/components/ui/Notice";
+import { FlashToast } from "@/components/toast/FlashToast";
 import { PageHero } from "@/components/parent/PageHero";
 
 export const metadata: Metadata = { title: "Grown-up PIN" };
@@ -56,9 +56,7 @@ export default async function GrownUpPinPage({
       </PageHero>
 
       {saved ? (
-        <Notice role="status" strong>
-          Your grown-up PIN is saved.
-        </Notice>
+        <FlashToast topic="saved" message="Your grown-up PIN is saved." />
       ) : null}
 
       <Card aria-labelledby="pin-h" gap={4}>

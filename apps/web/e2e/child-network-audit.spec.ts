@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { contentSecurityPolicy } from "../lib/security/csp";
-import { addChild, giveConsent, grownUpPin, pageReady, password, signUpAndVerify, unlockGate } from "./helpers";
+import { addChild, giveConsent, grownUpPin, pageReady, password, seeToast, signUpAndVerify, unlockGate } from "./helpers";
 import { collectViolations, settle, startAudit, thirdParty, type Audit } from "./networkAudit";
 
 // E2E network audit of every child-facing screen (SS-119, docs/network-audit.md).
@@ -125,7 +125,7 @@ test("child screens make first-party requests only, under a strict CSP", async (
   audit.screen = "/books/[bookId]/flipbook (send for approval)";
   await page.goto(`/books/${bookId}/flipbook`);
   await page.getByRole("button", { name: "Send for approval" }).click();
-  await page.waitForURL(new RegExp(`/books/${bookId}/flipbook\\?sent=1$`));
+  await seeToast(page, "Sent! A grown-up will look at your book.");
   await settle(page, audit);
   audit.recording = false;
   await page.goto("/kids/home");
@@ -170,13 +170,13 @@ test("child screens make first-party requests only, under a strict CSP", async (
   await expect(flipbook).toBeVisible();
   await expect(page.getByText("The dragon flys home.")).toBeVisible();
   await page.getByRole("button", { name: "Next pages" }).click();
-  await expect(page.getByRole("status")).toHaveText(/^Pages 2–3 of \d+$/);
+  await expect(page.getByRole("status").filter({ hasText: "Page" })).toHaveText(/^Pages 2–3 of \d+$/);
   // Without a pointer: the arrow keys turn the pages.
   await flipbook.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("status")).toHaveText(/^Pages 4–5 of \d+$/);
+  await expect(page.getByRole("status").filter({ hasText: "Page" })).toHaveText(/^Pages 4–5 of \d+$/);
   await page.keyboard.press("Home");
-  await expect(page.getByRole("status")).toHaveText(/^Page 1 of \d+$/);
+  await expect(page.getByRole("status").filter({ hasText: "Page" })).toHaveText(/^Page 1 of \d+$/);
   // Read-aloud is switched off (no signed speech vendor), so it isn't offered.
   await expect(page.getByRole("button", { name: /^Hear/ })).toHaveCount(0);
   await settle(page, audit);
@@ -184,7 +184,7 @@ test("child screens make first-party requests only, under a strict CSP", async (
   await page.setViewportSize({ width: 390, height: 780 });
   await visit(page, audit, `/books/${bookId}/read`);
   await page.getByRole("button", { name: "Next page", exact: true }).click();
-  await expect(page.getByRole("status")).toHaveText(/^Page 2 of \d+$/);
+  await expect(page.getByRole("status").filter({ hasText: "Page" })).toHaveText(/^Page 2 of \d+$/);
   // Nothing wider than the phone's screen.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await settle(page, audit);

@@ -1,4 +1,5 @@
 import type { TurnCandidate, TurnTask, TurnView } from "@storybook-studio/db/access";
+import { FlashToast } from "@/components/toast/FlashToast";
 import { passTurnAction } from "@/lib/books/turnActions";
 import { HearItButton } from "./HearItButton";
 
@@ -51,10 +52,12 @@ export function TurnPanel({ bookId, number, pageCount, turn, candidates, canPass
   if (!turn && !canPass && !message) return null;
   return (
     <section aria-label="Taking turns" className="mx-auto mb-4 flex max-w-[720px] flex-col gap-3">
-      {message ? (
+      {message && outcome === "cant" ? (
         <p role="status" className="rounded-2xl bg-white px-4 py-3 text-[17px]">
           {message}
         </p>
+      ) : message ? (
+        <FlashToast topic="turn" tone={outcome === "failed" ? "error" : "success"} message={message} />
       ) : null}
       {turn?.isMine ? (
         <div data-testid="your-turn" className="flex items-center gap-4 rounded-[26px] border-[3px] border-marigold bg-[#FDEFD3] px-5 py-4">

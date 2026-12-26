@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/toast/Toaster";
 import { loadTestSpeller } from "@/lib/editor/test-speller";
 import type { CharacterTile } from "@/lib/editor/characterTypes";
 import { characterName } from "./CharacterPanel";
@@ -13,6 +15,14 @@ import { useCharacterLibrary, type CharacterLibrary, type LibraryActions } from 
 // only; jsdom has no canvas, so cutting out and image loading are fakes.
 
 const speller = loadTestSpeller();
+/** The editor with the toasts its layout shows (SS-241). */
+const shown = (editor: ReactElement) =>
+  render(
+    <>
+      {editor}
+      <Toaster />
+    </>,
+  );
 afterEach(cleanup);
 
 const image = { synthetic: true } as unknown as CanvasImageSource;
@@ -33,7 +43,7 @@ function library(overrides: Partial<CharacterLibrary> = {}): CharacterLibrary {
 function editor(lib: CharacterLibrary, props: Partial<Parameters<typeof PageEditor>[0]> = {}) {
   const cutOut = vi.fn(async () => ({ png: new Blob(["png"], { type: "image/png" }), aspect: 1 }));
   const loadImage = vi.fn(async () => ({ image, aspect: 1.5 }));
-  render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} characters={lib} cutOut={cutOut} loadImage={loadImage} {...props} />);
+  shown(<PageEditor trim="hardcover_8_5x8_5" speller={speller} characters={lib} cutOut={cutOut} loadImage={loadImage} {...props} />);
   return { cutOut, loadImage };
 }
 
@@ -48,7 +58,7 @@ describe("My characters panel", () => {
     expect(screen.getByRole("button", { name: "Put Character 2 on your picture" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Put Character 1 on your picture" })).toBeTruthy();
     cleanup();
-    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    shown(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
     expect(screen.queryByRole("heading", { name: "My characters" })).toBeNull();
   });
 
@@ -96,7 +106,7 @@ describe("My characters panel", () => {
     const loadImage = vi.fn(async () => {
       throw new Error("synthetic");
     });
-    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} characters={library()} loadImage={loadImage} />);
+    shown(<PageEditor trim="hardcover_8_5x8_5" speller={speller} characters={library()} loadImage={loadImage} />);
     fireEvent.click(screen.getByRole("button", { name: "Put Character 1 on your picture" }));
     expect(await screen.findByText("That character didn’t load. Try again.")).toBeTruthy();
     expect(screen.getByTestId("drawing-canvas").getAttribute("aria-label")).toContain("0 marks");
@@ -136,7 +146,7 @@ describe("My characters panel", () => {
   it("says when there's nothing drawn to save, and saves nothing", async () => {
     const lib = library();
     const cutOut = vi.fn(async () => null);
-    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} characters={lib} cutOut={cutOut} />);
+    shown(<PageEditor trim="hardcover_8_5x8_5" speller={speller} characters={lib} cutOut={cutOut} />);
     fireEvent.click(screen.getByRole("button", { name: "Save one" }));
     fireEvent.click(screen.getByRole("button", { name: "Save my whole picture" }));
     expect(await screen.findByText("There’s nothing drawn there yet.")).toBeTruthy();

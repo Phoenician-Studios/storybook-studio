@@ -26,7 +26,7 @@ describe("(admin) layout", () => {
   it("allowed: renders the admin surface for a staff session", async () => {
     currentStaff.mockResolvedValue(staff);
     const element = await AdminLayout({ children: "queue" });
-    expect(element.props.children).toBe("queue");
+    expect(element.props.children[0]).toBe("queue");
     expect(element.props["data-route-group"]).toBe("admin");
   });
 

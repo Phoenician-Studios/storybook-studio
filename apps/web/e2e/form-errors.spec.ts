@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { giveConsent, signUpAndVerify, unlockGate } from "./helpers";
+import { giveConsent, seeToast, signUpAndVerify, unlockGate } from "./helpers";
 
 // Our own form errors (SS-224): a message beside each field that needs
 // fixing, and the page goes to the first one. Synthetic data only.
@@ -52,7 +52,7 @@ test("a wrong PIN twice in a row is shown both times", async ({ page }) => {
   await giveConsent(page);
   await page.goto("/settings/grown-up-pin");
   await page.getByRole("button", { name: "Lock now" }).click();
-  await page.waitForURL("**/family?locked=1");
+  await seeToast(page, "Grown-up choices are locked on this device.");
   await page.goto("/settings/consent");
   const wrong = page.getByRole("alert").filter({ hasText: "isn’t your grown-up PIN" });
   for (let i = 0; i < 2; i++) {

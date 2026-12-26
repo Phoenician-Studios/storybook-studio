@@ -251,6 +251,19 @@ body {
   }
 }
 
+/* A toast arriving (SS-241, components/toast). */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 0 0.75rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast-in {
+    animation: toast-in 200ms ease-out;
+  }
+}
+
 /* The board planner's pictures (SS-228, components/planner/PaintIn.tsx): the
    same drawing twice, as a pencil sketch and in colour on top. The colours
    spread up from the bottom when the writer answers; with reduced motion they

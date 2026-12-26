@@ -7,6 +7,7 @@ import "@fontsource-variable/newsreader/wght.css";
 import { SessionKeepAlive } from "@/components/account/SessionKeepAlive";
 import { ParentHeader } from "@/components/parent/ParentHeader";
 import { MaybeStaffViewBanner } from "@/components/staffView/StaffViewBanner";
+import { Toaster } from "@/components/toast/Toaster";
 import { currentKidMode, currentParent } from "@/lib/auth";
 import { currentStaffView } from "@/lib/staffView/session";
 
@@ -35,6 +36,7 @@ export default async function ParentLayout({ children }: { children: ReactNode }
       {view === null ? <SessionKeepAlive /> : null}
       <ParentHeader />
       {children}
+      <Toaster />
     </div>
   );
 }

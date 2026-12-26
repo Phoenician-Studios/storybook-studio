@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { contentSecurityPolicy } from "../lib/security/csp";
-import { addChild, giveConsent, makeABook, pageReady, sendAndApprove, signUpAndVerify, startKidMode, unlockGate } from "./helpers";
+import { addChild, giveConsent, makeABook, pageReady, seeToast, sendAndApprove, signUpAndVerify, startKidMode, unlockGate } from "./helpers";
 import { collectViolations, settle, startAudit, thirdParty } from "./networkAudit";
 
 // E2E: private family share links (SS-103, docs/share-links.md). A parent
@@ -138,7 +138,7 @@ test("a parent shares an approved book by link, and turns the link off", async (
 
   // The parent turns it off, with no PIN: it stops at once.
   await page.getByRole("button", { name: /^Turn off the link/ }).click();
-  await expect(page.getByText("That link is off.")).toBeVisible();
+  await seeToast(page, "That link is off.");
   expect((await guest.page.goto(link))?.status()).toBe(404);
   await expect(guest.page.getByRole("heading", { name: brokenLink })).toBeVisible();
   expect((await guest.page.goto(`/share/${"A".repeat(43)}`))?.status()).toBe(404);

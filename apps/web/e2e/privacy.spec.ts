@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { giveConsent, pageReady, signUpAndVerify, unlockGate } from "./helpers";
+import { giveConsent, pageReady, seeToast, signUpAndVerify, unlockGate } from "./helpers";
 
 // E2E: the parent privacy dashboard (SS-66). The parent sees each child's
 // data, can't delete without the grown-up PIN, deletes a child with it, and
@@ -18,7 +18,7 @@ test("a parent reviews a child's data and deletes the profile behind the grown-u
   await add.getByLabel("Type it again").fill("2468");
   await add.getByRole("radio", { name: /^Off/ }).check();
   await add.getByRole("button", { name: "Add child" }).click();
-  await page.waitForURL("**/family/children?added=1");
+  await seeToast(page, "Profile added.");
 
   await page.goto("/family");
   await page.getByRole("navigation", { name: "Parent" }).getByRole("link", { name: "Settings" }).click();
@@ -31,7 +31,7 @@ test("a parent reviews a child's data and deletes the profile behind the grown-u
   // Lock the gate: no delete form without the PIN.
   await page.goto("/settings/grown-up-pin");
   await page.getByRole("button", { name: "Lock now" }).click();
-  await page.waitForURL("**/family?locked=1");
+  await seeToast(page, "Grown-up choices are locked on this device.");
   await page.goto("/settings/privacy");
   await pageReady(page);
   await expect(page.getByRole("button", { name: "Delete Pip’s profile" })).toHaveCount(0);
@@ -41,10 +41,10 @@ test("a parent reviews a child's data and deletes the profile behind the grown-u
   // A separate consent turned on, then off, from the dashboard.
   const sharing = page.getByRole("region", { name: "Privacy and sharing" });
   await sharing.getByRole("button", { name: "Narration recording", exact: true }).click();
-  await page.waitForURL("**/settings/privacy?saved=1*");
+  await seeToast(page, "Saved.");
   await expect(sharing.getByRole("button", { name: "Narration recording", exact: true })).toHaveAttribute("aria-pressed", "true");
   await sharing.getByRole("button", { name: "Narration recording", exact: true }).click();
-  await page.waitForURL("**/settings/privacy?saved=1*");
+  await seeToast(page, "Saved.");
   await expect(sharing.getByRole("button", { name: "Narration recording", exact: true })).toHaveAttribute("aria-pressed", "false");
 
   // Download everything (SS-66): the words and lists only, as JSON.

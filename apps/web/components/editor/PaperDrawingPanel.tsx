@@ -54,7 +54,6 @@ export function PaperDrawingPanel({
   tiles,
   enabled,
   step,
-  notice,
   selectedIsPaper,
   onUpload,
   onPlace,
@@ -68,8 +67,6 @@ export function PaperDrawingPanel({
   /** Photo upload is on for this family. Off: the tray still shows what was uploaded. */
   enabled: boolean;
   step: "sending" | "cleaning" | null;
-  /** What just happened, said plainly. */
-  notice: string | null;
   selectedIsPaper: boolean;
   onUpload: (file: File) => void;
   onPlace: (id: string, src: string) => void;
@@ -201,11 +198,6 @@ export function PaperDrawingPanel({
         </button>
       ) : null}
 
-      {notice ? (
-        <p role="status" className="text-[15px] font-bold text-teal">
-          {notice}
-        </p>
-      ) : null}
       {!enabled && tiles.length === 0 ? <p className="text-[14px] text-ink-muted">Photos of paper drawings aren’t open yet.</p> : null}
 
       {selectedIsPaper ? <PlacedControls onNudge={onNudge} onResize={onResize} onRemove={onRemoveSelected} onDone={onDone} /> : null}

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { Toaster } from "@/components/toast/Toaster";
 import { currentStaff } from "@/lib/staff/session";
 
 export const metadata: Metadata = {
@@ -24,6 +25,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   return (
     <div data-route-group="admin">
       {children}
+      <Toaster />
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { GrownUpPinGate } from "@/components/grownUp/GrownUpPinGate";
 import { BackLink } from "@/components/ui/BackLink";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { FlashToast } from "@/components/toast/FlashToast";
 import { Notice } from "@/components/ui/Notice";
 import { TextLink } from "@/components/ui/TextLink";
 import { currentParent } from "@/lib/auth";
@@ -97,9 +98,7 @@ export default async function ChildDetailsPage({
             {errors[aiError] ?? errors.failed}
           </Notice>
         ) : aiSaved ? (
-          <Notice role="status" strong>
-            Saved.
-          </Notice>
+          <FlashToast topic="aiSaved" message="Saved." />
         ) : null}
         {pin.unlocked ? (
           <form action={setChildAiLevelAction} className="flex flex-col gap-4">
