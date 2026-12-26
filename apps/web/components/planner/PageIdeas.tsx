@@ -23,7 +23,9 @@ const failureText: Readonly<Record<PageIdeasFailure, string>> = {
  * AI page ideas in the planner (SS-234; product plan §3.1 and §3.3b): ask
  * for one idea per page from the author's own plan, look at them in the
  * outline below, then use them or keep their own plan. Both answers look the
- * same and neither is picked for them. Ideas are notes, never page text.
+ * same and neither is picked for them. Ideas are notes, never page text. When
+ * AI can write the pages too, using the ideas can do that in the same tap, so
+ * nobody takes the ideas for the book's words and finds empty pages (SS-247).
  */
 export function PageIdeas({
   bookId,
@@ -32,6 +34,7 @@ export function PageIdeas({
   ask,
   choose,
   step,
+  onTakeAndWrite,
 }: {
   bookId: string;
   view: PageIdeasView;
@@ -40,15 +43,19 @@ export function PageIdeas({
   choose: (input: PageIdeasChoiceInput) => Promise<PageIdeasResult>;
   /** This section's place on the page, such as "Step 1". */
   step?: string;
+  /** Write the pages from the ideas, once they are in use. Absent when AI can't write them. */
+  onTakeAndWrite?: () => void;
 }) {
   const [busy, setBusy] = useState<"asking" | "choosing" | null>(null);
   const [failure, setFailure] = useState<PageIdeasFailure | null>(null);
 
-  const run = async (kind: "asking" | "choosing", call: () => Promise<PageIdeasResult>) => {
+  const run = async (kind: "asking" | "choosing", call: () => Promise<PageIdeasResult>): Promise<boolean> => {
     setBusy(kind);
     setFailure(null);
+    let ok = false;
     try {
       const result = await call();
+      ok = result.ok;
       if (result.ok) onChange({ offered: result.offered, chosen: result.chosen });
       else setFailure(result.reason);
     } catch (error) {
@@ -56,11 +63,16 @@ export function PageIdeas({
       setFailure("unavailable");
     }
     setBusy(null);
+    return ok;
   };
 
   // Ideas start from the saved plan: send any answer still waiting first.
   const askNow = () => run("asking", async () => ((await flushPendingSaves()) ? ask({ bookId }) : { ok: false, reason: "unavailable" }));
   const { offered, chosen } = view;
+  const takeIdeas = (offerId: string) => run("choosing", () => choose({ bookId, choice: "use", offerId }));
+  const takeAndWrite = async (offerId: string, write: () => void) => {
+    if (await takeIdeas(offerId)) write();
+  };
 
   return (
     <section aria-labelledby="page-ideas-h" className="flex flex-col gap-3 rounded-[22px] bg-ai-soft p-4 text-ink">
@@ -76,16 +88,23 @@ export function PageIdeas({
       </div>
       <p className="text-[17px]">
         {offered
-          ? "Look at the ideas on the pages below. Use them, or keep your own plan. It’s your story."
+          ? onTakeAndWrite
+            ? "Look at the ideas on the pages below. A computer helper can write your pages from them, or you can use them as notes and write the words yourself."
+            : "Look at the ideas on the pages below. Use them, or keep your own plan. It’s your story."
           : chosen
-            ? "Ideas are notes that help you while you write. They show next to each page here, and are never printed in your book."
+            ? "Ideas are notes that help you while you write. They aren’t the words of your book. They show next to each page here, and are never printed."
             : "A computer helper reads your plan and thinks of one idea for each page. Ideas are notes that help you while you write, and are never printed in your book."}
       </p>
       <div className="flex flex-wrap gap-3">
         {offered ? (
           <>
-            <button type="button" className={button} disabled={busy !== null} onClick={() => void run("choosing", () => choose({ bookId, choice: "use", offerId: offered.id }))}>
-              Use these ideas
+            {onTakeAndWrite ? (
+              <button type="button" className={button} disabled={busy !== null} onClick={() => void takeAndWrite(offered.id, onTakeAndWrite)}>
+                Use these ideas and write my pages
+              </button>
+            ) : null}
+            <button type="button" className={button} disabled={busy !== null} onClick={() => void takeIdeas(offered.id)}>
+              {onTakeAndWrite ? "Use the ideas, I’ll write the words" : "Use these ideas"}
             </button>
             <button type="button" className={button} disabled={busy !== null} onClick={() => void run("choosing", () => choose({ bookId, choice: "keep_mine" }))}>
               {chosen ? "Keep what I had" : "Keep my own plan"}

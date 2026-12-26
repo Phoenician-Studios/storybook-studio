@@ -1,6 +1,6 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { page } from "../schema";
+import { aiUseLog, page } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { authorizeDraft, logDraftKept, undoDraftKept, type DraftAccess } from "./draftAccess";
@@ -11,10 +11,11 @@ import { getStoryPlan, type StoryPlanView } from "./storyPlans";
 
 // Story drafts (SS-238, owner decision 2026-12-26; children's and family books
 // since SS-240): who may ask for a first draft of every empty page, what it
-// starts from, and adding the pages the author keeps. The same people as page
+// starts from, and putting the words on the pages. The same people as page
 // drafts (./draftAccess.ts).
 //
-// A draft is never stored until the author adds it. Each page is then an
+// The drafted words go onto the empty pages when the author asks for them
+// (SS-247). Each page is an
 // ordinary save of that page's words (`page.write`: the story-text filter,
 // the page's history and its credit all apply), and only on an empty page.
 
@@ -53,7 +54,7 @@ export async function getStoryDraftSource(ctx: AccessContext, input: { readonly 
 }
 
 /**
- * Add a drafted page the author kept, as they left it, to `pageId`. Only
+ * Put a page's drafted words on `pageId`. Only
  * after a story draft was made for this book (within `draftKeepWindowMs`;
  * else `InvalidInputError("draft")`), and only while the page has no words:
  * otherwise nothing is written and `added` is false. The write checks that
@@ -80,4 +81,22 @@ export async function addStoryDraftPage(ctx: AccessContext, input: { readonly pa
     return { added: false };
   }
   return { added: true };
+}
+
+/**
+ * Whether AI drafted words that went onto this page (`draft_kept`), in any
+ * kind of book: the editor labels them. It stays true after the author
+ * changes them, as the book's credit does. Authorized as `book.read`.
+ */
+export async function pageWordsDraftedByAi(ctx: AccessContext, pageId: string): Promise<boolean> {
+  const id = z.string().min(1).max(64).safeParse(pageId);
+  if (!id.success) throw new InvalidInputError("pageId");
+  const resource = await loadPageResource(ctx.db, id.data);
+  await authorize(ctx, "book.read", resource === null ? null : resource.book, { type: "page", id: id.data });
+  const [row] = await ctx.db
+    .select({ id: aiUseLog.id })
+    .from(aiUseLog)
+    .where(and(eq(aiUseLog.pageId, id.data), eq(aiUseLog.feature, "draft_kept")))
+    .limit(1);
+  return row !== undefined;
 }

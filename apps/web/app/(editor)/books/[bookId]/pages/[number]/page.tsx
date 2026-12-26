@@ -13,6 +13,7 @@ import {
   maxCharactersPerFamily,
   listTurnCandidates,
   listSuggestions,
+  pageWordsDraftedByAi,
   type AccessContext,
   type MediaContext,
   type PageView,
@@ -41,6 +42,8 @@ import { loadPageDraftView } from "@/lib/pageDraft/view";
 import { loadParentWritingHelpView } from "@/lib/parentWritingHelp/view";
 import { paperDrawingUploadsOpen } from "@/lib/paperDrawing/server";
 import { loadStoryCoachView } from "@/lib/storyCoach/view";
+import { canStartDraft } from "@/lib/storyDraft/start";
+import { storyDraftLabel } from "@/lib/storyDraft/view";
 import { storylinesLabel } from "@/lib/storylines/view";
 import { loadScribeView, loadVoiceTypingView } from "@/lib/voice/view";
 import { loadWordToolsView } from "@/lib/wordHelper/view";
@@ -151,7 +154,7 @@ export default async function BookPage({
   // Version history (SS-76) loads only when opened: its earlier drawings each need a signed URL.
   const historyOpen = query.history === "1";
   // Presence (SS-122): names for the person IDs the book's room sends. A staff view (SS-190) never joins a room.
-  const [picture, abilities, suggestions, turn, candidates, history, presenceNames] = await Promise.all([
+  const [picture, abilities, suggestions, turn, candidates, history, presenceNames, drafted] = await Promise.all([
     loadPagePictureView(ctx, media, page.id),
     getPageAbilities(ctx, page.id),
     listSuggestions(ctx, page.id),
@@ -159,6 +162,8 @@ export default async function BookPage({
     listTurnCandidates(ctx, bookId),
     historyOpen ? loadPageHistory(ctx, media, page.id) : Promise.resolve(null),
     actor.staffView ? Promise.resolve(null) : listBookPeople(ctx, bookId),
+    // Whether AI drafted words that went onto this page (SS-247), to label them.
+    page.text.trim() === "" ? false : pageWordsDraftedByAi(ctx, page.id),
   ]);
   const savedPictureUrl = picture.originalImageUrl ?? undefined;
   // The rest depends on what this person may do here, not on each other, so it loads together (SS-236).
@@ -208,6 +213,15 @@ export default async function BookPage({
       : undefined;
   // AI page ideas the author chose (SS-234), next to their own card or in place of our prompt.
   const { note, idea } = outlinePage ? pageNote(outlinePage, plan?.pageIdeas?.chosen) : { note: null, idea: null };
+
+  // AI can write the empty pages (SS-247): the same helper, people and AI level as a draft of this page.
+  const canFill =
+    pageDraft !== undefined &&
+    page.text.trim() === "" &&
+    plan?.pageCount != null &&
+    isStoryPageCount(plan.pageCount) &&
+    plan.pageCount === pages.length &&
+    canStartDraft(plannerPlanFrom(plan, true), plan.pageCount, plan.pageIdeas?.chosen);
 
   // Layers are for Explorer mode (9 to 12) and for grown-ups (product plan §2).
   let mode: EditorMode = "explorer";
@@ -260,6 +274,8 @@ export default async function BookPage({
           readBack: wordTools.readBack,
           writingHelp,
           pageDraft,
+          emptyPages: canFill ? { label: storyDraftLabel() } : undefined,
+          draftedLabel: drafted ? storyDraftLabel() : undefined,
           voiceTyping,
           scribe: scribe ?? undefined,
         }}

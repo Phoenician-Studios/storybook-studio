@@ -10,6 +10,7 @@ import {
   getBookCredits,
   getStoryDraftSource,
   InvalidInputError,
+  pageWordsDraftedByAi,
   recordAiUse,
   saveStoryPlan,
   updatePageText,
@@ -213,5 +214,21 @@ describe("story_draft in D1 (migration 0044)", () => {
   it("a moderation flag accepts it, and a kept draft can't be logged directly", async () => {
     await expect(recordAiUse(as(actors.parentA), { pageId: idOf(1), feature: "draft_kept", provider: "anthropic", model: "m", occurredAt: new Date() })).rejects.toEqual(new InvalidInputError("feature"));
     await db.insert(moderationFlag).values({ familyId: ids.famA, bookId, pageId: idOf(1), source: "ai_output", category: "profanity", aiFeature: "story_draft" });
+  });
+});
+
+describe("pageWordsDraftedByAi (SS-247)", () => {
+  it("tells whoever may read the book that AI drafted words went onto the page, and only that page", async () => {
+    await draftLogged();
+    await addStoryDraftPage(as(actors.parentA), { pageId: idOf(1), text: "Olo flew." });
+    expect(await pageWordsDraftedByAi(as(actors.parentA), idOf(1))).toBe(true);
+    // The draft call itself is logged on the first page, which got no words.
+    expect(await pageWordsDraftedByAi(as(actors.parentA), idOf(0))).toBe(false);
+  });
+
+  it("denies another family, jobs and a missing page, and refuses a bad ID", async () => {
+    for (const actor of [actors.parentC, actors.childB, retentionJob]) await denied(pageWordsDraftedByAi(as(actor), idOf(1)));
+    await denied(pageWordsDraftedByAi(as(actors.parentA), "page-missing"), "not_found");
+    await expect(pageWordsDraftedByAi(as(actors.parentA), "")).rejects.toEqual(new InvalidInputError("pageId"));
   });
 });

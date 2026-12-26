@@ -2,7 +2,7 @@
 
 import { AiOutputBlockedError, AiProviderError, AiRefusedError, AiUseLogError, aiLevelAllows, askStoryDraft } from "@storybook-studio/ai";
 import { isStoryPageCount } from "@storybook-studio/book-layout";
-import { AccessDeniedError, InvalidInputError, addStoryDraftPage, getAiLevelForPage, getBook, getStoryDraftSource } from "@storybook-studio/db/access";
+import { AccessDeniedError, InvalidInputError, addStoryDraftPage, getAiLevelForPage, getBook, getStoryDraftSource, type AccessContext } from "@storybook-studio/db/access";
 import type { Actor } from "@storybook-studio/policy";
 import { z } from "zod";
 import { aiClientFor } from "@/lib/ai/server";
@@ -11,15 +11,15 @@ import { getBindings } from "@/lib/bindings";
 import { errorName, serverLog } from "@/lib/log";
 import { pageIdeasPlanFrom } from "@/lib/pageIdeas/plan";
 import { plannerPlanFrom } from "@/lib/planner/plans";
-import { maxPageTextLength } from "@/lib/voice/wav";
-import type { StoryDraftAddResult, StoryDraftAskResult, StoryDraftView } from "./types";
+import type { FilledPageView, StoryDraftView, StoryDraftWriteResult } from "./types";
 import { loadStoryDraftView } from "./view";
 
 // Story drafts (SS-238, owner decision 2026-12-26; children's and family books
 // since SS-240): a first draft of every page that has no words yet, from the
-// author's own saved plan.
+// author's own saved plan, put straight onto those pages (owner direction,
+// 2026-12-26, SS-247).
 //
-// Asking, on the server, in order:
+// One tap, on the server, in order:
 //   1. The actor is the verified session (the kid-mode child first, else the
 //      parent). The request names only the book.
 //   2. `getStoryDraftSource` says who may ask (VPC and ai_features consent; in
@@ -32,13 +32,14 @@ import { loadStoryDraftView } from "./view";
 //      level again, the flags (`ai-helpers`, `ai-page-draft`) and the quota,
 //      moderates the draft and logs the call in the book's AI-use log.
 //
-// The draft is only shown. The author changes the pages, picks the ones to
-// keep, and adds each with `addStoryDraftPageAction`: an ordinary save of one
-// empty page's words, logged on that page for the book's credit. Only the error name or refusal
-// reason is logged, never the plan or the words.
+//   5. `addStoryDraftPage` saves each page's words, only while the page is
+//      empty, and logs them on it for the book's credit and its label.
+//
+// It all happens in the one call, so the pages fill even if the author moves
+// on meanwhile. They change any page in the editor. Only the error name or
+// refusal reason is logged, never the plan or the words.
 
 const bookInput = z.object({ bookId: z.string().min(1).max(64) }).strict();
-const addInput = z.object({ pageId: z.string().min(1).max(64), text: z.string().trim().min(1).max(maxPageTextLength) }).strict();
 
 const unavailable = { ok: false, reason: "unavailable" } as const;
 
@@ -46,8 +47,24 @@ async function sessionActor(): Promise<Actor | null> {
   return (await currentChild()) ?? (await currentParent());
 }
 
-/** Draft the words for the book's empty pages. */
-export async function askStoryDraftAction(raw: unknown): Promise<StoryDraftAskResult> {
+/** Save the drafted words onto their pages, one by one. Words already on a page stay; a page that can't be saved is left empty. */
+async function fillPages(ctx: AccessContext, pages: readonly FilledPageView[]): Promise<{ readonly filled: readonly FilledPageView[]; readonly failed: readonly number[] }> {
+  const filled: FilledPageView[] = [];
+  const failed: number[] = [];
+  for (const page of pages) {
+    try {
+      if ((await addStoryDraftPage(ctx, { pageId: page.pageId, text: page.words })).added) filled.push(page);
+    } catch (error) {
+      if (!(error instanceof AccessDeniedError || error instanceof InvalidInputError)) throw error;
+      serverLog.log("warn", "story_draft.add_refused", { error: errorName(error) });
+      failed.push(page.number);
+    }
+  }
+  return { filled, failed };
+}
+
+/** Write first words onto the book's empty pages. */
+export async function writeStoryDraftAction(raw: unknown): Promise<StoryDraftWriteResult> {
   const parsed = bookInput.safeParse(raw);
   if (!parsed.success) return unavailable;
   const actor = await sessionActor();
@@ -86,7 +103,9 @@ export async function askStoryDraftAction(raw: unknown): Promise<StoryDraftAskRe
           return words === undefined ? [] : [{ pageId: id, number: position + 1, words }];
         });
         const missing = source.pages.flatMap(({ text }, position) => (text.trim() === "" && !drafted.has(position) ? [position + 1] : []));
-        return { ok: true, pages, missing, label: { text: result.label.text, kidText: result.label.kidText } };
+        const { filled, failed } = await fillPages(ctx, pages);
+        if (filled.length === 0 && failed.length > 0) return unavailable;
+        return { ok: true, filled, missing: [...missing, ...failed].sort((a, b) => a - b) };
       }
       case "none":
         return { ok: false, reason: "no_draft" };
@@ -111,24 +130,6 @@ export async function askStoryDraftAction(raw: unknown): Promise<StoryDraftAskRe
     ) {
       serverLog.log("warn", "story_draft.failed", { error: errorName(error) });
       return unavailable;
-    }
-    throw error;
-  }
-}
-
-/** Add one drafted page the author kept, as they left it. Words already on the page stay, and nothing is added. */
-export async function addStoryDraftPageAction(raw: unknown): Promise<StoryDraftAddResult> {
-  const parsed = addInput.safeParse(raw);
-  if (!parsed.success) return { ok: false, reason: "failed" };
-  const actor = await sessionActor();
-  if (!actor) return { ok: false, reason: "signed_out" };
-  const { db } = await getBindings();
-  try {
-    return { ok: true, ...(await addStoryDraftPage({ db, actor }, parsed.data)) };
-  } catch (error) {
-    if (error instanceof AccessDeniedError || error instanceof InvalidInputError) {
-      serverLog.log("warn", "story_draft.add_refused", { error: errorName(error) });
-      return { ok: false, reason: "failed" };
     }
     throw error;
   }

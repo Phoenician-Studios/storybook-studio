@@ -12,8 +12,8 @@ import { hasBasics } from "@/lib/planner/parent-plan";
 import type { PlannerPlan } from "@/lib/planner/plans";
 import { askStorylinesAction } from "@/lib/storylines/actions";
 import type { StorylinesResult, StorylinesView } from "@/lib/storylines/types";
-import { addStoryDraftPageAction, askStoryDraftAction, loadStoryDraftAction } from "@/lib/storyDraft/actions";
-import type { StoryDraftAddResult, StoryDraftAskResult, StoryDraftView } from "@/lib/storyDraft/types";
+import { loadStoryDraftAction, writeStoryDraftAction } from "@/lib/storyDraft/actions";
+import type { StoryDraftView, StoryDraftWriteResult } from "@/lib/storyDraft/types";
 import { SaveBar } from "@/components/ui/SaveBar";
 import { ExplorerPlanner } from "./ExplorerPlanner";
 import { JuniorPlanner } from "./JuniorPlanner";
@@ -75,8 +75,7 @@ export function SavedPlanner({
   askForStorylines = askStorylinesAction,
   storyDraft,
   loadDraft = loadStoryDraftAction,
-  askDraft = askStoryDraftAction,
-  addDraft = addStoryDraftPageAction,
+  writeDraft = writeStoryDraftAction,
 }: {
   bookId: string;
   initialPlan: PlannerPlan;
@@ -96,16 +95,15 @@ export function SavedPlanner({
   /** AI drafts of the empty pages (SS-238, SS-240), for a book whose pages exist. */
   storyDraft?: StoryDraftView;
   loadDraft?: (input: { bookId: string }) => Promise<StoryDraftView | null>;
-  askDraft?: (input: { bookId: string }) => Promise<StoryDraftAskResult>;
-  addDraft?: (input: { pageId: string; text: string }) => Promise<StoryDraftAddResult>;
+  writeDraft?: (input: { bookId: string }) => Promise<StoryDraftWriteResult>;
 }) {
   const [state, setState] = useState<SaveState>("saved");
   const [made, setMade] = useState<StoryPageCount | null>(pageCount);
   const [length, setLength] = useState<StoryPageCount>(16);
   const [ideas, setIdeas] = useState<PageIdeasView | null>(pageIdeas ?? null);
 
-  // A draft on screen that isn't in the book yet: moving on would lose it.
-  const [reviewing, setReviewing] = useState(false);
+  // AI is writing the pages: moving on now would show them empty.
+  const [writing, setWriting] = useState(false);
   const [draft, setDraft] = useState<StoryDraftView | null>(storyDraft ?? null);
 
   function onMade(storyPages: StoryPageCount) {
@@ -142,7 +140,7 @@ export function SavedPlanner({
       cardLabel={storylines?.label}
       makePages={makePages}
       ideas={ideas ? { view: ideas, onChange: (state) => setIdeas({ ...ideas, ...state }), ask: askIdeas, choose: chooseIdeas } : undefined}
-      storyDraft={draft ? { view: draft, ask: askDraft, add: addDraft, startHref: storylines?.canAsk && plan.structure !== "junior_spine" ? "#storylines-h" : "#board-h", onReviewing: setReviewing } : undefined}
+      storyDraft={draft ? { view: draft, write: writeDraft, startHref: storylines?.canAsk && plan.structure !== "junior_spine" ? "#storylines-h" : "#board-h", onWriting: setWriting } : undefined}
     />
   );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -220,7 +218,7 @@ export function SavedPlanner({
       <SaveBar
         state={state}
         next={made === null ? undefined : { href: `/books/${encodeURIComponent(bookId)}/pages/1`, label: "Save and go to page 1" }}
-        note={reviewing ? "Your draft isn’t in your book yet. Add it above, or choose not to use it." : undefined}
+        note={writing ? "Your pages are being written. This can take a minute." : undefined}
       />
     </div>
   );

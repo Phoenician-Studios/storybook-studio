@@ -6,6 +6,7 @@ import { registerPendingSave } from "@/lib/editor/pendingSaves";
 import type { PageIdeasChoiceInput, PageIdeasResult, PageIdeasView } from "@/lib/pageIdeas/types";
 import { answer, emptyJuniorPlan } from "@/lib/planner/story-plan";
 import { MakePages } from "./MakePages";
+import type { WriteStoryDraft } from "./useStoryDraft";
 
 // AI page ideas in the planner (SS-234). Synthetic plan and ideas only.
 
@@ -17,7 +18,7 @@ const label = { text: "AI helper", kidText: "A computer helped with this." };
 const canAsk: PageIdeasView = { label, canAsk: true, demo: false, offered: null, chosen: null };
 const offered = { id: "offer-1", ideas };
 
-function Planner({ initial, ask, choose }: { initial?: PageIdeasView; ask?: () => Promise<PageIdeasResult>; choose?: (input: PageIdeasChoiceInput) => Promise<PageIdeasResult> }) {
+function Planner({ initial, ask, choose, write }: { write?: WriteStoryDraft;  initial?: PageIdeasView; ask?: () => Promise<PageIdeasResult>; choose?: (input: PageIdeasChoiceInput) => Promise<PageIdeasResult> }) {
   const [view, setView] = useState(initial);
   const unused = async () => ({ ok: false, reason: "unavailable" }) as const;
   return (
@@ -28,6 +29,7 @@ function Planner({ initial, ask, choose }: { initial?: PageIdeasView; ask?: () =
       onMade={vi.fn()}
       makePages={vi.fn()}
       ideas={view && { view, onChange: (state) => setView({ ...view, ...state }), ask: ask ?? unused, choose: choose ?? unused }}
+      storyDraft={write && { view: { label, demo: false }, write, startHref: "#board-h" }}
     />
   );
 }
@@ -90,5 +92,29 @@ describe("AI page ideas in the outline", () => {
     await screen.findByText(/aren’t available right now/);
     unregister();
     expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("where AI can write the pages, using the ideas writes them in the same tap, or leaves the words to the author (SS-247)", async () => {
+    const write = vi.fn(async () => ({ ok: true, filled: [{ pageId: "p1", number: 1, words: "Pip dug." }], missing: [] }) as const);
+    const choose = vi.fn(async () => ({ ok: true, offered: null, chosen: ideas }) as const);
+    render(<Planner initial={{ ...canAsk, offered }} choose={choose} write={write} />);
+    fireEvent.click(screen.getByRole("button", { name: "Use these ideas and write my pages" }));
+    await screen.findByRole("heading", { name: "1 page has its first words" });
+    expect(choose).toHaveBeenCalledExactlyOnceWith({ bookId: "book-a", choice: "use", offerId: "offer-1" });
+    expect(write).toHaveBeenCalledExactlyOnceWith({ bookId: "book-a" });
+
+    cleanup();
+    write.mockClear();
+    render(<Planner initial={{ ...canAsk, offered }} choose={choose} write={write} />);
+    fireEvent.click(screen.getByRole("button", { name: "Use the ideas, I’ll write the words" }));
+    await screen.findByRole("heading", { name: "Your pages have ideas" });
+    expect(write).not.toHaveBeenCalled();
+
+    // Ideas that couldn't be put in use write nothing.
+    cleanup();
+    render(<Planner initial={{ ...canAsk, offered }} write={write} />);
+    fireEvent.click(screen.getByRole("button", { name: "Use these ideas and write my pages" }));
+    await screen.findByText(/Page ideas aren’t available/);
+    expect(write).not.toHaveBeenCalled();
   });
 });
