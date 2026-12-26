@@ -37,7 +37,6 @@ import { postVoiceClip, VoiceTypingPanel } from "./VoiceTypingPanel";
 import { loadAsObjectUrl, useCharacterLibrary, type LibraryActions } from "./useCharacterLibrary";
 import { putPhoto, usePaperDrawings, type PaperActions } from "./usePaperDrawings";
 
-const focus = "focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold";
 
 export interface BookPageView {
   readonly bookId: string;
