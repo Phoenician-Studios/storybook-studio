@@ -101,6 +101,39 @@ async function verifiedSession(db: Database, sessionId: string, parentUserId: st
   };
 }
 
+/** Where a request's session stands: no parent session, a parent, or kid mode (with or without a child signed in). */
+export type KidModeState =
+  | { readonly state: "signed_out" }
+  | { readonly state: "parent" }
+  | { readonly state: "kid_mode"; readonly child: ChildActor | null };
+
+/** Everything a request's session says about who is acting. At most one of `parent` and `child` is set. */
+export interface SessionActors {
+  /** See `getParentActor`. */
+  readonly parent: ParentActor | null;
+  /** See `getChildActor`. */
+  readonly child: ChildActor | null;
+  readonly kidMode: KidModeState;
+}
+
+/**
+ * The parent actor, the child actor and the kid-mode state of a request, from
+ * one verification of its session (SS-236). A screen usually needs more than
+ * one of them, in its layout and its page; asking for each on its own repeats
+ * every query of the session check.
+ */
+export async function getSessionActors(auth: ParentAuth, db: Database, headers: Headers): Promise<SessionActors> {
+  const session = await resolveSession(auth, db, headers);
+  if (!session) return { parent: null, child: null, kidMode: { state: "signed_out" } };
+  if (!session.kidMode) return { parent: session.parent, child: null, kidMode: { state: "parent" } };
+  const { childProfileId } = session.kidMode;
+  const child: ChildActor | null =
+    childProfileId === null
+      ? null
+      : { kind: "child", childProfileId, familyId: session.parent.familyId, parentUserId: session.parent.parentUserId };
+  return { parent: null, child, kidMode: { state: "kid_mode", child } };
+}
+
 /**
  * The verified parent behind a request, as a policy actor, or null.
  *
@@ -112,9 +145,7 @@ async function verifiedSession(db: Database, sessionId: string, parentUserId: st
  * unlock from the grown-up PIN (`unlockGrownUpGate`).
  */
 export async function getParentActor(auth: ParentAuth, db: Database, headers: Headers): Promise<ParentActor | null> {
-  const session = await resolveSession(auth, db, headers);
-  if (!session || session.kidMode) return null;
-  return session.parent;
+  return (await getSessionActors(auth, db, headers)).parent;
 }
 
 /**
@@ -124,35 +155,12 @@ export async function getParentActor(auth: ParentAuth, db: Database, headers: He
  * password of their own.
  */
 export async function getChildActor(auth: ParentAuth, db: Database, headers: Headers): Promise<ChildActor | null> {
-  const session = await resolveSession(auth, db, headers);
-  const childProfileId = session?.kidMode?.childProfileId;
-  if (!session || !childProfileId) return null;
-  return {
-    kind: "child",
-    childProfileId,
-    familyId: session.parent.familyId,
-    parentUserId: session.parent.parentUserId,
-  };
+  return (await getSessionActors(auth, db, headers)).child;
 }
 
-/** Where a request's session stands: no parent session, a parent, or kid mode (with or without a child signed in). */
-export type KidModeState =
-  | { readonly state: "signed_out" }
-  | { readonly state: "parent" }
-  | { readonly state: "kid_mode"; readonly child: ChildActor | null };
-
+/** Where a request's session stands (SS-64). See `KidModeState`. */
 export async function getKidModeState(auth: ParentAuth, db: Database, headers: Headers): Promise<KidModeState> {
-  const session = await resolveSession(auth, db, headers);
-  if (!session) return { state: "signed_out" };
-  if (!session.kidMode) return { state: "parent" };
-  const { childProfileId } = session.kidMode;
-  return {
-    state: "kid_mode",
-    child:
-      childProfileId === null
-        ? null
-        : { kind: "child", childProfileId, familyId: session.parent.familyId, parentUserId: session.parent.parentUserId },
-  };
+  return (await getSessionActors(auth, db, headers)).kidMode;
 }
 
 /**

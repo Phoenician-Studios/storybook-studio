@@ -6,6 +6,10 @@ import type { Database } from "./db";
 // Loaders turn D1 rows into the attributes the policy decides on. They run
 // before authorization, so they read only what the decision needs and never
 // return row data to callers. Internal to the data-access modules.
+//
+// Reads that don't need each other's result run together (SS-236): every
+// access function starts here, a page calls several, and each D1 query in a
+// row is one more round trip to the database.
 
 /** Print-job statuses that put a book in the staff print-QA queue. */
 const activePrintStatuses = ["queued", "rendering", "rendered", "preflight_failed", "submitted", "in_production"] as const;
@@ -53,12 +57,11 @@ function dedupe(people: readonly PersonRef[]): PersonRef[] {
  * job for the book.
  */
 async function isUnderStaffReview(db: Database, bookId: string): Promise<boolean> {
-  const [held] = await db.select({ id: book.id }).from(book).where(and(eq(book.id, bookId), isNotNull(book.reviewHold)));
-  if (held !== undefined) return true;
+  const held = db.select({ id: book.id }).from(book).where(and(eq(book.id, bookId), isNotNull(book.reviewHold)));
 
   const bookPages = db.select({ id: page.id }).from(page).where(eq(page.bookId, bookId));
   const bookAssets = db.select({ id: asset.id }).from(asset).where(eq(asset.bookId, bookId));
-  const flag = await db
+  const flag = db
     .select({ id: moderationFlag.id })
     .from(moderationFlag)
     .where(
@@ -72,15 +75,16 @@ async function isUnderStaffReview(db: Database, bookId: string): Promise<boolean
       ),
     )
     .limit(1);
-  if (flag.length > 0) return true;
 
-  const job = await db
+  const job = db
     .select({ id: printJob.id })
     .from(printJob)
     .innerJoin(orderItem, eq(printJob.orderItemId, orderItem.id))
     .where(and(eq(orderItem.bookId, bookId), inArray(printJob.status, activePrintStatuses)))
     .limit(1);
-  return job.length > 0;
+
+  const found = await Promise.all([held, flag, job]);
+  return found.some((rows) => rows.length > 0);
 }
 
 /** The book as the policy sees it, or null if there is no such book. */
@@ -88,19 +92,23 @@ export async function loadBookResource(db: Database, bookId: string): Promise<Bo
   const [row] = await db.select({ id: book.id, familyId: book.familyId }).from(book).where(eq(book.id, bookId));
   if (!row) return null;
 
-  const people = await db
-    .select({ parentUserId: contributor.parentUserId, childProfileId: contributor.childProfileId, role: contributor.role })
-    .from(contributor)
-    .where(eq(contributor.bookId, bookId));
+  const [people, family, underStaffReview] = await Promise.all([
+    db
+      .select({ parentUserId: contributor.parentUserId, childProfileId: contributor.childProfileId, role: contributor.role })
+      .from(contributor)
+      .where(eq(contributor.bookId, bookId)),
+    loadFamilyScope(db, row.familyId),
+    isUnderStaffReview(db, row.id),
+  ]);
 
   return {
     type: "book",
-    family: await loadFamilyScope(db, row.familyId),
+    family,
     bookId: row.id,
     contributors: dedupe(people.map(personRef).filter((p): p is PersonRef => p !== null)),
     // The children's roles (SS-87): which parts of a page each may change.
     childRoles: people.flatMap((p) => (p.childProfileId ? [{ childProfileId: p.childProfileId, role: p.role }] : [])),
-    underStaffReview: await isUnderStaffReview(db, row.id),
+    underStaffReview,
   };
 }
 
@@ -117,17 +125,17 @@ export async function loadPageResource(db: Database, pageId: string): Promise<Pa
     .where(eq(page.id, pageId));
   if (!row) return null;
 
-  const bookResource = await loadBookResource(db, row.bookId);
-  if (!bookResource) return null;
-
   const creditIds = [row.writer, row.illustrator].filter((id): id is string => id !== null);
-  const credited =
+  const [bookResource, credited] = await Promise.all([
+    loadBookResource(db, row.bookId),
     creditIds.length === 0
       ? []
-      : await db
+      : db
           .select({ parentUserId: contributor.parentUserId, childProfileId: contributor.childProfileId })
           .from(contributor)
-          .where(inArray(contributor.id, creditIds));
+          .where(inArray(contributor.id, creditIds)),
+  ]);
+  if (!bookResource) return null;
 
   return {
     type: "page",
@@ -143,17 +151,19 @@ export async function loadPageResource(db: Database, pageId: string): Promise<Pa
  * SS-102, asks about each page). Null for a missing book.
  */
 export async function loadBookPageResources(db: Database, bookId: string): Promise<PageResource[] | null> {
-  const bookResource = await loadBookResource(db, bookId);
+  const [bookResource, rows, people] = await Promise.all([
+    loadBookResource(db, bookId),
+    db
+      .select({ id: page.id, writer: page.writerContributorId, illustrator: page.illustratorContributorId })
+      .from(page)
+      .where(eq(page.bookId, bookId))
+      .orderBy(asc(page.position)),
+    db
+      .select({ id: contributor.id, parentUserId: contributor.parentUserId, childProfileId: contributor.childProfileId })
+      .from(contributor)
+      .where(eq(contributor.bookId, bookId)),
+  ]);
   if (!bookResource) return null;
-  const rows = await db
-    .select({ id: page.id, writer: page.writerContributorId, illustrator: page.illustratorContributorId })
-    .from(page)
-    .where(eq(page.bookId, bookId))
-    .orderBy(asc(page.position));
-  const people = await db
-    .select({ id: contributor.id, parentUserId: contributor.parentUserId, childProfileId: contributor.childProfileId })
-    .from(contributor)
-    .where(eq(contributor.bookId, bookId));
   const byId = new Map(people.map((row) => [row.id, personRef(row)]));
   return rows.map((row) => ({
     type: "page",

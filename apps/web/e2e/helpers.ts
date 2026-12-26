@@ -55,6 +55,15 @@ export async function signUpAndVerify(page: Page, email: string) {
   await page.waitForURL("**/family**");
 }
 
+/**
+ * Wait until the page itself has replaced its loading screen (SS-236). Call it
+ * before looking once at what is on a page (`count()`, `isVisible()`): right
+ * after a navigation that may still be the loading screen.
+ */
+export async function pageReady(page: Page) {
+  await expect(page.locator("[data-page-loading]")).toHaveCount(0);
+}
+
 /** Set (or change) the grown-up PIN with the account password. Opens the approval gate on this device. */
 export async function setGrownUpPin(page: Page, pin = grownUpPin) {
   await page.goto("/settings/grown-up-pin");
@@ -78,10 +87,12 @@ export async function unlockGate(page: Page, pin = grownUpPin) {
 /** Give VPC with the local test verifier, setting the grown-up PIN first if needed (SS-65). */
 export async function giveConsent(page: Page) {
   await page.goto("/consent");
+  await pageReady(page);
   if ((await page.getByRole("link", { name: "Set your grown-up PIN" }).count()) > 0) {
     await setGrownUpPin(page);
     await page.goto("/consent");
   }
+  await pageReady(page);
   if ((await page.getByRole("heading", { name: "Enter your grown-up PIN" }).count()) > 0) {
     await unlockGate(page);
     await page.waitForURL("**/consent");
@@ -143,6 +154,7 @@ export async function sendAndApprove(page: Page, bookId: string) {
   await page.getByRole("button", { name: "Unlock" }).click();
   await page.waitForURL("**/family");
   await page.goto(`/books/${bookId}/preview`);
+  await pageReady(page);
   if ((await page.getByRole("heading", { name: "Enter your grown-up PIN" }).count()) > 0) {
     await unlockGate(page);
     await page.waitForURL(`**/books/${bookId}/preview`);

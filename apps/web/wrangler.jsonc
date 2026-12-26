@@ -40,6 +40,14 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  // Run next to D1 (SS-236). Every D1 database here is in eastern North
+  // America and a page makes many queries one after another, so a Worker near
+  // the visitor pays that distance on each one. A fixed region, not "smart":
+  // Smart Placement needs steady traffic from several places before it moves
+  // anything. Every environment inherits this; static assets are still served
+  // near the visitor. A new database elsewhere needs its own region
+  // (docs/page-speed.md).
+  "placement": { "region": "aws:us-east-1" },
   "workers_dev": false,
   "preview_urls": false,
   // Workers Logs and Issues (SS-35). Invocation logs are OFF: they record each
