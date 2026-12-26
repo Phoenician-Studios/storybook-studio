@@ -16,13 +16,13 @@ import { cutoffs, nightlyLimit } from "./shared";
 // only). The child's original is never touched here.
 
 /**
- * SQL: the version is due for deletion. Its page or its original is gone
- * (it can never be shown again), or it isn't in the book (not chosen, or
+ * SQL: the version is due for deletion. Its page is gone, or the original a
+ * Magic Polish version was made from (it can never be shown again), or it isn't in the book (not chosen, or
  * made from a drawing the page no longer has) and has been idle for
  * `aiVersionUnchosenDays`.
  */
 function dueVersion(idleBy: number) {
-  return sql`(${aiVersion.pageId} IS NULL OR ${aiVersion.sourceAssetId} IS NULL
+  return sql`(${aiVersion.pageId} IS NULL OR (${aiVersion.sourceAssetId} IS NULL AND ${aiVersion.feature} <> 'page_picture')
     OR ((${aiVersion.chosenAt} IS NULL OR ${aiVersion.sourceAssetId} IS NOT (SELECT p.drawing_asset_id FROM page p WHERE p.id = ${aiVersion.pageId}))
       AND ${aiVersion.idleSince} <= ${idleBy}))`;
 }

@@ -150,7 +150,7 @@ describe("/books/[bookId]/read", () => {
         polishedWithAiHelpers: true,
         pages: [
           { pageId: "page-1", position: 0, usedAiHelpers: false, picture: { kind: "original", assetId: "asset-1" } },
-          { pageId: "page-2", position: 1, usedAiHelpers: true, picture: { kind: "ai_version", assetId: "asset-2", version: {} } },
+          { pageId: "page-2", position: 1, usedAiHelpers: true, picture: { kind: "ai_version", assetId: "asset-2", version: { provenance: { feature: "magic_polish" } } } },
         ],
       });
     });

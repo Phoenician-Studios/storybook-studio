@@ -2,6 +2,7 @@
 export { defaultMagicPolishAdapter, magicPolishAdapterFor, magicPolishAdapters } from "./adapters";
 export { isAcceptedImage, magicPolishImageTypes, magicPolishMaxImageBytes, sniffImageType, type MagicPolishImageType } from "./image";
 export { MagicPolishOutputError, openAiMagicPolish, openAiMagicPolishModel, openAiMagicPolishPath } from "./openai";
-export { polishDrawing, type MagicPolishResult, type PolishDrawingInput, type PolishedVersion, type PolishOutputSize } from "./polish";
+export { polishDrawing, type PolishDrawingInput } from "./polish";
+export type { ImageCallsResult, ImageOutputSize, MadeImage } from "./imageCalls";
 export type { MagicPolishDrawing, MagicPolishForm, MagicPolishImageProvider } from "./provider";
 export { defaultMagicPolishStyle, isMagicPolishStyle, magicPolishPrompt, magicPolishPrompts, magicPolishStyles, type MagicPolishStyle } from "./styles";

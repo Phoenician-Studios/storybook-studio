@@ -18,9 +18,9 @@ export const grownUpAuthorName = "A grown-up";
 export interface CreditedAuthors {
   /** Who wrote at least one page, in order of their first page. */
   readonly writers: readonly Author[];
-  /** Who drew at least one page, in order of their first page. */
+  /** Who drew at least one page whose picture is still theirs (not one AI made, SS-237), in order of their first page. */
   readonly illustrators: readonly Author[];
-  /** Everyone above once, in order of their first page. */
+  /** Everyone credited on a page once, in order of their first page. */
   readonly authors: readonly Author[];
 }
 
@@ -47,6 +47,9 @@ export async function creditedAuthors(db: Database, bookId: string): Promise<Cre
     .where(eq(page.bookId, bookId))
     .orderBy(asc(page.position));
 
+  const { pages: states } = await loadBookAiState(db, bookId);
+  const aiMade = new Set(states.filter((s) => s.aiMadePicture).map((s) => s.position));
+
   const people = new Map<string, Author>();
   const writers = new Map<string, Author>();
   const illustrators = new Map<string, Author>();
@@ -67,7 +70,7 @@ export async function creditedAuthors(db: Database, bookId: string): Promise<Cre
       people.set(key, author);
     }
     if (r.writer === r.contributorId && !writers.has(key)) writers.set(key, author);
-    if (r.illustrator === r.contributorId && !illustrators.has(key)) illustrators.set(key, author);
+    if (r.illustrator === r.contributorId && !aiMade.has(r.position) && !illustrators.has(key)) illustrators.set(key, author);
     if (!everyone.has(key)) everyone.set(key, author);
   }
   return { writers: [...writers.values()], illustrators: [...illustrators.values()], authors: [...everyone.values()] };
@@ -80,6 +83,8 @@ export async function creditedAuthors(db: Database, bookId: string): Promise<Cre
 export interface BookCreditsView extends CreditedAuthors {
   /** A credited AI helper shaped the book (`getBookAiState`): the credit then says so. */
   readonly polishedWithAiHelpers: boolean;
+  /** AI made a picture the book shows (SS-237): the credit then names an AI helper for pictures. */
+  readonly aiMadePictures: boolean;
   /** "Story and art by Mia · polished with AI helpers"; null while no page is credited yet. */
   readonly line: string | null;
 }
@@ -102,6 +107,6 @@ export async function loadBookCredits(db: Database, bookId: string): Promise<Boo
   const line =
     credited.writers.length + credited.illustrators.length === 0
       ? null
-      : bookCreditLine({ writers: credited.writers, illustrators: credited.illustrators, polishedWithAiHelpers: ai.polishedWithAiHelpers });
-  return { ...credited, polishedWithAiHelpers: ai.polishedWithAiHelpers, line };
+      : bookCreditLine({ writers: credited.writers, illustrators: credited.illustrators, polishedWithAiHelpers: ai.polishedWithAiHelpers, aiMadePictures: ai.aiMadePictures });
+  return { ...credited, polishedWithAiHelpers: ai.polishedWithAiHelpers, aiMadePictures: ai.aiMadePictures, line };
 }

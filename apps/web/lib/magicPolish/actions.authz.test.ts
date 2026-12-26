@@ -120,9 +120,9 @@ describe("requestMagicPolishAction", () => {
   it("gives the request up when it can't be queued (no queue bound, or the send fails)", async () => {
     currentChild.mockResolvedValue(childA);
     requestMagicPolish.mockResolvedValue({ request: queued, created: true });
-    getBindings.mockResolvedValueOnce({ db, aiJobsQueue: undefined, appEnv: "local" });
+    getBindings.mockResolvedValue({ db, aiJobsQueue: undefined, appEnv: "local" });
     expect(await requestMagicPolishAction({ pageId: "page-1" })).toEqual({ ok: false, reason: "failed" });
-    getBindings.mockResolvedValueOnce({ db, aiJobsQueue: { send: async () => Promise.reject(new Error("queue down")) }, appEnv: "local" });
+    getBindings.mockResolvedValue({ db, aiJobsQueue: { send: async () => Promise.reject(new Error("queue down")) }, appEnv: "local" });
     expect(await requestMagicPolishAction({ pageId: "page-1" })).toEqual({ ok: false, reason: "failed" });
     expect(abandonMagicPolishRequest).toHaveBeenCalledTimes(2);
     expect(abandonMagicPolishRequest).toHaveBeenCalledWith({ db, actor: childA }, { pageId: "page-1", requestId });

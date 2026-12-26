@@ -274,6 +274,8 @@ export interface SharedBookPage {
   readonly pictureUrl: string | null;
   /** The picture is an AI version: label it. */
   readonly ai: boolean;
+  /** AI made it from the page's words (SS-237), not from a drawing. */
+  readonly aiMade: boolean;
 }
 
 /** The shared copy: what a visitor may see, and nothing else. No IDs, no family, no author photo. */
@@ -352,6 +354,7 @@ export async function readSharedBook(ctx: AccessContext, media: MediaContext, vi
           text: layoutHasText(p.layout) ? maskPersonalInfo(p.text) : "",
           pictureUrl: picture === null ? null : await urlFor(picture.key),
           ai: picture?.ai ?? false,
+          aiMade: picture?.aiMade ?? false,
         };
       }),
     ),

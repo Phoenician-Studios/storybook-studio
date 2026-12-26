@@ -22,6 +22,7 @@ import { isRealTimeSynthesisPath, readAloudSsml } from "./readAloud/azure";
 import { magicPolishAdapterFor } from "./magicPolish/adapters";
 import { isAcceptedImage } from "./magicPolish/image";
 import type { MagicPolishForm } from "./magicPolish/provider";
+import { isOwnPagePictureCall } from "./pagePicture/openai";
 
 // The one AI client (SS-34). Every AI call in the product goes through
 // `AiClient.run`, on the server, and through AI Gateway. In order:
@@ -32,7 +33,10 @@ import type { MagicPolishForm } from "./magicPolish/provider";
 //      words, on the real-time synthesis path, so the audio can only say
 //      the words the moderator checks (step 7). Magic Polish (SS-83) is the
 //      one call with a multipart form: the child's drawing as the only file
-//      and its adapter's fixed fields (one of our prompts, never typed text);
+//      and its adapter's fixed fields (one of our prompts, never typed text).
+//      A page picture (SS-237) starts from the page's words: the prompt must
+//      be exactly ours around them, as JSON, or as a form whose one file is a
+//      picture the book already shows;
 //   2. refuse if this Worker has no gateway config (local, or secrets unset);
 //   3. refuse a provider that isn't on the allowlist with signed terms;
 //   4. the access check (SS-82: consent and the child's AI level from D1),
@@ -52,7 +56,7 @@ import type { MagicPolishForm } from "./magicPolish/provider";
 // Nothing here logs content, prompts, outputs or IDs: only the feature,
 // provider, model, refusal reason or block category, and error class names.
 
-/** The gateway timeout for one Magic Polish image edit. */
+/** The gateway timeout for one image: a Magic Polish edit or a page picture (SS-237). */
 export const magicPolishTimeoutMs = 120_000;
 /** The gateway timeout for one page plan (SS-234): up to 24 ideas in one answer. */
 export const pageIdeasTimeoutMs = 60_000;
@@ -109,7 +113,8 @@ export interface AiRunRequest {
   /**
    * Magic Polish only (SS-83): the multipart form sent in place of the JSON
    * body: the child's drawing and the provider adapter's fixed fields. Must
-   * be one its adapter built (`isOwnForm`); anything else is refused.
+   * be one its adapter built (`isOwnForm`); anything else is refused. A page
+   * picture (SS-237) sends one only with an earlier picture of the same book.
    */
   readonly form?: MagicPolishForm;
   /** Reads the provider's response into content. Supplied by the feature's adapter. */
@@ -166,7 +171,7 @@ export function createAiClient(deps: AiClientDeps): AiClient {
   const timeoutMs = deps.timeoutMs ?? 30_000;
   // An image edit often takes longer than a text answer (SS-83); it runs in a
   // background job, never while a request waits.
-  const longTimeouts: Readonly<Partial<Record<string, number>>> = { magic_polish: magicPolishTimeoutMs, page_ideas: pageIdeasTimeoutMs, storylines: pageIdeasTimeoutMs, story_draft: storyDraftTimeoutMs };
+  const longTimeouts: Readonly<Partial<Record<string, number>>> = { magic_polish: magicPolishTimeoutMs, page_picture: magicPolishTimeoutMs, page_ideas: pageIdeasTimeoutMs, storylines: pageIdeasTimeoutMs, story_draft: storyDraftTimeoutMs };
   const timeoutFor = (feature: string) => deps.timeoutMs ?? longTimeouts[feature] ?? timeoutMs;
   const registry = deps.registry ?? vendorTerms;
 
@@ -210,6 +215,15 @@ export function createAiClient(deps: AiClientDeps): AiClient {
           Object.keys(body).length > 0 ||
           !isWellFormedForm(form) ||
           !adapter.isOwnForm(form, model)
+        ) {
+          refuse(feature, "invalid_request");
+        }
+      } else if (feature === "page_picture") {
+        // From the page's own words only, inside our prompt.
+        if (
+          childInput.kind !== "text" ||
+          (form !== undefined && !isWellFormedForm(form)) ||
+          !isOwnPagePictureCall({ provider, model, path, body, ...(form === undefined ? {} : { form }) }, childInput.text)
         ) {
           refuse(feature, "invalid_request");
         }

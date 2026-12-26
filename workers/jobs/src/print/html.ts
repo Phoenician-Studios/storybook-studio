@@ -252,7 +252,7 @@ export function coverPieces(input: PrintBookContent, c: ReturnType<typeof coverG
   // The book credit under the title (SS-92): generated from page credits and the AI-use log, never typed in.
   const toAuthor = (a: PrintBookContent["authors"][number]): Author =>
     a.kind === "child" ? { kind: "child", nickname: a.nickname, ageBand: a.ageBand } : { kind: "grown_up", displayName: a.displayName };
-  const credit = bookCreditLine({ writers: input.writers.map(toAuthor), illustrators: input.illustrators.map(toAuthor), polishedWithAiHelpers: input.usedAiHelpers });
+  const credit = bookCreditLine({ writers: input.writers.map(toAuthor), illustrators: input.illustrators.map(toAuthor), polishedWithAiHelpers: input.usedAiHelpers, aiMadePictures: input.aiMadePictures });
   const byline = `<div class="box cover-byline" data-fit style="${at(coverBylineBox(c))};overflow:hidden">${escapeHtml(credit)}</div>`;
   const back = backCoverText(input.cover.backBlurb, input.cover.dedication);
   const backText = back ? `<div class="box cover-text" data-fit style="${at(c.backSafeBox)};overflow:hidden">${escapeHtml(back)}</div>` : "";
@@ -273,7 +273,7 @@ export function buildPrintDocuments(input: PrintRenderInput, spec: PrintSpec = p
   const authors: Author[] = input.authors.map((a) => (a.kind === "child" ? { kind: "child", nickname: a.nickname, ageBand: a.ageBand } : { kind: "grown_up", displayName: a.displayName }));
   const keepsakes = {
     about_the_author: aboutTheAuthorPage(authors),
-    copyright: copyrightPage({ title: input.title, authors, finishedOn: input.finishedOn, usedAiHelpers: input.usedAiHelpers }),
+    copyright: copyrightPage({ title: input.title, authors, finishedOn: input.finishedOn, usedAiHelpers: input.usedAiHelpers, aiMadePictures: input.aiMadePictures }),
   } as const;
 
   const size = interiorPageSizeIn(spec);

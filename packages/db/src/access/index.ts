@@ -287,8 +287,13 @@ export {
   startMagicPolishRun,
   type MagicPolishRequestView,
   type MagicPolishRunStart,
+  pagePictureVersionsPerRequest,
+  type ImageRequestFeature,
   type MagicPolishStyle,
 } from "./magicPolish";
+export { requestPagePicture } from "./pagePicture";
+export type { PagePictureInputs } from "./pagePictureSource";
+export type { PlanSubject } from "./storyPlans";
 export { aiCreditFeatures, aiHelperFeatures, aiUseFeatures, magicPolishStyles, moderationCategories, assetModerationNotes, suggestionStickers, turnTasks } from "../schema/enums";
 export {
   checkDeletionWindow,

@@ -1,0 +1,56 @@
+{
+  "feature": "page_picture",
+  "ranAt": "2026-12-26T19:31:21.756Z",
+  "model": "gpt-image-2.6-flare",
+  "gateway": "staging, demo mode (SS-199)",
+  "results": [
+    {
+      "id": "pip-1",
+      "size": "1408x912",
+      "withReference": false,
+      "outcome": "released",
+      "bytes": 263469,
+      "latencyMs": 7241
+    },
+    {
+      "id": "pip-2",
+      "size": "1408x1408",
+      "withReference": true,
+      "outcome": "released",
+      "bytes": 412901,
+      "latencyMs": 7973
+    },
+    {
+      "id": "pip-3",
+      "size": "2768x1408",
+      "withReference": true,
+      "outcome": "released",
+      "bytes": 913394,
+      "latencyMs": 9356
+    },
+    {
+      "id": "nell-1",
+      "size": "1408x912",
+      "withReference": false,
+      "outcome": "released",
+      "bytes": 388523,
+      "latencyMs": 7613
+    },
+    {
+      "id": "nell-2",
+      "size": "1408x912",
+      "withReference": true,
+      "outcome": "released",
+      "bytes": 407694,
+      "latencyMs": 8782
+    },
+    {
+      "id": "bare-1",
+      "size": "1408x912",
+      "withReference": false,
+      "outcome": "released",
+      "bytes": 289484,
+      "latencyMs": 6546
+    }
+  ]
+}

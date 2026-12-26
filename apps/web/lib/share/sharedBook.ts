@@ -1,7 +1,7 @@
 import type { TrimId } from "@storybook-studio/book-layout";
 import { AccessDeniedError, openShareLink, readSharedBook, type SharedBookView, type ShareVisit } from "@storybook-studio/db/access";
 import type { FlipbookPageView } from "@/components/preview/flipbookTypes";
-import { magicPolishLabel } from "@/lib/aiVersions/view";
+import { aiPictureLabel } from "@/lib/aiVersions/view";
 import { getBindings } from "@/lib/bindings";
 import { sharedPictureOptions } from "@/lib/moderation/server";
 import { layoutFlipbook } from "@/lib/preview/flipbookView";
@@ -43,10 +43,9 @@ export async function loadSharedFlipbook(secret: string, visit: ShareVisit): Pro
 }
 
 function toFlipbook(book: SharedBookView): SharedFlipbook {
-  const label = magicPolishLabel();
   const { pages } = layoutFlipbook(
     // The page's place in the book stands in for its ID, which stays on the server.
-    book.pages.map((page, i) => ({ pageId: `page-${i + 1}`, layout: page.layout, text: page.text, imageUrl: page.pictureUrl, aiLabel: page.ai ? label : null })),
+    book.pages.map((page, i) => ({ pageId: `page-${i + 1}`, layout: page.layout, text: page.text, imageUrl: page.pictureUrl, aiLabel: page.ai ? aiPictureLabel(page.aiMade ? "page_picture" : "magic_polish") : null })),
     book.originalArt.map((drawing) => ({ page: drawing.page, imageUrl: drawing.pictureUrl })),
     viewerTrim,
   );

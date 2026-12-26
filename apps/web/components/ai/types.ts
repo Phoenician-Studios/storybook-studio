@@ -2,6 +2,9 @@
 // (lib/aiVersions/view.ts) with signed, short-lived image URLs; client
 // components never import packages/ai or the data-access layer.
 
+/** The AI feature that made a version: from the author's drawing, or from the page's words (SS-237). */
+export type AiVersionFeature = "magic_polish" | "page_picture";
+
 /** The label every AI output carries (packages/ai labels.ts): icon plus text, never color alone. */
 export interface AiLabelView {
   /** "AI helper" */
@@ -15,6 +18,7 @@ export interface AiVersionChoiceView {
   /** A plain name for the choice, for example "Version 1". */
   readonly name: string;
   readonly imageUrl: string;
+  readonly feature: AiVersionFeature;
   /** This version is in the book now, in place of the original. */
   readonly inBook: boolean;
   readonly label: AiLabelView;

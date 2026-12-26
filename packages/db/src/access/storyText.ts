@@ -4,6 +4,7 @@ import { and, eq, inArray, isNotNull, isNull, notInArray, sql, type SQL } from "
 import { z } from "zod";
 import { book, moderationFields, moderationFlag, page } from "../schema";
 import { authorize } from "./authorize";
+import { versionIsCurrent } from "./currentVersion";
 import type { AccessContext } from "./context";
 import type { Database } from "./db";
 import { InvalidInputError } from "./errors";
@@ -328,7 +329,7 @@ export function openBookFlagsWhere(bookId: string | SQL): SQL {
       ${moderationFlag.assetId} IN (SELECT drawing_asset_id FROM page WHERE book_id = ${bookId} AND drawing_asset_id IS NOT NULL)
       OR ${moderationFlag.assetId} IN (SELECT front_image_asset_id FROM cover WHERE book_id = ${bookId} AND front_image_asset_id IS NOT NULL)
       OR ${moderationFlag.assetId} IN (SELECT v.asset_id FROM ai_version v JOIN page p ON p.id = v.page_id
-        WHERE p.book_id = ${bookId} AND v.chosen_at IS NOT NULL AND v.source_asset_id = p.drawing_asset_id)))`,
+        WHERE p.book_id = ${bookId} AND v.chosen_at IS NOT NULL AND ${versionIsCurrent("v", "p")})))`,
     sql`(${moderationFlag.bookId} = ${bookId}
       OR ${moderationFlag.pageId} IN (SELECT id FROM page WHERE book_id = ${bookId})
       OR ${moderationFlag.assetId} IN (SELECT id FROM asset WHERE book_id = ${bookId}))`,
