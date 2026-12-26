@@ -21,7 +21,6 @@ import type { Maker } from "@/components/people/PersonAvatar";
 import { PersonCard } from "@/components/people/PersonCard";
 import { FlashToast } from "@/components/toast/FlashToast";
 import { Notice } from "@/components/ui/Notice";
-import { BackLink } from "@/components/ui/BackLink";
 
 export const metadata: Metadata = { title: "Who’s making this book" };
 
@@ -87,7 +86,6 @@ export default async function BookPeoplePage({
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 text-ink sm:px-8">
-      <BackLink href="/family">Back to your bookshelf</BackLink>
       <MakersHero bookId={bookId} name={name} makers={family.filter((m) => rolesFor(m).length > 0)} />
       {message && (result === "saved" || result === "failed") ? (
         <FlashToast topic="result" tone={result === "saved" ? "success" : "error"} message={message} />

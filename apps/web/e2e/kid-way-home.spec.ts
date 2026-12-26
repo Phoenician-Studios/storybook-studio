@@ -55,6 +55,14 @@ test("a child goes home from every book screen and finds the book again", async 
     await pageReady(page);
     await expect(home).toBeVisible();
     expect((await home.boundingBox())?.height, screen).toBeGreaterThanOrEqual(48);
+    // The child's own parts of the book, as big (SS-243).
+    const parts = page.getByRole("navigation", { name: "This book" }).getByRole("link");
+    await expect(parts).toHaveText(["Plan", "Pages", "Cover", "See it"]);
+    for (const part of await parts.all()) {
+      const box = await part.boundingBox();
+      expect(Math.min(box?.height ?? 0, box?.width ?? 0), screen).toBeGreaterThanOrEqual(48);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), screen).toBe(true);
     await expect(page.locator('a[href^="/family"], a[href^="/settings"]')).toHaveCount(0);
   }
   await page.goto("/kids/home");

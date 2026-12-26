@@ -9,7 +9,6 @@ import {
   type CoverView,
 } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { CoverDesigner } from "@/components/cover/CoverDesigner";
 import { currentChild, currentParent } from "@/lib/auth";
@@ -44,12 +43,6 @@ export default async function BookCoverPage({ params }: { params: Promise<{ book
   return (
     <div className="min-h-screen bg-paper-kid">
       <main className="mx-auto flex max-w-6xl flex-col gap-4 p-6 font-body text-ink">
-        <Link
-          href={`/books/${encodeURIComponent(bookId)}/plan`}
-          className="inline-flex min-h-12 w-fit items-center rounded-[14px] bg-white px-4 text-[16px] font-bold text-ink focus-visible:outline-3 focus-visible:outline-ink"
-        >
-          Back to my story
-        </Link>
         <CoverDesigner
           bookId={bookId}
           bookTitle={cover.bookTitle}

@@ -17,6 +17,11 @@ export function registerPendingSave(flush: Flush): () => void {
   };
 }
 
+/** Whether an open screen may hold work to save. False on a screen that saves nothing. */
+export function hasPendingSaves(): boolean {
+  return flushes.size > 0;
+}
+
 /**
  * Send everything waiting and resolve once every save in flight has finished:
  * true when all landed, false when one failed (its work is still only on

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 // no font service. Newsreader, SIL OFL 1.1 (public/licenses/newsreader-OFL.txt).
 import "@fontsource-variable/newsreader/wght.css";
 import { SessionKeepAlive } from "@/components/account/SessionKeepAlive";
+import { BookNav } from "@/components/navigation/BookNav";
 import { ParentHeader } from "@/components/parent/ParentHeader";
 import { MaybeStaffViewBanner } from "@/components/staffView/StaffViewBanner";
 import { Toaster } from "@/components/toast/Toaster";
@@ -35,6 +36,7 @@ export default async function ParentLayout({ children }: { children: ReactNode }
       <MaybeStaffViewBanner view={view} />
       {view === null ? <SessionKeepAlive /> : null}
       <ParentHeader />
+      <BookNav viewer="parent" />
       {children}
       <Toaster />
     </div>
