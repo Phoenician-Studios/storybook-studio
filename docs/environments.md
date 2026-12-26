@@ -25,6 +25,8 @@ The top level of `wrangler.jsonc` is **local only** (`npm run preview`, `wrangle
 - **Public access:** only **staging** is reachable, on its custom domain and only through Cloudflare Access (SS-162, SS-195, see [Staging access](#staging-access) below). `workers_dev` is off everywhere, and dev and production have no routes, so they are not reachable from the internet. `preview_urls` are off everywhere. The production domain is still open (SS-47). Production must stay closed to real families until the consent flow is reviewed and live (product plan, section 8).
 - **R2** buckets are private (no public bucket or `r2.dev` URL). Files are served through signed, short-lived URLs only; see [media-storage.md](media-storage.md) (SS-32), including the `raw/` lifecycle rule.
 
+The web Worker is placed beside D1 (`placement.region`, `aws:us-east-1`), because every database here runs in eastern North America (SS-236, [page-speed.md](page-speed.md)). Give a database created elsewhere, and its Worker, a region of their own.
+
 ## Staging access
 
 Staging is for the team only (SS-162). A Cloudflare Access application covers its hostname and lets in **only members of the Storybook Studio team Access group, managed in the Zero Trust dashboard** (Zero Trust → Access → Access groups). Everyone else is stopped at the Access login before any request reaches the Worker. Sessions last about 24 hours.

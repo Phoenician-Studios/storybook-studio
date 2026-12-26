@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addChild, giveConsent, makeABook, signUpAndVerify, startKidMode } from "./helpers";
+import { addChild, giveConsent, makeABook, pageReady, signUpAndVerify, startKidMode } from "./helpers";
 
 // E2E: a child's way home from a book, and back into it (SS-217). Work typed
 // just before leaving is kept. Synthetic data only.
@@ -52,11 +52,13 @@ test("a child goes home from every book screen and finds the book again", async 
   await page.setViewportSize({ width: 360, height: 740 });
   for (const screen of ["plan", "cover", "flipbook", "read"]) {
     await page.goto(`/books/${bookId}/${screen}`);
+    await pageReady(page);
     await expect(home).toBeVisible();
     expect((await home.boundingBox())?.height, screen).toBeGreaterThanOrEqual(48);
     await expect(page.locator('a[href^="/family"], a[href^="/settings"]')).toHaveCount(0);
   }
   await page.goto("/kids/home");
+  await pageReady(page);
   await page.addStyleTag({ content: "* { letter-spacing: 0.08em !important; }" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

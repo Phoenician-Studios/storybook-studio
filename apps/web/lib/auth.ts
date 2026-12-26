@@ -1,8 +1,6 @@
 import {
   createParentAuth,
-  getChildActor,
-  getKidModeState,
-  getParentActor,
+  getSessionActors,
   listKidModeProfiles,
   parseGoogleSignIn,
   parseParentAuthConfig,
@@ -10,9 +8,11 @@ import {
   type KidModeProfile,
   type KidModeState,
   type ParentAuth,
+  type SessionActors,
 } from "@storybook-studio/db/access";
 import type { ChildActor, ParentActor } from "@storybook-studio/policy";
 import { headers } from "next/headers";
+import { cache } from "react";
 import { getBindings } from "./bindings";
 import { emailSenderFor } from "./email";
 import { serverLog } from "./log";
@@ -47,6 +47,36 @@ export async function getParentAuth(): Promise<{ auth: ParentAuth; db: Database 
 }
 
 /**
+ * Who is acting on this request, verified once per page render (SS-236): the
+ * layout and the page both ask, and each check is several D1 round trips.
+ * React's `cache` lasts for one render only. In a server action or a route
+ * handler it does nothing, so a change to the session is always seen.
+ *
+ * While a staff member's god view is live (SS-190), the viewed parent or
+ * child with its staff-view mark (view-only in the policy). Fails closed to
+ * signed out.
+ */
+const sessionActors = cache(async (): Promise<SessionActors> => {
+  // Outside the try: headers() marks the route as dynamic, and Next.js must see that.
+  const requestHeaders = await headers();
+  const view = await currentStaffView();
+  if (view !== null) {
+    return {
+      parent: view.parent,
+      child: view.child,
+      kidMode: view.viewing === "parent" ? { state: "parent" } : { state: "kid_mode", child: view.child },
+    };
+  }
+  try {
+    const { auth, db } = await getParentAuth();
+    return await getSessionActors(auth, db, requestHeaders);
+  } catch (error) {
+    serverLog.log("warn", "auth.session_failed", { error: error instanceof Error ? error.name : "unknown" });
+    return { parent: null, child: null, kidMode: { state: "signed_out" } };
+  }
+});
+
+/**
  * The verified parent for this request, or null: not signed in, email not
  * verified, auth not configured, or the device is in kid mode (SS-64). Build the policy actor from this, never
  * from anything the client sends.
@@ -56,17 +86,7 @@ export async function getParentAuth(): Promise<{ auth: ParentAuth; db: Database 
  * child's kid screens.
  */
 export async function currentParent(): Promise<ParentActor | null> {
-  // Outside the try: headers() marks the route as dynamic, and Next.js must see that.
-  const requestHeaders = await headers();
-  const view = await currentStaffView();
-  if (view !== null) return view.parent;
-  try {
-    const { auth, db } = await getParentAuth();
-    return await getParentActor(auth, db, requestHeaders);
-  } catch (error) {
-    serverLog.log("warn", "auth.current_parent_failed", { error: error instanceof Error ? error.name : "unknown" });
-    return null;
-  }
+  return (await sessionActors()).parent;
 }
 
 /** The Turnstile site key (public) for the sign-up and sign-in widgets, or undefined if unset. */
@@ -84,16 +104,7 @@ export async function googleSignInEnabled(): Promise<boolean> {
  * mode with or without a child signed in. Fails closed to signed out.
  */
 export async function currentKidMode(): Promise<KidModeState> {
-  const requestHeaders = await headers();
-  const view = await currentStaffView();
-  if (view !== null) return view.viewing === "parent" ? { state: "parent" } : { state: "kid_mode", child: view.child };
-  try {
-    const { auth, db } = await getParentAuth();
-    return await getKidModeState(auth, db, requestHeaders);
-  } catch (error) {
-    serverLog.log("warn", "auth.kid_mode_failed", { error: error instanceof Error ? error.name : "unknown" });
-    return { state: "signed_out" };
-  }
+  return (await sessionActors()).kidMode;
 }
 
 /**
@@ -102,16 +113,7 @@ export async function currentKidMode(): Promise<KidModeState> {
  * client sends.
  */
 export async function currentChild(): Promise<ChildActor | null> {
-  const requestHeaders = await headers();
-  const view = await currentStaffView();
-  if (view !== null) return view.child;
-  try {
-    const { auth, db } = await getParentAuth();
-    return await getChildActor(auth, db, requestHeaders);
-  } catch (error) {
-    serverLog.log("warn", "auth.current_child_failed", { error: error instanceof Error ? error.name : "unknown" });
-    return null;
-  }
+  return (await sessionActors()).child;
 }
 
 /** The family's children for the kid-mode picker on this device (SS-64): empty unless the session is in kid mode. */

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { giveConsent, signUpAndVerify, unlockGate } from "./helpers";
+import { giveConsent, pageReady, signUpAndVerify, unlockGate } from "./helpers";
 
 // E2E: the parent privacy dashboard (SS-66). The parent sees each child's
 // data, can't delete without the grown-up PIN, deletes a child with it, and
@@ -33,6 +33,7 @@ test("a parent reviews a child's data and deletes the profile behind the grown-u
   await page.getByRole("button", { name: "Lock now" }).click();
   await page.waitForURL("**/family?locked=1");
   await page.goto("/settings/privacy");
+  await pageReady(page);
   await expect(page.getByRole("button", { name: "Delete Pip’s profile" })).toHaveCount(0);
   await unlockGate(page);
   await page.waitForURL("**/settings/privacy");

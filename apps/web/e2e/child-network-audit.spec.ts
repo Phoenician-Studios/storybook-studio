@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { contentSecurityPolicy } from "../lib/security/csp";
-import { addChild, giveConsent, grownUpPin, password, signUpAndVerify, unlockGate } from "./helpers";
+import { addChild, giveConsent, grownUpPin, pageReady, password, signUpAndVerify, unlockGate } from "./helpers";
 import { collectViolations, settle, startAudit, thirdParty, type Audit } from "./networkAudit";
 
 // E2E network audit of every child-facing screen (SS-119, docs/network-audit.md).
@@ -137,6 +137,7 @@ test("child screens make first-party requests only, under a strict CSP", async (
   await page.getByRole("button", { name: "Unlock" }).click();
   await page.waitForURL("**/family");
   await page.goto(`/books/${bookId}/preview`);
+  await pageReady(page);
   if ((await page.getByRole("heading", { name: "Enter your grown-up PIN" }).count()) > 0) {
     await unlockGate(page);
     await page.waitForURL(`**/books/${bookId}/preview`);

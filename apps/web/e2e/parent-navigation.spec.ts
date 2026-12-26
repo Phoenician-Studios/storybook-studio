@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addChild, giveConsent, signUpAndVerify, unlockGate } from "./helpers";
+import { addChild, giveConsent, pageReady, signUpAndVerify, unlockGate } from "./helpers";
 
 // E2E: finding the way around the parent area (SS-216). Every section is one
 // click away, a parent can leave the planner, buttons say they can be pressed,
@@ -51,13 +51,16 @@ test("a parent can reach every section, add a child and get back from the planne
   // Deleting it asks first, and it is gone from the shelf and by its address (SS-230).
   await page.getByRole("link", { name: "Delete Synthetic Cave Story" }).click();
   await expect(page.getByRole("heading", { name: "Delete “Synthetic Cave Story”?" })).toBeVisible();
+  await pageReady(page);
   if ((await page.getByRole("heading", { name: "Enter your grown-up PIN" }).count()) > 0) await unlockGate(page);
   await page.getByLabel(/I want to delete/).check();
   await page.getByRole("button", { name: "Delete this book" }).click();
   await page.waitForURL("**/family?bookDeleted=1");
   await expect(page.getByText("That book is deleted.")).toBeVisible();
   await expect(page.getByText("Synthetic Cave Story")).toHaveCount(0);
-  expect((await page.goto(`/books/${bookId}/plan`))?.status()).toBe(404);
+  // The loading screen is sent before the page knows the book is gone, so this is words, not a 404 status (SS-236).
+  await page.goto(`/books/${bookId}/plan`);
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 
   // On a tablet the settings menu narrows the page, so the banner's text keeps the room, not its drawing (SS-220).
   await page.setViewportSize({ width: 768, height: 1024 });
@@ -68,6 +71,7 @@ test("a parent can reach every section, add a child and get back from the planne
   await page.setViewportSize({ width: 360, height: 740 });
   for (const path of ["/family", "/family/children", "/settings/privacy", "/settings/consent", "/settings/grown-up-pin"]) {
     await page.goto(path);
+    await pageReady(page);
     // Fonts differ per device, so leave room: the text is made wider than ours.
     await page.addStyleTag({ content: "* { letter-spacing: 0.08em !important; }" });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path).toBe(true);

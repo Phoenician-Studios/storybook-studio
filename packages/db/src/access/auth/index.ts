@@ -10,4 +10,4 @@ export {
   verificationTtlSeconds,
   type ParentAuth,
 } from "./parentAuth";
-export { endChildSession, getChildActor, getKidModeState, getParentActor, startKidMode, type KidModeState } from "./session";
+export { endChildSession, getChildActor, getKidModeState, getParentActor, getSessionActors, startKidMode, type KidModeState, type SessionActors } from "./session";

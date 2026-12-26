@@ -8,6 +8,7 @@ import {
   getChildActor,
   getKidModeState,
   getParentActor,
+  getSessionActors,
   InvalidInputError,
   listChildProfiles,
   listKidModeProfiles,
@@ -173,6 +174,46 @@ describe("kid mode", () => {
     // Signing in again starts unlocked.
     const again = await signIn("kid-out@example.test");
     expect(await getParentActor(auth, db, h(again))).toMatchObject({ familyId: fam.familyId });
+  });
+});
+
+// SS-236: one session check answers for the parent, the child and kid mode.
+describe("getSessionActors", () => {
+  const signedOut = { parent: null, child: null, kidMode: { state: "signed_out" } };
+
+  it("allowed: the parent alone, and in kid mode the signed-in child alone", async () => {
+    const fam = await familyWithChild("actors-on@example.test");
+    const parentActor = { kind: "parent", parentUserId: fam.parentUserId, familyId: fam.familyId, grownUpPinVerified: false };
+    expect(await getSessionActors(auth, db, h(fam.cookie))).toEqual({ parent: parentActor, child: null, kidMode: { state: "parent" } });
+
+    await startKidMode(auth, db, h(fam.cookie));
+    expect(await getSessionActors(auth, db, h(fam.cookie))).toEqual({ parent: null, child: null, kidMode: { state: "kid_mode", child: null } });
+
+    await signInChild(auth, db, h(fam.cookie), fam.childId, "2468");
+    const childActor = { kind: "child", childProfileId: fam.childId, familyId: fam.familyId, parentUserId: fam.parentUserId };
+    expect(await getSessionActors(auth, db, h(fam.cookie))).toEqual({
+      parent: null,
+      child: childActor,
+      kidMode: { state: "kid_mode", child: childActor },
+    });
+  });
+
+  it("denied: nobody without a session, with a forged one, or after consent is withdrawn from a signed-in child", async () => {
+    expect(await getSessionActors(auth, db, new Headers())).toEqual(signedOut);
+    expect(await getSessionActors(auth, db, h("storybook-local.session_token=forged.value"))).toEqual(signedOut);
+
+    const fam = await familyWithChild("actors-vpc@example.test");
+    await startKidMode(auth, db, h(fam.cookie));
+    await signInChild(auth, db, h(fam.cookie), fam.childId, "2468");
+    await revoke(db, fam.familyId, "vpc", fam.parentUserId);
+    expect(await getSessionActors(auth, db, h(fam.cookie))).toEqual({ parent: null, child: null, kidMode: { state: "kid_mode", child: null } });
+  });
+
+  it("cross-family: each session gives its own family's actor only", async () => {
+    const famA = await familyWithChild("actors-a@example.test");
+    const famB = await familyWithChild("actors-b@example.test");
+    expect((await getSessionActors(auth, db, h(famA.cookie))).parent?.familyId).toBe(famA.familyId);
+    expect((await getSessionActors(auth, db, h(famB.cookie))).parent?.familyId).toBe(famB.familyId);
   });
 });
 

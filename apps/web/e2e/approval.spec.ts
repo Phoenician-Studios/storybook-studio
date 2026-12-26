@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addChild, giveConsent, grownUpPin, makeABook, signUpAndVerify, startKidMode, unlockGate } from "./helpers";
+import { addChild, giveConsent, grownUpPin, makeABook, pageReady, signUpAndVerify, startKidMode, unlockGate } from "./helpers";
 
 // E2E: the parent approval gate (SS-96, docs/approval.md). A child makes a
 // book in kid mode and sends it for approval from the flipbook; the parent
@@ -38,6 +38,7 @@ test("a child sends a book for approval, and the parent approves it with the gro
 
   // The print checks and the approval panel open with the PIN.
   await page.goto(`/books/${bookId}/preview`);
+  await pageReady(page);
   if ((await page.getByRole("heading", { name: "Enter your grown-up PIN" }).count()) > 0) {
     await unlockGate(page);
     await page.waitForURL(`**/books/${bookId}/preview`);

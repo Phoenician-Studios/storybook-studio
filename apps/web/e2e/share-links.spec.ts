@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { contentSecurityPolicy } from "../lib/security/csp";
-import { addChild, giveConsent, makeABook, sendAndApprove, signUpAndVerify, startKidMode, unlockGate } from "./helpers";
+import { addChild, giveConsent, makeABook, pageReady, sendAndApprove, signUpAndVerify, startKidMode, unlockGate } from "./helpers";
 import { collectViolations, settle, startAudit, thirdParty } from "./networkAudit";
 
 // E2E: private family share links (SS-103, docs/share-links.md). A parent
@@ -16,6 +16,7 @@ const brokenLink = "This link doesn’t work";
 
 async function setShareConsent(page: Page, on: boolean) {
   await page.goto("/settings/consent");
+  await pageReady(page);
   if ((await page.getByRole("heading", { name: "Enter your grown-up PIN" }).count()) > 0) {
     await unlockGate(page);
     await page.waitForURL("**/settings/consent");
@@ -29,6 +30,7 @@ async function setShareConsent(page: Page, on: boolean) {
 /** Make a link on the book's share page and return its full address. */
 async function makeLink(page: Page, bookId: string): Promise<string> {
   await page.goto(`/books/${bookId}/share`);
+  await pageReady(page);
   if ((await page.getByRole("heading", { name: "Enter your grown-up PIN" }).count()) > 0) {
     await unlockGate(page);
     await page.waitForURL(`**/books/${bookId}/share`);
@@ -82,6 +84,7 @@ test("a parent shares an approved book by link, and turns the link off", async (
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("heading", { name: "Enter your grown-up PIN" })).toBeVisible();
   await page.reload();
+  await pageReady(page);
   expect(await page.content()).not.toContain(new URL(link).pathname);
   await expect(page.getByText(/^Works until /)).toBeVisible();
 
@@ -115,7 +118,9 @@ test("a parent shares an approved book by link, and turns the link off", async (
   await guest.page.reload();
   await expect(guest.page.getByRole("button", { name: "Next page", exact: true })).toBeVisible();
   expect(await guest.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  // Without a session the book's own page sends them to kid sign-in.
   await guest.page.goto(`/books/${bookId}/read`);
+  await guest.page.waitForURL("**/kids");
   await expect(guest.page.getByText("The dragon went home.")).toHaveCount(0);
 
   // The page's own refresh for new picture URLs isn't another view (SS-105).

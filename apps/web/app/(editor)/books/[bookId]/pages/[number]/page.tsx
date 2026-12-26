@@ -14,6 +14,7 @@ import {
   listTurnCandidates,
   listSuggestions,
   type AccessContext,
+  type MediaContext,
   type PageView,
 } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
@@ -49,6 +50,48 @@ export const dynamic = "force-dynamic";
 
 /** Until a book has a print format (SS-91 and checkout), pages are laid out for the flagship hardcover. */
 const DEFAULT_TRIM: TrimId = "hardcover_8_5x8_5";
+
+async function loadCharacters(ctx: AccessContext, media: MediaContext, bookId: string) {
+  return (await listCharacters(ctx, media, bookId)).map(({ id, imageUrl, canRemove }) => ({ id, imageUrl, canRemove }));
+}
+
+/**
+ * The book's photos of paper drawings (no URL until image moderation passes a picture), and whether
+ * new ones are open for this family: the book's family decides, never a co-author's own (code-review, PR #88).
+ */
+async function loadPaperDrawings(ctx: AccessContext, media: MediaContext, bookId: string, pageId: string) {
+  const [drawings, enabled] = await Promise.all([
+    listPaperDrawings(ctx, media, bookId),
+    paperDrawingUploadOpen(ctx, pageId, paperDrawingUploadsOpen),
+  ]);
+  const initial = drawings.map((d) => ({
+    id: d.id,
+    original: { url: d.original.url },
+    cleaned: d.cleaned ? { url: d.cleaned.url } : null,
+    canRemove: d.canRemove,
+  }));
+  return { initial, enabled };
+}
+
+/**
+ * Story Coach (SS-77): only for someone who writes here, at AI level Light or Full. Then the word
+ * helper and "Hear my page" (SS-78): for the same person and level, so they wait for the coach (a
+ * refused AI-level read isn't asked for, and audited, twice), and only while each is switched on.
+ */
+async function loadCoachAndWordTools(ctx: AccessContext, pageId: string, canWrite: boolean) {
+  const storyCoach = await loadStoryCoachView(ctx, pageId, canWrite);
+  return { storyCoach, wordTools: storyCoach ? await loadWordToolsView(ctx, pageId, canWrite) : {} };
+}
+
+/**
+ * Parent-mode writing help (SS-80): only the family's parent, in a parent session, on a parent-mode
+ * book. Then a draft of this page (SS-235): for the same parent (so a refused read isn't audited
+ * twice), at AI level Full.
+ */
+async function loadWritingHelpAndDraft(ctx: AccessContext, pageId: string, canWrite: boolean) {
+  const writingHelp = await loadParentWritingHelpView(ctx, pageId, canWrite);
+  return { writingHelp, pageDraft: writingHelp ? await loadPageDraftView(ctx, pageId, canWrite) : undefined };
+}
 
 // One page of a book (SS-70), by its number in the book (1-based). The actor
 // is the verified session (the kid-mode child first, else the parent). The
@@ -109,41 +152,25 @@ export default async function BookPage({
     actor.staffView ? Promise.resolve(null) : listBookPeople(ctx, bookId),
   ]);
   const savedPictureUrl = picture.originalImageUrl ?? undefined;
-  // The family's character library (SS-75), only for those who may use it and draw here.
-  const characters =
-    abilities.characters && abilities.illustrate
-      ? (await listCharacters(ctx, media, bookId)).map(({ id, imageUrl, canRemove }) => ({ id, imageUrl, canRemove }))
-      : null;
-  // Photos of paper drawings (SS-74), for whoever may change the picture: the book's uploads (no URL
-  // until image moderation passes a picture), and whether new ones are open for this family.
-  const paperDrawings = abilities.illustrate
-    ? {
-        initial: (await listPaperDrawings(ctx, media, bookId)).map((d) => ({
-          id: d.id,
-          original: { url: d.original.url },
-          cleaned: d.cleaned ? { url: d.cleaned.url } : null,
-          canRemove: d.canRemove,
-        })),
-        // The book's family decides, never a co-author's own (code-review, PR #88).
-        enabled: await paperDrawingUploadOpen(ctx, page.id, paperDrawingUploadsOpen),
-      }
-    : null;
-  // Story Coach (SS-77): only for someone who writes here, at AI level Light or Full.
-  const storyCoach = await loadStoryCoachView(ctx, page.id, abilities.write);
-  // The word helper and "Hear my page" (SS-78): for the same person and level as the coach (so a
-  // refused AI-level read isn't asked for, and audited, twice), and only while each is switched on.
-  const wordTools = storyCoach ? await loadWordToolsView(ctx, page.id, abilities.write) : {};
-  // Parent-mode writing help (SS-80): only the family's parent, in a parent session, on a parent-mode book.
-  const writingHelp = await loadParentWritingHelpView(ctx, page.id, abilities.write);
-  // A draft of this page (SS-235): for the same parent (so a refused read isn't audited twice), at AI level Full.
-  const pageDraft = writingHelp ? await loadPageDraftView(ctx, page.id, abilities.write) : undefined;
-  // Voice typing (SS-72): for someone who may dictate here, while it is on for the book's family.
-  const voiceTyping = await loadVoiceTypingView(ctx, page.id, abilities.dictate && abilities.write);
-  // Scribe mode (SS-72): the family's parent on a co-authored book, writing for a child.
-  const scribe = await loadScribeView(ctx, page.id, abilities.write);
-  // Magic Polish (SS-84): for someone who may change the picture, at AI level Full while the helper
-  // is switched on for the family. A page with no drawing yet waits for the first one.
-  const magicPolish = await loadMagicPolishView(ctx, page.id, abilities.illustrate);
+  // The rest depends on what this person may do here, not on each other, so it loads together (SS-236).
+  const [characters, paperDrawings, { storyCoach, wordTools }, { writingHelp, pageDraft }, voiceTyping, scribe, magicPolish, plan, childProfile] =
+    await Promise.all([
+      // The family's character library (SS-75), only for those who may use it and draw here.
+      abilities.characters && abilities.illustrate ? loadCharacters(ctx, media, bookId) : null,
+      // Photos of paper drawings (SS-74), for whoever may change the picture.
+      abilities.illustrate ? loadPaperDrawings(ctx, media, bookId, page.id) : null,
+      loadCoachAndWordTools(ctx, page.id, abilities.write),
+      loadWritingHelpAndDraft(ctx, page.id, abilities.write),
+      // Voice typing (SS-72): for someone who may dictate here, while it is on for the book's family.
+      loadVoiceTypingView(ctx, page.id, abilities.dictate && abilities.write),
+      // Scribe mode (SS-72): the family's parent on a co-authored book, writing for a child.
+      loadScribeView(ctx, page.id, abilities.write),
+      // Magic Polish (SS-84): for someone who may change the picture, at AI level Full while the helper
+      // is switched on for the family. A page with no drawing yet waits for the first one.
+      loadMagicPolishView(ctx, page.id, abilities.illustrate),
+      getStoryPlan(ctx, bookId),
+      actor.kind === "child" ? getChildProfile(ctx, actor.childProfileId) : null,
+    ]);
   const shownVersion = picture.versions.find((v) => v.id === picture.shownVersionId);
   // AI demo mode (SS-199, owner decision 2026-12-20): on dev or staging with an unsigned AI vendor on
   // the demo list, a page that offers an AI feature says "Demo: synthetic data only". So does a page
@@ -162,7 +189,6 @@ export default async function BookPage({
   const pageNumbers = Object.fromEntries(pages.map((p) => [p.id, p.position + 1]));
 
   // The note keeps a parent template's prompts (SS-69) even if the book later leaves parent mode.
-  const plan = await getStoryPlan(ctx, bookId);
   const outlinePage =
     plan?.pageCount != null && isStoryPageCount(plan.pageCount) && plan.pageCount === pages.length
       ? planToOutline(plannerPlanFrom(plan, true), plan.pageCount)[position]
@@ -174,10 +200,9 @@ export default async function BookPage({
   let mode: EditorMode = "explorer";
   // "Made by Mia" in the Magic Polish picker: the signed-in child's nickname, else "you".
   let madeBy = "you";
-  if (actor.kind === "child") {
-    const profile = await getChildProfile(ctx, actor.childProfileId);
-    mode = profile.ageBand === "5-8" ? "junior" : "explorer";
-    madeBy = profile.nickname;
+  if (childProfile) {
+    mode = childProfile.ageBand === "5-8" ? "junior" : "explorer";
+    madeBy = childProfile.nickname;
   }
 
   return (
