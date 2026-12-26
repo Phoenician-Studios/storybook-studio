@@ -33,7 +33,7 @@ test("a parent makes a book's pages without the plot board", async ({ page }) =>
   await page.getByRole("button", { name: "Finish and see my book" }).click();
   await page.waitForURL("**/books/*/flipbook");
   await page.goBack();
-  await page.getByRole("link", { name: "My plan" }).click();
+  await page.getByRole("navigation", { name: "This book" }).getByRole("link", { name: "Plan" }).click();
   // AI storylines need the family's consent and the helper switched on: neither is here.
   await expect(page.getByRole("button", { name: "Show me storylines" })).toHaveCount(0);
 });
