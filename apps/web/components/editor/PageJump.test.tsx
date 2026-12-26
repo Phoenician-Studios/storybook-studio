@@ -49,7 +49,7 @@ describe("PageJump (SS-245)", () => {
   });
 
   it("lets the last save land before it leaves", async () => {
-    let land = (_saved: boolean) => {};
+    let land: (saved: boolean) => void = () => {};
     const unregister = registerPendingSave(() => new Promise<boolean>((resolve) => (land = resolve)));
     render(<PageJump bookId="book-a" number={1} pageCount={12} />);
     fireEvent.click(screen.getByRole("link", { name: "Page 9" }));

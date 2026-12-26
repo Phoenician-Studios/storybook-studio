@@ -306,7 +306,6 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
 
   const saveState = useSaveState();
   const base = `/books/${encodeURIComponent(page.bookId)}`;
-  const link = `inline-flex min-h-14 items-center gap-2 rounded-2xl border-2 border-sand bg-white px-5 text-lg font-bold text-ink ${focus}`;
   return (
     <div className="flex flex-col gap-4">
       <PageJump bookId={page.bookId} number={page.number} pageCount={page.pageCount} />
