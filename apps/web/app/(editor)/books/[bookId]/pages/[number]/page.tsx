@@ -84,16 +84,6 @@ async function loadCoachAndWordTools(ctx: AccessContext, pageId: string, canWrit
   return { storyCoach, wordTools: storyCoach ? await loadWordToolsView(ctx, pageId, canWrite) : {} };
 }
 
-/**
- * Parent-mode writing help (SS-80): only the family's parent, in a parent session, on a parent-mode
- * book. Then a draft of this page (SS-235): for the same parent (so a refused read isn't audited
- * twice), at AI level Full.
- */
-async function loadWritingHelpAndDraft(ctx: AccessContext, pageId: string, canWrite: boolean) {
-  const writingHelp = await loadParentWritingHelpView(ctx, pageId, canWrite);
-  return { writingHelp, pageDraft: writingHelp ? await loadPageDraftView(ctx, pageId, canWrite) : undefined };
-}
-
 // One page of a book (SS-70), by its number in the book (1-based). The actor
 // is the verified session (the kid-mode child first, else the parent). The
 // pages are read as the book (`book.read`), the picture state through
@@ -106,8 +96,8 @@ async function loadWritingHelpAndDraft(ctx: AccessContext, pageId: string, canWr
 // "Hear my page" (SS-78, `loadWordToolsView`) for the same people while each
 // is switched on, parent-mode writing help
 // (SS-80, `loadParentWritingHelpView`) for the family's parent on their
-// parent-mode book (never a child) with a draft of the page at AI level Full
-// (SS-235, `loadPageDraftView`), who else is in the book and on which page
+// parent-mode book (never a child), a draft of the page (SS-235, SS-240,
+// `loadPageDraftView`) for those who write here at AI level Full, who else is in the book and on which page
 // (SS-122, `listBookPeople`; never in a staff view, which doesn't join the
 // book's room), and saving goes through the page server actions (`page.update`). Someone else's book, a missing book and a page number out
 // of range all show "not found".
@@ -154,14 +144,17 @@ export default async function BookPage({
   ]);
   const savedPictureUrl = picture.originalImageUrl ?? undefined;
   // The rest depends on what this person may do here, not on each other, so it loads together (SS-236).
-  const [characters, paperDrawings, { storyCoach, wordTools }, { writingHelp, pageDraft }, voiceTyping, scribe, magicPolish, plan, childProfile] =
+  const [characters, paperDrawings, { storyCoach, wordTools }, writingHelp, pageDraft, voiceTyping, scribe, magicPolish, plan, childProfile] =
     await Promise.all([
       // The family's character library (SS-75), only for those who may use it and draw here.
       abilities.characters && abilities.illustrate ? loadCharacters(ctx, media, bookId) : null,
       // Photos of paper drawings (SS-74), for whoever may change the picture.
       abilities.illustrate ? loadPaperDrawings(ctx, media, bookId, page.id) : null,
       loadCoachAndWordTools(ctx, page.id, abilities.write),
-      loadWritingHelpAndDraft(ctx, page.id, abilities.write),
+      // Parent-mode writing help (SS-80): only the family's parent, in a parent session, on a parent-mode book.
+      loadParentWritingHelpView(ctx, page.id, abilities.write),
+      // A draft of this page (SS-235, SS-240): for whoever writes here, at AI level Full.
+      loadPageDraftView(ctx, bookId, page.id, abilities.write),
       // Voice typing (SS-72): for someone who may dictate here, while it is on for the book's family.
       loadVoiceTypingView(ctx, page.id, abilities.dictate && abilities.write),
       // Scribe mode (SS-72): the family's parent on a co-authored book, writing for a child.

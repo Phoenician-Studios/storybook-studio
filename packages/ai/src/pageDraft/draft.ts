@@ -3,24 +3,23 @@ import type { AiClient } from "../client";
 import type { AiCallContext } from "../hooks";
 import type { AiOutputLabel, AiProvenance } from "../labels";
 import { hasEnoughPlan, maxPageIdeasWordsLength } from "../pageIdeas";
-import { parentStandDownReason, type WritingHelpStandDownReason } from "../parentWritingHelp/help";
 import { checkPageDraft } from "./draftCheck";
 import { pageDraftRequest, pageDraftWords, type PageDraftSource } from "./request";
+import { draftStandDownReason, type DraftStandDownReason } from "./standDown";
 
-// The parent-mode page draft (SS-235; product plan §3.3b, owner decision
-// 2026-12-24): in a parent-written book, at AI level Full, a first draft of
-// one page's words from the parent's own story plan. It starts only from a
+// The page draft (SS-235; product plan §3.3b, owner decisions 2026-12-24 and
+// 2026-12-26; children's and family books since SS-240): at AI level Full, a
+// first draft of one page's words from the author's own story plan. It starts only from a
 // plan with enough of their own cards in it (never a book from a prompt), and
 // every answer passes `checkPageDraft` or is asked for again. Nothing here
-// writes to a page: the parent edits the draft and adds it, or skips it.
+// writes to a page: the author edits the draft and adds it, or skips it.
 //
 // Every attempt goes through the one AI client: AI level, flags and quota on
-// the server, moderation, and the book's AI-use log. The access check refuses
-// any call carrying a child. Before any call the words are checked locally,
-// at the same bar as parent writing help (SS-80, SS-211).
+// the server, moderation, and the book's AI-use log. Before any
+// call the words are checked locally (`draftStandDownReason`).
 //
 // Who may ask is decided before this runs, in the data-access layer
-// (`getPageDraftSource`, `page.useParentWritingHelp`, parent mode only).
+// (`getPageDraftSource`, `authorizeDraft`).
 
 /** Model calls per request, at most. */
 export const maxPageDraftAttempts = 2;
@@ -40,7 +39,7 @@ export type PageDraftResult =
   /** The story is longer than one call takes: no call made. */
   | { readonly kind: "too_long" }
   /** The words hold personal details or something on the safety list: no call made. */
-  | { readonly kind: "stood_down"; readonly reason: WritingHelpStandDownReason };
+  | { readonly kind: "stood_down"; readonly reason: DraftStandDownReason };
 
 /**
  * One request for a page's draft. Throws the client's typed errors
@@ -57,7 +56,7 @@ export async function askPageDraft(client: AiClient, input: PageDraftInput, deps
   const fitted = all.length <= maxPageIdeasWordsLength ? source : { ...source, ideas: source.ideas?.map((idea, i) => (i === source.position ? idea : null)) ?? null };
   const words = pageDraftWords(fitted);
   if (words.length > maxPageIdeasWordsLength) return { kind: "too_long" };
-  const reason = parentStandDownReason(words);
+  const reason = draftStandDownReason(words, source.parentMode);
   if (reason !== null) {
     log.log("info", "ai.page_draft.stood_down", { feature: "page_draft" });
     return { kind: "stood_down", reason };

@@ -13,6 +13,9 @@ import { joinNames, type Author } from "./keepsakes";
 /** The words added whenever a credited AI helper shaped the book or page (SS-86, SS-172). */
 export const aiHelpersCredit = "polished with AI helpers";
 
+/** The words added when the author kept words AI drafted, except in a parent-written book (SS-240, owner decision 2026-12-26) [ATTORNEY]. */
+export const aiDraftedCredit = "some words drafted by AI";
+
 function nameOf(author: Author): string {
   return author.kind === "child" ? author.nickname : author.displayName;
 }
@@ -25,11 +28,16 @@ function sameNames(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((n) => b.includes(n));
 }
 
-/** Who made the book or the page, and whether a credited AI helper shaped it (`getBookAiState`). */
+/** Who made the book or the page, and what the AI helpers did (`getBookAiState`). */
 export interface CreditInput {
   readonly writers: readonly Author[];
   readonly illustrators: readonly Author[];
   readonly polishedWithAiHelpers: boolean;
+  readonly wordsDraftedByAi: boolean;
+}
+
+function aiCredits(input: CreditInput): string[] {
+  return [...(input.polishedWithAiHelpers ? [aiHelpersCredit] : []), ...(input.wordsDraftedByAi ? [aiDraftedCredit] : [])];
 }
 
 /**
@@ -45,8 +53,7 @@ export function bookCreditLine(input: CreditInput): string {
     sameNames(story, art)
       ? [`Story and art by ${joinNames(story)}`]
       : [...(story.length > 0 ? [`Story by ${joinNames(story)}`] : []), ...(art.length > 0 ? [`Pictures by ${joinNames(art)}`] : [])];
-  if (input.polishedWithAiHelpers) parts.push(aiHelpersCredit);
-  return parts.join(" · ");
+  return [...parts, ...aiCredits(input)].join(" · ");
 }
 
 /** One page's credit, for the preview and flipbook: "Words by Mia · Pictures by Mia, polished with AI helpers". */
@@ -54,7 +61,6 @@ export function pageCreditLine(input: CreditInput): string {
   const words = names(input.writers);
   const art = names(input.illustrators);
   const parts = [...(words.length > 0 ? [`Words by ${joinNames(words)}`] : []), ...(art.length > 0 ? [`Pictures by ${joinNames(art)}`] : [])];
-  if (parts.length === 0) return input.polishedWithAiHelpers ? `Made with AI helpers` : "";
-  const line = parts.join(" · ");
-  return input.polishedWithAiHelpers ? `${line}, ${aiHelpersCredit}` : line;
+  if (parts.length === 0) return aiCredits(input).length > 0 ? `Made with AI helpers` : "";
+  return [parts.join(" · "), ...aiCredits(input)].join(", ");
 }

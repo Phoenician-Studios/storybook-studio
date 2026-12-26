@@ -1,6 +1,6 @@
 import type { AiLabelView } from "@/components/ai/types";
 
-// Parent-mode story drafts (SS-238), as the planner's client components see
+// Story drafts (SS-238, SS-240), as the planner's client components see
 // them. They never import packages/ai or the data-access layer.
 
 export interface StoryDraftView {
@@ -13,12 +13,12 @@ export interface StoryDraftView {
 /** One page's drafted words. */
 export interface DraftedPageView {
   readonly pageId: string;
-  /** 1-based, as the parent sees it. */
+  /** 1-based, as the author sees it. */
   readonly number: number;
   readonly words: string;
 }
 
-export type StoryDraftFailure = "signed_out" | "all_written" | "needs_plan" | "too_long" | "personal_details" | "safety_wording" | "no_draft" | "unavailable";
+export type StoryDraftFailure = "signed_out" | "all_written" | "needs_plan" | "too_long" | "personal_details" | "safety_wording" | "check_words" | "no_draft" | "unavailable";
 
 export type StoryDraftAskResult =
   | {

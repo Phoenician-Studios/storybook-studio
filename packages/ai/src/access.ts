@@ -32,12 +32,16 @@ export const aiFeatureFlags: Readonly<Record<AiFeature, FlagKey>> = {
   page_ideas: "ai-page-ideas",
   page_draft: "ai-page-draft",
   storylines: "ai-storylines",
-  // The same help for the same parent, a page or a book at a time: one switch (SS-238).
+  // The same help for the same author, a page or a book at a time: one switch (SS-238).
   story_draft: "ai-page-draft",
 };
 
-/** Features only a parent (no acting child) may use. */
-const parentOnlyFeatures: ReadonlySet<AiFeature> = new Set(["parent_writing_help", "page_draft", "story_draft"]);
+/**
+ * Features only a parent (no acting child) may use. Drafts (SS-235, SS-238) left
+ * this list with SS-240: children may have them in their own books, never in a
+ * parent-written one (`authorizeDraft` in packages/db).
+ */
+const parentOnlyFeatures: ReadonlySet<AiFeature> = new Set(["parent_writing_help"]);
 
 /** Turns every AI helper off, for every family, when it is off. */
 export const aiKillSwitchFlag: FlagKey = "ai-helpers";
@@ -83,7 +87,7 @@ export function createAiAccessCheck(deps: AiAccessCheckDeps): AiAccessCheck {
       const flags = deps.flags;
       if (flags === null) return { allowed: false };
       const feature = context.feature;
-      // Parent-mode writing help (SS-80) and page drafts (SS-235) are never for a child: a call made in
+      // Parent-mode writing help (SS-80) is never for a child: a call made in
       // kid mode carries the acting child (and D1's scope must agree), so it
       // is refused here too, whatever the boundary did.
       if (parentOnlyFeatures.has(feature) && context.childProfileId !== null) {

@@ -1,6 +1,6 @@
 import type { AiLabelView } from "@/components/ai/types";
 
-// Parent-mode page drafts (SS-235), as the editor's client components see
+// Page drafts (SS-235, SS-240), as the editor's client components see
 // them. They never import packages/ai or the data-access layer.
 
 export type PageDraftFailure =
@@ -9,6 +9,7 @@ export type PageDraftFailure =
   | "too_long"
   | "personal_details"
   | "safety_wording"
+  | "check_words"
   | "no_draft"
   | "unavailable";
 

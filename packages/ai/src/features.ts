@@ -41,17 +41,17 @@ export const aiFeatureSpecs: Readonly<Record<AiFeature, AiFeatureSpec>> = {
   // decision 2026-12-24). It suggests what could happen, so Full only.
   // Offered next to the author's outline; never page text.
   page_ideas: { minimumLevel: "full", outputKind: "text", rateLimitCost: 5 },
-  // Parent mode only (SS-235, owner decision 2026-12-24): a first draft of one
-  // page's words from the parent's own story plan. It writes text, so Full
-  // only, and never for a child. Never added to the page by itself.
+  // SS-235 (children's and family books since SS-240): a first draft of one
+  // page's words from the author's own story plan. It writes text, so Full
+  // only. Never added to the page by itself.
   page_draft: { minimumLevel: "full", outputKind: "text", rateLimitCost: 2 },
   // A few storylines to pick from (SS-239, owner decision 2026-12-26), made
   // from the author's own character, setting and kind of story. It suggests
   // the plot, so Full only. Offered; only the author's picks reach the plan.
   storylines: { minimumLevel: "full", outputKind: "text", rateLimitCost: 5 },
-  // Parent mode only (SS-238, owner decision 2026-12-26): a first draft of
-  // every page that has no words yet, in one call. Full only, never for a
-  // child, and each page is added only when the parent keeps it.
+  // SS-238 (children's and family books since SS-240): a first draft of
+  // every page that has no words yet, in one call. Full only, and each page
+  // is added only when the author keeps it.
   story_draft: { minimumLevel: "full", outputKind: "text", rateLimitCost: 5 },
 };
 

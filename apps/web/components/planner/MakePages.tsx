@@ -65,7 +65,7 @@ export function MakePages({
   makePages: (input: { bookId: string; storyPages: StoryPageCount }) => Promise<MakePagesResult>;
   /** AI page ideas (SS-234): absent when there are none and none can be asked for. */
   ideas?: PageIdeasControls;
-  /** AI drafts of the empty pages (SS-238), for the parent of a parent-written book: absent for everyone else. */
+  /** AI drafts of the empty pages (SS-238, SS-240): absent when none can be asked for. */
   storyDraft?: StoryDraftControls;
   /** The AI helper label, for notes made from an AI storyline (SS-239). */
   cardLabel?: AiLabelView;

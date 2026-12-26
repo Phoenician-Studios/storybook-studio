@@ -80,6 +80,8 @@ export async function creditedAuthors(db: Database, bookId: string): Promise<Cre
 export interface BookCreditsView extends CreditedAuthors {
   /** A credited AI helper shaped the book (`getBookAiState`): the credit then says so. */
   readonly polishedWithAiHelpers: boolean;
+  /** AI drafted words the author kept (SS-240): the credit then says so. */
+  readonly wordsDraftedByAi: boolean;
   /** "Story and art by Mia · polished with AI helpers"; null while no page is credited yet. */
   readonly line: string | null;
 }
@@ -102,6 +104,6 @@ export async function loadBookCredits(db: Database, bookId: string): Promise<Boo
   const line =
     credited.writers.length + credited.illustrators.length === 0
       ? null
-      : bookCreditLine({ writers: credited.writers, illustrators: credited.illustrators, polishedWithAiHelpers: ai.polishedWithAiHelpers });
-  return { ...credited, polishedWithAiHelpers: ai.polishedWithAiHelpers, line };
+      : bookCreditLine({ writers: credited.writers, illustrators: credited.illustrators, polishedWithAiHelpers: ai.polishedWithAiHelpers, wordsDraftedByAi: ai.wordsDraftedByAi });
+  return { ...credited, polishedWithAiHelpers: ai.polishedWithAiHelpers, wordsDraftedByAi: ai.wordsDraftedByAi, line };
 }

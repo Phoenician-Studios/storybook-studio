@@ -12,7 +12,7 @@ export function TemplateShelf({ picked, onPick }: { picked: ParentTemplate | nul
           Start from a template <span className="block font-body sm:inline text-[16px] font-normal text-ink-muted">(you can skip this)</span>
         </h2>
         <p id="template-about" className="text-[17px] text-ink-muted">
-          A template gives you questions to plan with. It doesn’t write anything: every word in the book is yours.
+          A template gives you questions to plan with. It doesn’t write anything.
         </p>
       </div>
       <div role="group" aria-labelledby="template-h" aria-describedby="template-about" className="grid grid-cols-3 gap-y-4 sm:grid-cols-5 lg:grid-cols-9">

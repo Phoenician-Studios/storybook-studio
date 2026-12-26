@@ -10,6 +10,7 @@ import {
   getBookForReading,
   InvalidInputError,
   setBookContributor,
+  setBookMode,
   submitBookForReview,
   updateBookTitle,
   updateCoverText,
@@ -20,7 +21,7 @@ import {
   type MediaBucket,
 } from "../../src/access";
 import { aiUseFeatures, aiUseLog, aiVersion, asset, auditLog, book, childProfile, contributor, cover, moderationFlag, page, theme } from "../../src/schema";
-import { loggedCreditFeatures } from "../../src/access/aiVersions";
+import { creditReadFeatures } from "../../src/access/aiVersions";
 import { localD1 } from "./d1";
 import { actors, grant, ids, parent, revoke, seed } from "./seed";
 import { expectNoText } from "./noContent";
@@ -366,7 +367,7 @@ describe("any change after approval sends the book back to review", () => {
     db.insert(aiUseLog).values({ id, familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, actorType: "child", childProfileId: ids.childA, feature, provider: "synthetic", model: "synthetic", occurredAt: new Date() });
 
   for (const feature of aiUseFeatures) {
-    const credited = (loggedCreditFeatures as readonly string[]).includes(feature);
+    const credited = (creditReadFeatures as readonly string[]).includes(feature);
     it(`when ${feature} is first logged on a page: ${credited ? "the printed AI credit turns on" : "no change, it isn't in the logged credit"}`, async () => {
       const revision = await approved();
       await logUse(feature);
@@ -387,6 +388,40 @@ describe("any change after approval sends the book back to review", () => {
     await db.delete(aiUseLog).where(eq(aiUseLog.id, "00000000-0000-4000-8000-00000000ac02"));
     expect(await bookRow()).toEqual({ status: "review", revision: revision + 1 });
     await db.delete(auditLog).where(eq(auditLog.action, "book.approve"));
+  });
+
+  it("when a draft is first kept, though its draft call and other help were logged before, and when the last kept one goes (SS-240)", async () => {
+    await logUse("story_coach");
+    await logUse("story_draft");
+    let revision = await approved();
+    await logUse("page_draft");
+    expect(await bookRow()).toEqual({ status: "approved", revision });
+    await logUse("draft_kept", "00000000-0000-4000-8000-00000000ac03");
+    expect(await bookRow()).toEqual({ status: "review", revision: revision + 1 });
+    await db.delete(auditLog).where(eq(auditLog.action, "book.approve"));
+    revision = await approved();
+    await db.delete(aiUseLog).where(eq(aiUseLog.id, "00000000-0000-4000-8000-00000000ac03"));
+    expect(await bookRow()).toEqual({ status: "review", revision: revision + 1 });
+    await db.delete(auditLog).where(eq(auditLog.action, "book.approve"));
+  });
+
+  it("when the book moves into or out of parent mode, only once a draft was kept: its credit changes (SS-240)", async () => {
+    let revision = await approved();
+    try {
+      await setBookMode(as(actors.parentA), ids.bookA, "parent");
+      await setBookMode(as(actors.parentA), ids.bookA, "co");
+      expect(await bookRow()).toEqual({ status: "approved", revision });
+      await logUse("draft_kept");
+      await db.delete(auditLog).where(eq(auditLog.action, "book.approve"));
+      revision = await approved();
+      await setBookMode(as(actors.parentA), ids.bookA, "kid");
+      expect(await bookRow()).toEqual({ status: "approved", revision });
+      await setBookMode(as(actors.parentA), ids.bookA, "parent");
+      expect(await bookRow()).toEqual({ status: "review", revision: revision + 1 });
+    } finally {
+      await setBookMode(as(actors.parentA), ids.bookA, "co");
+      await db.delete(auditLog).where(eq(auditLog.action, "book.approve"));
+    }
   });
 
   it("but not when a save changes nothing, or something the book doesn't print", async () => {

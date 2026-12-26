@@ -9,7 +9,7 @@ import type { MediaBucket } from "./media/context";
 import { newMediaKey } from "./media/keys";
 import { notOnLegalHold } from "./childDeletion";
 import { purgeQueuedMedia, queueAssetMedia } from "./media/purge";
-import { loggedCreditFeatures } from "./aiVersions";
+import { creditedAiUse, creditReadFeatures } from "./aiVersions";
 import { hiddenPictureInBook, type ReleasePictureOptions } from "./media/moderation";
 import { originalArtDrawings, shownPictures } from "./shownPictures";
 import { keptForPrivatePrint, openBookFlagsWhere } from "./storyText";
@@ -203,6 +203,8 @@ export interface PrintRenderInput {
   readonly illustrators: readonly PrintAuthor[];
   readonly finishedOn: Date;
   readonly usedAiHelpers: boolean;
+  /** AI drafted words the author kept (SS-240). */
+  readonly wordsDraftedByAi: boolean;
   /**
    * The "Original art" spread's drawings, in page order (SS-131): empty unless
    * the grown-up chose the spread when approving, and the book has pages that
@@ -272,7 +274,7 @@ export async function startPrintRender(
  */
 export async function loadPrintBookContent(ctx: AccessContext, bucket: MediaBucket, bookId: string): Promise<PrintBookContent | null> {
   const [[bookRow], pages, [coverRow], [themeRow]] = await ctx.db.batch([
-    ctx.db.select({ title: book.title, updatedAt: book.updatedAt, originalArtSpread: book.originalArtSpread }).from(book).where(eq(book.id, bookId)),
+    ctx.db.select({ title: book.title, mode: book.mode, updatedAt: book.updatedAt, originalArtSpread: book.originalArtSpread }).from(book).where(eq(book.id, bookId)),
     ctx.db
       .select({
         id: page.id,
@@ -301,13 +303,15 @@ export async function loadPrintBookContent(ctx: AccessContext, bucket: MediaBuck
   // The book credit follows getBookAiState (SS-172): credited helpers logged on a current page, and
   // AI versions the pages show. Magic Polish counts only through a shown version ("Keep my drawing"
   // gives the credit back); read-aloud never counts.
-  const [helped] =
+  const used =
     pageIds.length === 0
-      ? [undefined]
+      ? []
       : await ctx.db
-          .select({ n: sql<number>`count(*)` })
+          .selectDistinct({ pageId: aiUseLog.pageId, feature: aiUseLog.feature })
           .from(aiUseLog)
-          .where(and(eq(aiUseLog.bookId, bookId), inArray(aiUseLog.pageId, pageIds), inArray(aiUseLog.feature, [...loggedCreditFeatures])));
+          .where(and(eq(aiUseLog.bookId, bookId), inArray(aiUseLog.pageId, pageIds), inArray(aiUseLog.feature, [...creditReadFeatures])));
+
+  const aiUse = creditedAiUse(bookRow.mode, used);
 
   const printPages: PrintStoryPage[] = [];
   for (const [i, p] of pages.entries()) {
@@ -350,7 +354,8 @@ export async function loadPrintBookContent(ctx: AccessContext, bucket: MediaBuck
     writers: credited.writers,
     illustrators: credited.illustrators,
     finishedOn: bookRow.updatedAt,
-    usedAiHelpers: Number(helped?.n ?? 0) > 0 || printPages.some((p) => p.aiPicture),
+    usedAiHelpers: aiUse.polished.size > 0 || printPages.some((p) => p.aiPicture),
+    wordsDraftedByAi: aiUse.drafted.size > 0,
     originalArt,
   };
 }

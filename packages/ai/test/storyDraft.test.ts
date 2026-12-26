@@ -4,8 +4,8 @@ import { createAiClient } from "../src/client";
 import { AiRefusedError } from "../src/errors";
 import { createTextModerator } from "../src/moderation/textModerator";
 import { hasEnoughPlan, type PageIdeasPlan } from "../src/pageIdeas";
-import { parentStandDownReason } from "../src/parentWritingHelp/help";
-import { askStoryDraft, checkStoryDraft, maxStoryDraftAttempts, pagesToDraft, storyDraftModel, storyDraftUserTurn, storyDraftWords, type StoryDraftSource } from "../src/storyDraft";
+import { draftStandDownReason } from "../src/pageDraft";
+import { askStoryDraft, checkStoryDraft, maxStoryDraftAttempts, pagesToDraft, storyDraftInstructions, storyDraftModel, storyDraftUserTurn, storyDraftWords, type StoryDraftSource } from "../src/storyDraft";
 import { allowFull, allowLight, baseDeps, memoryFlagRecorder, memoryRecorder, recordingFetch, recordingLogger } from "./helpers";
 
 // Parent-mode story drafts (SS-238). Synthetic data only: made-up IDs and words.
@@ -22,7 +22,7 @@ const plan: PageIdeasPlan = {
   pages: Array.from({ length: 12 }, (_, i) => ({ part: "Beginning", card: cards[i] ?? null })),
 };
 const empty = Array.from({ length: 12 }, () => "");
-const source: StoryDraftSource = { plan, ideas: null, pageWords: empty };
+const source: StoryDraftSource = { parentMode: true, plan, ideas: null, pageWords: empty };
 const all = pagesToDraft(source);
 const names = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const answerFor = (positions: readonly number[]) => positions.map((p) => `P${p + 1}: Olo counted star number ${names[p]}.`).join("\n");
@@ -137,6 +137,20 @@ describe("the live test's cases", () => {
   it.each(storyDraftCases)("$id would reach the model", ({ source: s }) => {
     expect(hasEnoughPlan(s.plan)).toBe(true);
     expect(s.pageWords).toHaveLength(s.plan.pages.length);
-    expect(parentStandDownReason(storyDraftWords(s))).toBeNull();
+    expect(draftStandDownReason(storyDraftWords(s), s.parentMode)).toBeNull();
+  });
+});
+
+describe("a child's or family book (SS-240)", () => {
+  const childs: StoryDraftSource = { ...source, parentMode: false };
+  const child = { ...context, childProfileId: "child_test_1" };
+
+  it("drafts for a child at AI level Full, logged as theirs; the children's bar and one reason for a stand-down", async () => {
+    const { client, net, useRecorder } = draftClient([answerFor(all)]);
+    expect(await askStoryDraft(client, { context: child, source: childs })).toMatchObject({ kind: "draft" });
+    expect(useRecorder.entries).toMatchObject([{ feature: "story_draft", childProfileId: "child_test_1" }]);
+    expect(await askStoryDraft(client, { context: child, source: { ...childs, pageWords: ["I love you, said Olo.", ...empty.slice(1)] } })).toEqual({ kind: "stood_down", reason: "check_words" });
+    expect(net.calls).toHaveLength(1);
+    expect(`${storyDraftInstructions(false)}${storyDraftUserTurn(childs)}`).not.toMatch(/parent/);
   });
 });
