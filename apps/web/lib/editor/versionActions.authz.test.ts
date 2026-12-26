@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const currentChild = vi.fn();
 const currentParent = vi.fn();
 const restorePageVersion = vi.fn();
+const keepPageVersion = vi.fn();
 const log = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentChild: () => currentChild(), currentParent: () => currentParent() }));
@@ -16,10 +17,11 @@ vi.mock("@/lib/log", () => ({ serverLog: { log: (...args: unknown[]) => log(...a
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   restorePageVersion: (...args: unknown[]) => restorePageVersion(...args),
+  keepPageVersion: (...args: unknown[]) => keepPageVersion(...args),
 }));
 
 const { AccessDeniedError, InvalidInputError } = await import("@storybook-studio/db/access");
-const { restorePageVersionAction } = await import("./versionActions");
+const { keepPageVersionAction, restorePageVersionAction } = await import("./versionActions");
 
 const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } as const;
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
@@ -27,9 +29,32 @@ const parentC = { kind: "parent", parentUserId: "parent-c", familyId: "fam-c", g
 const input = { pageId: "page-1", versionId: "version-1" };
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, restorePageVersion, log]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, restorePageVersion, keepPageVersion, log]) fn.mockReset();
   currentChild.mockResolvedValue(null);
   currentParent.mockResolvedValue(null);
+});
+
+describe("keepPageVersionAction (SS-238)", () => {
+  it("allowed: the kid-mode child first, else the parent", async () => {
+    currentParent.mockResolvedValue(parentA);
+    expect(await keepPageVersionAction({ pageId: "page-1" })).toEqual({ ok: true });
+    expect(keepPageVersion).toHaveBeenLastCalledWith({ db, actor: parentA }, "page-1");
+    currentChild.mockResolvedValue(childA);
+    await keepPageVersionAction({ pageId: "page-1" });
+    expect(keepPageVersion).toHaveBeenLastCalledWith({ db, actor: childA }, "page-1");
+  });
+
+  it("denied: another family, signed out and bad input; other errors aren't swallowed", async () => {
+    expect(await keepPageVersionAction({ pageId: "page-1" })).toEqual({ ok: false });
+    currentParent.mockResolvedValue(parentC);
+    expect(await keepPageVersionAction({ pageId: "page-1", actor: "parent-a" })).toEqual({ ok: false });
+    expect(keepPageVersion).not.toHaveBeenCalled();
+    keepPageVersion.mockRejectedValue(new AccessDeniedError("outside_family"));
+    expect(await keepPageVersionAction({ pageId: "page-1" })).toEqual({ ok: false });
+    expect(log).toHaveBeenCalledWith("warn", "page.keep_refused", { error: "AccessDeniedError" });
+    keepPageVersion.mockRejectedValue(new Error("D1 down"));
+    await expect(keepPageVersionAction({ pageId: "page-1" })).rejects.toThrow("D1 down");
+  });
 });
 
 describe("restorePageVersionAction", () => {

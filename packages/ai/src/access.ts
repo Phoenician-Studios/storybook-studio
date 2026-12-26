@@ -32,10 +32,12 @@ export const aiFeatureFlags: Readonly<Record<AiFeature, FlagKey>> = {
   page_ideas: "ai-page-ideas",
   page_draft: "ai-page-draft",
   storylines: "ai-storylines",
+  // The same help for the same parent, a page or a book at a time: one switch (SS-238).
+  story_draft: "ai-page-draft",
 };
 
 /** Features only a parent (no acting child) may use. */
-const parentOnlyFeatures: ReadonlySet<AiFeature> = new Set(["parent_writing_help", "page_draft"]);
+const parentOnlyFeatures: ReadonlySet<AiFeature> = new Set(["parent_writing_help", "page_draft", "story_draft"]);
 
 /** Turns every AI helper off, for every family, when it is off. */
 export const aiKillSwitchFlag: FlagKey = "ai-helpers";

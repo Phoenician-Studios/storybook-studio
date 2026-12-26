@@ -54,7 +54,12 @@ export const aiHelpers: readonly AiHelper[] = [
   helper(
     "page_draft",
     "Page drafts for you",
-    "When you write a book for your child, get a first draft of a page from your own story plan. You change it, add it or skip it, one page at a time. Your child never sees this.",
+    "When you write a book for your child, get a first draft of a page from your own story plan. You change it, add it or skip it. Your child never sees this.",
+  ),
+  helper(
+    "story_draft",
+    "Story drafts for you",
+    "When you write a book for your child, get a first draft of every empty page at once from your own story plan. You change any page and choose which ones to use. In a book your child writes, they still write every word.",
   ),
   helper(
     "magic_polish",

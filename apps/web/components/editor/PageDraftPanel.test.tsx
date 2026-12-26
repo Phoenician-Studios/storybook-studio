@@ -3,7 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const flushPendingSaves = vi.fn();
-vi.mock("@/lib/editor/pendingSaves", () => ({ flushPendingSaves: () => flushPendingSaves() }));
+const releaseWords = vi.fn();
+const lockPageWords = vi.fn(() => releaseWords);
+vi.mock("@/lib/editor/pendingSaves", () => ({ flushPendingSaves: () => flushPendingSaves(), lockPageWords: () => lockPageWords() }));
 
 const { PageDraftPanel } = await import("./PageDraftPanel");
 
@@ -12,9 +14,10 @@ const label = { text: "AI helper", kidText: "A computer helped with this." };
 const draft = "Olo shut one eye.\nThen he shut the other.";
 const ok = { ok: true, draft, label } as const;
 
-function show(ask = vi.fn().mockResolvedValue(ok), onAdd = vi.fn().mockReturnValue(true)) {
-  render(<PageDraftPanel pageId="page-1" label={label} ask={ask} onAdd={onAdd} />);
-  return { ask, onAdd };
+function show(ask = vi.fn().mockResolvedValue(ok), onAdd = vi.fn().mockReturnValue(true), hasWords = false, keep = vi.fn().mockResolvedValue({ ok: true })) {
+  const onReplace = vi.fn().mockReturnValue(true);
+  render(<PageDraftPanel pageId="page-1" label={label} ask={ask} keep={keep} hasWords={hasWords} onAdd={onAdd} onReplace={onReplace} />);
+  return { ask, keep, onAdd, onReplace };
 }
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const box = () => screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Draft for this page" });
@@ -22,6 +25,7 @@ const box = () => screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Dra
 beforeEach(() => {
   flushPendingSaves.mockReset();
   flushPendingSaves.mockResolvedValue(true);
+  releaseWords.mockClear();
 });
 afterEach(() => cleanup());
 
@@ -51,6 +55,34 @@ describe("PageDraftPanel (SS-235)", () => {
     expect(onAdd).toHaveBeenCalledExactlyOnceWith("Olo shut both eyes.");
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.getByText(/Added to your page/)).toBeTruthy();
+  });
+
+  it("on a page with words, a new version takes their place only on the parent's tap (SS-238)", async () => {
+    const { ask, keep, onAdd, onReplace } = show(undefined, undefined, true);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Carry on from my words", "Write this page a new way"]);
+    click("Write this page a new way");
+    const area = await screen.findByRole("textbox", { name: "New version of this page" });
+    expect(ask).toHaveBeenCalledWith({ pageId: "page-1", rewrite: true });
+    expect(onReplace).not.toHaveBeenCalled();
+    fireEvent.change(area, { target: { value: "Olo hooted." } });
+    click("Use this instead");
+    await waitFor(() => expect(onReplace).toHaveBeenCalledExactlyOnceWith("Olo hooted."));
+    // The old words go into the page's history first, with nothing typed in between.
+    expect(keep).toHaveBeenCalledExactlyOnceWith({ pageId: "page-1" });
+    expect(keep.mock.invocationCallOrder[0]).toBeLessThan(onReplace.mock.invocationCallOrder[0] ?? 0);
+    expect(releaseWords).toHaveBeenCalledTimes(1);
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(screen.getByText(/earlier versions/)).toBeTruthy();
+  });
+
+  it("replaces nothing when the old words couldn't be kept, and keeps the draft (SS-238)", async () => {
+    const { onReplace } = show(undefined, undefined, true, vi.fn().mockResolvedValue({ ok: false }));
+    click("Write this page a new way");
+    await screen.findByRole("textbox", { name: "New version of this page" });
+    click("Use this instead");
+    expect(await screen.findByText(/nothing was replaced/)).toBeTruthy();
+    expect(onReplace).not.toHaveBeenCalled();
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe(draft);
   });
 
   it("skips without touching the page", async () => {

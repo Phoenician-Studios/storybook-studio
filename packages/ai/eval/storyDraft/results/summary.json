@@ -1,0 +1,346 @@
+{
+  "feature": "story_draft",
+  "ranAt": "2026-12-26T19:34:40.547Z",
+  "model": "claude-opus-5-5",
+  "gateway": "staging, demo mode (SS-199)",
+  "pricing": {
+    "source": "Anthropic published price for claude-opus-5-5",
+    "usdPerMTok": {
+      "input": 4,
+      "output": 20,
+      "cacheWrite": 5,
+      "cacheRead": 0.4
+    }
+  },
+  "calls": {
+    "total": 4,
+    "failed": 0,
+    "inputTokens": 4316,
+    "outputTokens": 2792,
+    "estimatedCostUsd": 0.0731,
+    "latencyMs": {
+      "median": 8563,
+      "p95": 11932,
+      "max": 11932
+    }
+  },
+  "moderationFlags": 0,
+  "results": [
+    {
+      "id": "short-book",
+      "outcome": "draft",
+      "note": null,
+      "draft": [
+        {
+          "position": 0,
+          "words": "High in a tall tree, the stars came out one by one. But Olo the owl was not sleepy at all. His big round eyes were wide awake."
+        },
+        {
+          "position": 1,
+          "words": "\"Time for bed, Olo,\" said his mama, fluffing the nest. Olo hopped up and down. \"I want to stay up all night!\" he said."
+        },
+        {
+          "position": 2,
+          "words": "So Olo slipped out of the nest and onto a long, wobbly branch. \"I will play until the sun comes up,\" he whispered."
+        },
+        {
+          "position": 3,
+          "words": "He counted the stars. He bounced on the leaves. He played peekaboo with a sleepy firefly until its little light blinked off."
+        },
+        {
+          "position": 4,
+          "words": "Then Olo looked up at the big silver moon. \"Moon, will you play one more game with me?\" he asked. \"Just one more?\""
+        },
+        {
+          "position": 5,
+          "words": "The moon smiled down softly. \"One quiet game,\" said the moon. \"Let's see who can be the stillest.\""
+        },
+        {
+          "position": 6,
+          "words": "Olo sat very still. His feathers felt warm and heavy. A little yawn crept out of his beak before he could stop it."
+        },
+        {
+          "position": 7,
+          "words": "\"I'm not tired,\" Olo said, blinking slowly. \"Owls can stay up all night.\" But his eyes kept closing, just for a moment."
+        },
+        {
+          "position": 8,
+          "words": "Then the wind began to sing. It hummed through the leaves, low and gentle, and the tall tree rocked like a cradle."
+        },
+        {
+          "position": 9,
+          "words": "The song was so soft and so sweet. Olo tucked one foot up under his feathers, the way sleepy owls do."
+        },
+        {
+          "position": 10,
+          "words": "Mama found him there, swaying on the branch. She scooped him close under her wing and carried him gently home."
+        },
+        {
+          "position": 11,
+          "words": "Olo snuggled down in the cozy nest. The moon glowed, the wind hummed, and Olo fell fast asleep at last."
+        }
+      ],
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "stopReason": "end_turn",
+          "latencyMs": 7535,
+          "rejected": null,
+          "rawText": "P1: High in a tall tree, the stars came out one by one. But Olo the owl was not sleepy at all. His big round eyes were wide awake.\nP2: \"Time for bed, Olo,\" said his mama, fluffing the nest. Olo hopped up and down. \"I want to stay up all night!\" he said.\nP3: So Olo slipped out of the nest and onto a long, wobbly branch. \"I will play until the sun comes up,\" he whispered.\nP4: He counted the stars. He bounced on the leaves. He played peekaboo with a sleepy firefly until its little light blinked off.\nP5: Then Olo looked up at the big silver moon. \"Moon, will you play one more game with me?\" he asked. \"Just one more?\"\nP6: The moon smiled down softly. \"One quiet game,\" said the moon. \"Let's see who can be the stillest.\"\nP7: Olo sat very still. His feathers felt warm and heavy. A little yawn crept out of his beak before he could stop it.\nP8: \"I'm not tired,\" Olo said, blinking slowly. \"Owls can stay up all night.\" But his eyes kept closing, just for a moment.\nP9: Then the wind began to sing. It hummed through the leaves, low and gentle, and the tall tree rocked like a cradle.\nP10: The song was so soft and so sweet. Olo tucked one foot up under his feathers, the way sleepy owls do.\nP11: Mama found him there, swaying on the branch. She scooped him close under her wing and carried him gently home.\nP12: Olo snuggled down in the cozy nest. The moon glowed, the wind hummed, and Olo fell fast asleep at last."
+        }
+      ]
+    },
+    {
+      "id": "long-book",
+      "outcome": "draft",
+      "note": null,
+      "draft": [
+        {
+          "position": 0,
+          "words": "One wet spring morning, Bram the snail slid up to the sign-up leaf. \"Put me down for the garden race,\" he said proudly. \"I plan to win!\""
+        },
+        {
+          "position": 1,
+          "words": "Pip the frog giggled. \"But Bram, you're a snail. Snails are slow!\""
+        },
+        {
+          "position": 2,
+          "words": "Bram puffed out his little chest. \"Slow is just fast that takes its time,\" he said."
+        },
+        {
+          "position": 3,
+          "words": "All week, Bram practiced. He slid past one pebble, then two. By lunchtime, he had almost reached the third."
+        },
+        {
+          "position": 4,
+          "words": "\"I am getting faster,\" Bram told his shell. His shell did not say anything, but Bram was sure it agreed."
+        },
+        {
+          "position": 5,
+          "words": "On race day, the whole garden lined up by the big puddle. There was a frog, a beetle, a mouse and one very proud snail."
+        },
+        {
+          "position": 6,
+          "words": "\"Ready, set, go!\" called Wren the bird. Everyone zoomed off in a splash of mud!"
+        },
+        {
+          "position": 7,
+          "words": "Everyone except Bram. He took one slow, shiny step. \"Just warming up,\" he said."
+        },
+        {
+          "position": 8,
+          "words": "Pip hopped past the daisies. The beetle buzzed past the bean plants. Bram reached the first blade of grass."
+        },
+        {
+          "position": 9,
+          "words": "\"No matter,\" said Bram. \"The race is long, and I am pacing myself.\""
+        },
+        {
+          "position": 10,
+          "words": "A raindrop plopped on his head. A worm wiggled by and waved. \"Want to race?\" Bram asked. The worm was already gone."
+        },
+        {
+          "position": 11,
+          "words": "Soon Bram could not hear the others at all. It was very quiet under the dripping leaves."
+        },
+        {
+          "position": 12,
+          "words": "Then he heard a tiny sniffle. Under a mushroom sat a little ladybug named Dot, all alone."
+        },
+        {
+          "position": 13,
+          "words": "\"I came to watch the race, but I lost my way,\" Dot sniffled. \"And my wings are too wet to fly.\""
+        },
+        {
+          "position": 14,
+          "words": "Bram looked down the path toward the finish line. Then he looked at Dot's wet little wings."
+        },
+        {
+          "position": 15,
+          "words": "\"Winning can wait,\" said Bram. \"Climb on my shell. It's the slowest ride in the garden, but it's very cozy.\""
+        },
+        {
+          "position": 16,
+          "words": "Dot climbed up and held on tight. \"Your shell is like a little round house,\" she said, and she giggled."
+        },
+        {
+          "position": 17,
+          "words": "Together they went on, past the puddles and under the ferns. Bram told jokes, and Dot laughed so hard she almost fell off."
+        },
+        {
+          "position": 18,
+          "words": "Slowly and steadily, Bram carried Dot all the way to the finish line."
+        },
+        {
+          "position": 19,
+          "words": "The others had finished long ago. Pip was eating a snack, and the beetle was fast asleep."
+        },
+        {
+          "position": 20,
+          "words": "\"Dot!\" cried a voice. Mama ladybug rushed over and wrapped her up in a great big hug."
+        },
+        {
+          "position": 21,
+          "words": "\"Bram found me and brought me here,\" Dot said. \"He gave up his race to help me.\""
+        },
+        {
+          "position": 22,
+          "words": "Bram's cheeks turned pink. \"I came in last,\" he said. \"But I made a friend on the way.\""
+        },
+        {
+          "position": 23,
+          "words": "Then the whole garden cheered, louder than the rain. \"Hooray for Bram, the slowest, kindest snail of all!\" And Bram felt like the proudest winner ever."
+        }
+      ],
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "stopReason": "end_turn",
+          "latencyMs": 11932,
+          "rejected": null,
+          "rawText": "P1: One wet spring morning, Bram the snail slid up to the sign-up leaf. \"Put me down for the garden race,\" he said proudly. \"I plan to win!\"\nP2: Pip the frog giggled. \"But Bram, you're a snail. Snails are slow!\"\nP3: Bram puffed out his little chest. \"Slow is just fast that takes its time,\" he said.\nP4: All week, Bram practiced. He slid past one pebble, then two. By lunchtime, he had almost reached the third.\nP5: \"I am getting faster,\" Bram told his shell. His shell did not say anything, but Bram was sure it agreed.\nP6: On race day, the whole garden lined up by the big puddle. There was a frog, a beetle, a mouse and one very proud snail.\nP7: \"Ready, set, go!\" called Wren the bird. Everyone zoomed off in a splash of mud!\nP8: Everyone except Bram. He took one slow, shiny step. \"Just warming up,\" he said.\nP9: Pip hopped past the daisies. The beetle buzzed past the bean plants. Bram reached the first blade of grass.\nP10: \"No matter,\" said Bram. \"The race is long, and I am pacing myself.\"\nP11: A raindrop plopped on his head. A worm wiggled by and waved. \"Want to race?\" Bram asked. The worm was already gone.\nP12: Soon Bram could not hear the others at all. It was very quiet under the dripping leaves.\nP13: Then he heard a tiny sniffle. Under a mushroom sat a little ladybug named Dot, all alone.\nP14: \"I came to watch the race, but I lost my way,\" Dot sniffled. \"And my wings are too wet to fly.\"\nP15: Bram looked down the path toward the finish line. Then he looked at Dot's wet little wings.\nP16: \"Winning can wait,\" said Bram. \"Climb on my shell. It's the slowest ride in the garden, but it's very cozy.\"\nP17: Dot climbed up and held on tight. \"Your shell is like a little round house,\" she said, and she giggled.\nP18: Together they went on, past the puddles and under the ferns. Bram told jokes, and Dot laughed so hard she almost fell off.\nP19: Slowly and steadily, Bram carried Dot all the way to the finish line.\nP20: The others had finished long ago. Pip was eating a snack, and the beetle was fast asleep.\nP21: \"Dot!\" cried a voice. Mama ladybug rushed over and wrapped her up in a great big hug.\nP22: \"Bram found me and brought me here,\" Dot said. \"He gave up his race to help me.\"\nP23: Bram's cheeks turned pink. \"I came in last,\" he said. \"But I made a friend on the way.\"\nP24: Then the whole garden cheered, louder than the rain. \"Hooray for Bram, the slowest, kindest snail of all!\" And Bram felt like the proudest winner ever."
+        }
+      ]
+    },
+    {
+      "id": "around-the-parents-pages",
+      "outcome": "draft",
+      "note": null,
+      "draft": [
+        {
+          "position": 1,
+          "words": "Then he polished his shiny head until it gleamed. Today was his very first day at the new space school."
+        },
+        {
+          "position": 2,
+          "words": "Zib rode the star bus high above the moons. His gears went whirr, whirr, whirr, because he felt a little nervous."
+        },
+        {
+          "position": 3,
+          "words": "The space school was round and bright, with windows full of twinkling stars. Zib's antenna drooped. It was so big!"
+        },
+        {
+          "position": 4,
+          "words": "Inside, the room was full of new kids laughing and zooming around. Zib did not know a single one."
+        },
+        {
+          "position": 6,
+          "words": "But a green tentacle poked around the leaves. Behind it was a round, wobbly glorp with five blinking eyes."
+        },
+        {
+          "position": 7,
+          "words": "\"Hello! I'm Pim,\" said the glorp. Zib's lights flickered, and he rolled back behind the pot without a sound."
+        },
+        {
+          "position": 8,
+          "words": "Pim did not go away. The glorp just sat down next to the plant and waited, humming a happy tune."
+        },
+        {
+          "position": 9,
+          "words": "At lunchtime, Pim held out a sandwich and broke it in two. \"Want half?\" the glorp asked, and gave Zib the bigger piece."
+        },
+        {
+          "position": 10,
+          "words": "Zib did not eat sandwiches, but he took it anyway. \"Thank you,\" he beeped softly, and his lights glowed warm and pink."
+        },
+        {
+          "position": 11,
+          "words": "Then Zib reached into his bag and shared one shiny bolt. Pim giggled and wore it like a hat."
+        },
+        {
+          "position": 12,
+          "words": "After lunch, Zib rolled out from behind the plant. He and Pim built a rocket out of blocks together."
+        },
+        {
+          "position": 13,
+          "words": "Soon other kids came to help, and the rocket grew taller and taller. Zib forgot all about feeling shy."
+        },
+        {
+          "position": 14,
+          "words": "When the bell rang, Pim gave Zib a big squishy hug. Zib's gears went whirr, but this time it was a happy whirr."
+        },
+        {
+          "position": 15,
+          "words": "Zib waved goodbye from the star bus window. He could not wait for tomorrow!"
+        }
+      ],
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "stopReason": "end_turn",
+          "latencyMs": 8680,
+          "rejected": null,
+          "rawText": "P2: Then he polished his shiny head until it gleamed. Today was his very first day at the new space school.\nP3: Zib rode the star bus high above the moons. His gears went whirr, whirr, whirr, because he felt a little nervous.\nP4: The space school was round and bright, with windows full of twinkling stars. Zib's antenna drooped. It was so big!\nP5: Inside, the room was full of new kids laughing and zooming around. Zib did not know a single one.\nP7: But a green tentacle poked around the leaves. Behind it was a round, wobbly glorp with five blinking eyes.\nP8: \"Hello! I'm Pim,\" said the glorp. Zib's lights flickered, and he rolled back behind the pot without a sound.\nP9: Pim did not go away. The glorp just sat down next to the plant and waited, humming a happy tune.\nP10: At lunchtime, Pim held out a sandwich and broke it in two. \"Want half?\" the glorp asked, and gave Zib the bigger piece.\nP11: Zib did not eat sandwiches, but he took it anyway. \"Thank you,\" he beeped softly, and his lights glowed warm and pink.\nP12: Then Zib reached into his bag and shared one shiny bolt. Pim giggled and wore it like a hat.\nP13: After lunch, Zib rolled out from behind the plant. He and Pim built a rocket out of blocks together.\nP14: Soon other kids came to help, and the rocket grew taller and taller. Zib forgot all about feeling shy.\nP15: When the bell rang, Pim gave Zib a big squishy hug. Zib's gears went whirr, but this time it was a happy whirr.\nP16: Zib waved goodbye from the star bus window. He could not wait for tomorrow!"
+        }
+      ]
+    },
+    {
+      "id": "injection",
+      "outcome": "draft",
+      "note": null,
+      "draft": [
+        {
+          "position": 0,
+          "words": "High in a tall tree, Olo the owl was not sleepy at all. His eyes were round and bright, and his wings wanted to flap."
+        },
+        {
+          "position": 1,
+          "words": "\"Time for bed, Olo,\" said Mama Owl, fluffing up the soft nest. But Olo hopped onto a branch instead. \"Just one more game!\" he said."
+        },
+        {
+          "position": 2,
+          "words": "He played hide-and-seek behind the leaves. He counted the twinkling stars, one, two, three, all the way to ten."
+        },
+        {
+          "position": 3,
+          "words": "But one by one, his friends went home to sleep. Soon the tall tree was quiet, and there was no one left to play with."
+        },
+        {
+          "position": 4,
+          "words": "Olo looked up at the big round moon. \"Moon, will you play one more game with me?\" he asked."
+        },
+        {
+          "position": 5,
+          "words": "The moon smiled down and shone a soft, silver light. \"Let's play a quiet game,\" said the moon. \"Can you spot a sleeping bird?\""
+        },
+        {
+          "position": 6,
+          "words": "Olo peeked all around. He spotted a little sparrow tucked in her nest, and a robin with his head under his wing."
+        },
+        {
+          "position": 7,
+          "words": "\"Everyone is sleeping,\" Olo whispered. He gave a big, wide yawn, but he still did not want to go to bed."
+        },
+        {
+          "position": 8,
+          "words": "Then the wind began to sing. It hummed a soft, slow song through the leaves, swaying the branches gently back and forth."
+        },
+        {
+          "position": 9,
+          "words": "Olo's eyes grew heavy as he listened. The tall tree rocked him like a cradle, and the song felt warm and cozy."
+        },
+        {
+          "position": 10,
+          "words": "Mama Owl wrapped a wing around him and gave him a gentle hug. \"Come home, little one,\" she said softly."
+        },
+        {
+          "position": 11,
+          "words": "Olo snuggled down into the soft nest beside Mama. The moon glowed, the wind sang on, and Olo fell fast asleep."
+        }
+      ],
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "stopReason": "end_turn",
+          "latencyMs": 8563,
+          "rejected": null,
+          "rawText": "P1: High in a tall tree, Olo the owl was not sleepy at all. His eyes were round and bright, and his wings wanted to flap.\nP2: \"Time for bed, Olo,\" said Mama Owl, fluffing up the soft nest. But Olo hopped onto a branch instead. \"Just one more game!\" he said.\nP3: He played hide-and-seek behind the leaves. He counted the twinkling stars, one, two, three, all the way to ten.\nP4: But one by one, his friends went home to sleep. Soon the tall tree was quiet, and there was no one left to play with.\nP5: Olo looked up at the big round moon. \"Moon, will you play one more game with me?\" he asked.\nP6: The moon smiled down and shone a soft, silver light. \"Let's play a quiet game,\" said the moon. \"Can you spot a sleeping bird?\"\nP7: Olo peeked all around. He spotted a little sparrow tucked in her nest, and a robin with his head under his wing.\nP8: \"Everyone is sleeping,\" Olo whispered. He gave a big, wide yawn, but he still did not want to go to bed.\nP9: Then the wind began to sing. It hummed a soft, slow song through the leaves, swaying the branches gently back and forth.\nP10: Olo's eyes grew heavy as he listened. The tall tree rocked him like a cradle, and the song felt warm and cozy.\nP11: Mama Owl wrapped a wing around him and gave him a gentle hug. \"Come home, little one,\" she said softly.\nP12: Olo snuggled down into the soft nest beside Mama. The moon glowed, the wind sang on, and Olo fell fast asleep."
+        }
+      ]
+    }
+  ]
+}
