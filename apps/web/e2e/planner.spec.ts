@@ -29,7 +29,28 @@ test("a parent makes a book's pages without the plot board", async ({ page }) =>
   await page.waitForURL("**/books/*/pages/2");
   await page.getByRole("link", { name: "Back a page" }).click();
   await expect(page.getByRole("textbox", { name: "Words for this page" })).toHaveText("Wobble-Bot rolled in.");
+
+  // Any page is one tap away, and words typed just before leaving are kept (SS-245).
+  const pages = page.getByRole("navigation", { name: "Pages" });
+  await page.getByRole("textbox", { name: "Words for this page" }).fill("Wobble-Bot rolled out.");
+  await pages.getByRole("link", { name: "Page 9", exact: true }).click();
+  await page.waitForURL("**/books/*/pages/9");
+  await expect(pages.locator('[aria-current="page"]')).toHaveText("Page 9");
+  await pages.getByRole("link", { name: "Page 1", exact: true }).click();
+  await page.waitForURL("**/books/*/pages/1");
+  await expect(page.getByRole("textbox", { name: "Words for this page" })).toHaveText("Wobble-Bot rolled out.");
+
+  // On a phone the numbers scroll in their own row, with the open page in view.
+  await page.setViewportSize({ width: 360, height: 740 });
   await page.goto(page.url().replace(/pages\/1$/, "pages/12"));
+  await expect(pages.locator('[aria-current="page"]')).toBeInViewport({ ratio: 1 });
+  for (const link of await pages.getByRole("link").all()) {
+    const box = await link.boundingBox();
+    expect(Math.min(box?.height ?? 0, box?.width ?? 0)).toBeGreaterThanOrEqual(48);
+  }
+  const menu = await pages.boundingBox();
+  expect((menu?.x ?? 0) + (menu?.width ?? 0)).toBeLessThanOrEqual(360);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole("button", { name: "Finish and see my book" }).click();
   await page.waitForURL("**/books/*/flipbook");
   await page.goBack();

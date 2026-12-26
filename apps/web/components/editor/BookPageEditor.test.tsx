@@ -155,6 +155,7 @@ describe("BookPageEditor", () => {
     render(<BookPageEditor trim="hardcover_8_5x8_5" mode="junior" page={{ ...page, aiPicture: undefined }} />);
     expect(screen.getByRole("link", { name: "Back a page" }).getAttribute("href")).toBe("/books/book-a/pages/1");
     expect(screen.getByRole("link", { name: "Next page" }).getAttribute("href")).toBe("/books/book-a/pages/3");
+    expect(screen.getByRole("link", { name: "Page 11" }).getAttribute("href")).toBe("/books/book-a/pages/11");
   });
 
   it("scribe mode (SS-72): words typed for a child are saved for that child before the choice changes (Codex, PR #92)", async () => {
