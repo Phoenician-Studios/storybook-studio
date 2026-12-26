@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerPendingSave } from "@/lib/editor/pendingSaves";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-const { KidBackBar, MAX_SAVE_WAIT_MS } = await import("./KidBackBar");
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/books/book-a/plan" }));
+const { KidBackBar } = await import("./KidBackBar");
+const { MAX_SAVE_WAIT_MS } = await import("@/components/navigation/SaveFirstLink");
 
 let unregister = () => {};
 beforeEach(() => {

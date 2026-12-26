@@ -64,9 +64,6 @@ export default async function BookFlipbookPage({
     <div className="min-h-screen bg-paper-kid">
       <main className="mx-auto flex max-w-5xl flex-col gap-4 p-3 font-body text-ink sm:p-6">
         <div className="flex flex-col gap-1">
-          <Link href={`/books/${encodeURIComponent(bookId)}/plan`} className="self-start font-bold text-teal">
-            Back to the story plan
-          </Link>
           <h1 className="text-[28px] font-semibold">{title || "Your book"}</h1>
           <p className="text-ink-muted">Flipbook preview · exactly how it will print</p>
         </div>

@@ -12,6 +12,7 @@ const currentStaffView = vi.fn();
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent(), currentKidMode: () => currentKidMode() }));
 vi.mock("@/lib/staffView/session", () => ({ currentStaffView: () => currentStaffView() }));
 vi.mock("@/components/parent/ParentHeader", () => ({ ParentHeader: () => null }));
+vi.mock("@/components/navigation/BookNav", () => ({ BookNav: () => null }));
 vi.mock("@/components/staffView/StaffViewBanner", () => ({ MaybeStaffViewBanner: () => null }));
 
 class Redirected extends Error {

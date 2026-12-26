@@ -29,7 +29,6 @@ import { shareLinksOpenFor } from "@/lib/share/open";
 import { AiDemoNotice } from "@/components/ai/AiDemoNotice";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
-import { BackLink } from "@/components/ui/BackLink";
 import { TextLink } from "@/components/ui/TextLink";
 import { PageHero } from "@/components/parent/PageHero";
 
@@ -160,7 +159,6 @@ export default async function BookPreviewPage({
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
-      <BackLink href="/family">Back to your bookshelf</BackLink>
       <PageHero scene="checks" title="Print checks">
         {title ? <p className="font-strong">{title}</p> : null}
         <p>
