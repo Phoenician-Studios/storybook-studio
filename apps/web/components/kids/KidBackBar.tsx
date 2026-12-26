@@ -3,10 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, type MouseEvent } from "react";
-import { flushPendingSaves } from "@/lib/editor/pendingSaves";
-
-/** The longest a tap waits for the last save before going home anyway. */
-export const MAX_SAVE_WAIT_MS = 2000;
+import { saveBeforeLeaving } from "@/lib/editor/saveBeforeLeaving";
 
 // The child's way home from a book (SS-217): a slim bar above the planner,
 // editor, cover, flipbook and reader. It leads to the kid home only, never to
@@ -24,8 +21,7 @@ export function KidBackBar() {
     event.preventDefault();
     if (leaving.current) return;
     leaving.current = true;
-    const tooLong = new Promise<void>((resolve) => setTimeout(resolve, MAX_SAVE_WAIT_MS));
-    await Promise.race([flushPendingSaves().catch(() => false), tooLong]);
+    await saveBeforeLeaving();
     leaving.current = false;
     router.push("/kids/home");
   }

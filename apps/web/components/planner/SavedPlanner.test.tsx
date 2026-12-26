@@ -13,6 +13,9 @@ import type { SavePlanResult } from "@/lib/planner/actions";
 vi.mock("@/lib/planner/actions", () => ({ saveStoryPlanAction: vi.fn(), makeOutlinePagesAction: vi.fn() }));
 vi.mock("@/lib/pageIdeas/actions", () => ({ loadPageIdeasAction: vi.fn(async () => null), askPageIdeasAction: vi.fn(), choosePageIdeasAction: vi.fn() }));
 vi.mock("@/lib/storylines/actions", () => ({ askStorylinesAction: vi.fn() }));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
 const { SavedPlanner, SAVE_DELAY_MS } = await import("./SavedPlanner");
 
 beforeEach(() => {

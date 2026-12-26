@@ -2,10 +2,11 @@ import { createLogger, type Logger } from "@storybook-studio/observability";
 import type { AiClient } from "../client";
 import type { AiCallContext } from "../hooks";
 import type { AiOutputLabel, AiProvenance } from "../labels";
-import { hasEnoughPlan, maxPageIdeasWordsLength } from "../pageIdeas";
+import { maxPageIdeasWordsLength } from "../pageIdeas";
 import { checkPageDraft } from "./draftCheck";
 import { pageDraftRequest, pageDraftWords, type PageDraftSource } from "./request";
 import { draftStandDownReason, type DraftStandDownReason } from "./standDown";
+import { hasDraftStart } from "./start";
 
 // The page draft (SS-235; product plan §3.3b, owner decisions 2026-12-24 and
 // 2026-12-26; children's and family books since SS-240): at AI level Full, a
@@ -34,7 +35,7 @@ export type PageDraftResult =
   | { readonly kind: "draft"; readonly draft: string; readonly label: AiOutputLabel; readonly provenance: AiProvenance }
   /** No usable answer. */
   | { readonly kind: "none" }
-  /** Too few cards with words: no call made. */
+  /** Too few cards with words, and no page ideas in use: no call made. */
   | { readonly kind: "needs_plan" }
   /** The story is longer than one call takes: no call made. */
   | { readonly kind: "too_long" }
@@ -50,10 +51,12 @@ export async function askPageDraft(client: AiClient, input: PageDraftInput, deps
   const log = deps.logger ?? createLogger(console, { component: "ai" });
   const { source } = input;
   if (source.plan.pages[source.position] === undefined) throw new RangeError("No such page in the plan");
-  if (!hasEnoughPlan(source.plan)) return { kind: "needs_plan" };
+  if (!hasDraftStart(source.plan, source.ideas)) return { kind: "needs_plan" };
   // Ideas for other pages are left out when the story is long: the cards and this page's idea matter most.
   const all = pageDraftWords(source);
   const fitted = all.length <= maxPageIdeasWordsLength ? source : { ...source, ideas: source.ideas?.map((idea, i) => (i === source.position ? idea : null)) ?? null };
+  // Without enough cards the ideas are the story, so a draft never goes ahead without them.
+  if (!hasDraftStart(fitted.plan, fitted.ideas)) return { kind: "too_long" };
   const words = pageDraftWords(fitted);
   if (words.length > maxPageIdeasWordsLength) return { kind: "too_long" };
   const reason = draftStandDownReason(words, source.parentMode);

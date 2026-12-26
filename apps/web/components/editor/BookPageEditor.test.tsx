@@ -12,7 +12,8 @@ vi.mock("@/lib/aiVersions/actions", () => ({
 }));
 vi.mock("@/lib/pagePicture/actions", () => ({ requestPagePictureAction: vi.fn(), pagePictureStatusAction: vi.fn() }));
 vi.mock("@/lib/magicPolish/actions", () => ({ requestMagicPolishAction: vi.fn(), magicPolishStatusAction: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: (href: string) => push(href) }) }));
+const push = vi.fn();
 const savePageLayoutAction = vi.fn();
 const savePageTextAction = vi.fn(async (_input: unknown) => ({ ok: true, personalInfo: false }));
 vi.mock("@/lib/editor/pageActions", () => ({
@@ -125,6 +126,29 @@ describe("BookPageEditor", () => {
     });
     expect(ok).toBe(true);
     expect(savePageLayoutAction).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows whether the page is saved, and saves before going to the next page or finishing the book (SS-244)", async () => {
+    const saved = () => screen.getAllByRole("status").map((status) => status.textContent);
+    savePageLayoutAction.mockReset();
+    savePageLayoutAction.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ ok: true });
+    const { unmount } = render(<BookPageEditor trim="hardcover_8_5x8_5" mode="junior" page={{ ...page, aiPicture: undefined }} />);
+    expect(saved()).toContain("Saved");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Words only" }));
+    });
+    expect(saved().join()).toContain("Not saved yet");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save and go to page 3" }));
+    });
+    expect(saved()).toContain("Saved");
+    expect(push).toHaveBeenCalledWith("/books/book-a/pages/3");
+    unmount();
+    render(<BookPageEditor trim="hardcover_8_5x8_5" mode="junior" page={{ ...page, number: 12, aiPicture: undefined }} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Finish and see my book" }));
+    });
+    expect(push).toHaveBeenLastCalledWith("/books/book-a/flipbook");
   });
 
   it("links the pages around it and the plan", () => {

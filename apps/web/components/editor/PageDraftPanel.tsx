@@ -27,7 +27,7 @@ type State =
 
 const failureText: Readonly<Record<PageDraftFailure, string>> = {
   signed_out: "Sign in again to get a draft.",
-  needs_plan: "Add at least three cards to your plan first. A draft starts from your own story.",
+  needs_plan: "There isn’t enough story for a draft yet. On your plan, pick a storyline or add at least three cards.",
   too_long: "Your plan and pages have too many words for a draft to start from. You can still write this page yourself.",
   personal_details: "Drafts don’t start from words with personal details (like a phone number, address or school). Take them out of your plan or page and try again.",
   safety_wording: "Some wording in your plan or page is on our safety list, so a draft can’t start from it. Harmless story lines can be caught too. Your words are unchanged.",
