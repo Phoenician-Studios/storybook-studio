@@ -9,14 +9,14 @@ vi.mock("@/lib/editor/pendingSaves", () => ({ flushPendingSaves: () => flushPend
 
 const { PageDraftPanel } = await import("./PageDraftPanel");
 
-// Parent-mode page drafts (SS-235). Synthetic data only.
+// Page drafts (SS-235, SS-240). Synthetic data only.
 const label = { text: "AI helper", kidText: "A computer helped with this." };
 const draft = "Olo shut one eye.\nThen he shut the other.";
 const ok = { ok: true, draft, label } as const;
 
-function show(ask = vi.fn().mockResolvedValue(ok), onAdd = vi.fn().mockReturnValue(true), hasWords = false, keep = vi.fn().mockResolvedValue({ ok: true })) {
+function show(ask = vi.fn().mockResolvedValue(ok), onAdd = vi.fn().mockReturnValue(true), hasWords = false, keep = vi.fn().mockResolvedValue({ ok: true }), fits = vi.fn().mockReturnValue(true)) {
   const onReplace = vi.fn().mockReturnValue(true);
-  render(<PageDraftPanel pageId="page-1" label={label} ask={ask} keep={keep} hasWords={hasWords} onAdd={onAdd} onReplace={onReplace} />);
+  render(<PageDraftPanel pageId="page-1" label={label} ask={ask} keep={keep} hasWords={hasWords} fits={fits} onAdd={onAdd} onReplace={onReplace} />);
   return { ask, keep, onAdd, onReplace };
 }
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
@@ -47,17 +47,19 @@ describe("PageDraftPanel (SS-235)", () => {
     expect(onAdd).not.toHaveBeenCalled();
   });
 
-  it("adds the parent's version of the draft only on their tap", async () => {
-    const { onAdd } = show();
+  it("adds the author's version of the draft only on their tap, once the server knows (SS-240)", async () => {
+    const { keep, onAdd } = show();
     click("Get a draft");
     fireEvent.change(await box(), { target: { value: " Olo shut both eyes. " } });
     click("Add to my page");
-    expect(onAdd).toHaveBeenCalledExactlyOnceWith("Olo shut both eyes.");
+    await waitFor(() => expect(onAdd).toHaveBeenCalledExactlyOnceWith("Olo shut both eyes."));
+    expect(keep).toHaveBeenCalledExactlyOnceWith({ pageId: "page-1", rewrite: false });
+    expect(keep.mock.invocationCallOrder[0]).toBeLessThan(onAdd.mock.invocationCallOrder[0] ?? 0);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.getByText(/Added to your page/)).toBeTruthy();
   });
 
-  it("on a page with words, a new version takes their place only on the parent's tap (SS-238)", async () => {
+  it("on a page with words, a new version takes their place only on the author's tap (SS-238)", async () => {
     const { ask, keep, onAdd, onReplace } = show(undefined, undefined, true);
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Carry on from my words", "Write this page a new way"]);
     click("Write this page a new way");
@@ -68,7 +70,7 @@ describe("PageDraftPanel (SS-235)", () => {
     click("Use this instead");
     await waitFor(() => expect(onReplace).toHaveBeenCalledExactlyOnceWith("Olo hooted."));
     // The old words go into the page's history first, with nothing typed in between.
-    expect(keep).toHaveBeenCalledExactlyOnceWith({ pageId: "page-1" });
+    expect(keep).toHaveBeenCalledExactlyOnceWith({ pageId: "page-1", rewrite: true });
     expect(keep.mock.invocationCallOrder[0]).toBeLessThan(onReplace.mock.invocationCallOrder[0] ?? 0);
     expect(releaseWords).toHaveBeenCalledTimes(1);
     expect(onAdd).not.toHaveBeenCalled();
@@ -85,6 +87,16 @@ describe("PageDraftPanel (SS-235)", () => {
     expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe(draft);
   });
 
+  it("adds nothing when the server couldn't note it (SS-240)", async () => {
+    const { onAdd } = show(undefined, undefined, false, vi.fn().mockRejectedValue(new Error("offline")));
+    click("Get a draft");
+    await box();
+    click("Add to my page");
+    expect(await screen.findByText(/nothing was added/)).toBeTruthy();
+    expect(onAdd).not.toHaveBeenCalled();
+    expect((await box()).value).toBe(draft);
+  });
+
   it("skips without touching the page", async () => {
     const { onAdd } = show();
     click("Get a draft");
@@ -95,12 +107,14 @@ describe("PageDraftPanel (SS-235)", () => {
     expect(screen.getByRole("button", { name: "Get another draft" })).toBeTruthy();
   });
 
-  it("keeps the draft when the page has no room for it", async () => {
-    show(undefined, vi.fn().mockReturnValue(false));
+  it("keeps the draft when the page has no room for it, and never tells the server it was kept (SS-240)", async () => {
+    const { keep, onAdd } = show(undefined, undefined, false, undefined, vi.fn().mockReturnValue(false));
     click("Get a draft");
     await box();
     click("Add to my page");
-    expect(screen.getByText(/didn’t fit on this page/)).toBeTruthy();
+    expect(await screen.findByText(/didn’t fit on this page/)).toBeTruthy();
+    expect(keep).not.toHaveBeenCalled();
+    expect(onAdd).not.toHaveBeenCalled();
     expect((await box()).value).toBe(draft);
   });
 

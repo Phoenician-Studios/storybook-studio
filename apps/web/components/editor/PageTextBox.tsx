@@ -4,6 +4,7 @@ import Document from "@tiptap/extension-document";
 import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
+import type { Transaction } from "@tiptap/pm/state";
 import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap/react";
 import { PAGE_TEXT, type Box } from "@storybook-studio/book-layout";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -16,16 +17,21 @@ import { wordsIn } from "@/lib/editor/spelling";
 import { appendWords, maxPageTextLength } from "@/lib/voice/wav";
 import { WordHelper } from "./WordHelper";
 
-/** Adds words after the text box's words as an edit; false when it can't (read only, too long, or they don't fit the box). */
-export type AppendToTextBox = (words: string) => boolean;
+/** Adds words after the text box's words as an edit; false when it can't (read only, too long, or they don't fit the box). With `checkOnly`, only says whether it could. */
+export type AppendToTextBox = (words: string, checkOnly?: boolean) => boolean;
 
 /** Swaps the first whole-word `from` for `to` as an edit; false when nothing changed (read only, the word is gone, or it doesn't fit). */
 export type SwapInTextBox = (from: string, to: string) => boolean;
 
-/** Puts new words in place of all of this box's, as an edit; false when nothing changed (read only, or they don't fit). */
-export type SetInTextBox = (words: string) => boolean;
+/** Puts new words in place of all of this box's, as an edit; false when nothing changed (read only, or they don't fit). With `checkOnly`, only says whether it could. */
+export type SetInTextBox = (words: string, checkOnly?: boolean) => boolean;
 
 const SPELLCHECK_DELAY_MS = 400;
+
+/** Whether the editor would take the edit and change its words: it goes through the fit-to-box guard, and is never applied. */
+function wouldTake(editor: Editor, edit: Transaction): boolean {
+  return editor.state.applyTransaction(edit).transactions.length > 0 && !edit.doc.eq(editor.state.doc);
+}
 
 /**
  * Turns off everything in the browser that could change the child's words or
@@ -180,7 +186,7 @@ export function PageTextBox({
 
   useEffect(() => {
     if (!appendRef) return;
-    appendRef.current = (words) => {
+    appendRef.current = (words, checkOnly = false) => {
       if (!editor || editor.isDestroyed || readOnly) return false;
       const existing = editor.getText({ blockSeparator: "\n" });
       const combined = appendWords(existing, words);
@@ -188,6 +194,7 @@ export function PageTextBox({
       // Only ever add after the words: a page of only spaces keeps them and gets the new words after.
       const addition = combined.startsWith(existing) ? combined.slice(existing.length) : (existing.length > 0 ? " " : "") + words.trim();
       const before = editor.state.doc;
+      if (checkOnly) return wouldTake(editor, editor.state.tr.insertText(addition, before.content.size - 1));
       editor.chain().insertContentAt(before.content.size - 1, { type: "text", text: addition }).run();
       // The fit-to-box guard drops an edit that wouldn't fit: then nothing changed.
       return !editor.state.doc.eq(before);
@@ -216,9 +223,10 @@ export function PageTextBox({
 
   useEffect(() => {
     if (!setRef) return;
-    setRef.current = (words) => {
+    setRef.current = (words, checkOnly = false) => {
       if (!editor || editor.isDestroyed || readOnly || words.length > maxPageTextLength) return false;
       const before = editor.state.doc;
+      if (checkOnly) return wouldTake(editor, editor.state.tr.replaceWith(0, before.content.size, editor.schema.nodeFromJSON(textToContent(words)).content));
       editor.chain().setContent(textToContent(words), { emitUpdate: true }).run();
       // The fit-to-box guard drops an edit that wouldn't fit: then nothing changed.
       return !editor.state.doc.eq(before);

@@ -90,7 +90,7 @@ export function SavedPlanner({
   /** AI storylines (SS-239), on the boards. */
   storylines?: StorylinesView;
   askForStorylines?: (input: { bookId: string }) => Promise<StorylinesResult>;
-  /** AI drafts of the empty pages (SS-238), for the parent of a parent-written book whose pages exist. */
+  /** AI drafts of the empty pages (SS-238, SS-240), for a book whose pages exist. */
   storyDraft?: StoryDraftView;
   loadDraft?: (input: { bookId: string }) => Promise<StoryDraftView | null>;
   askDraft?: (input: { bookId: string }) => Promise<StoryDraftAskResult>;
@@ -105,9 +105,9 @@ export function SavedPlanner({
 
   function onMade(storyPages: StoryPageCount) {
     setMade(storyPages);
-    // The pages exist now, so AI page ideas may be on offer. Without an answer the outline shows as it is.
+    // The pages exist now, so AI page ideas and drafts may be on offer. Without an answer the outline shows as it is.
     loadIdeas({ bookId }).then(setIdeas, noteActionError);
-    if (initialPlan.structure === "parent_board") loadDraft({ bookId }).then(setDraft, noteActionError);
+    loadDraft({ bookId }).then(setDraft, noteActionError);
   }
 
   /**

@@ -9,6 +9,7 @@ import {
   getPageDraftSource,
   InvalidInputError,
   recordAiUse,
+  recordDraftKept,
   saveStoryPlan,
   updatePageText,
   type AccessContext,
@@ -79,7 +80,6 @@ describe("getPageDraftSource: allowed", () => {
 describe("getPageDraftSource: denied", () => {
   it("a child, a co-author, another family, staff and background jobs", async () => {
     await deniedWith(actors.childA, idOf(1), "child_not_allowed");
-    await deniedWith(actors.coAuthorB, ids.coAuthorPage, "co_author_not_allowed");
     await deniedWith(actors.parentC, idOf(1), "outside_family");
     await deniedWith(actors.childB, idOf(1), "outside_family");
     await deniedWith(admin, idOf(1), "staff_not_allowed");
@@ -87,8 +87,9 @@ describe("getPageDraftSource: denied", () => {
     await deniedWith(actors.parentA, "page-missing", "not_found");
   });
 
-  it("the family's parent on a child's book (not in parent mode)", async () => {
-    await expect(getPageDraftSource(as(actors.parentA), { pageId: ids.childPage })).rejects.toEqual(new InvalidInputError("bookMode"));
+  it("a child who may not write the page, and a child's book whose pages didn't come from a plan (SS-240)", async () => {
+    await deniedWith(actors.siblingA, ids.childPage, "not_a_contributor");
+    await expect(getPageDraftSource(as(actors.childA), { pageId: ids.childPage })).rejects.toEqual(new InvalidInputError("pages"));
   });
 
   it("without the family's ai_features consent", async () => {
@@ -112,8 +113,18 @@ describe("getPageDraftSource: denied", () => {
 describe("page_draft in the AI-use log (migration 0042)", () => {
   const use = (pageId: string) => ({ pageId, feature: "page_draft", provider: "anthropic", model: "synthetic", occurredAt: new Date() }) as const;
 
-  it("is never logged for a child", async () => {
-    await expect(recordAiUse(as(actors.childA), use(ids.childPage))).rejects.toBeInstanceOf(InvalidInputError);
+  it("a kept draft (SS-240) needs a draft of that page, takes its model, and denies who may not write there", async () => {
+    await expect(recordDraftKept(as(actors.childA), { pageId: ids.childPage })).rejects.toEqual(new InvalidInputError("draft"));
+    await recordAiUse(as(actors.childA), use(ids.childPage));
+    for (const actor of [actors.siblingA, actors.childB, actors.parentC, admin, retentionJob]) await expect(recordDraftKept(as(actor), { pageId: ids.childPage })).rejects.toBeInstanceOf(AccessDeniedError);
+    expect((await getBookAiState(as(actors.parentA), ids.bookA)).wordsDraftedByAi).toBe(false);
+    await recordDraftKept(as(actors.childA), { pageId: ids.childPage });
+    expect(await db.select({ child: aiUseLog.childProfileId, model: aiUseLog.model }).from(aiUseLog).where(and(eq(aiUseLog.pageId, ids.childPage), eq(aiUseLog.feature, "draft_kept")))).toEqual([{ child: ids.childA, model: "synthetic" }]);
+    expect(await getBookAiState(as(actors.parentA), ids.bookA)).toMatchObject({ wordsDraftedByAi: true, polishedWithAiHelpers: false });
+  });
+
+  it("denies keeping a draft in a parent-written book to a child", async () => {
+    await expect(recordDraftKept(as(actors.childA), { pageId: idOf(1) })).rejects.toBeInstanceOf(AccessDeniedError);
   });
 
   it("is logged on its page and turns on the \"polished with AI helpers\" credit", async () => {

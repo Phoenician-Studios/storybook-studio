@@ -56,6 +56,8 @@ const params = (bookId: string) => Promise.resolve({ bookId });
 beforeEach(() => {
   for (const fn of [currentChild, currentParent, getStoryPlan, getChildProfile, getBook, getPageIdeasSource, getStoryDraftSource, getAiLevelForPage, getStorylinesSource, aiHelperOpenFor]) fn.mockReset();
   aiHelperOpenFor.mockResolvedValue(false);
+  // No AI consent for drafts (SS-240) unless a test says so.
+  getStoryDraftSource.mockRejectedValue(new AccessDeniedError("consent_required"));
   getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "", mode: "co", status: "draft", lastEditedAt: new Date(0) });
   currentChild.mockResolvedValue(null);
   currentParent.mockResolvedValue(null);
@@ -152,7 +154,7 @@ describe("/books/[bookId]/plan", () => {
     for (const name of ["Bedtime story", "First day of school", "New sibling", "Family history", "Memory book"]) expect(html).toContain(name);
   });
 
-  it("AI story drafts (SS-238): offered to the parent of a parent-mode book at Full, never to a child or on another book", async () => {
+  it("AI story drafts (SS-238, SS-240): offered at Full to the kid-mode child or the parent who may write the book, once its pages exist", async () => {
     const scope = { familyId: "fam-a", bookId: "book-p", childProfileId: null };
     const answers = { template: null, character: { name: "Nell", traits: "", wants: "" }, setting: { place: "", when: "" }, storyTypes: [], board: { beginning: [{ id: "a", text: "Nell wakes" }], middle: [{ id: "b", text: "Nell digs" }], end: [{ id: "c", text: "Nell naps" }] } };
     getStoryPlan.mockResolvedValue({ bookId: "book-p", structure: "parent_board", answers, pageCount: 12, pageIdeas: null, updatedAt: new Date(0) });
@@ -163,8 +165,6 @@ describe("/books/[bookId]/plan", () => {
     aiHelperOpenFor.mockResolvedValue(true);
     currentParent.mockResolvedValue(parentA);
     const html = async () => renderToStaticMarkup(await Page({ params: params("book-p") }));
-    expect(await html()).not.toContain("Draft it with AI");
-    expect(getStoryDraftSource).not.toHaveBeenCalled();
     getBook.mockResolvedValue({ id: "book-p", familyId: "fam-a", title: "", mode: "parent", status: "draft", lastEditedAt: new Date(0) });
     const offered = await html();
     expect(offered).toContain("Draft it with AI");
@@ -173,8 +173,18 @@ describe("/books/[bookId]/plan", () => {
     getAiLevelForPage.mockResolvedValue({ aiLevel: "light", scope });
     expect(await html()).not.toContain("Draft it with AI");
     getAiLevelForPage.mockResolvedValue({ aiLevel: "full", scope });
-    getStoryDraftSource.mockClear();
+    // The kid-mode child, on their own board, read as that child.
     currentChild.mockResolvedValue(childA);
+    const kidPlan = { bookId: "book-p", structure: "explorer_board", answers: { character: answers.character, setting: answers.setting, storyTypes: [], board: answers.board }, pageCount: 12, pageIdeas: null, updatedAt: new Date(0) };
+    getStoryPlan.mockResolvedValue(kidPlan);
+    getBook.mockResolvedValue({ id: "book-p", familyId: "fam-a", title: "", mode: "kid", status: "draft", lastEditedAt: new Date(0) });
+    expect(await html()).toContain("Draft it with AI");
+    expect(getStoryDraftSource).toHaveBeenLastCalledWith({ db, actor: childA }, { bookId: "book-p" });
+    // Someone the data-access layer refuses (a sibling, a parent-written book), and a plan without pages.
+    getStoryDraftSource.mockRejectedValueOnce(new AccessDeniedError("not_a_contributor"));
+    expect(await html()).not.toContain("Draft it with AI");
+    getStoryDraftSource.mockClear();
+    getStoryPlan.mockResolvedValue({ ...kidPlan, pageCount: null });
     expect(await html()).not.toContain("Draft it with AI");
     expect(getStoryDraftSource).not.toHaveBeenCalled();
   });

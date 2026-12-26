@@ -13,7 +13,7 @@ const mia = { kind: "child", nickname: "Mia", ageBand: "5-8" } as const;
 
 describe("PagePreview", () => {
   it("labels an AI picture and shows the AI part of the credit", () => {
-    const credit = pageCreditLine({ writers: [mia], illustrators: [mia], polishedWithAiHelpers: true, aiMadePictures: false });
+    const credit = pageCreditLine({ writers: [mia], illustrators: [mia], polishedWithAiHelpers: true, wordsDraftedByAi: false, aiMadePictures: false });
     render(<PagePreview trim="hardcover_8_5x8_5" layout="picture_top" text="Synthetic words." picture={{ imageUrl: "/media/v1-token", aiLabel: label }} credit={credit} />);
     expect(screen.getByTestId("ai-helper-label").textContent).toContain("AI helper");
     expect(screen.getByText("Words by Mia · Pictures by Mia, polished with AI helpers")).toBeTruthy();

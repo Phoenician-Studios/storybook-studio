@@ -52,7 +52,7 @@ test("a parent reads the notice, gives consent, sees the record and withdraws it
   const narration = privacy.getByRole("button", { name: "Narration recording", exact: true });
   await expect(narration).toHaveAttribute("aria-pressed", "false");
   await narration.click();
-  await page.waitForURL("**/settings/consent?saved=1*");
+  await expect(privacy.getByText("Saved.", { exact: true })).toBeVisible();
   await expect(privacy.getByRole("button", { name: "Narration recording", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(privacy.getByRole("button", { pressed: true })).toHaveCount(1);
   await expect(page.getByText("Narration recording: given")).toBeVisible();

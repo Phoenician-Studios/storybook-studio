@@ -49,17 +49,17 @@ export const aiHelpers: readonly AiHelper[] = [
   helper(
     "page_ideas",
     "Page ideas",
-    "Reads your child’s own story plan and offers one idea for each page, such as what could happen next and a question to answer. Your child decides whether to use them, and still writes every word.",
+    "Reads your child’s own story plan and offers one idea for each page, such as what could happen next and a question to answer. Your child decides whether to use them.",
   ),
   helper(
     "page_draft",
-    "Page drafts for you",
-    "When you write a book for your child, get a first draft of a page from your own story plan. You change it, add it or skip it. Your child never sees this.",
+    "Page drafts",
+    "Writes a first draft of one page from the author’s own story plan. Your child can ask for one in a book they write, and so can you in yours. They change it, add it or skip it. The book’s credit then says “some words drafted by AI”.",
   ),
   helper(
     "story_draft",
-    "Story drafts for you",
-    "When you write a book for your child, get a first draft of every empty page at once from your own story plan. You change any page and choose which ones to use. In a book your child writes, they still write every word.",
+    "Story drafts",
+    "Writes a first draft of every empty page at once, from the author’s own story plan. They change any page and choose which ones to use. They can always write every page themselves instead.",
   ),
   helper(
     "magic_polish",
@@ -103,7 +103,7 @@ export const aiLevelCopy: Readonly<Record<AiLevel, LevelCopy>> = {
   },
   full: {
     tagline: "Every helper, for words and pictures",
-    intro: "Everything in Light, plus plots to pick from, an idea for each page from your child’s own plan, polished versions of the drawings they make, and storybook pictures painted from their words. Your child always chooses what goes in the book.",
+    intro: "Everything in Light, plus plots to pick from, ideas and first drafts of the pages from your child’s own plan, polished versions of the drawings they make, and storybook pictures painted from their words. Your child always chooses what goes in the book.",
     goodFor: "a child who likes some help turning a plan into a whole story, or who’d love to see their story with storybook pictures.",
   },
 };

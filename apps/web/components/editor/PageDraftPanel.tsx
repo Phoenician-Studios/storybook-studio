@@ -11,10 +11,10 @@ import type { PageDraftActionResult, PageDraftFailure } from "@/lib/pageDraft/ty
 const focus = "focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold";
 const button = `min-h-12 rounded-[14px] bg-white px-5 text-[18px] font-bold text-ai disabled:opacity-60 ${focus}`;
 
-/** Longer than any draft (packages/ai `maxPageDraftLength`), with room for the parent's changes. */
+/** Longer than any draft (packages/ai `maxPageDraftLength`), with room for the author's changes. */
 const maxDraftLength = 1500;
 
-/** `keeping`: the page's own words are being saved in its history; `unsaved`: they couldn't be. */
+/** `keeping`: the server is told the draft goes on the page, and saves the words it replaces; `unsaved`: that didn't work. */
 type DraftStatus = "open" | "keeping" | "no_room" | "unsaved";
 
 type State =
@@ -26,24 +26,25 @@ type State =
   | { readonly kind: "failed"; readonly reason: PageDraftFailure };
 
 const failureText: Readonly<Record<PageDraftFailure, string>> = {
-  signed_out: "Sign in as a grown-up to get a draft.",
+  signed_out: "Sign in again to get a draft.",
   needs_plan: "Add at least three cards to your plan first. A draft starts from your own story.",
   too_long: "Your plan and pages have too many words for a draft to start from. You can still write this page yourself.",
   personal_details: "Drafts don’t start from words with personal details (like a phone number, address or school). Take them out of your plan or page and try again.",
   safety_wording: "Some wording in your plan or page is on our safety list, so a draft can’t start from it. Harmless story lines can be caught too. Your words are unchanged.",
+  check_words: "The helper can’t read these words. There might be a phone number, an address or a word on our safety list. Nothing changed.",
   no_draft: "No draft came back this time. You can try again.",
   unavailable: "Drafts aren’t available right now. Your words are unchanged.",
 };
 
 /**
- * An AI draft of one page's words, for the parent of a parent-written book
- * (SS-235; product plan §3.3b). The parent asks for this page, changes the
- * draft as they like, then adds it to the page or skips it. It is labelled
- * "AI helper" and never added by itself; words already on the page stay, and
- * the draft goes after them. On a page with words the parent can also ask for
- * a new version, which takes their place only when the parent says so (SS-238;
- * the page's history saves the old words first, or nothing is replaced). Every page at once is `StoryDraft`.
- * Never shown on a child's screen (the server decides).
+ * An AI draft of one page's words, for whoever writes the page (SS-235,
+ * SS-240; product plan §3.3b). They ask for this page, change the draft as
+ * they like, then add it to the page or skip it. It is labelled "AI helper"
+ * and never added by itself; words already on the page stay, and the draft
+ * goes after them. On a page with words they can also ask for a new version,
+ * which takes their place only when the author says so (SS-238; the page's
+ * history saves the old words first, or nothing is replaced). Every page at
+ * once is `StoryDraft`. The server decides who sees it.
  */
 export function PageDraftPanel({
   pageId,
@@ -51,6 +52,7 @@ export function PageDraftPanel({
   ask,
   keep,
   hasWords = false,
+  fits,
   onAdd,
   onReplace,
 }: {
@@ -58,10 +60,12 @@ export function PageDraftPanel({
   /** The AI helper label (packages/ai `aiOutputLabel`), passed in by the server. */
   label: AiLabelView;
   ask: (input: { pageId: string; rewrite?: boolean }) => Promise<PageDraftActionResult>;
-  /** Save the page as it is now in its history, before a new version takes the place of its words. */
-  keep: (input: { pageId: string }) => Promise<{ readonly ok: boolean }>;
+  /** Tell the server the draft is going on the page (for the book's credit), and save the words a new version replaces. */
+  keep: (input: { pageId: string; rewrite: boolean }) => Promise<{ readonly ok: boolean }>;
   /** The page has words, so a new version of it can be asked for. */
   hasWords?: boolean;
+  /** Whether the page would take the words, after its own or (`rewrite`) in place of them. Asked before `keep`, so words that never reach the page aren't credited. */
+  fits: (words: string, rewrite: boolean) => boolean;
   /** Add the words after the page's own, as an ordinary edit. False when the page didn't take them. */
   onAdd: (words: string) => boolean;
   /** Put the words in place of the page's own, as an ordinary edit. False when the page didn't take them. */
@@ -86,12 +90,12 @@ export function PageDraftPanel({
     }
   };
 
-  /** True once the page's own words, saved, are in its history. */
-  const keepOldWords = async (): Promise<boolean> => {
+  /** True once the page is saved and the server knows the draft goes on it. */
+  const readyToAdd = async (rewrite: boolean): Promise<boolean> => {
     // Nothing typed meanwhile may be replaced without being kept.
     const release = lockPageWords(pageId);
     try {
-      return (await flushPendingSaves()) && (await keep({ pageId })).ok;
+      return (await flushPendingSaves()) && (await keep({ pageId, rewrite })).ok;
     } catch (error) {
       noteActionError(error);
       return false;
@@ -102,14 +106,17 @@ export function PageDraftPanel({
   };
 
   const add = async (shown: AiLabelView, rewrite: boolean) => {
-    if (rewrite) {
-      setState({ kind: "draft", label: shown, rewrite, status: "keeping" });
-      if (!(await keepOldWords())) {
-        setState({ kind: "draft", label: shown, rewrite, status: "unsaved" });
-        return;
-      }
+    const words = draft.trim();
+    if (!fits(words, rewrite)) {
+      setState({ kind: "draft", label: shown, rewrite, status: "no_room" });
+      return;
     }
-    if ((rewrite ? onReplace : onAdd)(draft.trim())) {
+    setState({ kind: "draft", label: shown, rewrite, status: "keeping" });
+    if (!(await readyToAdd(rewrite))) {
+      setState({ kind: "draft", label: shown, rewrite, status: "unsaved" });
+      return;
+    }
+    if ((rewrite ? onReplace : onAdd)(words)) {
       setDraft("");
       setState({ kind: "added", rewrite });
     } else setState({ kind: "draft", label: shown, rewrite, status: "no_room" });
@@ -180,7 +187,7 @@ export function PageDraftPanel({
       <div aria-live="polite" className="text-[16px]">
         {state.kind === "asking" ? <p className="font-bold text-ai">Writing a draft from your plan…</p> : null}
         {state.kind === "draft" && state.status === "no_room" ? <p>The draft didn’t fit on this page. Make it shorter, or pick a layout with more room for words.</p> : null}
-        {state.kind === "draft" && state.status === "unsaved" ? <p>We couldn’t save the words you have now, so nothing was replaced. Please try again in a moment.</p> : null}
+        {state.kind === "draft" && state.status === "unsaved" ? <p>{state.rewrite ? "We couldn’t save the words you have now, so nothing was replaced." : "That didn’t work, so nothing was added."} Please try again in a moment.</p> : null}
         {state.kind === "added" ? (
           <p>{state.rewrite ? "Your page has the new version. The words you had are in this page’s earlier versions." : "Added to your page. Keep changing it until it sounds like you."}</p>
         ) : null}

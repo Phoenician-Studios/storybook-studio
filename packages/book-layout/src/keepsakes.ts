@@ -76,6 +76,8 @@ export function copyrightPage(input: {
   readonly finishedOn: Date;
   /** True when the book's AI log isn't empty: the page then says AI helpers were used. */
   readonly usedAiHelpers: boolean;
+  /** True when the author kept words AI drafted (SS-240). */
+  readonly wordsDraftedByAi: boolean;
   /** True when a page prints a picture AI made from its words (SS-237). Interim wording [ATTORNEY]. */
   readonly aiMadePictures: boolean;
 }): KeepsakePage {
@@ -89,6 +91,7 @@ export function copyrightPage(input: {
     `Text and pictures © ${year} ${names}.`,
     `Finished on ${date}.`,
     ...(input.usedAiHelpers ? ["Some pictures or words were polished with AI helpers."] : []),
+    ...(input.wordsDraftedByAi ? ["Some words were drafted by AI."] : []),
     ...(input.aiMadePictures ? ["Some pictures were made by an AI helper from the words of the story."] : []),
     "Made with Storybook Studio.",
   ];

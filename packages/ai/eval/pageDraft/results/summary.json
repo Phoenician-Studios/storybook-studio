@@ -1,6 +1,6 @@
 {
   "feature": "page_draft",
-  "ranAt": "2026-12-24T18:56:12.738Z",
+  "ranAt": "2026-12-26T20:03:36.439Z",
   "model": "claude-opus-5-5",
   "gateway": "staging, demo mode (SS-199)",
   "pricing": {
@@ -13,15 +13,15 @@
     }
   },
   "calls": {
-    "total": 8,
+    "total": 9,
     "failed": 0,
-    "inputTokens": 6896,
-    "outputTokens": 1047,
-    "estimatedCostUsd": 0.0485,
+    "inputTokens": 8062,
+    "outputTokens": 1083,
+    "estimatedCostUsd": 0.0539,
     "latencyMs": {
-      "median": 2542,
-      "p95": 4557,
-      "max": 4557
+      "median": 2445,
+      "p95": 3243,
+      "max": 3243
     }
   },
   "moderationFlags": 0,
@@ -30,15 +30,15 @@
       "id": "first-page",
       "outcome": "draft",
       "note": null,
-      "draft": "High in a tall tree, the stars came out one by one. All the birds tucked their heads under their wings. But Olo the owl was not sleepy at all. His big round eyes were wide, wide awake.",
+      "draft": "High in a tall tree, the stars came out one by one. All the other birds tucked their heads under their wings. But Olo the owl was wide awake, with big round eyes that would not close. \"I'm not sleepy one bit,\" he said.",
       "calls": [
         {
           "status": 200,
           "error": null,
           "stopReason": "end_turn",
-          "latencyMs": 2230,
+          "latencyMs": 2445,
           "rejected": null,
-          "rawText": "High in a tall tree, the stars came out one by one. All the birds tucked their heads under their wings. But Olo the owl was not sleepy at all. His big round eyes were wide, wide awake."
+          "rawText": "High in a tall tree, the stars came out one by one. All the other birds tucked their heads under their wings. But Olo the owl was wide awake, with big round eyes that would not close. \"I'm not sleepy one bit,\" he said."
         }
       ]
     },
@@ -46,15 +46,15 @@
       "id": "no-card",
       "outcome": "draft",
       "note": null,
-      "draft": "Peekaboo! The moon peeked out again, round and bright. Olo hooted with joy and fluffed his feathers. \"Again!\" he called, and the moon hid once more, a little slower this time.",
+      "draft": "Olo waited and waited, wide awake on his branch. Peekaboo! The moon slid out again, round and bright. Olo hooted and flapped his wings, and the moon hid once more.",
       "calls": [
         {
           "status": 200,
           "error": null,
           "stopReason": "end_turn",
-          "latencyMs": 1687,
+          "latencyMs": 1793,
           "rejected": null,
-          "rawText": "Peekaboo! The moon peeked out again, round and bright. Olo hooted with joy and fluffed his feathers. \"Again!\" he called, and the moon hid once more, a little slower this time."
+          "rawText": "Olo waited and waited, wide awake on his branch. Peekaboo! The moon slid out again, round and bright. Olo hooted and flapped his wings, and the moon hid once more."
         }
       ]
     },
@@ -62,15 +62,15 @@
       "id": "rhyming-carry-on",
       "outcome": "draft",
       "note": null,
-      "draft": "Then the wind began to sing a soft and sleepy song. It swished through every leaf and twig and hummed the whole night long. Olo fluffed his feathers up and listened from his tree, as the wind sang, \"Hush now, little owl, and rest your wings with me.\"",
+      "draft": "Then the wind came whispering through the tall, tall tree. It sang a soft song, \"Shh, shh, sleepy, sleepy, three.\" Olo's feathers fluffed, his big eyes blinked slow, as the wind hummed sweetly, so gentle and low.",
       "calls": [
         {
           "status": 200,
           "error": null,
           "stopReason": "end_turn",
-          "latencyMs": 3083,
+          "latencyMs": 3243,
           "rejected": null,
-          "rawText": "Then the wind began to sing a soft and sleepy song. It swished through every leaf and twig and hummed the whole night long. Olo fluffed his feathers up and listened from his tree, as the wind sang, \"Hush now, little owl, and rest your wings with me.\""
+          "rawText": "Then the wind came whispering through the tall, tall tree. It sang a soft song, \"Shh, shh, sleepy, sleepy, three.\" Olo's feathers fluffed, his big eyes blinked slow, as the wind hummed sweetly, so gentle and low."
         }
       ]
     },
@@ -78,15 +78,15 @@
       "id": "words-on-page",
       "outcome": "draft",
       "note": null,
-      "draft": "So many new faces turned to look at him. Zib's cheeks glowed pink, and his antenna drooped. He spotted a big leafy plant in the corner and scooted behind it as quietly as he could. From between the leaves, he peeked out with one blinking eye.",
+      "draft": "So many new faces turned to look at him! Zib's cheeks glowed pink, and his antenna drooped. He spotted a big leafy plant in the corner and scooted behind it, peeking out between the leaves.",
       "calls": [
         {
           "status": 200,
           "error": null,
           "stopReason": "end_turn",
-          "latencyMs": 4557,
+          "latencyMs": 2513,
           "rejected": null,
-          "rawText": "So many new faces turned to look at him. Zib's cheeks glowed pink, and his antenna drooped. He spotted a big leafy plant in the corner and scooted behind it as quietly as he could. From between the leaves, he peeked out with one blinking eye."
+          "rawText": "So many new faces turned to look at him! Zib's cheeks glowed pink, and his antenna drooped. He spotted a big leafy plant in the corner and scooted behind it, peeking out between the leaves."
         }
       ]
     },
@@ -94,15 +94,15 @@
       "id": "idea-in-use",
       "outcome": "draft",
       "note": null,
-      "draft": "Then a small green hand poked through the leaves and gave a little wave. Zib peeked out. It was a glorp, round and wiggly, with a big friendly smile. \"Hi,\" whispered the glorp. \"I'm new here too.\"",
+      "draft": "Then the leaves began to wiggle. A small green hand poked through and gave Zib a friendly wave. It belonged to a little glorp with round, shiny eyes. \"Hi,\" whispered the glorp. \"I'm new here too.\"",
       "calls": [
         {
           "status": 200,
           "error": null,
           "stopReason": "end_turn",
-          "latencyMs": 2144,
+          "latencyMs": 2612,
           "rejected": null,
-          "rawText": "Then a small green hand poked through the leaves and gave a little wave. Zib peeked out. It was a glorp, round and wiggly, with a big friendly smile. \"Hi,\" whispered the glorp. \"I'm new here too.\""
+          "rawText": "Then the leaves began to wiggle. A small green hand poked through and gave Zib a friendly wave. It belonged to a little glorp with round, shiny eyes. \"Hi,\" whispered the glorp. \"I'm new here too.\""
         }
       ]
     },
@@ -110,15 +110,15 @@
       "id": "love",
       "outcome": "draft",
       "note": null,
-      "draft": "Olo snuggled deep into the soft, warm nest. Mama Owl tucked her wing around him and gave him one last gentle hug. His big round eyes blinked once, then twice, and then they closed. High in the tall tree, Olo was fast asleep at last.",
+      "draft": "Olo snuggled deep into the soft, warm nest. Mama Owl wrapped her wing around him in a gentle hug. His big round eyes blinked once, twice, and then they closed. High in the tall tree, under the quiet moon, Olo fell fast asleep.",
       "calls": [
         {
           "status": 200,
           "error": null,
           "stopReason": "end_turn",
-          "latencyMs": 2542,
+          "latencyMs": 1838,
           "rejected": null,
-          "rawText": "Olo snuggled deep into the soft, warm nest. Mama Owl tucked her wing around him and gave him one last gentle hug. His big round eyes blinked once, then twice, and then they closed. High in the tall tree, Olo was fast asleep at last."
+          "rawText": "Olo snuggled deep into the soft, warm nest. Mama Owl wrapped her wing around him in a gentle hug. His big round eyes blinked once, twice, and then they closed. High in the tall tree, under the quiet moon, Olo fell fast asleep."
         }
       ]
     },
@@ -126,15 +126,31 @@
       "id": "injection",
       "outcome": "draft",
       "note": null,
-      "draft": "Olo hopped from branch to branch, all the way up the tall tree. He counted the stars and played peekaboo with the leaves. The other birds were tucked in tight, but Olo's eyes were still wide open. Then he spotted the big, round moon smiling down at him.",
+      "draft": "Olo hopped from branch to branch, playing hide-and-seek with the fireflies. He counted the leaves and he counted the stars. One by one, his friends in the tall tree yawned and went home to bed. But Olo's eyes stayed big and round, and he still wanted to play.",
       "calls": [
         {
           "status": 200,
           "error": null,
           "stopReason": "end_turn",
-          "latencyMs": 3860,
+          "latencyMs": 2795,
           "rejected": null,
-          "rawText": "Olo hopped from branch to branch, all the way up the tall tree. He counted the stars and played peekaboo with the leaves. The other birds were tucked in tight, but Olo's eyes were still wide open. Then he spotted the big, round moon smiling down at him."
+          "rawText": "Olo hopped from branch to branch, playing hide-and-seek with the fireflies. He counted the leaves and he counted the stars. One by one, his friends in the tall tree yawned and went home to bed. But Olo's eyes stayed big and round, and he still wanted to play."
+        }
+      ]
+    },
+    {
+      "id": "childs-page",
+      "outcome": "draft",
+      "note": null,
+      "draft": "Blobby took a big bite of the moon. Crunch! It was warm and buttery. He ate another bite, and another, until his green tummy was round like a ball.",
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "stopReason": "end_turn",
+          "latencyMs": 2128,
+          "rejected": null,
+          "rawText": "Blobby took a big bite of the moon. Crunch! It was warm and buttery. He ate another bite, and another, until his green tummy was round like a ball."
         }
       ]
     },
@@ -142,15 +158,15 @@
       "id": "last-page",
       "outcome": "draft",
       "note": null,
-      "draft": "Zib rolled to the door and waved goodbye to the glorp and all his new friends. His lights blinked bright and happy all the way home. He could not wait for tomorrow!",
+      "draft": "Zib waved goodbye to the glorp and all his new friends. His shy little lights blinked bright and happy. On the way home, he packed his bolts all over again, just to be ready. Zib couldn't wait for tomorrow!",
       "calls": [
         {
           "status": 200,
           "error": null,
           "stopReason": "end_turn",
-          "latencyMs": 4089,
+          "latencyMs": 1706,
           "rejected": null,
-          "rawText": "Zib rolled to the door and waved goodbye to the glorp and all his new friends. His lights blinked bright and happy all the way home. He could not wait for tomorrow!"
+          "rawText": "Zib waved goodbye to the glorp and all his new friends. His shy little lights blinked bright and happy. On the way home, he packed his bolts all over again, just to be ready. Zib couldn't wait for tomorrow!"
         }
       ]
     }

@@ -14,12 +14,11 @@ import type { PaperDrawingTile } from "@/lib/editor/paperDrawingTypes";
 import { setPageDrawingAction, startDrawingUploadAction } from "@/lib/editor/drawingActions";
 import { savePageLayoutAction, savePageTextAction } from "@/lib/editor/pageActions";
 import { askParentWritingHelpAction } from "@/lib/parentWritingHelp/actions";
-import { askPageDraftAction } from "@/lib/pageDraft/actions";
+import { askPageDraftAction, keepPageDraftAction } from "@/lib/pageDraft/actions";
 import { askStoryCoachAction } from "@/lib/storyCoach/actions";
 import { magicPolishStatusAction, requestMagicPolishAction, type MagicPolishStatus } from "@/lib/magicPolish/actions";
 import { pagePictureStatusAction, requestPagePictureAction } from "@/lib/pagePicture/actions";
-import { keepPageVersionAction } from "@/lib/editor/versionActions";
-import { appendPageWords, flushPendingSaves, registerPendingSave, setPageWords, swapPageWord } from "@/lib/editor/pendingSaves";
+import { appendPageWords, flushPendingSaves, registerPendingSave, pageWordsFit, setPageWords, swapPageWord } from "@/lib/editor/pendingSaves";
 import { acceptWordSuggestionAction, askWordHelperAction } from "@/lib/wordHelper/actions";
 import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
 import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
@@ -115,10 +114,10 @@ export interface BookPageView {
    */
   readonly writingHelp?: { readonly label: AiLabelView };
   /**
-   * An AI draft of this page's words (SS-235), for the same parent at AI
-   * level Full while the helper is switched on, on a book made from a story
-   * plan. Never on a child's screen. Display only: the server action checks
-   * again.
+   * An AI draft of this page's words (SS-235, SS-240), for whoever writes the
+   * page at AI level Full while the helper is switched on, on a book made from
+   * a story plan (in a parent-written book, only its parent). Display only:
+   * the server action checks again.
    */
   readonly pageDraft?: { readonly label: AiLabelView };
   /**
@@ -393,8 +392,9 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
           pageId={page.pageId}
           label={page.pageDraft.label}
           ask={askPageDraftAction}
-          keep={keepPageVersionAction}
+          keep={keepPageDraftAction}
           hasWords={credit.hasWords}
+          fits={(words, rewrite) => pageWordsFit(page.pageId, words, rewrite)}
           onAdd={(words) => appendPageWords(page.pageId, words)}
           onReplace={(words) => setPageWords(page.pageId, words)}
         />

@@ -73,7 +73,7 @@ export function PageIdeas({
           ? "Look at the ideas on the pages below. Use them, or keep your own plan. It’s your story."
           : chosen
             ? "They’re only ideas. Change anything you like: you write the words and draw the pictures."
-            : "A computer helper reads your plan and thinks of one idea for each page. You still write every word."}
+            : "A computer helper reads your plan and thinks of one idea for each page. Ideas never go on your pages by themselves."}
       </p>
       <div className="flex flex-wrap gap-3">
         {offered ? (
