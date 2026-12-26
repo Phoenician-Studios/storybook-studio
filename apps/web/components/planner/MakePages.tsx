@@ -2,7 +2,7 @@
 
 import type { StoryPageCount } from "@storybook-studio/book-layout";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { MakePagesResult } from "@/lib/planner/actions";
 import { noteActionError } from "@/lib/outdatedPage";
 import type { PageIdeasChoiceInput, PageIdeasResult, PageIdeasState, PageIdeasView } from "@/lib/pageIdeas/types";
@@ -11,9 +11,10 @@ import type { PlannerPlan } from "@/lib/planner/plans";
 import { AiHelperLabel } from "@/components/ai/AiHelperLabel";
 import type { AiLabelView } from "@/components/ai/types";
 import { LengthPicker } from "./LengthPicker";
-import type { StoryDraftAddResult, StoryDraftAskResult, StoryDraftView } from "@/lib/storyDraft/types";
+import type { StoryDraftView } from "@/lib/storyDraft/types";
 import { PageIdeas } from "./PageIdeas";
 import { StoryDraft } from "./StoryDraft";
+import { useStoryDraft, type WriteStoryDraft } from "./useStoryDraft";
 import { canStartDraft } from "@/lib/storyDraft/start";
 
 export interface PageIdeasControls {
@@ -25,12 +26,11 @@ export interface PageIdeasControls {
 
 export interface StoryDraftControls {
   readonly view: StoryDraftView;
-  readonly ask: (input: { bookId: string }) => Promise<StoryDraftAskResult>;
-  readonly add: (input: { pageId: string; text: string }) => Promise<StoryDraftAddResult>;
+  readonly write: WriteStoryDraft;
   /** Where on the page to add more story when there isn't enough for a draft. */
   readonly startHref: string;
-  /** Told while a draft is on screen that isn't in the book yet. */
-  readonly onReviewing?: (reviewing: boolean) => void;
+  /** Told while the pages are being written. */
+  readonly onWriting?: (writing: boolean) => void;
 }
 
 const focus = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal";
@@ -76,6 +76,13 @@ export function MakePages({
   cardLabel?: AiLabelView;
 }) {
   const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+  const draft = useStoryDraft(bookId, storyDraft?.write);
+  const writing = draft.state.kind === "writing";
+  const onWriting = storyDraft?.onWriting;
+  useEffect(() => {
+    onWriting?.(writing);
+    return () => onWriting?.(false);
+  }, [writing, onWriting]);
 
   if (made !== null) {
     const shownIdeas = ideas?.view.offered?.ideas ?? ideas?.view.chosen;
@@ -85,18 +92,18 @@ export function MakePages({
         <h2 id="outline-h" className="font-story text-[26px] font-semibold">
           Your {made} pages are ready
         </h2>
-        {ideas ? <PageIdeas bookId={bookId} view={ideas.view} onChange={ideas.onChange} ask={ideas.ask} choose={ideas.choose} step={storyDraft ? "Step 1, if you like: ideas" : undefined} /> : null}
+        {ideas ? <PageIdeas bookId={bookId} view={ideas.view} onChange={ideas.onChange} ask={ideas.ask} choose={ideas.choose} step={storyDraft ? "Step 1, if you like: ideas" : undefined} onTakeAndWrite={storyDraft && draft.state.kind === "idle" ? () => void draft.start() : undefined} /> : null}
         {storyDraft ? (
           <StoryDraft
             bookId={bookId}
             view={storyDraft.view}
-            ask={storyDraft.ask}
-            add={storyDraft.add}
+            state={draft.state}
+            onWrite={() => void draft.start()}
+            onPick={draft.clearFailure}
             ready={canStartDraft(plan, made, ideas?.view.chosen)}
             step={ideas ? "Step 2: the words" : undefined}
             demoNotice={!ideas?.view.demo}
             startHref={storyDraft.startHref}
-            onReviewing={storyDraft.onReviewing}
           />
         ) : (
           <Link

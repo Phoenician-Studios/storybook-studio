@@ -238,7 +238,7 @@ export {
 export { getAiLevelForPage, type AiLevelForPage } from "./aiAccess";
 export { getStorylinesSource, type StorylinesSource } from "./storylines";
 export { getPageDraftSource, recordDraftKept, type PageDraftSourceRow } from "./pageDraft";
-export { addStoryDraftPage, getStoryDraftSource, type StoryDraftSourceRow } from "./storyDraft";
+export { addStoryDraftPage, getStoryDraftSource, pageWordsDraftedByAi, type StoryDraftSourceRow } from "./storyDraft";
 export { getParentWritingHelpSource, type ParentWritingHelpSource } from "./parentWritingHelp";
 export {
   recordAiUse,

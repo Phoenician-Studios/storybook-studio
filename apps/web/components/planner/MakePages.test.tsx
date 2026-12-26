@@ -44,7 +44,7 @@ describe("MakePages", () => {
   });
 
   it("a parent who may draft gets both ways to start, in place of the one link (SS-238)", () => {
-    const storyDraft = { view: { label: { text: "AI helper", kidText: "A computer helped with this." }, demo: false }, ask: vi.fn(), add: vi.fn(), startHref: "#board-h" };
+    const storyDraft = { view: { label: { text: "AI helper", kidText: "A computer helped with this." }, demo: false }, write: vi.fn(), startHref: "#board-h" };
     render(<MakePages bookId="book-a" plan={plan} made={12} onMade={vi.fn()} length={12} onLength={vi.fn()} makePages={vi.fn()} storyDraft={storyDraft} />);
     expect(screen.getByRole("button", { name: /Write it myself/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Draft it with AI/ })).toBeTruthy();
