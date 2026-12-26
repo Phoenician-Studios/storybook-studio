@@ -164,7 +164,7 @@ export function createAiClient(deps: AiClientDeps): AiClient {
   const timeoutMs = deps.timeoutMs ?? 30_000;
   // An image edit often takes longer than a text answer (SS-83); it runs in a
   // background job, never while a request waits.
-  const timeoutFor = (feature: string) => deps.timeoutMs ?? (feature === "magic_polish" ? magicPolishTimeoutMs : feature === "page_ideas" ? pageIdeasTimeoutMs : timeoutMs);
+  const timeoutFor = (feature: string) => deps.timeoutMs ?? (feature === "magic_polish" ? magicPolishTimeoutMs : feature === "page_ideas" || feature === "storylines" ? pageIdeasTimeoutMs : timeoutMs);
   const registry = deps.registry ?? vendorTerms;
 
   function refuse(feature: string, reason: AiRefusedError["reason"]): never {

@@ -40,6 +40,7 @@ import { loadPageDraftView } from "@/lib/pageDraft/view";
 import { loadParentWritingHelpView } from "@/lib/parentWritingHelp/view";
 import { paperDrawingUploadsOpen } from "@/lib/paperDrawing/server";
 import { loadStoryCoachView } from "@/lib/storyCoach/view";
+import { storylinesLabel } from "@/lib/storylines/view";
 import { loadScribeView, loadVoiceTypingView } from "@/lib/voice/view";
 import { loadWordToolsView } from "@/lib/wordHelper/view";
 
@@ -238,6 +239,7 @@ export default async function BookPage({
           paperDrawings: paperDrawings ?? undefined,
           aiPicture: shownVersion ? { imageUrl: shownVersion.imageUrl, label: shownVersion.label } : undefined,
           note: note ?? undefined,
+          noteLabel: outlinePage?.ai ? storylinesLabel() : undefined,
           idea: idea === null ? undefined : { text: idea, label: pageIdeasLabel() },
           magicPolish: magicPolish ? { ...magicPolish, picture, madeBy } : undefined,
           storyCoach,

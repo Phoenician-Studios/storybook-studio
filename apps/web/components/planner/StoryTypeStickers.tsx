@@ -8,7 +8,7 @@ export function StoryTypeStickers({ picked, onToggle }: { picked: readonly Story
   return (
     <section aria-labelledby="type-h" className="flex flex-col gap-4 rounded-[28px] bg-white p-5 sm:p-7">
       <h2 id="type-h" className="font-story text-[28px] leading-tight font-semibold">
-        What kind of story? <span className="block font-body sm:inline text-[16px] font-normal text-ink-muted">(pick as many as you like, or skip this)</span>
+        What kind of story? <span className="block font-body sm:inline text-[16px] font-normal text-ink-muted">(pick as many as you like)</span>
       </h2>
       <div role="group" aria-labelledby="type-h" className="grid grid-cols-3 gap-x-1 gap-y-3 sm:grid-cols-4 sm:gap-x-3 lg:grid-cols-6">
         {storyTypes.map((type) => {

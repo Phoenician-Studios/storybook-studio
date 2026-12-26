@@ -48,6 +48,8 @@ export interface BookPageView {
   readonly aiPicture?: { readonly imageUrl: string; readonly label: AiLabelView };
   /** The outline's note for this page (SS-70), if the pages came from a plan. */
   readonly note?: string;
+  /** The AI helper label, when the note comes from an AI storyline the author picked (SS-239). */
+  readonly noteLabel?: AiLabelView;
   /** An AI idea for this page the author chose to use (SS-234), always with its label. */
   readonly idea?: { readonly text: string; readonly label: AiLabelView };
   /** What this person may change here (SS-87); both when not given. */
@@ -301,6 +303,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
         <p className="rounded-[18px] bg-white p-4 font-story text-[20px]">
           <span className="block text-[14px] font-bold text-teal">Your plan says</span>
           {page.note}
+          {page.noteLabel ? <AiHelperLabel label={page.noteLabel} /> : null}
         </p>
       ) : null}
       {page.idea ? (

@@ -19,6 +19,8 @@ export const safeTextFallbacks: Readonly<Partial<Record<AiFeature, string>>> = {
   page_draft: "No draft this time. Your own words are unchanged.",
   // Never shown (SS-234): the helper reads it as "no ideas" and the outline stays as it is.
   page_ideas: "No page ideas this time. Your own plan is ready to use!",
+  // Never shown (SS-239): the helper reads it as "no storylines" and the plan stays as it is.
+  storylines: "No storylines this time. Your own plan is ready to use!",
 };
 
 /** The fallback for `feature`, or null when it has none (non-text features). */

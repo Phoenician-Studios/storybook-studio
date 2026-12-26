@@ -24,7 +24,7 @@ function Planner({ initial, ask, choose }: { initial?: PageIdeasView; ask?: () =
     <MakePages
       bookId="book-a"
       plan={plan}
-      made={12}
+      made={12} length={12} onLength={vi.fn()}
       onMade={vi.fn()}
       makePages={vi.fn()}
       ideas={view && { view, onChange: (state) => setView({ ...view, ...state }), ask: ask ?? unused, choose: choose ?? unused }}

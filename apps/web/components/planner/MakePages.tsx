@@ -1,6 +1,6 @@
 "use client";
 
-import { storyPageCounts, type StoryPageCount } from "@storybook-studio/book-layout";
+import type { StoryPageCount } from "@storybook-studio/book-layout";
 import Link from "next/link";
 import { useState } from "react";
 import type { MakePagesResult } from "@/lib/planner/actions";
@@ -9,13 +9,9 @@ import type { PageIdeasChoiceInput, PageIdeasResult, PageIdeasState, PageIdeasVi
 import { pageNote, planToOutline } from "@/lib/planner/outline";
 import type { PlannerPlan } from "@/lib/planner/plans";
 import { AiHelperLabel } from "@/components/ai/AiHelperLabel";
+import type { AiLabelView } from "@/components/ai/types";
+import { LengthPicker } from "./LengthPicker";
 import { PageIdeas } from "./PageIdeas";
-
-const lengths: Readonly<Record<StoryPageCount, { name: string; picture: string }>> = {
-  12: { name: "Short", picture: "📗" },
-  16: { name: "Medium", picture: "📘" },
-  24: { name: "Long", picture: "📚" },
-};
 
 export interface PageIdeasControls {
   readonly view: PageIdeasView;
@@ -38,8 +34,12 @@ export function MakePages({
   plan,
   made,
   onMade,
+  length,
+  onLength,
+  pickLength = true,
   makePages,
   ideas,
+  cardLabel,
 }: {
   bookId: string;
   plan: PlannerPlan;
@@ -49,11 +49,16 @@ export function MakePages({
    */
   made: StoryPageCount | null;
   onMade: (storyPages: StoryPageCount) => void;
+  length: StoryPageCount;
+  onLength: (length: StoryPageCount) => void;
+  /** False when the length is picked elsewhere on the page (with the AI storylines, SS-239). */
+  pickLength?: boolean;
   makePages: (input: { bookId: string; storyPages: StoryPageCount }) => Promise<MakePagesResult>;
   /** AI page ideas (SS-234): absent when there are none and none can be asked for. */
   ideas?: PageIdeasControls;
+  /** The AI helper label, for notes made from an AI storyline (SS-239). */
+  cardLabel?: AiLabelView;
 }) {
-  const [length, setLength] = useState<StoryPageCount>(16);
   const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
 
   if (made !== null) {
@@ -82,6 +87,7 @@ export function MakePages({
                 <span className="flex flex-col gap-1">
                   {page.startsBeat ? <span className="text-[13px] font-bold text-teal">{page.label}</span> : null}
                   {page.note !== null ? <span className="text-[17px] break-words">{page.note}</span> : null}
+                  {cardLabel && page.ai && page.note !== null ? <AiHelperLabel label={cardLabel} /> : null}
                   {ideas && page.idea !== null ? (
                     <>
                       <span className="text-[17px] break-words">{page.idea}</span>
@@ -116,26 +122,13 @@ export function MakePages({
   return (
     <section aria-labelledby="length-h" className="flex flex-col gap-4 rounded-[28px] bg-white p-6">
       <h2 id="length-h" className="font-story text-[26px] font-semibold">
-        How long is your book?
+        {pickLength ? "How long is your book?" : "Or start from a blank page"}
       </h2>
-      <div role="group" aria-labelledby="length-h" className="grid grid-cols-3 gap-3">
-        {storyPageCounts.map((count) => (
-          <button
-            key={count}
-            type="button"
-            aria-pressed={length === count}
-            onClick={() => setLength(count)}
-            className={`flex min-h-[96px] flex-col items-center justify-center gap-1 rounded-[22px] border-[3px] text-[17px] font-bold ${
-              length === count ? "border-teal bg-teal-soft" : "border-line bg-paper"
-            } ${focus}`}
-          >
-            <span aria-hidden="true" className="text-[32px]">
-              {lengths[count].picture}
-            </span>
-            {lengths[count].name}: {count} pages
-          </button>
-        ))}
-      </div>
+      {pickLength ? (
+        <LengthPicker length={length} onLength={onLength} labelledBy="length-h" />
+      ) : (
+        <p className="text-[17px]">You don&apos;t need a storyline or a plot board. Start with {length} empty pages and write it your own way.</p>
+      )}
       <button
         type="button"
         onClick={() => void make()}
