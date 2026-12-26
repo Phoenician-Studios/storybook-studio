@@ -38,6 +38,7 @@ class Redirected extends Error {
 }
 class NotFound extends Error {}
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: () => undefined }),
   redirect: (to: string) => {
     throw new Redirected(to);
   },

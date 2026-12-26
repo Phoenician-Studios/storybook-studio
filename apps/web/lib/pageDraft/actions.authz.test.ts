@@ -180,7 +180,7 @@ describe("askPageDraftAction: denied", () => {
   });
 
   it("too thin a plan, or personal details in the words: the true reason, no call", async () => {
-    getPageDraftSource.mockResolvedValueOnce({ ...source, plan: { ...plan, answers: { ...plan.answers, board: { ...plan.answers.board, end: [] } } } });
+    getPageDraftSource.mockResolvedValueOnce({ ...source, plan: { ...plan, pageIdeas: null, answers: { ...plan.answers, board: { ...plan.answers.board, end: [] } } } });
     expect(await askPageDraftAction({ pageId: "page-p" })).toEqual({ ok: false, reason: "needs_plan" });
     getPageDraftSource.mockResolvedValueOnce({ ...source, text: "Call 555-123-4567." });
     expect(await askPageDraftAction({ pageId: "page-p" })).toEqual({ ok: false, reason: "personal_details" });
