@@ -12,16 +12,17 @@ import type { StoryDraftAddResult, StoryDraftAskResult, StoryDraftFailure, Story
 const focus = "focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold";
 const choice = `inline-flex min-h-[60px] items-center justify-center rounded-[18px] border-2 border-ai bg-white px-6 text-[18px] font-bold text-ink no-underline disabled:opacity-60 ${focus}`;
 
-/** Longer than any drafted page (packages/ai `maxPageDraftLength`), with room for the parent's changes. */
+/** Longer than any drafted page (packages/ai `maxPageDraftLength`), with room for the author's changes. */
 const maxDraftLength = 1500;
 
 const failureText: Readonly<Record<StoryDraftFailure, string>> = {
-  signed_out: "Sign in as a grown-up to get a draft.",
+  signed_out: "Sign in again to get a draft.",
   all_written: "Every page already has words. Open a page to change it or to get a new version of it.",
   needs_plan: "Add at least three cards to your plan first. A draft starts from your own story. You can also write it yourself now.",
   too_long: "Your plan and pages have too many words for a draft to start from. You can still write the pages yourself.",
   personal_details: "Drafts don’t start from words with personal details (like a phone number, address or school). Take them out of your plan or pages and try again.",
   safety_wording: "Some wording in your plan or pages is on our safety list, so a draft can’t start from it. Harmless story lines can be caught too. Your words are unchanged.",
+  check_words: "The helper can’t read these words. There might be a phone number, an address or a word on our safety list. Nothing changed.",
   no_draft: "No draft came back this time. You can try again.",
   unavailable: "Drafts aren’t available right now. Your pages are unchanged.",
 };
@@ -43,13 +44,12 @@ type State =
 const pageList = (numbers: readonly number[]) => `${numbers.length === 1 ? "page" : "pages"} ${numbers.join(", ")}`;
 
 /**
- * How the parent of a parent-written book fills its pages (SS-238; product
- * plan §3.3b): write them, or have AI draft every page that has no words yet.
- * Neither is picked for them, and the two mix page by page. A draft is shown
- * page by page with the "AI helper" label; the parent changes any page,
- * leaves out the ones they don't want, and only their tap adds the rest.
- * Words already on a page always stay. Never shown to a child (the server
- * decides).
+ * How the author fills the book's pages (SS-238, SS-240; product plan §3.3b):
+ * write them, or have AI draft every page that has no words yet. Neither is
+ * picked for them, and the two mix page by page. A draft is shown page by
+ * page with the "AI helper" label; the author changes any page, leaves out
+ * the ones they don't want, and only their tap adds the rest. Words already
+ * on a page always stay. The server decides who sees it.
  */
 export function StoryDraft({
   bookId,
@@ -101,7 +101,7 @@ export function StoryDraft({
         noteActionError(error);
       }
       if (!ok) {
-        // The pages already added are done; the rest stay here, as the parent left them.
+        // The pages already added are done; the rest stay here, as the author left them.
         const done = new Set(kept.slice(0, i).map((p) => p.pageId));
         setState({ ...review, pages: review.pages.filter((p) => !done.has(p.pageId)), failed: true, added: count });
         return;

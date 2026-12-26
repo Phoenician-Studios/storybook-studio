@@ -405,6 +405,8 @@ export interface PageAiState {
    * their own drawing, the picture's credit stays theirs.
    */
   readonly usedAiHelpers: boolean;
+  /** The page credit says "some words drafted by AI" (SS-240): see `creditedAiUse`. */
+  readonly wordsDraftedByAi: boolean;
   /** AI made the picture shown from the page's words (SS-237), on a layout that shows one: the picture credit is the AI helper's, not a person's. */
   readonly aiMadePicture: boolean;
   /** What the page's picture shows. An AI version gets the "AI helper" label in the editor, preview, flipbook and print. */
@@ -421,6 +423,8 @@ export interface BookAiState {
    * (SS-172, user decision 2026-12-14). The log itself still keeps every call.
    */
   readonly polishedWithAiHelpers: boolean;
+  /** The book credit's "some words drafted by AI" (SS-240): any page's `wordsDraftedByAi`. */
+  readonly wordsDraftedByAi: boolean;
   /** The book credit names an AI helper for pictures (SS-237): true when any page's `aiMadePicture` is. */
   readonly aiMadePictures: boolean;
   readonly pages: readonly PageAiState[];
@@ -432,6 +436,28 @@ export interface BookAiState {
  * shows, so the credit follows the picture the child keeps (SS-172).
  */
 export const loggedCreditFeatures = aiCreditFeatures.filter((f) => !(aiVersionFeatures as readonly string[]).includes(f));
+
+/** The credited features that draft a page's words (SS-235, SS-238). */
+const draftFeatures: ReadonlySet<string> = new Set(["page_draft", "story_draft"]);
+
+/** Every AI-use feature the book's credits read. */
+export const creditReadFeatures = [...loggedCreditFeatures, "draft_kept"] as const;
+
+/**
+ * Which pages the AI-use log credits to AI, and how (SS-240, owner decision
+ * 2026-12-26). In a child's or family book, a page whose author kept an AI
+ * draft says "some words drafted by AI", and the calls that made the drafts
+ * no longer count as polishing. A draft nobody kept still counts as help. A
+ * parent-written book says "polished with AI helpers" for all of it (owner
+ * decision, 2026-12-24).
+ */
+export function creditedAiUse(mode: string, uses: readonly { readonly pageId: string; readonly feature: string }[]): { readonly polished: ReadonlySet<string>; readonly drafted: ReadonlySet<string> } {
+  // Kept drafts count too: the call that made a story draft is logged on one page, which may be gone.
+  if (mode === "parent") return { polished: new Set(uses.map((u) => u.pageId)), drafted: new Set() };
+  const drafted = new Set(uses.filter((u) => u.feature === "draft_kept").map((u) => u.pageId));
+  const polished = uses.filter((u) => u.feature !== "draft_kept" && (drafted.size === 0 || !draftFeatures.has(u.feature)));
+  return { polished: new Set(polished.map((u) => u.pageId)), drafted };
+}
 
 /**
  * The book's AI state (SS-86, SS-172), for the editor, the preview, the
@@ -456,11 +482,13 @@ export async function loadBookAiState(db: Database, bookId: string): Promise<Boo
     .where(eq(page.bookId, bookId))
     .orderBy(asc(page.position));
   const used = await db
-    .selectDistinct({ pageId: aiUseLog.pageId })
+    .selectDistinct({ pageId: aiUseLog.pageId, feature: aiUseLog.feature, mode: book.mode })
     .from(aiUseLog)
-    .where(and(eq(aiUseLog.bookId, bookId), inArray(aiUseLog.feature, [...loggedCreditFeatures])));
-  const usedPages = new Set(used.map((r) => r.pageId));
+    .innerJoin(book, eq(book.id, aiUseLog.bookId))
+    .where(and(eq(aiUseLog.bookId, bookId), inArray(aiUseLog.feature, [...creditReadFeatures])));
   const pageIds = pages.map((p) => p.id);
+  const onPages = new Set(pageIds);
+  const { polished, drafted } = creditedAiUse(used[0]?.mode ?? "kid", used.filter((u) => onPages.has(u.pageId)));
   const chosen =
     pageIds.length === 0
       ? []
@@ -478,7 +506,7 @@ export async function loadBookAiState(db: Database, bookId: string): Promise<Boo
     const fromWords = picture.kind === "ai_version" && picture.version.provenance.feature === "page_picture";
     // A words-only page keeps its picture but shows none, so it credits none.
     const aiMadePicture = fromWords && layoutHasPicture(p.layout);
-    return { pageId: p.id, position: p.position, usedAiHelpers: usedPages.has(p.id) || (picture.kind === "ai_version" && !fromWords), aiMadePicture, picture };
+    return { pageId: p.id, position: p.position, usedAiHelpers: polished.has(p.id) || (picture.kind === "ai_version" && !fromWords), wordsDraftedByAi: drafted.has(p.id), aiMadePicture, picture };
   });
-  return { bookId, polishedWithAiHelpers: states.some((s) => s.usedAiHelpers), aiMadePictures: states.some((s) => s.aiMadePicture), pages: states };
+  return { bookId, polishedWithAiHelpers: states.some((s) => s.usedAiHelpers), wordsDraftedByAi: drafted.size > 0, aiMadePictures: states.some((s) => s.aiMadePicture), pages: states };
 }

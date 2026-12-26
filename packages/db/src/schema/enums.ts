@@ -250,9 +250,11 @@ export const aiHelperFeatures = ["story_coach", "word_helper", "read_aloud", "ma
  * the child's own words. And `word_helper_accepted` (SS-78): the child tapped
  * "Use" on a word helper suggestion. Not a model call: the call that made
  * the suggestion is its own `word_helper` row, which is what counts towards
- * the credit.
+ * the credit. And `draft_kept` (SS-240): the author put words AI drafted on
+ * the page. Not a model call either: it is what makes the credit say "some
+ * words drafted by AI" (`creditedAiUse` in access/aiVersions.ts).
  */
-export const aiUseFeatures = [...aiHelperFeatures, "voice_to_text", "word_helper_accepted"] as const;
+export const aiUseFeatures = [...aiHelperFeatures, "voice_to_text", "word_helper_accepted", "draft_kept"] as const;
 
 /**
  * The AI helpers that can turn on the honest "polished with AI helpers"

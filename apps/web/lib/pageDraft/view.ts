@@ -1,25 +1,27 @@
 import { aiLevelAllows, aiOutputLabel, pageDraftProvider } from "@storybook-studio/ai";
-import { AccessDeniedError, InvalidInputError, getAiLevelForPage, getPageDraftSource, type AccessContext } from "@storybook-studio/db/access";
+import { AccessDeniedError, InvalidInputError, getAiLevelForPage, getBook, getPageDraftSource, type AccessContext } from "@storybook-studio/db/access";
 import type { AiLabelView } from "@/components/ai/types";
 import { aiHelperOpenFor } from "@/lib/ai/server";
 
 /**
  * Whether the editor offers an AI draft of this page's words (SS-235), and
- * its label. Only for the family's parent in a parent session (never a
- * kid-mode child, never a co-author) who may write the page, on a parent-mode
- * book whose pages came from a story plan, at AI level Full while the helper
- * is switched on for the family. This only hides the panel: the server action
- * and the AI client check everything again on every ask.
+ * its label: for whoever may write the page (SS-240; in a parent-written book
+ * only the family's parent), on a book whose pages came from a story plan, at
+ * AI level Full while the helper is switched on for the family. This only
+ * hides the panel: the server action and the AI client check everything again
+ * on every ask.
  */
-export async function loadPageDraftView(ctx: AccessContext, pageId: string, canWrite: boolean): Promise<{ label: AiLabelView } | undefined> {
-  if (!canWrite || ctx.actor.kind !== "parent") return undefined;
+export async function loadPageDraftView(ctx: AccessContext, bookId: string, pageId: string, canWrite: boolean): Promise<{ label: AiLabelView } | undefined> {
+  if (!canWrite) return undefined;
   try {
-    const source = await getPageDraftSource(ctx, { pageId });
-    if (!(await aiHelperOpenFor("page_draft", pageDraftProvider, source.scope.familyId))) return undefined;
-    const { aiLevel, scope } = await getAiLevelForPage(ctx, { pageId });
-    if (scope.childProfileId !== null || !aiLevelAllows(aiLevel, "page_draft")) return undefined;
+    // First, so a family without the helper isn't asked for (and audited) anything more.
+    const { familyId } = await getBook(ctx, bookId);
+    if (!(await aiHelperOpenFor("page_draft", pageDraftProvider, familyId))) return undefined;
+    await getPageDraftSource(ctx, { pageId });
+    const { aiLevel } = await getAiLevelForPage(ctx, { pageId });
+    if (!aiLevelAllows(aiLevel, "page_draft")) return undefined;
   } catch (error) {
-    // Not the family's parent, not a parent-mode book with a plan, or no AI consent: no panel.
+    // May not have this page drafted, no plan behind the book, or no AI consent: no panel.
     if (error instanceof AccessDeniedError || error instanceof InvalidInputError) return undefined;
     throw error;
   }

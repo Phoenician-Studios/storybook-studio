@@ -316,15 +316,16 @@ export function PageEditor({
     // change the child made, so the usual autosave sends them.
     // Words that would take the page past what the server saves are refused,
     // so the panel keeps them instead of losing them unsaved (Codex, PR #92).
-    const unregisterAppend = registerWordsAppender(pageId, (words) => {
+    const unregisterAppend = registerWordsAppender(pageId, (words, checkOnly) => {
       if (!canWriteRef.current || wordsLockedRef.current) return false;
       // The text box takes them as an edit, through its fit-to-box guard (Codex, PR #92).
       const box = textBoxAppend.current;
-      if (box) return box(words);
+      if (box) return box(words, checkOnly);
       // A layout with no words on show: the words are kept for a layout with words, as typed words are.
       const was = contentRef.current;
       const combined = appendWords(was === undefined ? "" : plainText(was), words);
       if (combined.length > maxPageTextLength) return false;
+      if (checkOnly) return true;
       const next = textToContent(combined);
       contentRef.current = next;
       setContent(next);
@@ -333,12 +334,13 @@ export function PageEditor({
     });
     // A parent's new version of the page (SS-238): it takes the place of the
     // words as an edit, only when the parent taps "Use this instead".
-    const unregisterSetter = registerWordsSetter(pageId, (words) => {
+    const unregisterSetter = registerWordsSetter(pageId, (words, checkOnly) => {
       if (!canWriteRef.current || wordsLockedRef.current) return false;
       const box = textBoxSet.current;
-      if (box) return box(words);
+      if (box) return box(words, checkOnly);
       // A layout with no words on show: the words are kept for a layout with words, as typed words are.
       if (words.length > maxPageTextLength) return false;
+      if (checkOnly) return true;
       const next = textToContent(words);
       contentRef.current = next;
       setContent(next);

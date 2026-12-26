@@ -68,8 +68,8 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 | Page ideas | Built (SS-234): see [below](#page-ideas-ss-234). Refused, and hidden in the planner, until a provider is enabled |
 | Storylines | Built (SS-239): see [below](#storylines-ss-239). Refused, and hidden in the planner, until a provider is enabled |
 | Page pictures | Built (SS-237): see [below](#page-pictures-ss-237). Refused until OpenAI is reachable (staging demo mode only) and the flags are on; no picture is released until image moderation is on |
-| Page drafts for parents | Built (SS-235): see [below](#page-drafts-for-parents-ss-235). Refused, and hidden in the editor, until a provider is enabled |
-| Story drafts for parents | Built (SS-238): see [below](#story-drafts-for-parents-ss-238). Uses the page drafts flag; refused, and hidden in the planner, until a provider is enabled |
+| Page drafts | Built (SS-235, SS-240): see [below](#page-drafts-ss-235-ss-240). Refused, and hidden in the editor, until a provider is enabled |
+| Story drafts | Built (SS-238, SS-240): see [below](#story-drafts-ss-238-ss-240). Uses the page drafts flag; refused, and hidden in the planner, until a provider is enabled |
 | Word helper and read-back | Built (SS-78): see [word-helper-read-back.md](word-helper-read-back.md). Refused, and hidden in the editor, until Anthropic (word helper) and Azure AI Speech text-to-speech (read-back) are signed and enabled |
 | Providers | None enabled with signed terms (SS-116). Staging's demo mode (SS-199) reaches OpenAI, Anthropic and Azure AI Content Safety unsigned, with synthetic data only; production none. Azure AI Content Safety (image moderation, SS-107) is recorded unsigned, reached through a gateway custom provider (`custom-azure-content-safety`) once signed. Azure AI Speech is recorded unsigned twice, one entry per use: `azure-speech` (voice typing, SS-72) and `azure-speech-tts` (read-back, SS-78), each its own gateway custom provider |
 
@@ -183,9 +183,9 @@ The shared pieces Story Coach (SS-77), Magic Polish (SS-83) and the author credi
 | Labels | `components/ai/AiHelperLabel.tsx` (text from `aiOutputLabel` in `labels.ts`, passed in by the server) | Icon plus "AI helper", never color alone; screen readers and kid screens get "A computer helped with this." Shown on every AI version in the picker, on the picture in the editor (`PageEditor`'s `aiPicture`, with the undo) and in the preview (`PagePreview`). Never on the child's own work |
 | Picker | `components/ai/AiVersionPicker.tsx` | Opens with "Keep my drawing" selected every time, even when an AI version is in the book; the original is framed as the child's and "Always kept" |
 | Per-book AI state | `getBookAiState` (`book.read`) | Per page: whether a credited helper shaped it (Story Coach or the word helper in the AI-use log, or an AI version as the picture shown), and which picture it shows (original or AI version, with provenance). For the book: `polishedWithAiHelpers` |
-| Credit | `bookCreditLine`, `pageCreditLine` (`packages/book-layout/src/credits.ts`), `copyrightPage` | "… · polished with AI helpers" whenever a page's `usedAiHelpers` is true. Generated only: no input can set or clear it |
+| Credit | `bookCreditLine`, `pageCreditLine` (`packages/book-layout/src/credits.ts`), `copyrightPage` | "… · polished with AI helpers" whenever a page's `usedAiHelpers` is true, and "… · some words drafted by AI" once a draft was added in a children's or family book ([below](#credit-for-drafted-words-ss-240)). Generated only: no input can set or clear it |
 
-**Which helpers count for the credit (interim product decision, 2026-12-14).** `aiCreditFeatures` (`packages/db/src/schema/enums.ts`, the one place to change it): Story Coach, the word helper, Magic Polish, parent writing help, page ideas, storylines, page drafts, story drafts and page pictures (with their own words, below). Read-aloud alone doesn't, because it never changes the book and has its own "Computer voice" label.
+**Which helpers count for the credit (interim product decision, 2026-12-14).** `aiCreditFeatures` (`packages/db/src/schema/enums.ts`, the one place to change it): Story Coach, the word helper, Magic Polish, parent writing help, storylines, page ideas, page drafts, story drafts and page pictures (with their own words, below). In a children's or family book the two kinds of draft are credited another way ([below](#credit-for-drafted-words-ss-240)). Read-aloud alone doesn't, because it never changes the book and has its own "Computer voice" label.
 
 **The credit follows the picture the child keeps (SS-172, user decision 2026-12-14).** Story Coach and the word helper count from the AI-use log. Magic Polish counts only while one of its versions is the page's picture (chosen and made from the current original): after "Keep my drawing" the page's credit is the child's again, as on the Magic Polish board. This replaces SS-86's interim rule that undo doesn't clear the credit. Polished art that is in the book is still always credited and labelled (Interim legal positions SS-117, rules 1, 2 and 6); nothing there requires crediting an AI version that isn't in the book. The AI-use log is unchanged and keeps every call, kept or not.
 
@@ -246,7 +246,7 @@ The first AI endpoint. When the child is stuck they tap **Help me** in the edito
 
 ## Parent-mode writing help (SS-80)
 
-Product plan §3.3b: parents get stronger writing help (structure, rhyme, editing) for parent-authored books, still without one-click full books. It works on one page, or a passage already on it, and never writes a book. First drafts are separate helpers: [page drafts](#page-drafts-for-parents-ss-235) and [story drafts](#story-drafts-for-parents-ss-238).
+Product plan §3.3b: parents get stronger writing help (structure, rhyme, editing) for parent-authored books, still without one-click full books. It works on one page, or a passage already on it, and never writes a book. First drafts are separate helpers: [page drafts](#page-drafts-ss-235-ss-240) and [story drafts](#story-drafts-ss-238-ss-240).
 
 | Piece | Where | What it guarantees |
 |---|---|---|
@@ -265,7 +265,7 @@ Product plan §3.3b: parents get stronger writing help (structure, rhyme, editin
 
 ## Page ideas (SS-234)
 
-Owner decision, 2026-12-24: at AI level **Full**, the author of a book can ask for one idea per page, made from their own story plan. This loosens "AI doesn't write the plot" for ideas only: the ideas suggest what a page could show and end in a question, and the author writes every word.
+Owner decision, 2026-12-24: at AI level **Full**, the author of a book can ask for one idea per page, made from their own story plan. This loosens "AI doesn't write the plot" for ideas only: the ideas suggest what a page could show and end in a question, and the author writes the words (or, since SS-240, asks for a [draft](#page-drafts-ss-235-ss-240)).
 
 | Piece | Where | What it guarantees |
 |---|---|---|
@@ -327,42 +327,51 @@ It is the same request, queue, job, quota, moderation and `ai_version` storage a
 
 **Fails closed today.** As Magic Polish: production refuses OpenAI until its terms are signed (SS-116), and the `ai-page-picture` flag is off everywhere until the owner turns it on.
 
-## Page drafts for parents (SS-235)
+## Page drafts (SS-235, SS-240)
 
-Owner decision, 2026-12-24: at AI level **Full**, the parent writing a **parent-mode** book can ask for a first draft of one page's words, made from their own story plan. This loosens "without one-click full books" for parents only. Since SS-238 they can also ask for every empty page at once ([story drafts](#story-drafts-for-parents-ss-238)), and for a new version of a page that already has words. A child never gets one: children's books keep "the author writes every word".
+Owner decision, 2026-12-24: at AI level **Full**, the parent writing a **parent-mode** book can ask for a first draft of one page's words, made from their own story plan. Owner decision, 2026-12-26 (SS-240): whoever writes a children's or family book can too, children included, when the parent set level Full. This replaces "the author writes every word" (2026-12-24) for those books. Since SS-238 they can also ask for every empty page at once ([story drafts](#story-drafts-ss-238-ss-240)), and for a new version of a page that already has words.
 
 | Piece | Where | What it guarantees |
 |---|---|---|
-| Who may ask | `packages/db/src/access/pageDraft.ts` (`getPageDraftSource`, policy `page.useParentWritingHelp`) | The same as parent writing help: the family's parent only, with VPC and `ai_features` consent, on a book in parent mode whose pages came from a story plan. Returns the plan, the page's words and the page before, from D1 |
-| When it shows | `apps/web/lib/pageDraft/view.ts` (`loadPageDraftView`) | In a parent session (never kid mode), when the helper is switched on and the AI level is Full. Display only |
-| Server action | `apps/web/lib/pageDraft/actions.ts` (`askPageDraftAction`) | Takes the page ID, and whether it is for a new version of the page: no prompt, no words and no level from the browser. Refuses a kid-mode device first |
-| Draft | `packages/ai/src/pageDraft/` (`askPageDraft`) | At least three of the parent's own cards, or no call (never a book from a prompt). Everything it would send is checked locally first (the parent writing help stand-down rule). Up to 2 calls through the one client: level, flags (`ai-helpers`, `ai-page-draft`), quota (2 units), moderation, AI-use log (feature `page_draft`, on the page itself). The access check and the log refuse it for a child |
+| Who may ask | `packages/db/src/access/pageDraft.ts` (`getPageDraftSource`), `draftAccess.ts` (`authorizeDraft`) | With VPC and `ai_features` consent, on a book whose pages came from a story plan. In a parent-mode book: the family's parent only (`page.useParentWritingHelp`). In any other book: the kid-mode child, or the parent, who may write the page. A child on the book holds everyone to that child's AI level. Returns the plan, the page's words and the page before, from D1 |
+| When it shows | `apps/web/lib/pageDraft/view.ts` (`loadPageDraftView`) | To whoever may ask, when the helper is switched on and the AI level is Full. Display only |
+| Server action | `apps/web/lib/pageDraft/actions.ts` (`askPageDraftAction`) | Takes the page ID, and whether it is for a new version of the page: no prompt, no words and no level from the browser. The actor is the kid-mode child first, else the parent |
+| Draft | `packages/ai/src/pageDraft/` (`askPageDraft`) | At least three of the author's own cards, or no call (never a book from a prompt). Everything it would send is checked locally first (`standDown.ts`: the parent writing help rule for a parent-mode book, else the stricter Story Coach rule, with the plain reason "check your words"). The prompt says whether a parent or a child is the author. Up to 2 calls through the one client: level, flags (`ai-helpers`, `ai-page-draft`), quota (2 units), moderation, AI-use log (feature `page_draft`, on the page itself) |
 | Check | `packages/ai/src/pageDraft/draftCheck.ts` (`checkPageDraft`) | One short page (at most 90 words), with no page numbers, formatting or repeat of the words already there, or the answer is thrown away |
-| Panel | `apps/web/components/editor/PageDraftPanel.tsx` | The draft is labelled "AI helper" and editable. Only the parent's "Add to my page" puts it on the page, after any words already there, as an ordinary edit. On a page with words, "Write this page a new way" asks for a new version, and only the parent's "Use this instead" replaces the words; the old ones stay in the page's history. "Skip this draft" drops it. A draft is never stored by itself |
+| Panel | `apps/web/components/editor/PageDraftPanel.tsx` | The draft is labelled "AI helper" and editable. Only the author's "Add to my page" puts it on the page, after any words already there, as an ordinary edit. On a page with words, "Write this page a new way" asks for a new version, and only the author's "Use this instead" replaces the words; the old ones stay in the page's history. "Skip this draft" drops it. A draft is never stored by itself |
 
 **Live test.** `packages/ai/eval/pageDraft/live.ts` runs made-up stories against the staging gateway in demo mode (not in CI, spend-capped). Results: [`summary.json`](../packages/ai/eval/pageDraft/results/summary.json).
 
-**Credit.** Each logged call turns on "polished with AI helpers", added or skipped. The owner kept that wording for drafted text too (2026-12-24). **[ATTORNEY]** to review whether it describes drafted text fairly.
+**Credit.** See [the credit for drafted words](#credit-for-drafted-words-ss-240).
+
+### Credit for drafted words (SS-240)
+
+| Book | What turns the credit on | Words |
+|---|---|---|
+| Parent-mode | Any logged draft call, added or skipped, and every page a draft was added to | "polished with AI helpers" (owner decision, 2026-12-24) |
+| Children's or family | A draft the author **added** to a page, however much they changed it | "Story and art by Mia · some words drafted by AI" (owner decision, 2026-12-26) |
+
+Adding a draft logs `draft_kept` on the page, before the words go on it: `keepPageDraftAction` (`recordDraftKept`) for one page, `addStoryDraftPage` for a story draft. It needs a draft call for that page or book in the last 24 hours, and the words are not added when it can't be logged. The editor first checks that the words fit on the page, so a draft that doesn't fit is never logged as kept. `creditedAiUse` (`packages/db/src/access/aiVersions.ts`) is the one rule for the editor, the preview and print. The credit stays if the author later rewrites or deletes the words: we don't compare texts. The approval triggers (migration 0046) send an approved book back to review when either credit turns on or off. **[ATTORNEY]** to review both wordings before launch.
 
 **Fails closed today.** No provider has signed terms (SS-116). Enabling Anthropic (below) and turning on `ai-helpers` and `ai-page-draft` turns it on with no code change.
 
-## Story drafts for parents (SS-238)
+## Story drafts (SS-238, SS-240)
 
-Owner direction, 2026-12-26: a user can write the story from scratch or work with AI, and can change every page the AI writes. Once a parent-written book has its pages, the planner offers its parent two equal choices: "Write it myself" and "Draft it with AI". The draft gives first words to every **empty** page, from the parent's own story plan. The owner decided on 2026-12-26 that children's books get it too at AI level Full; that is a separate change (its own access rules and credit wording). Until it lands, a child still writes every word.
+Owner direction, 2026-12-26: a user can write the story from scratch or work with AI, and can change every page the AI writes. Once a book has its pages, the planner offers its author two equal choices: "Write it myself" and "Draft it with AI". The draft gives first words to every **empty** page, from the author's own story plan. Children's and family books get it too, at AI level Full (owner decision, 2026-12-26, SS-240).
 
 | Piece | Where | What it guarantees |
 |---|---|---|
-| Who may ask | `packages/db/src/access/storyDraft.ts` (`getStoryDraftSource`, policy `page.useParentWritingHelp`) | The same as page drafts: the family's parent only, with VPC and `ai_features` consent, on a book in parent mode whose pages came from a story plan |
-| When it shows | `apps/web/lib/storyDraft/view.ts` (`loadStoryDraftView`) | In a parent session (never kid mode), when the helper is switched on, the AI level is Full and a page is still empty. Display only |
+| Who may ask | `packages/db/src/access/storyDraft.ts` (`getStoryDraftSource`) | The same as page drafts |
+| When it shows | `apps/web/lib/storyDraft/view.ts` (`loadStoryDraftView`) | To whoever may ask, when the helper is switched on, the AI level is Full and a page is still empty. Display only |
 | Ask | `askStoryDraftAction` | Takes the book ID only: no prompt, no words and no level from the browser |
-| Draft | `packages/ai/src/storyDraft/` (`askStoryDraft`) | At least three of the parent's own cards, or no call (never a book from a prompt). Everything it would send is checked locally first. Up to 2 calls through the one client (the second also when moderation stops the first: one page is enough to lose a whole book, and the second is moderated too): level, flags (`ai-helpers`, `ai-page-draft`), quota (5 units), moderation, AI-use log (feature `story_draft`). The access check and the log refuse it for a child |
+| Draft | `packages/ai/src/storyDraft/` (`askStoryDraft`) | At least three of the author's own cards, or no call (never a book from a prompt). Everything it would send is checked locally first. Up to 2 calls through the one client (the second also when moderation stops the first: one page is enough to lose a whole book, and the second is moderated too): level, flags (`ai-helpers`, `ai-page-draft`), quota (5 units), moderation, AI-use log (feature `story_draft`) |
 | Check | `checkStoryDraft` | One labelled line ("P8: ...") for each page asked for, each held to the page draft check. A bad page is left out and named on the screen; under three quarters of the pages, the whole answer is thrown away |
-| Review | `apps/web/components/planner/StoryDraft.tsx` | Labelled "AI helper". The parent can change every page, untick any, or drop the draft. Nothing reaches the book, or is stored, before "Add to my book" |
-| Add | `addStoryDraftPageAction`, `addStoryDraftPage` | One call per page, as the parent left it. It never writes over words already on a page, needs a story draft of this book from the last 24 hours, and logs the AI use on each page that keeps a draft |
+| Review | `apps/web/components/planner/StoryDraft.tsx` | Labelled "AI helper". The author can change every page, untick any, or drop the draft. Nothing reaches the book, or is stored, before "Add to my book" |
+| Add | `addStoryDraftPageAction`, `addStoryDraftPage` | One call per page, as the author left it. It never writes over words already on a page, needs a story draft of this book from the last 24 hours, and logs `draft_kept` on each page that keeps a draft |
 
 **Live test.** `packages/ai/eval/storyDraft/live.ts`, run as for page drafts. Results: [`summary.json`](../packages/ai/eval/storyDraft/results/summary.json).
 
-**Credit.** The same as page drafts, with the same open **[ATTORNEY]** question.
+**Credit.** The same as page drafts: [the credit for drafted words](#credit-for-drafted-words-ss-240).
 
 **Fails closed today**, exactly as page drafts do, and behind the same flags.
 
