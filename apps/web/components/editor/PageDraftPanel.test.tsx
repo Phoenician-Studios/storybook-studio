@@ -14,9 +14,9 @@ const label = { text: "AI helper", kidText: "A computer helped with this." };
 const draft = "Olo shut one eye.\nThen he shut the other.";
 const ok = { ok: true, draft, label } as const;
 
-function show(ask = vi.fn().mockResolvedValue(ok), onAdd = vi.fn().mockReturnValue(true), hasWords = false, keep = vi.fn().mockResolvedValue({ ok: true })) {
+function show(ask = vi.fn().mockResolvedValue(ok), onAdd = vi.fn().mockReturnValue(true), hasWords = false, keep = vi.fn().mockResolvedValue({ ok: true }), fits = vi.fn().mockReturnValue(true)) {
   const onReplace = vi.fn().mockReturnValue(true);
-  render(<PageDraftPanel pageId="page-1" label={label} ask={ask} keep={keep} hasWords={hasWords} onAdd={onAdd} onReplace={onReplace} />);
+  render(<PageDraftPanel pageId="page-1" label={label} ask={ask} keep={keep} hasWords={hasWords} fits={fits} onAdd={onAdd} onReplace={onReplace} />);
   return { ask, keep, onAdd, onReplace };
 }
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
@@ -107,12 +107,14 @@ describe("PageDraftPanel (SS-235)", () => {
     expect(screen.getByRole("button", { name: "Get another draft" })).toBeTruthy();
   });
 
-  it("keeps the draft when the page has no room for it", async () => {
-    show(undefined, vi.fn().mockReturnValue(false));
+  it("keeps the draft when the page has no room for it, and never tells the server it was kept (SS-240)", async () => {
+    const { keep, onAdd } = show(undefined, undefined, false, undefined, vi.fn().mockReturnValue(false));
     click("Get a draft");
     await box();
     click("Add to my page");
     expect(await screen.findByText(/didn’t fit on this page/)).toBeTruthy();
+    expect(keep).not.toHaveBeenCalled();
+    expect(onAdd).not.toHaveBeenCalled();
     expect((await box()).value).toBe(draft);
   });
 

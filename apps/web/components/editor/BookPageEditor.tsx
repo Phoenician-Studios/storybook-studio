@@ -17,7 +17,7 @@ import { askParentWritingHelpAction } from "@/lib/parentWritingHelp/actions";
 import { askPageDraftAction, keepPageDraftAction } from "@/lib/pageDraft/actions";
 import { askStoryCoachAction } from "@/lib/storyCoach/actions";
 import { magicPolishStatusAction, requestMagicPolishAction, type MagicPolishStatus } from "@/lib/magicPolish/actions";
-import { appendPageWords, flushPendingSaves, registerPendingSave, setPageWords, swapPageWord } from "@/lib/editor/pendingSaves";
+import { appendPageWords, flushPendingSaves, registerPendingSave, pageWordsFit, setPageWords, swapPageWord } from "@/lib/editor/pendingSaves";
 import { acceptWordSuggestionAction, askWordHelperAction } from "@/lib/wordHelper/actions";
 import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
 import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
@@ -364,6 +364,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
           ask={askPageDraftAction}
           keep={keepPageDraftAction}
           hasWords={credit.hasWords}
+          fits={(words, rewrite) => pageWordsFit(page.pageId, words, rewrite)}
           onAdd={(words) => appendPageWords(page.pageId, words)}
           onReplace={(words) => setPageWords(page.pageId, words)}
         />

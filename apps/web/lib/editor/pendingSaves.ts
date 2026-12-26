@@ -56,7 +56,8 @@ export function replacePageWords(pageId: string, text: string): void {
   for (const replace of replacers.get(pageId) ?? []) replace(text);
 }
 
-type AppendWords = (words: string) => boolean;
+/** With `checkOnly`, only says whether the editor would take the words. */
+type AppendWords = (words: string, checkOnly?: boolean) => boolean;
 
 const appenders = new Map<string, Set<AppendWords>>();
 
@@ -78,7 +79,8 @@ export function appendPageWords(pageId: string, words: string): boolean {
   return taken;
 }
 
-type SetWords = (words: string) => boolean;
+/** With `checkOnly`, only says whether the editor would take the words. */
+type SetWords = (words: string, checkOnly?: boolean) => boolean;
 
 const setters = new Map<string, Set<SetWords>>();
 
@@ -100,6 +102,16 @@ export function setPageWords(pageId: string, words: string): boolean {
     if (set(words)) return true;
   }
   return false;
+}
+
+/**
+ * Whether `pageId`'s open editor would take `words`, after its own or (with
+ * `replace`) in place of them: checked before an AI draft is logged as kept,
+ * so a page the draft doesn't fit on is never credited to it (SS-240).
+ */
+export function pageWordsFit(pageId: string, words: string, replace: boolean): boolean {
+  const takers = replace ? setters : appenders;
+  return [...(takers.get(pageId) ?? [])].some((take) => take(words, true));
 }
 
 type SwapWord = (from: string, to: string) => boolean;

@@ -52,6 +52,7 @@ export function PageDraftPanel({
   ask,
   keep,
   hasWords = false,
+  fits,
   onAdd,
   onReplace,
 }: {
@@ -63,6 +64,8 @@ export function PageDraftPanel({
   keep: (input: { pageId: string; rewrite: boolean }) => Promise<{ readonly ok: boolean }>;
   /** The page has words, so a new version of it can be asked for. */
   hasWords?: boolean;
+  /** Whether the page would take the words, after its own or (`rewrite`) in place of them. Asked before `keep`, so words that never reach the page aren't credited. */
+  fits: (words: string, rewrite: boolean) => boolean;
   /** Add the words after the page's own, as an ordinary edit. False when the page didn't take them. */
   onAdd: (words: string) => boolean;
   /** Put the words in place of the page's own, as an ordinary edit. False when the page didn't take them. */
@@ -103,12 +106,17 @@ export function PageDraftPanel({
   };
 
   const add = async (shown: AiLabelView, rewrite: boolean) => {
+    const words = draft.trim();
+    if (!fits(words, rewrite)) {
+      setState({ kind: "draft", label: shown, rewrite, status: "no_room" });
+      return;
+    }
     setState({ kind: "draft", label: shown, rewrite, status: "keeping" });
     if (!(await readyToAdd(rewrite))) {
       setState({ kind: "draft", label: shown, rewrite, status: "unsaved" });
       return;
     }
-    if ((rewrite ? onReplace : onAdd)(draft.trim())) {
+    if ((rewrite ? onReplace : onAdd)(words)) {
       setDraft("");
       setState({ kind: "added", rewrite });
     } else setState({ kind: "draft", label: shown, rewrite, status: "no_room" });
