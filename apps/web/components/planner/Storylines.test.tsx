@@ -78,6 +78,14 @@ describe("asking", () => {
     expect(screen.getByRole("button", { name: "Make my pages" })).toBeTruthy();
   });
 
+  it("a full plot board without a place or a kind of story still picks its length", () => {
+    const board = { beginning: [{ id: "a", text: "one" }], middle: [{ id: "b", text: "two" }], end: [{ id: "c", text: "three" }] };
+    const named = setCharacter(emptyExplorerPlan, "name", "Pip");
+    planner({ plan: { ...named, answers: { ...named.answers, board } }, pageCount: null });
+    expect(screen.getByRole("button", { name: "Make my pages" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Long: 24 pages/ })).toHaveLength(1);
+  });
+
   it("says why when nothing comes back, and lets the author ask again", async () => {
     planner({ result: { ok: false, reason: "none" } });
     fireEvent.click(askButton());

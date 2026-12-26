@@ -7,6 +7,7 @@ import { askPageIdeasAction, choosePageIdeasAction, loadPageIdeasAction } from "
 import type { PageIdeasChoiceInput, PageIdeasResult, PageIdeasView } from "@/lib/pageIdeas/types";
 import { noteActionError } from "@/lib/outdatedPage";
 import { makeOutlinePagesAction, saveStoryPlanAction, type MakePagesResult, type SavePlanResult } from "@/lib/planner/actions";
+import { hasBasics } from "@/lib/planner/parent-plan";
 import type { PlannerPlan } from "@/lib/planner/plans";
 import { askStorylinesAction } from "@/lib/storylines/actions";
 import type { StorylinesResult, StorylinesView } from "@/lib/storylines/types";
@@ -117,7 +118,8 @@ export function SavedPlanner({
       onMade={onMade}
       length={length}
       onLength={setLength}
-      pickLength={!storylines?.canAsk}
+      // The storylines section asks for the length instead, but only once it has the basics.
+      pickLength={!(storylines?.canAsk && plan.structure !== "junior_spine" && hasBasics(plan))}
       cardLabel={storylines?.label}
       makePages={makePages}
       ideas={ideas ? { view: ideas, onChange: (state) => setIdeas({ ...ideas, ...state }), ask: askIdeas, choose: chooseIdeas } : undefined}
