@@ -42,6 +42,11 @@ export const aiHelpers: readonly AiHelper[] = [
     "When you write a book for your child, get short ideas on structure, rhyme and editing for a page you’ve written. You choose what to do with them.",
   ),
   helper(
+    "storylines",
+    "Storylines to pick from",
+    "From the main character, the place and the kind of story your child chose, offers three different plots. Your child picks one, mixes parts of several or makes up their own, and can change any of it.",
+  ),
+  helper(
     "page_ideas",
     "Page ideas",
     "Reads your child’s own story plan and offers one idea for each page, such as what could happen next and a question to answer. Your child decides whether to use them, and still writes every word.",
@@ -88,7 +93,7 @@ export const aiLevelCopy: Readonly<Record<AiLevel, LevelCopy>> = {
   },
   full: {
     tagline: "Every helper, for words and pictures",
-    intro: "Everything in Light, plus an idea for each page from your child’s own plan, and polished versions of the drawings they make. Your child always chooses what goes in the book.",
+    intro: "Everything in Light, plus plots to pick from, an idea for each page from your child’s own plan, and polished versions of the drawings they make. Your child always chooses what goes in the book.",
     goodFor: "a child who likes some help turning a plan into a whole story, or who’d love to see their drawing with a storybook finish.",
   },
 };

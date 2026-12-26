@@ -15,6 +15,7 @@
     "eval:word-helper": "tsx eval/wordHelper/live.ts",
     "eval:parent-writing-help": "tsx eval/parentWritingHelp/live.ts",
     "eval:page-ideas": "tsx eval/pageIdeas/live.ts",
+    "eval:storylines": "tsx eval/storylines/live.ts",
     "eval:page-draft": "tsx eval/pageDraft/live.ts"
   },
   "dependencies": {

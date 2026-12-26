@@ -24,8 +24,10 @@ export interface OutlinePage {
   /** The first page of a beat starts it; the others keep it going. */
   readonly startsBeat: boolean;
   readonly note: string;
-  /** The author's own words on this page (SS-234): the cards or answer that start here, or null when the note is only our prompt. */
+  /** The plan's words on this page (SS-234), the author's or a storyline part they picked (SS-239): the cards or answer that start here, or null when the note is only our prompt. */
   readonly card: string | null;
+  /** A card on this page came from an AI storyline (SS-239): the note carries the AI helper label. */
+  readonly ai: boolean;
 }
 
 /**
@@ -89,7 +91,7 @@ function spineToOutline(plan: StoryPlan, storyPages: StoryPageCount): OutlinePag
     const prompts = juniorPagePrompts[beat];
     for (let i = 0; i < perBeat[beat]; i++) {
       const note = i === 0 ? startNotes[beat](answer) : (prompts[(i - 1) % prompts.length] ?? "");
-      pages.push({ position: pages.length, beat, label: cardFor(beat).name, startsBeat: i === 0, note, card: i === 0 ? (answer ?? null) : null });
+      pages.push({ position: pages.length, beat, label: cardFor(beat).name, startsBeat: i === 0, note, card: i === 0 ? (answer ?? null) : null, ai: false });
     }
   }
   return pages;
@@ -122,7 +124,7 @@ function boardToOutline(plan: BoardPlan, storyPages: StoryPageCount): OutlinePag
       const card = starting.length > 0 ? starting.map((c) => c.text).join(" · ") : null;
       let note = card ?? (prompts[prompted++ % prompts.length] ?? "");
       if (pages.length === 0 && plan.answers.character.name.trim()) note = `Meet ${plan.answers.character.name}. ${note}`;
-      pages.push({ position: pages.length, beat: column, label: columnNames[column], startsBeat: i === 0, note, card });
+      pages.push({ position: pages.length, beat: column, label: columnNames[column], startsBeat: i === 0, note, card, ai: starting.some((c) => c.ai === true) });
     }
   }
   return pages;

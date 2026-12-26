@@ -41,8 +41,8 @@ export interface PageIdeasSource {
   readonly parentMode: boolean;
 }
 
-/** Check the actor may change this book's plan. */
-async function authorizePlan(ctx: AccessContext, bookId: string): Promise<{ readonly familyId: string; readonly parentMode: boolean }> {
+/** Check the actor may change this book's plan. Internal: storylines.ts uses it too. */
+export async function authorizePlan(ctx: AccessContext, bookId: string): Promise<{ readonly familyId: string; readonly parentMode: boolean }> {
   const resource = await loadBookResource(ctx.db, bookId);
   await authorize(ctx, "book.update", resource, { type: "book", id: bookId });
   if (resource === null) throw new Error("authorize() lets a missing book through");

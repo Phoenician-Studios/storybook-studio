@@ -27,6 +27,8 @@ export const MAX_FIELD_TEXT = 500;
 export interface BoardCard {
   readonly id: string;
   readonly text: string;
+  /** From an AI storyline the author picked (SS-239): shown with the AI helper label, whatever they change. */
+  readonly ai?: true;
 }
 
 /** The board's answers: the Explorer board's, and the parent board's (SS-69) with its template on top. */
@@ -192,7 +194,12 @@ export function addCard<P extends BoardPlan>(plan: P, column: BoardColumn, id: s
 export function editCard<P extends BoardPlan>(plan: P, id: string, text: string): P {
   const at = findCard(plan, id);
   if (!at) return plan;
-  return withColumn(plan, at.column, (cards) => cards.map((c) => (c.id === id ? { ...c, text } : c)));
+  return withColumn(plan, at.column, (cards) => cards.map((c) => (c.id === id ? edited(c, text) : c)));
+}
+
+/** A card emptied by the author starts over as their own: what they write next isn't the helper's. */
+function edited(card: BoardCard, text: string): BoardCard {
+  return text.trim() === "" ? { id: card.id, text } : { ...card, text };
 }
 
 export function removeCard<P extends BoardPlan>(plan: P, id: string): P {
@@ -226,7 +233,36 @@ export function moveCard<P extends BoardPlan>(plan: P, id: string, to: { column:
   });
 }
 
-/** Ready to make pages: a named character and at least one card with words in each part. */
+/** What a storyline gives a part: its plot points, in order. */
+export type StorylineParts = Readonly<Partial<Record<BoardColumn, readonly string[]>>>;
+
+/** Whether every picked part fits on the board next to the cards already there. */
+export function storylineFits(plan: BoardPlan, parts: StorylineParts, added: ReadonlyMap<string, string>): boolean {
+  return boardColumns.every((column) => keptCards(plan, parts, added, column).length + (parts[column]?.length ?? 0) <= MAX_BOARD_CARDS);
+}
+
+/**
+ * Put the picked parts of AI storylines on the board (SS-239), after the
+ * author's own cards, which always stay. `added` holds the cards (ID to text)
+ * put there by an earlier pick: in a part picked again, the ones the author
+ * hasn't changed make room for the new ones.
+ */
+export function addStoryline<P extends BoardPlan>(plan: P, parts: StorylineParts, added: ReadonlyMap<string, string>, newId: () => string): P {
+  if (!storylineFits(plan, parts, added)) return plan;
+  return boardColumns.reduce((next, column) => {
+    const points = parts[column];
+    if (points === undefined) return next;
+    return withColumn(next, column, () => [...keptCards(plan, parts, added, column), ...points.map((text) => ({ id: newId(), text, ai: true as const }))]);
+  }, plan);
+}
+
+function keptCards(plan: BoardPlan, parts: StorylineParts, added: ReadonlyMap<string, string>, column: BoardColumn): readonly BoardCard[] {
+  const cards = plan.answers.board[column];
+  // An empty card holds nothing of the author's, so a pick takes its place.
+  return parts[column] === undefined ? cards : cards.filter((card) => card.text.trim() !== "" && added.get(card.id) !== card.text);
+}
+
+/** A full plot board: a named character and at least one card with words in each part. */
 export function isBoardReady(plan: BoardPlan): boolean {
   const a = plan.answers;
   return a.character.name.trim() !== "" && boardColumns.every((column) => a.board[column].some((c) => c.text.trim() !== ""));

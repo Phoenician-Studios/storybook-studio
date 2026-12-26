@@ -12,7 +12,8 @@ afterEach(cleanup);
 /** MakePages with its count kept by a parent, as SavedPlanner keeps it. */
 function Kept(props: { initial: StoryPageCount | null; makePages: Parameters<typeof MakePages>[0]["makePages"] }) {
   const [made, setMade] = useState<StoryPageCount | null>(props.initial);
-  return <MakePages bookId="book-a" plan={plan} made={made} onMade={setMade} makePages={props.makePages} />;
+  const [length, setLength] = useState<StoryPageCount>(16);
+  return <MakePages bookId="book-a" plan={plan} made={made} onMade={setMade} length={length} onLength={setLength} makePages={props.makePages} />;
 }
 
 let plan = answer(emptyJuniorPlan, "hero", { kind: "typed", text: "Pip" });

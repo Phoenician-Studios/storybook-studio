@@ -66,6 +66,7 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 | Magic Polish | Built (SS-83): see [below](#magic-polish-ss-83). Refused until OpenAI is reachable (staging demo mode only) and the flags are on; no image is released until image moderation is on |
 | Story Coach | Built (SS-77): see [below](#story-coach-the-question-coach-ss-77). Refused until a provider is enabled |
 | Page ideas | Built (SS-234): see [below](#page-ideas-ss-234). Refused, and hidden in the planner, until a provider is enabled |
+| Storylines | Built (SS-239): see [below](#storylines-ss-239). Refused, and hidden in the planner, until a provider is enabled |
 | Page drafts for parents | Built (SS-235): see [below](#page-drafts-for-parents-ss-235). Refused, and hidden in the editor, until a provider is enabled |
 | Word helper and read-back | Built (SS-78): see [word-helper-read-back.md](word-helper-read-back.md). Refused, and hidden in the editor, until Anthropic (word helper) and Azure AI Speech text-to-speech (read-back) are signed and enabled |
 | Providers | None enabled with signed terms (SS-116). Staging's demo mode (SS-199) reaches OpenAI, Anthropic and Azure AI Content Safety unsigned, with synthetic data only; production none. Azure AI Content Safety (image moderation, SS-107) is recorded unsigned, reached through a gateway custom provider (`custom-azure-content-safety`) once signed. Azure AI Speech is recorded unsigned twice, one entry per use: `azure-speech` (voice typing, SS-72) and `azure-speech-tts` (read-back, SS-78), each its own gateway custom provider |
@@ -100,7 +101,7 @@ Magic Polish runs in the jobs Worker (SS-83, the `ai-jobs` queue), so `workers/j
 1. Staging Worker secrets `AI_GATEWAY_ACCOUNT_ID` and `AI_GATEWAY_TOKEN` (the staging gateway's authentication token) on the web app **and on the jobs Worker** (`storybook-studio-jobs-staging`, which runs Magic Polish, SS-83), and `PLUNK_SECRET_KEY` and `EMAIL_FROM` so demo parent accounts can sign up. The jobs Worker also needs `FLAG_CONTEXT_SECRET` (the same value as the web app's) and its `FLAGS` binding to read the staging Flagship app.
 2. In the `storybook-studio-staging` gateway, **Provider Keys**: an OpenAI key and an Anthropic key, alias `default`. Our requests send no provider key header, so the gateway adds the stored one.
 3. The Azure AI Content Safety custom provider, below.
-4. In staging's Flagship app, turn on what the demo shows: `ai-helpers` and each feature's flag (`ai-story-coach`, `ai-word-helper`, `ai-parent-writing-help`, `ai-page-ideas`, `ai-page-draft`, and `ai-magic-polish`), and `image-moderation` (without it no Magic Polish image is ever released). Each test child still needs AI level Light or Full (Full for Magic Polish, page ideas and page drafts), set by the test parent with the family's `ai_features` consent.
+4. In staging's Flagship app, turn on what the demo shows: `ai-helpers` and each feature's flag (`ai-story-coach`, `ai-word-helper`, `ai-parent-writing-help`, `ai-storylines`, `ai-page-ideas`, `ai-page-draft`, and `ai-magic-polish`), and `image-moderation` (without it no Magic Polish image is ever released). Each test child still needs AI level Light or Full (Full for Magic Polish, storylines, page ideas and page drafts), set by the test parent with the family's `ai_features` consent.
 
 ### Azure AI Content Safety through the gateway
 
@@ -279,6 +280,27 @@ Owner decision, 2026-12-24: at AI level **Full**, the author of a book can ask f
 **Credit (interim).** Each logged call turns on "polished with AI helpers", kept ideas or not, like Story Coach.
 
 **Fails closed today.** No provider has signed terms (SS-116). Enabling Anthropic (below) and turning on `ai-helpers` and `ai-page-ideas` turns it on with no code change.
+
+## Storylines (SS-239)
+
+Owner decision, 2026-12-26: the plot board is optional, and at AI level **Full** the author can ask for a few storylines made from their main character, setting and kind of story, then pick one whole or mix parts of several. This loosens "AI doesn't write the plot": the helper offers plots, and the author chooses, changes and writes. For children and parents, on the Explorer and parent boards; the Junior picture cards already are the plot.
+
+| Piece | Where | What it guarantees |
+|---|---|---|
+| Who may ask | `packages/db/src/access/storylines.ts` (`getStorylinesSource`) | The same people as page ideas. Reads only. Returns the plan as saved in D1 and the AI level, also before the book has pages (then for a page nobody is credited on yet) |
+| When it shows | `apps/web/lib/storylines/view.ts` (`loadStorylinesView`) | When the helper is switched on and the AI level is Full. Display only |
+| Server action | `apps/web/lib/storylines/actions.ts` (`askStorylinesAction`) | Takes the book ID only: no prompt, no plan and no level from the browser. No call before the book has pages, because the AI-use log needs one: the planner saves the plan and makes the pages at the chosen length first |
+| Storylines | `packages/ai/src/storylines/` (`askStorylines`) | A character, a place and a kind of story, or no call (never a book from a prompt). The words are checked locally first (the Story Coach stand-down rule). A random "spark" for each storyline keeps the plots apart, so asking again gives new ones. Up to 2 calls through the one client: level, flags (`ai-helpers`, `ai-storylines`), quota (5 units), moderation, AI-use log (feature `storylines`, on the book's first page) |
+| Check | `packages/ai/src/storylines/storylineCheck.ts` (`checkStorylines`) | Three storylines of a title and five plot points in our form, or the answer is thrown away. One with quotes, markup, a persona, talk to the reader or a point too long for a card is dropped; fewer than two left is no answer |
+| Picking | `components/planner/Storylines.tsx`, `addStoryline` in `lib/planner/explorer-plan.ts` | Nothing is picked beforehand. The picked parts become cards of the author's own plan, marked `ai: true`, after their own cards, which always stay. A later pick replaces only the cards the author hasn't changed |
+| Storage | `story_plan.answers` | Storylines are never stored; only the picked cards are, through the planner's ordinary save. They are exported and deleted with the plan |
+| Label | `PlotBoard.tsx`, `MakePages.tsx`, `BookPageEditor.tsx` | Every storyline, every card made from one (also after the author changes it) and every page note made from such a card carries "AI helper" |
+
+**Live test.** `packages/ai/eval/storylines/live.ts` runs made-up plans against the staging gateway in demo mode (not in CI, spend-capped). Results: [`summary.json`](../packages/ai/eval/storylines/results/summary.json).
+
+**Credit (interim).** Each logged call turns on "polished with AI helpers", used or not, like page ideas. **[ATTORNEY]** to review whether it describes a picked plot fairly.
+
+**Fails closed today.** No provider has signed terms (SS-116). Enabling Anthropic (below) and turning on `ai-helpers` and `ai-storylines` turns it on with no code change.
 
 ## Page drafts for parents (SS-235)
 
