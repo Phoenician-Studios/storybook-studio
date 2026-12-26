@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1b5a486a-2ba5-45f3-8895-cedc6134edcf",
+  "id": "99b34f43-df24-42de-a67b-82bbe0257789",
   "prevId": "643dff2b-3de7-4d30-828a-6533f895a948",
   "tables": {
     "account_deletion": {
@@ -493,7 +493,7 @@
       "checkConstraints": {
         "ai_use_log_feature_check": {
           "name": "ai_use_log_feature_check",
-          "value": "\"ai_use_log\".\"feature\" in ('story_coach', 'word_helper', 'read_aloud', 'magic_polish', 'parent_writing_help', 'page_ideas', 'page_draft', 'story_draft', 'voice_to_text', 'word_helper_accepted')"
+          "value": "\"ai_use_log\".\"feature\" in ('story_coach', 'word_helper', 'read_aloud', 'magic_polish', 'parent_writing_help', 'page_ideas', 'page_draft', 'storylines', 'voice_to_text', 'word_helper_accepted')"
         },
         "ai_use_log_actor_type_check": {
           "name": "ai_use_log_actor_type_check",
@@ -3921,7 +3921,7 @@
         },
         "moderation_flag_ai_feature_check": {
           "name": "moderation_flag_ai_feature_check",
-          "value": "\"moderation_flag\".\"ai_feature\" in ('story_coach', 'word_helper', 'read_aloud', 'magic_polish', 'parent_writing_help', 'page_ideas', 'page_draft', 'story_draft')"
+          "value": "\"moderation_flag\".\"ai_feature\" in ('story_coach', 'word_helper', 'read_aloud', 'magic_polish', 'parent_writing_help', 'page_ideas', 'page_draft', 'storylines')"
         },
         "moderation_flag_field_check": {
           "name": "moderation_flag_field_check",

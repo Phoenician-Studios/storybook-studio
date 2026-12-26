@@ -4,6 +4,8 @@ import { DndContext, DragOverlay, PointerSensor, closestCorners, useDroppable, u
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useId, useRef, useState } from "react";
+import { AiHelperLabel } from "@/components/ai/AiHelperLabel";
+import type { AiLabelView } from "@/components/ai/types";
 import {
   addCard,
   boardColumns,
@@ -33,8 +35,25 @@ const tape: Readonly<Record<BoardColumn, string>> = { beginning: "bg-marigold", 
  * Cards move by dragging their handle (finger, mouse or stylus) or with the
  * move buttons (keyboard and switch users). A part's scene gets its colours
  * once one of its cards has words.
+ *
+ * The board is optional (SS-239), so it stays closed until the author opens it
+ * or something is on it. A card from an AI storyline keeps the AI helper label.
  */
-export function PlotBoard({ plan, update, newId }: { plan: AnyBoardPlan; update: (next: AnyBoardPlan) => void; newId: () => string }) {
+export function PlotBoard({
+  plan,
+  update,
+  newId,
+  open,
+  onToggle,
+  aiLabel,
+}: {
+  plan: AnyBoardPlan;
+  update: (next: AnyBoardPlan) => void;
+  newId: () => string;
+  open: boolean;
+  onToggle: () => void;
+  aiLabel?: AiLabelView;
+}) {
   // A fixed ID, so the server and the browser render the same markup.
   const dndId = useId();
   const [announcement, setAnnouncement] = useState("");
@@ -67,51 +86,68 @@ export function PlotBoard({ plan, update, newId }: { plan: AnyBoardPlan; update:
 
   return (
     <section aria-labelledby="board-h" className="flex flex-col gap-4 rounded-[28px] bg-white p-3 sm:p-5 lg:p-7">
-      <h2 id="board-h" className="px-2 pt-2 font-story text-[28px] leading-tight font-semibold sm:p-0">
-        Plot board
-      </h2>
-      <DndContext id={dndId} sensors={sensors} collisionDetection={closestCorners} onDragStart={({ active }) => setDraggedId(String(active.id))} onDragCancel={() => setDraggedId(null)} onDragEnd={onDragEnd}>
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-3 md:gap-0">
-          {boardColumns.map((column, c) => (
-            <Column
-              key={column}
-              column={column}
-              prompts={boardPrompts(plan, column)}
-              cards={plan.answers.board[column]}
-              canAdd={canAddCard(plan, column)}
-              onAdd={() => update(addCard(plan, column, newId()))}
-              onEdit={(id, text) => update(editCard(plan, id, text))}
-              onRemove={(id, neighbour) => {
-                update(removeCard(plan, id));
-                // The removed card's button goes with it: focus the next card, or "Add card" when none is left.
-                setFocusCard(neighbour ?? `add:${column}`);
-              }}
-              onMove={(id, index) => {
-                move(id, { column, index });
-                // At the top or bottom the pressed button disappears: focus the card's text box instead.
-                if (index === 0 || index === plan.answers.board[column].length - 1) setFocusCard(id);
-              }}
-              onMoveColumn={(id, step) => {
-                const to = boardColumns[c + step];
-                if (!to) return;
-                move(id, { column: to, index: plan.answers.board[to].length });
-                setFocusCard(id);
-              }}
-              focusCard={focusCard}
-              onFocused={() => setFocusCard(null)}
-              isFirstColumn={c === 0}
-              isLastColumn={c === boardColumns.length - 1}
-            />
-          ))}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-2 pt-2 sm:p-0">
+        <div className="flex flex-col gap-1">
+          <h2 id="board-h" className="font-story text-[28px] leading-tight font-semibold">
+            Plot board <span className="font-body text-[16px] font-normal text-ink-muted">(optional)</span>
+          </h2>
+          {open ? null : <p className="text-[17px]">Plan the beginning, middle and end yourself, or skip this and start writing.</p>}
         </div>
-        <DragOverlay dropAnimation={null}>
-          {dragged ? (
-            <div aria-hidden="true" className="min-h-28 rotate-2 cursor-grabbing rounded-[14px] bg-white p-4 pl-12 text-[17px] break-words whitespace-pre-wrap shadow-[0_14px_28px_rgba(30,39,64,.35)]">
-              {dragged.text}
-            </div>
-          ) : null}
-        </DragOverlay>
-      </DndContext>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="board-parts"
+          onClick={onToggle}
+          className={`min-h-14 rounded-[16px] border-2 border-ink/55 bg-white px-5 text-[17px] font-bold hover:bg-paper ${plannerFocus}`}
+        >
+          {open ? "Close the plot board" : "Open the plot board"}
+        </button>
+      </div>
+      <div id="board-parts" hidden={!open}>
+        <DndContext id={dndId} sensors={sensors} collisionDetection={closestCorners} onDragStart={({ active }) => setDraggedId(String(active.id))} onDragCancel={() => setDraggedId(null)} onDragEnd={onDragEnd}>
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-3 md:gap-0">
+            {boardColumns.map((column, c) => (
+              <Column
+                key={column}
+                column={column}
+                prompts={boardPrompts(plan, column)}
+                cards={plan.answers.board[column]}
+                canAdd={canAddCard(plan, column)}
+                onAdd={() => update(addCard(plan, column, newId()))}
+                onEdit={(id, text) => update(editCard(plan, id, text))}
+                onRemove={(id, neighbour) => {
+                  update(removeCard(plan, id));
+                  // The removed card's button goes with it: focus the next card, or "Add card" when none is left.
+                  setFocusCard(neighbour ?? `add:${column}`);
+                }}
+                onMove={(id, index) => {
+                  move(id, { column, index });
+                  // At the top or bottom the pressed button disappears: focus the card's text box instead.
+                  if (index === 0 || index === plan.answers.board[column].length - 1) setFocusCard(id);
+                }}
+                onMoveColumn={(id, step) => {
+                  const to = boardColumns[c + step];
+                  if (!to) return;
+                  move(id, { column: to, index: plan.answers.board[to].length });
+                  setFocusCard(id);
+                }}
+                focusCard={focusCard}
+                onFocused={() => setFocusCard(null)}
+                isFirstColumn={c === 0}
+                isLastColumn={c === boardColumns.length - 1}
+                aiLabel={aiLabel}
+              />
+            ))}
+          </div>
+          <DragOverlay dropAnimation={null}>
+            {dragged ? (
+              <div aria-hidden="true" className="min-h-28 rotate-2 cursor-grabbing rounded-[14px] bg-white p-4 pl-12 text-[17px] break-words whitespace-pre-wrap shadow-[0_14px_28px_rgba(30,39,64,.35)]">
+                {dragged.text}
+              </div>
+            ) : null}
+          </DragOverlay>
+        </DndContext>
+      </div>
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
@@ -133,6 +169,7 @@ function Column({
   isLastColumn,
   focusCard,
   onFocused,
+  aiLabel,
 }: {
   column: BoardColumn;
   prompts: readonly string[];
@@ -147,6 +184,7 @@ function Column({
   isLastColumn: boolean;
   focusCard: string | null;
   onFocused: () => void;
+  aiLabel?: AiLabelView;
 }) {
   const { setNodeRef } = useDroppable({ id: column });
   const headingId = useId();
@@ -188,6 +226,7 @@ function Column({
               onNext={isLastColumn ? undefined : () => onMoveColumn(card.id, 1)}
               takeFocus={focusCard === card.id}
               onFocused={onFocused}
+              aiLabel={aiLabel}
             />
           ))}
         </ol>
@@ -223,6 +262,7 @@ function Card({
   onNext,
   takeFocus = false,
   onFocused,
+  aiLabel,
 }: {
   card: BoardCard;
   column: BoardColumn;
@@ -235,6 +275,7 @@ function Card({
   onNext?: () => void;
   takeFocus?: boolean;
   onFocused?: () => void;
+  aiLabel?: AiLabelView;
 }) {
   const text = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -284,6 +325,7 @@ function Card({
           {...typedHelpOff}
         />
       </div>
+      {card.ai && aiLabel ? <AiHelperLabel label={aiLabel} /> : null}
       <div className="flex flex-wrap lg:gap-1">
         {onUp ? (
           <button type="button" aria-label={`Move ${name} up`} onClick={onUp} className={small}>

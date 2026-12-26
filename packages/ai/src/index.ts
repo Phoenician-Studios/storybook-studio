@@ -57,6 +57,7 @@ export {
 export * from "./storyCoach";
 export * from "./parentWritingHelp";
 export * from "./pageIdeas";
+export * from "./storylines";
 export * from "./pageDraft";
 export * from "./storyDraft";
 export * from "./speech";

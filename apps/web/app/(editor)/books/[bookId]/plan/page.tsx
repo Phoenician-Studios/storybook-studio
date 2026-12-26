@@ -11,6 +11,7 @@ import { emptyParentPlan } from "@/lib/planner/parent-plan";
 import { plannerPlanFrom, type PlannerPlan } from "@/lib/planner/plans";
 import { emptyJuniorPlan } from "@/lib/planner/story-plan";
 import { loadStoryDraftView } from "@/lib/storyDraft/view";
+import { loadStorylinesView } from "@/lib/storylines/view";
 
 export const metadata: Metadata = { title: "Story planner" };
 
@@ -59,9 +60,15 @@ export default async function BookPlanPage({ params }: { params: Promise<{ bookI
   else if (actor.kind === "parent" && parentMode) plan = emptyParentPlan;
   else plan = (await startsAsExplorer(ctx)) ? emptyExplorerPlan : emptyJuniorPlan;
 
-  // AI page ideas (SS-234): at AI level Full, while the helper is on, or ideas already in use.
-  // Then AI drafts of the empty pages (SS-238), for the parent of a parent-written book.
-  const [pageIdeas, storyDraft] = await Promise.all([loadPageIdeasView(ctx, familyId, saved), parentMode ? loadStoryDraftView(ctx, familyId, bookId) : undefined]);
+  // None needs another's answer, so they load together (SS-236).
+  const [pageIdeas, storylines, storyDraft] = await Promise.all([
+    // AI page ideas (SS-234): at AI level Full, while the helper is on, or ideas already in use.
+    loadPageIdeasView(ctx, familyId, saved),
+    // AI storylines (SS-239), on the boards: the button at AI level Full, and the label their cards keep.
+    plan.structure === "junior_spine" ? undefined : loadStorylinesView(ctx, familyId, bookId),
+    // AI drafts of the empty pages (SS-238), for the parent of a parent-written book.
+    parentMode ? loadStoryDraftView(ctx, familyId, bookId) : undefined,
+  ]);
 
   // The boards are wider than the Junior cards: three parts side by side (SS-228).
   const frame = plan.structure === "junior_spine" ? "max-w-5xl p-6" : "max-w-6xl px-3 py-4 sm:p-6";
@@ -73,6 +80,7 @@ export default async function BookPlanPage({ params }: { params: Promise<{ bookI
           initialPlan={plan}
           pageCount={saved?.pageCount != null && isStoryPageCount(saved.pageCount) ? saved.pageCount : null}
           pageIdeas={pageIdeas}
+          storylines={storylines}
           storyDraft={storyDraft}
         />
       </main>

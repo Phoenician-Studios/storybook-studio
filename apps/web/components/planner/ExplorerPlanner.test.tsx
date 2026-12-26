@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ExplorerPlan } from "@/lib/planner/explorer-plan";
+import { addCard, emptyExplorerPlan, type ExplorerPlan } from "@/lib/planner/explorer-plan";
 import { emptyParentPlan, type ParentPlan } from "@/lib/planner/parent-plan";
 import { ExplorerPlanner } from "./ExplorerPlanner";
 
@@ -12,6 +12,8 @@ function ids() {
   return () => `card-${++n}`;
 }
 const last = (fn: ReturnType<typeof vi.fn>) => fn.mock.lastCall?.[0] as ExplorerPlan;
+/** The board is optional (SS-239), so it starts closed. */
+const openBoard = () => fireEvent.click(screen.getByRole("button", { name: "Open the plot board" }));
 const column = (name: string) => screen.getByRole("list", { name });
 
 describe("Explorer planner", () => {
@@ -64,6 +66,7 @@ describe("Explorer planner", () => {
   it("adds, writes, moves and removes cards with buttons, announcing each move", () => {
     const onPlanChange = vi.fn();
     render(<ExplorerPlanner onPlanChange={onPlanChange} newId={ids()} />);
+    openBoard();
     fireEvent.click(screen.getByRole("button", { name: "Add card to Beginning" }));
     fireEvent.click(screen.getByRole("button", { name: "Add card to Beginning" }));
     fireEvent.change(screen.getByLabelText("Beginning card 1"), { target: { value: "first" } });
@@ -89,6 +92,7 @@ describe("Explorer planner", () => {
 
   it("after removing a card, focus moves to the next card in the column (or the one before)", () => {
     render(<ExplorerPlanner newId={ids()} />);
+    openBoard();
     for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: "Add card to End" }));
     fireEvent.change(screen.getByLabelText("End card 3"), { target: { value: "last" } });
     fireEvent.click(screen.getByRole("button", { name: "Remove End card 1" }));
@@ -97,8 +101,43 @@ describe("Explorer planner", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("End card 1"));
   });
 
-  it("shows what comes next only once there's a named character and words in each part", () => {
+  it("shows what comes next with a character, a place and a kind of story: the plot board is optional (SS-239)", () => {
     render(<ExplorerPlanner newId={ids()} whenReady={() => <p>Ready to make pages</p>} />);
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Nell" } });
+    fireEvent.change(screen.getByLabelText("Where does it happen?"), { target: { value: "a lighthouse" } });
+    expect(screen.queryByText("Ready to make pages")).toBeNull();
+    expect(screen.getByText(/^To make your pages, add/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Mystery" }));
+    expect(screen.getByText("Ready to make pages")).toBeTruthy();
+    expect(screen.queryByText(/^To make your pages, add/)).toBeNull();
+    expect(screen.queryByRole("list", { name: "Beginning" })).toBeNull();
+  });
+
+  it("keeps the plot board closed until it's wanted, and open when it has cards", () => {
+    render(<ExplorerPlanner newId={ids()} />);
+    expect(screen.queryByRole("button", { name: "Add card to Beginning" })).toBeNull();
+    openBoard();
+    fireEvent.click(screen.getByRole("button", { name: "Add card to Beginning" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close the plot board" }));
+    expect(screen.queryByRole("textbox", { name: "Beginning card 1" })).toBeNull();
+    openBoard();
+    expect(screen.getByRole("textbox", { name: "Beginning card 1" })).toBeTruthy();
+    cleanup();
+    render(<ExplorerPlanner initialPlan={addCard(emptyExplorerPlan, "end", "c1")} newId={ids()} />);
+    expect(screen.getByRole("textbox", { name: "End card 1" })).toBeTruthy();
+  });
+
+  it("labels a card from an AI storyline, and only that one", () => {
+    const board = { beginning: [{ id: "c1", text: "mine" }, { id: "c2", text: "a storm comes", ai: true as const }], middle: [], end: [] };
+    render(<ExplorerPlanner initialPlan={{ ...emptyExplorerPlan, answers: { ...emptyExplorerPlan.answers, board } }} newId={ids()} aiLabel={{ text: "AI helper", kidText: "A computer helped with this." }} />);
+    const [mine, theirs] = within(column("Beginning")).getAllByRole("listitem");
+    expect(within(mine!).queryByTestId("ai-helper-label")).toBeNull();
+    expect(within(theirs!).getByTestId("ai-helper-label")).toBeTruthy();
+  });
+
+  it("a full plot board is enough too: a named character and words in each part", () => {
+    render(<ExplorerPlanner newId={ids()} whenReady={() => <p>Ready to make pages</p>} />);
+    openBoard();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Nell" } });
     for (const part of ["Beginning", "Middle", "End"]) {
       expect(screen.queryByText("Ready to make pages")).toBeNull();
@@ -110,6 +149,7 @@ describe("Explorer planner", () => {
 
   it("uses kid-sized targets for every button and field the child taps", () => {
     render(<ExplorerPlanner newId={ids()} />);
+    openBoard();
     fireEvent.click(screen.getByRole("button", { name: "Add card to Middle" }));
     for (const el of [...screen.getAllByRole("button"), ...screen.getAllByRole("textbox")]) {
       expect(el.className).toMatch(/min-h-(12|14|16|20)|h-12/);
@@ -163,6 +203,7 @@ describe("The board's pictures (SS-228)", () => {
 
   it("start as sketches, and each part's own answer colours its picture in", () => {
     const { container } = render(<ExplorerPlanner newId={ids()} />);
+    openBoard();
     // In page order: the little book, the character, the sky (when), the land (where), and the three parts.
     expect(painted(container)).toEqual(Array(7).fill("false"));
     fireEvent.change(screen.getByLabelText("When does it happen?"), { target: { value: "at dawn" } });
@@ -186,6 +227,7 @@ describe("The board's pictures (SS-228)", () => {
 
   it("every drawing is hidden from assistive technology", () => {
     const { container } = render(<ExplorerPlanner initialPlan={emptyParentPlan} newId={ids()} />);
+    openBoard();
     fireEvent.click(screen.getByRole("button", { name: "Add card to End" }));
     fireEvent.click(screen.getByRole("button", { name: "Poems" }));
     for (const svg of container.querySelectorAll("svg")) expect(svg.closest('[aria-hidden="true"]')).not.toBeNull();

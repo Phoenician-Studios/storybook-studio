@@ -12,7 +12,8 @@ afterEach(cleanup);
 /** MakePages with its count kept by a parent, as SavedPlanner keeps it. */
 function Kept(props: { initial: StoryPageCount | null; makePages: Parameters<typeof MakePages>[0]["makePages"] }) {
   const [made, setMade] = useState<StoryPageCount | null>(props.initial);
-  return <MakePages bookId="book-a" plan={plan} made={made} onMade={setMade} makePages={props.makePages} />;
+  const [length, setLength] = useState<StoryPageCount>(16);
+  return <MakePages bookId="book-a" plan={plan} made={made} onMade={setMade} length={length} onLength={setLength} makePages={props.makePages} />;
 }
 
 let plan = answer(emptyJuniorPlan, "hero", { kind: "typed", text: "Pip" });
@@ -44,7 +45,7 @@ describe("MakePages", () => {
 
   it("a parent who may draft gets both ways to start, in place of the one link (SS-238)", () => {
     const storyDraft = { view: { label: { text: "AI helper", kidText: "A computer helped with this." }, demo: false }, ask: vi.fn(), add: vi.fn() };
-    render(<MakePages bookId="book-a" plan={plan} made={12} onMade={vi.fn()} makePages={vi.fn()} storyDraft={storyDraft} />);
+    render(<MakePages bookId="book-a" plan={plan} made={12} onMade={vi.fn()} length={12} onLength={vi.fn()} makePages={vi.fn()} storyDraft={storyDraft} />);
     expect(screen.getByRole("link", { name: "Write it myself" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Draft it with AI/ })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Start writing" })).toBeNull();

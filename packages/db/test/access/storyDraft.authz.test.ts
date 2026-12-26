@@ -154,7 +154,7 @@ describe("addStoryDraftPage", () => {
   });
 });
 
-describe("story_draft in D1 (migration 0043)", () => {
+describe("story_draft in D1 (migration 0044)", () => {
   it("is never logged for a child, and a moderation flag accepts it", async () => {
     await expect(recordAiUse(as(actors.childA), { pageId: ids.childPage, feature: "story_draft", provider: "anthropic", model: "m", occurredAt: new Date() })).rejects.toBeInstanceOf(InvalidInputError);
     await db.insert(moderationFlag).values({ familyId: ids.famA, bookId, pageId: idOf(1), source: "ai_output", category: "profanity", aiFeature: "story_draft" });

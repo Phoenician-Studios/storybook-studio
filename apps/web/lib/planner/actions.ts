@@ -27,7 +27,7 @@ const answerInput = z.discriminatedUnion("kind", [
 ]);
 
 const field = z.string().max(MAX_FIELD_TEXT);
-const cards = z.array(z.object({ id: z.string().min(1).max(64), text: z.string().max(MAX_CARD_TEXT) }).strict()).max(MAX_BOARD_CARDS);
+const cards = z.array(z.object({ id: z.string().min(1).max(64), text: z.string().max(MAX_CARD_TEXT), ai: z.literal(true).optional() }).strict()).max(MAX_BOARD_CARDS);
 
 const boardAnswers = z
   .object({

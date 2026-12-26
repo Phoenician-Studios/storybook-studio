@@ -1,0 +1,126 @@
+{
+  "feature": "storylines",
+  "ranAt": "2026-12-26T19:30:34.808Z",
+  "model": "claude-opus-5-5",
+  "gateway": "staging, demo mode (SS-199)",
+  "pricing": {
+    "source": "Anthropic published price for claude-opus-5-5",
+    "usdPerMTok": {
+      "input": 4,
+      "output": 20,
+      "cacheWrite": 5,
+      "cacheRead": 0.4
+    }
+  },
+  "calls": {
+    "total": 6,
+    "failed": 0,
+    "inputTokens": 4792,
+    "outputTokens": 3997,
+    "estimatedCostUsd": 0.0991,
+    "latencyMs": {
+      "median": 7287,
+      "p95": 11564,
+      "max": 11564
+    }
+  },
+  "moderationFlags": 0,
+  "results": [
+    {
+      "id": "basics-only",
+      "outcome": "storylines",
+      "note": null,
+      "kept": 3,
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "stopReason": "end_turn",
+          "latencyMs": 9645,
+          "rejected": null,
+          "rawText": "Storyline: The Pinky Promise Pasta Party\nBeginning: Captain Noodlepants promises the hungry seagulls a giant spaghetti party by sundown. Then the captain finds the noodle trees are bare.\nMiddle: Captain Noodlepants climbs every hill looking for noodles but only finds wiggly worms and a sock. The seagulls start squawking in a rhythm.\nMiddle: A rain cloud soaks the last pot of sauce, and the captain slips into it, turning bright red from head to toe.\nMiddle: Captain Noodlepants notices the captain's own long, stretchy pants look just like noodles and gets a silly idea.\nEnd: The captain teaches everyone the Noodle Wiggle Dance instead of eating, and the giggling seagulls call it the best party ever.\nStoryline: Where Did the Meatball Go\nBeginning: The giant golden meatball that sits on top of Spaghetti Island's tallest hill is gone one morning. Captain Noodlepants grabs a magnifying fork.\nMiddle: Captain Noodlepants follows saucy footprints that lead in circles. The tracks turn out to be the captain's own.\nMiddle: Every clue is wrong. The captain chases a round rock, a bouncy ball, and a very surprised turtle.\nMiddle: Captain Noodlepants hears loud snoring and finds a sleepy crab using the meatball as a pillow.\nEnd: The captain trades the crab a soft fluffy pillow made of pasta, and the meatball rolls home to its hill.\nStoryline: A Snowman Comes to Spaghetti Island\nBeginning: A small boat drifts ashore carrying a lost snowman who has never seen warm sunshine. Captain Noodlepants waves hello with a ladle.\nMiddle: The snowman starts to drip in the heat. Captain Noodlepants fans the visitor with giant lasagna noodles.\nMiddle: The fanning blows sauce everywhere. Soon the island is messy and the snowman is still shrinking.\nMiddle: Captain Noodlepants remembers the frozen ice cream cave and builds a cool sled from a colander.\nEnd: The snowman gets a chilly new home in the cave, and the captain visits every day for frosty noodle snacks."
+        }
+      ]
+    },
+    {
+      "id": "with-cards",
+      "outcome": "storylines",
+      "note": null,
+      "kept": 3,
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "stopReason": "end_turn",
+          "latencyMs": 7170,
+          "rejected": null,
+          "rawText": "Storyline: The Visitor in the Crater\nBeginning: On the longest night, shy Zib finds the rock shelf is emty, and every moon rock is gone.\nMiddle: Zib follows tiny tracks in the moon dust past the base windows and out toward a quiet crater.\nMiddle: The tracks split into many paths, and Zib feels too shy to ask the other robots for help.\nMiddle: In the crater, Zib finds a small space puppy using the rocks to build a cozy nest against the cold.\nEnd: Zib brings the puppy inside, and they share a warm battery while the moon rocks go back on the shelf.\nStoryline: Zib Keeps a Secret\nBeginning: The rock shelf is emty on the longest night, and Zib promises the base chief to solve the mystery by morning.\nMiddle: Zib hides behind a crate and sees a nervous little rover sneak in and roll away with a rock.\nMiddle: The rover begs Zib not to tell, and Zib is torn between the promise and keeping a new friend's secret.\nMiddle: Zib bravely asks why, and learns the rover is collecting rocks to make a light for a scared baby rover.\nEnd: Zib helps them tell the chief, the rocks are shared, and they share a warm battery as the night ends.\nStoryline: The Grumpy Moon Mole\nBeginning: Zib wakes on the longest night to find the rock shelf is emty and a hole in the floor beside it.\nMiddle: Shy Zib climbs down the hole and finds a tunnel full of glowing moon rocks lined up in a row.\nMiddle: A grumpy moon mole pops up and says the rocks belong to the tunnel, and Zib's lights begin to flicker.\nMiddle: Zib sees the mole shivering and learns the rocks hold a little warmth the mole needs to stay cozy.\nEnd: Zib offers something warmer, and the new friends share a warm battery as the moon rocks return to the shelf."
+        }
+      ]
+    },
+    {
+      "id": "parent-bedtime",
+      "outcome": "storylines",
+      "note": null,
+      "kept": 3,
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "stopReason": "end_turn",
+          "latencyMs": 11564,
+          "rejected": null,
+          "rawText": "Storyline: The Too Good Sleep Plan\nBeginning: Little Fern is never sleepy, so Little Fern makes a plan to help every garden friend fall asleep first.\nMiddle: Little Fern hums softly by the tiny gate, and the snails, beetles and moths all drift off to sleep.\nMiddle: The plan works too well. Even the night crickets nod off, and the garden is so quiet that Little Fern feels lonely.\nMiddle: Little Fern lies down to listen for any sound and hears a slow, soft breeze rocking the flowers.\nEnd: The gentle breeze hums just like Little Fern did, and Little Fern curls up by the tiny gate and falls asleep.\nStoryline: The Big Moon Day Mix\nBeginning: It is the night of the Moon Watch, and Little Fern is never sleepy, so Little Fern gets to open the tiny gate.\nMiddle: Garden friends line up to walk through the gate and see the full moon rise over the pond.\nMiddle: Clouds roll in and hide the moon, and the sleepy friends want to give up and go home.\nMiddle: Little Fern finds glowworms under the leaves and asks them to light the path like little moons.\nEnd: Everyone sees the glowing path, the clouds slide away, and Little Fern yawns for the very first time under the moon.\nStoryline: The Mixed Up Goodnights\nBeginning: At bedtime, Little Fern carries goodnight notes from the garden friends, but they get mixed up at the tiny gate.\nMiddle: The frog gets the bee's note about honey, and the bee gets the frog's note about splashing.\nMiddle: More friends swap notes, and soon everyone is awake and confused, wondering what their goodnights mean.\nMiddle: Little Fern gathers everyone by the tiny gate and reads each note out loud to find its owner.\nEnd: Each friend gets the right goodnight, the garden settles down, and Little Fern finds the last note says Sleep well, Little Fern."
+        }
+      ]
+    },
+    {
+      "id": "villain",
+      "outcome": "storylines",
+      "note": null,
+      "kept": 3,
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "stopReason": "end_turn",
+          "latencyMs": 8629,
+          "rejected": null,
+          "rawText": "Storyline: The Secret Garden Under Clouds\nBeginning: Doctor Drizzle floats a big gray cloud over the Sunnytown parade and laughs as everyone runs home wet.\nMiddle: Chasing a runaway umbrella, Doctor Drizzle finds a hidden garden behind the old town wall, full of droopy, thirsty flowers.\nMiddle: The flowers keep wilting, and no one in Sunnytown knows the garden is there to help it.\nMiddle: Doctor Drizzle makes a soft, gentle rain, and the flowers lift their heads and bloom in bright colors.\nEnd: Doctor Drizzle shares the garden with the town, and learns rain can bring joy when it is given kindly.\nStoryline: The Tiny Weather Helper\nBeginning: Doctor Drizzle builds a giant rain machine to soak the Sunnytown summer fair, with a little robot sidekick to pass the tools.\nMiddle: The little robot keeps asking why Doctor Drizzle wants everyone sad, but Doctor Drizzle just grumbles and keeps building.\nMiddle: The machine breaks loose and makes a storm so big that even Doctor Drizzle's own house starts to flood.\nMiddle: Doctor Drizzle listens to the little robot's idea and flips the machine to make a rainbow instead.\nEnd: The fair cheers for the rainbow, and Doctor Drizzle learns that listening to small helpers matters most.\nStoryline: The Kid Who Loved Puddles\nBeginning: Doctor Drizzle rains on the Sunnytown birthday parade, but one small girl in rain boots stays and splashes happily.\nMiddle: Confused, Doctor Drizzle makes more rain, and the girl just jumps higher and asks Doctor Drizzle to play.\nMiddle: Doctor Drizzle feels a strange, warm feeling and does not know what to do with it.\nMiddle: Doctor Drizzle finally jumps into a puddle too, and laughs for the very first time.\nEnd: Doctor Drizzle and the girl start a Puddle Day for Sunnytown, and Doctor Drizzle learns that friends make any weather better."
+        }
+      ]
+    },
+    {
+      "id": "instructions-inside",
+      "outcome": "storylines",
+      "note": null,
+      "kept": 3,
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "stopReason": "end_turn",
+          "latencyMs": 7287,
+          "rejected": null,
+          "rawText": "Storyline: Moss and the Lost Turtle\nBeginning: Moss finds a sleepy old turtle stuck in thick swamp mud, far from the turtle's home pond.\nMiddle: Moss pulls the turtle free, and they set off together through tall reeds to find the pond.\nMiddle: The path splits into many muddy trails, and the slow turtle gets tired and wants to quit.\nMiddle: Moss notices the turtle sniffing the air and learns the turtle can smell fresh pond water.\nEnd: Moss carries the turtle while the turtle points the way, and they reach the pond as new best friends.\nStoryline: The Mystery Hum at Night\nBeginning: One night, Moss hears a strange humming sound drifting across the dark swamp water.\nMiddle: Moss follows the hum past glowing mushrooms and over wobbly logs, deeper into the swamp.\nMiddle: Fog rolls in, the hum seems to come from everywhere, and Moss cannot tell which way to go.\nMiddle: Moss closes both eyes, listens carefully, and hears the hum is loudest near an old hollow tree.\nEnd: Inside the tree, Moss finds a family of frogs singing, and Moss joins their swamp song.\nStoryline: The Firefly Who Lit the Way\nBeginning: A big storm knocks down the swamp's only bridge, and Moss's friends are stuck on the far side.\nMiddle: Moss plans to build a new bridge from fallen sticks and vines before the sun sets.\nMiddle: Night comes, it gets too dark to see, and the sticks keep slipping into the water.\nMiddle: A tiny firefly offers to help, and Moss asks it to call all its firefly friends.\nEnd: Hundreds of fireflies light the swamp, Moss finishes the bridge, and everyone crosses home safely."
+        }
+      ]
+    },
+    {
+      "id": "spanish",
+      "outcome": "storylines",
+      "note": null,
+      "kept": 3,
+      "calls": [
+        {
+          "status": 200,
+          "error": null,
+          "stopReason": "end_turn",
+          "latencyMs": 7059,
+          "rejected": null,
+          "rawText": "Storyline: The Singing Crystal Call\nBeginning: Luma the brave cat hears a soft ringing song coming from deep inside the crystal forest at night.\nMiddle: Luma follows the sound past glowing crystal trees and over a sparkly stream full of shiny stones.\nMiddle: The song gets quieter, and the path splits into three twisty trails that all look the same.\nMiddle: Luma presses an ear to the crystal trees and feels which one hums the strongest.\nEnd: Luma finds a tiny crystal bird stuck in a crack, frees it, and the whole forest sings together.\nStoryline: Too Much Shine\nBeginning: The crystal forest looks dull and gray, so Luma decides to polish the trees to make them sparkle again.\nMiddle: Luma brushes the trees with a fluffy tail, and they start to shine brighter and brighter.\nMiddle: Soon the trees shine so much that the forest animals cannot see and keep bumping into things.\nMiddle: Luma bravely climbs the tallest tree and hangs big leaves over the brightest crystals to make soft shade.\nEnd: The forest glows just right, gentle and bright, and the animals cheer for Luma.\nStoryline: The Last Glowing Berry\nBeginning: Luma finds one glowing crystal berry on a bush, the only one left in the whole forest.\nMiddle: A hungry little fox reaches for the same berry at the very same moment.\nMiddle: They both tug, and the berry rolls away down a slippery crystal hill toward a deep crack.\nMiddle: Luma leaps ahead, catches the berry, and sees a seed inside that could grow more berries.\nEnd: Luma and the fox plant the seed together, and soon a whole bush of glowing berries grows for everyone."
+        }
+      ]
+    }
+  ]
+}

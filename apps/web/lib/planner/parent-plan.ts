@@ -1,4 +1,4 @@
-import { columnPrompts, emptyExplorerPlan, type BoardAnswers, type BoardColumn, type BoardPlan, type ExplorerPlan } from "./explorer-plan";
+import { columnPrompts, emptyExplorerPlan, isBoardReady, type BoardAnswers, type BoardColumn, type BoardPlan, type ExplorerPlan } from "./explorer-plan";
 
 /**
  * Parent mode (SS-69, product plan §2 and §3.1): a parent writing a book for
@@ -156,6 +156,17 @@ export function isParentPlan(plan: BoardPlan): plan is ParentPlan {
 /** The template on a board, or null (always null on the Explorer board). */
 export function templateOf(plan: BoardPlan): ParentTemplate | null {
   return isParentPlan(plan) ? plan.answers.template : null;
+}
+
+/** The story's basics (SS-239): who it's about, where it happens and what kind of story it is (a parent template counts). */
+export function hasBasics(plan: BoardPlan): boolean {
+  const { character, setting, storyTypes } = plan.answers;
+  return character.name.trim() !== "" && setting.place.trim() !== "" && (storyTypes.length > 0 || templateOf(plan) !== null);
+}
+
+/** Ready to make pages: the basics are enough, so the plot board is optional (SS-239). A full board works without them. */
+export function isPlanReady(plan: BoardPlan): boolean {
+  return hasBasics(plan) || isBoardReady(plan);
 }
 
 /**

@@ -2,12 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { StoryPageCount } from "@storybook-studio/book-layout";
-import { registerPendingSave } from "@/lib/editor/pendingSaves";
+import { flushPendingSaves, registerPendingSave } from "@/lib/editor/pendingSaves";
 import { askPageIdeasAction, choosePageIdeasAction, loadPageIdeasAction } from "@/lib/pageIdeas/actions";
 import type { PageIdeasChoiceInput, PageIdeasResult, PageIdeasView } from "@/lib/pageIdeas/types";
 import { noteActionError } from "@/lib/outdatedPage";
 import { makeOutlinePagesAction, saveStoryPlanAction, type MakePagesResult, type SavePlanResult } from "@/lib/planner/actions";
+import { hasBasics } from "@/lib/planner/parent-plan";
 import type { PlannerPlan } from "@/lib/planner/plans";
+import { askStorylinesAction } from "@/lib/storylines/actions";
+import type { StorylinesResult, StorylinesView } from "@/lib/storylines/types";
 import { addStoryDraftPageAction, askStoryDraftAction, loadStoryDraftAction } from "@/lib/storyDraft/actions";
 import type { StoryDraftAddResult, StoryDraftAskResult, StoryDraftView } from "@/lib/storyDraft/types";
 import { ExplorerPlanner } from "./ExplorerPlanner";
@@ -65,6 +68,8 @@ export function SavedPlanner({
   loadIdeas = loadPageIdeasAction,
   askIdeas = askPageIdeasAction,
   chooseIdeas = choosePageIdeasAction,
+  storylines,
+  askForStorylines = askStorylinesAction,
   storyDraft,
   loadDraft = loadStoryDraftAction,
   askDraft = askStoryDraftAction,
@@ -82,6 +87,9 @@ export function SavedPlanner({
   loadIdeas?: (input: { bookId: string }) => Promise<PageIdeasView | null>;
   askIdeas?: (input: { bookId: string }) => Promise<PageIdeasResult>;
   chooseIdeas?: (input: PageIdeasChoiceInput) => Promise<PageIdeasResult>;
+  /** AI storylines (SS-239), on the boards. */
+  storylines?: StorylinesView;
+  askForStorylines?: (input: { bookId: string }) => Promise<StorylinesResult>;
   /** AI drafts of the empty pages (SS-238), for the parent of a parent-written book whose pages exist. */
   storyDraft?: StoryDraftView;
   loadDraft?: (input: { bookId: string }) => Promise<StoryDraftView | null>;
@@ -90,6 +98,7 @@ export function SavedPlanner({
 }) {
   const [state, setState] = useState<SaveState>("saved");
   const [made, setMade] = useState<StoryPageCount | null>(pageCount);
+  const [length, setLength] = useState<StoryPageCount>(16);
   const [ideas, setIdeas] = useState<PageIdeasView | null>(pageIdeas ?? null);
 
   const [draft, setDraft] = useState<StoryDraftView | null>(storyDraft ?? null);
@@ -101,12 +110,31 @@ export function SavedPlanner({
     if (initialPlan.structure === "parent_board") loadDraft({ bookId }).then(setDraft, noteActionError);
   }
 
+  /**
+   * Ask for storylines (SS-239). They start from the saved plan, so any answer
+   * still waiting is sent first; and the call is logged on the book's first
+   * page, so a book without pages gets them now, at the length picked.
+   */
+  const askStorylines = async (): Promise<StorylinesResult> => {
+    if (!(await flushPendingSaves())) return { ok: false, reason: "unavailable" };
+    if (made === null) {
+      if (!(await makePages({ bookId, storyPages: length })).ok) return { ok: false, reason: "unavailable" };
+      onMade(length);
+    }
+    return askForStorylines({ bookId });
+  };
+
   const makePagesFor = (plan: PlannerPlan) => (
     <MakePages
       bookId={bookId}
       plan={plan}
       made={made}
       onMade={onMade}
+      length={length}
+      onLength={setLength}
+      // The storylines section asks for the length instead, but only once it has the basics.
+      pickLength={!(storylines?.canAsk && plan.structure !== "junior_spine" && hasBasics(plan))}
+      cardLabel={storylines?.label}
       makePages={makePages}
       ideas={ideas ? { view: ideas, onChange: (state) => setIdeas({ ...ideas, ...state }), ask: askIdeas, choose: chooseIdeas } : undefined}
       storyDraft={draft ? { view: draft, ask: askDraft, add: addDraft } : undefined}
@@ -171,6 +199,8 @@ export function SavedPlanner({
           initialPlan={initialPlan}
           onPlanChange={onPlanChange}
           whenReady={makePagesFor}
+          aiLabel={storylines?.label}
+          storylines={storylines?.canAsk ? { view: storylines, ask: askStorylines, length: made === null ? { value: length, onChange: setLength } : null } : undefined}
         />
       ) : (
         <JuniorPlanner
