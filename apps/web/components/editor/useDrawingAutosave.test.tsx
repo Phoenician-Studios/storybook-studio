@@ -42,6 +42,21 @@ describe("useDrawingAutosave", () => {
     expect(render).toHaveBeenLastCalledWith(two, "hardcover_8_5x8_5", "picture_top", undefined);
   });
 
+  it("doesn't send the same drawing again when only the save callback is new, after a save that failed (SS-244)", async () => {
+    const save = vi.fn(async () => false);
+    const drawing = withSun(emptyDrawing, "a");
+    const hook = renderHook(
+      ({ drawing: d }) => useDrawingAutosave({ drawing: d, trim: "hardcover_8_5x8_5", layout: "picture_top", save: () => save(), render, loadBase }),
+      { initialProps: { drawing: emptyDrawing } },
+    );
+    hook.rerender({ drawing });
+    await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS));
+    expect(save).toHaveBeenCalledTimes(1);
+    hook.rerender({ drawing });
+    await act(async () => vi.advanceTimersByTimeAsync(DRAWING_SAVE_DELAY_MS * 3));
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
   it("saves an undo back to the drawing it opened with, once it was changed", async () => {
     const save = vi.fn(async () => true);
     const opened = withSun(emptyDrawing, "a");

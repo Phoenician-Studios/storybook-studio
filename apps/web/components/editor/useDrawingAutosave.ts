@@ -191,11 +191,14 @@ export function useDrawingAutosave({
     })();
   });
 
+  // Only whether it can save: the callback is a new one on every render, and a
+  // render alone (the save state changing, say) must not save the same drawing again.
+  const canSave = save !== undefined;
   useEffect(() => {
     // Whatever was waiting is replaced by this drawing, or dropped when this
     // one isn't saved (for example an undo back to an empty canvas).
     scheduled.current = null;
-    if (save === undefined) return;
+    if (!canSave) return;
     if (drawing !== opened.current) edited.current = true;
     // Nothing to save (an undo back to an empty canvas, say) and nothing in
     // flight: nothing unsaved is left, so an earlier failure no longer counts (SS-76).
@@ -230,7 +233,7 @@ export function useDrawingAutosave({
       send(pending);
     }, delayMs);
     return () => clearTimeout(timer);
-  }, [drawing, layout, trim, save, delayMs, send, report]);
+  }, [drawing, layout, trim, canSave, delayMs, send, report]);
 
   useEffect(() => {
     const sendNow = () => {
