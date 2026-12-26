@@ -53,7 +53,8 @@ const answerSchema = z.discriminatedUnion("kind", [
 
 const field = z.string().max(maxAnswerTextLength);
 const cards = z
-  .array(z.object({ id: z.string().min(1).max(64), text: z.string().max(maxCardTextLength) }).strict())
+  // `ai`: the card came from an AI storyline (SS-239), so the planner and the outline keep its label.
+  .array(z.object({ id: z.string().min(1).max(64), text: z.string().max(maxCardTextLength), ai: z.literal(true).optional() }).strict())
   .max(maxBoardCards)
   .refine((list) => new Set(list.map((c) => c.id)).size === list.length, "duplicate card");
 

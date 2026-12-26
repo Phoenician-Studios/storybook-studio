@@ -13,6 +13,7 @@ const getChildProfile = vi.fn();
 const getBook = vi.fn();
 const getPageIdeasSource = vi.fn();
 const getAiLevelForPage = vi.fn();
+const getStorylinesSource = vi.fn();
 const aiHelperOpenFor = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/ai/server", () => ({ aiHelperOpenFor: (...args: unknown[]) => aiHelperOpenFor(...args), aiDemoModeOn: async () => false }));
@@ -25,6 +26,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   getBook: (...args: unknown[]) => getBook(...args),
   getPageIdeasSource: (...args: unknown[]) => getPageIdeasSource(...args),
   getAiLevelForPage: (...args: unknown[]) => getAiLevelForPage(...args),
+  getStorylinesSource: (...args: unknown[]) => getStorylinesSource(...args),
 }));
 
 class Redirected extends Error {
@@ -50,7 +52,7 @@ const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", g
 const params = (bookId: string) => Promise.resolve({ bookId });
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, getStoryPlan, getChildProfile, getBook, getPageIdeasSource, getAiLevelForPage, aiHelperOpenFor]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, getStoryPlan, getChildProfile, getBook, getPageIdeasSource, getAiLevelForPage, getStorylinesSource, aiHelperOpenFor]) fn.mockReset();
   aiHelperOpenFor.mockResolvedValue(false);
   getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "", mode: "co", status: "draft", lastEditedAt: new Date(0) });
   currentChild.mockResolvedValue(null);
@@ -83,6 +85,26 @@ describe("/books/[bookId]/plan", () => {
     expect(await html()).not.toContain("Get page ideas");
     getPageIdeasSource.mockRejectedValue(new AccessDeniedError("consent_required"));
     expect(await html()).not.toContain("Get page ideas");
+  });
+
+  it("AI storylines (SS-239): the button only on a board, at Full with the helper on, for someone who may ask", async () => {
+    currentChild.mockResolvedValue(childA);
+    getStoryPlan.mockResolvedValue(null);
+    getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "9-12" });
+    getStorylinesSource.mockResolvedValue({ aiLevel: "full" });
+    const html = async () => renderToStaticMarkup(await Page({ params: params("book-a") }));
+    expect(await html()).not.toContain("Show me storylines");
+    expect(getStorylinesSource).not.toHaveBeenCalled();
+    aiHelperOpenFor.mockResolvedValue(true);
+    expect(await html()).toContain("Show me storylines");
+    expect(getStorylinesSource).toHaveBeenCalledWith({ db, actor: childA }, { bookId: "book-a" });
+    getStorylinesSource.mockResolvedValue({ aiLevel: "light" });
+    expect(await html()).not.toContain("Show me storylines");
+    getStorylinesSource.mockRejectedValue(new AccessDeniedError("consent_required"));
+    expect(await html()).not.toContain("Show me storylines");
+    getStorylinesSource.mockResolvedValue({ aiLevel: "full" });
+    getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "5-8" });
+    expect(await html()).not.toContain("Show me storylines");
   });
 
   it("allowed: a parent opens a plan nobody has started yet", async () => {

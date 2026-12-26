@@ -30,6 +30,7 @@ The closed list is in `packages/flags/src/flags.ts`. Every flag is a boolean, an
 | `ai-magic-polish` | Rollout | No Magic Polish (the child's drawing is untouched) |
 | `ai-parent-writing-help` | Rollout | No parent-mode writing help (SS-80) |
 | `ai-page-ideas` | Rollout | No new AI page ideas in the planner (SS-234); ideas already in use stay |
+| `ai-storylines` | Rollout | No new AI storylines in the planner (SS-239); cards already picked stay |
 | `ai-page-picture` | Rollout | No new AI page pictures (SS-237); pictures already in a book stay |
 | `ai-page-draft` | Rollout | No new AI page drafts for parents of parent-written books (SS-235); words already added stay |
 | `image-moderation` | Rollout | No image is sent to the moderation vendor (SS-107); uploads and AI images stay hidden, since they can't pass moderation. Not an AI helper: `ai-helpers` doesn't touch it, and it runs whatever the child's AI level |

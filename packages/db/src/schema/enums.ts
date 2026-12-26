@@ -240,7 +240,7 @@ export const aiQuotaScopes = ["family", "child"] as const;
  * names one of these. A new AI feature needs a migration that widens the
  * CHECKs.
  */
-export const aiHelperFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish", "parent_writing_help", "page_ideas", "page_draft", "page_picture"] as const;
+export const aiHelperFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish", "parent_writing_help", "page_ideas", "page_draft", "storylines", "page_picture"] as const;
 
 /**
  * What a per-book AI-use log row can name (SS-82): the AI helpers, and voice
@@ -271,10 +271,12 @@ export const aiUseFeatures = [...aiHelperFeatures, "voice_to_text", "word_helper
  * Page drafts (SS-235) count from the AI-use log too. The credit keeps the
  * same words, "polished with AI helpers", for drafted text (owner decision,
  * 2026-12-24; attorney review open).
+ * Storylines (SS-239) count from the AI-use log like page ideas: they
+ * suggest what happens in the story.
  * Page pictures (SS-237) count like Magic Polish, only while one is the page's
  * picture, and then the credit says an AI helper made the picture.
  */
-export const aiCreditFeatures = ["story_coach", "word_helper", "magic_polish", "parent_writing_help", "page_ideas", "page_draft", "page_picture"] as const satisfies readonly (typeof aiUseFeatures)[number][];
+export const aiCreditFeatures = ["story_coach", "word_helper", "magic_polish", "parent_writing_help", "page_ideas", "page_draft", "storylines", "page_picture"] as const satisfies readonly (typeof aiUseFeatures)[number][];
 
 /**
  * What an AI version replaces on its page (SS-86). Only the picture today:

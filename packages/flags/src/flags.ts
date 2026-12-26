@@ -57,6 +57,10 @@ export const flagDefinitions = {
     description: "AI page drafts (a first draft of one page's words, for the parent of a parent-written book). Off stops them only.",
     purpose: "rollout",
   },
+  "ai-storylines": {
+    description: "AI storylines in the planner (a few plots to pick from, made from the author's character, setting and kind of story). Off stops them only; parts already picked stay.",
+    purpose: "rollout",
+  },
   "ai-page-picture": {
     description: "AI page pictures (a storybook picture from the words on a page). Off stops them only; pictures already in a book stay.",
     purpose: "rollout",

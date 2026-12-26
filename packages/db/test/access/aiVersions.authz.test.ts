@@ -316,12 +316,12 @@ describe("getBookAiState: labels and the honest credit, from the AI-use log and 
     ]);
   });
 
-  it("the credited helpers are exactly Story Coach, the word helper, Magic Polish, parent writing help (SS-80), page ideas (SS-234), page drafts (SS-235) and page pictures (SS-237)", () => {
-    expect([...aiCreditFeatures].sort()).toEqual(["magic_polish", "page_draft", "page_ideas", "page_picture", "parent_writing_help", "story_coach", "word_helper"]);
+  it("the credited helpers are exactly Story Coach, the word helper, Magic Polish, parent writing help (SS-80), page ideas (SS-234), page drafts (SS-235), storylines (SS-239) and page pictures (SS-237)", () => {
+    expect([...aiCreditFeatures].sort()).toEqual(["magic_polish", "page_draft", "page_ideas", "page_picture", "parent_writing_help", "story_coach", "storylines", "word_helper"]);
   });
 
   it("Story Coach, the word helper or parent writing help alone, from the log, turns the credit on", async () => {
-    for (const feature of ["story_coach", "word_helper", "parent_writing_help", "page_ideas", "page_draft"] as const) {
+    for (const feature of ["story_coach", "word_helper", "parent_writing_help", "page_ideas", "page_draft", "storylines"] as const) {
       await db.delete(aiUseLog);
       // Parent writing help (SS-80) and page drafts (SS-235) are logged only for a parent.
       await recordAiUse(as(feature === "parent_writing_help" || feature === "page_draft" ? actors.parentA : actors.childA), { pageId: ids.childPage, feature, provider: "synthetic", model: "synthetic-model", occurredAt: at });

@@ -31,7 +31,7 @@ CREATE TABLE `__new_ai_use_log` (
 	FOREIGN KEY (`book_id`) REFERENCES `book`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`page_id`) REFERENCES `page`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`child_profile_id`) REFERENCES `child_profile`(`id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "ai_use_log_feature_check" CHECK("__new_ai_use_log"."feature" in ('story_coach', 'word_helper', 'read_aloud', 'magic_polish', 'parent_writing_help', 'page_ideas', 'page_draft', 'page_picture', 'voice_to_text', 'word_helper_accepted')),
+	CONSTRAINT "ai_use_log_feature_check" CHECK("__new_ai_use_log"."feature" in ('story_coach', 'word_helper', 'read_aloud', 'magic_polish', 'parent_writing_help', 'page_ideas', 'page_draft', 'storylines', 'page_picture', 'voice_to_text', 'word_helper_accepted')),
 	CONSTRAINT "ai_use_log_actor_type_check" CHECK("__new_ai_use_log"."actor_type" in ('parent', 'child')),
 	CONSTRAINT "ai_use_log_actor_check" CHECK(("__new_ai_use_log"."actor_type" = 'child' AND "__new_ai_use_log"."child_profile_id" IS NOT NULL) OR ("__new_ai_use_log"."actor_type" = 'parent' AND "__new_ai_use_log"."child_profile_id" IS NULL))
 );
@@ -105,7 +105,7 @@ CREATE TABLE `__new_moderation_flag` (
 	CONSTRAINT "moderation_flag_source_check" CHECK("__new_moderation_flag"."source" in ('text_filter', 'image_moderation', 'ai_output', 'user_report', 'staff')),
 	CONSTRAINT "moderation_flag_category_check" CHECK("__new_moderation_flag"."category" in ('personal_info', 'profanity', 'unsafe_image', 'fan_art', 'abuse_disclosure', 'other', 'sexual_content', 'violence', 'self_harm', 'hate', 'dangerous_activity', 'grooming')),
 	CONSTRAINT "moderation_flag_status_check" CHECK("__new_moderation_flag"."status" in ('open', 'resolved', 'dismissed')),
-	CONSTRAINT "moderation_flag_ai_feature_check" CHECK("__new_moderation_flag"."ai_feature" in ('story_coach', 'word_helper', 'read_aloud', 'magic_polish', 'parent_writing_help', 'page_ideas', 'page_draft', 'page_picture')),
+	CONSTRAINT "moderation_flag_ai_feature_check" CHECK("__new_moderation_flag"."ai_feature" in ('story_coach', 'word_helper', 'read_aloud', 'magic_polish', 'parent_writing_help', 'page_ideas', 'page_draft', 'storylines', 'page_picture')),
 	CONSTRAINT "moderation_flag_field_check" CHECK("__new_moderation_flag"."field" in ('page_text', 'book_title', 'cover_title', 'back_blurb', 'dedication', 'suggestion')),
 	CONSTRAINT "moderation_flag_decision_check" CHECK("__new_moderation_flag"."decision" in ('approved', 'blocked', 'change_requested', 'escalated'))
 );
@@ -155,13 +155,13 @@ CREATE INDEX `magic_polish_request_family_idx` ON `magic_polish_request` (`famil
 CREATE INDEX `magic_polish_request_updated_idx` ON `magic_polish_request` (`updated_at`);--> statement-breakpoint
 CREATE UNIQUE INDEX `magic_polish_request_one_open_unique` ON `magic_polish_request` (`page_id`,`feature`) WHERE "magic_polish_request"."status" in ('queued', 'running');
 --> statement-breakpoint
--- The book credit triggers of migration 0042, unchanged: a page picture counts
+-- The book credit triggers of migration 0043, unchanged: a page picture counts
 -- while a page shows it, through `ai_version`, never through the log.
 CREATE TRIGGER `book_content_on_ai_credit_insert` AFTER INSERT ON `ai_use_log`
-WHEN NEW.`feature` IN ('story_coach', 'word_helper', 'parent_writing_help', 'page_ideas', 'page_draft')
+WHEN NEW.`feature` IN ('story_coach', 'word_helper', 'parent_writing_help', 'page_ideas', 'page_draft', 'storylines')
 	AND EXISTS (SELECT 1 FROM `page` WHERE `id` = NEW.`page_id` AND `book_id` = NEW.`book_id`)
 	AND NOT EXISTS (
-		SELECT 1 FROM `ai_use_log` WHERE `book_id` = NEW.`book_id` AND `id` <> NEW.`id` AND `feature` IN ('story_coach', 'word_helper', 'parent_writing_help', 'page_ideas', 'page_draft')
+		SELECT 1 FROM `ai_use_log` WHERE `book_id` = NEW.`book_id` AND `id` <> NEW.`id` AND `feature` IN ('story_coach', 'word_helper', 'parent_writing_help', 'page_ideas', 'page_draft', 'storylines')
 			AND `page_id` IN (SELECT `id` FROM `page` WHERE `book_id` = NEW.`book_id`)
 	)
 BEGIN
@@ -169,10 +169,10 @@ BEGIN
 END;
 --> statement-breakpoint
 CREATE TRIGGER `book_content_on_ai_credit_delete` AFTER DELETE ON `ai_use_log`
-WHEN OLD.`feature` IN ('story_coach', 'word_helper', 'parent_writing_help', 'page_ideas', 'page_draft')
+WHEN OLD.`feature` IN ('story_coach', 'word_helper', 'parent_writing_help', 'page_ideas', 'page_draft', 'storylines')
 	AND EXISTS (SELECT 1 FROM `page` WHERE `id` = OLD.`page_id` AND `book_id` = OLD.`book_id`)
 	AND NOT EXISTS (
-		SELECT 1 FROM `ai_use_log` WHERE `book_id` = OLD.`book_id` AND `feature` IN ('story_coach', 'word_helper', 'parent_writing_help', 'page_ideas', 'page_draft')
+		SELECT 1 FROM `ai_use_log` WHERE `book_id` = OLD.`book_id` AND `feature` IN ('story_coach', 'word_helper', 'parent_writing_help', 'page_ideas', 'page_draft', 'storylines')
 			AND `page_id` IN (SELECT `id` FROM `page` WHERE `book_id` = OLD.`book_id`)
 	)
 BEGIN

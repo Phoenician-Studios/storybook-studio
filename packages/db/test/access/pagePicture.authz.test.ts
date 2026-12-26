@@ -319,7 +319,7 @@ describe("in the book", () => {
     expect(await credits()).toBe(before);
   });
 
-  it("choosing one, or moderation hiding it, sends an approved book back to review (triggers of migration 0043)", async () => {
+  it("choosing one, or moderation hiding it, sends an approved book back to review (triggers of migration 0044)", async () => {
     const { versionId, assetId } = await madePicture();
     const approve = () => db.update(book).set({ status: "approved" }).where(eq(book.id, ids.bookA));
     const status = async () => (await db.select({ s: book.status }).from(book).where(eq(book.id, ids.bookA)))[0]?.s;

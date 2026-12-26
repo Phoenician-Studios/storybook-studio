@@ -66,6 +66,7 @@ The interim retention schedule (SS-115) says: AI Gateway payload logging **off**
 | Magic Polish | Built (SS-83): see [below](#magic-polish-ss-83). Refused until OpenAI is reachable (staging demo mode only) and the flags are on; no image is released until image moderation is on |
 | Story Coach | Built (SS-77): see [below](#story-coach-the-question-coach-ss-77). Refused until a provider is enabled |
 | Page ideas | Built (SS-234): see [below](#page-ideas-ss-234). Refused, and hidden in the planner, until a provider is enabled |
+| Storylines | Built (SS-239): see [below](#storylines-ss-239). Refused, and hidden in the planner, until a provider is enabled |
 | Page pictures | Built (SS-237): see [below](#page-pictures-ss-237). Refused until OpenAI is reachable (staging demo mode only) and the flags are on; no picture is released until image moderation is on |
 | Page drafts for parents | Built (SS-235): see [below](#page-drafts-for-parents-ss-235). Refused, and hidden in the editor, until a provider is enabled |
 | Word helper and read-back | Built (SS-78): see [word-helper-read-back.md](word-helper-read-back.md). Refused, and hidden in the editor, until Anthropic (word helper) and Azure AI Speech text-to-speech (read-back) are signed and enabled |
@@ -101,7 +102,7 @@ Magic Polish runs in the jobs Worker (SS-83, the `ai-jobs` queue), so `workers/j
 1. Staging Worker secrets `AI_GATEWAY_ACCOUNT_ID` and `AI_GATEWAY_TOKEN` (the staging gateway's authentication token) on the web app **and on the jobs Worker** (`storybook-studio-jobs-staging`, which runs Magic Polish, SS-83), and `PLUNK_SECRET_KEY` and `EMAIL_FROM` so demo parent accounts can sign up. The jobs Worker also needs `FLAG_CONTEXT_SECRET` (the same value as the web app's) and its `FLAGS` binding to read the staging Flagship app.
 2. In the `storybook-studio-staging` gateway, **Provider Keys**: an OpenAI key and an Anthropic key, alias `default`. Our requests send no provider key header, so the gateway adds the stored one.
 3. The Azure AI Content Safety custom provider, below.
-4. In staging's Flagship app, turn on what the demo shows: `ai-helpers` and each feature's flag (`ai-story-coach`, `ai-word-helper`, `ai-parent-writing-help`, `ai-page-ideas`, `ai-page-draft`, `ai-magic-polish` and `ai-page-picture`), and `image-moderation` (without it no AI image is ever released). Each test child still needs AI level Light or Full (Full for Magic Polish, page pictures, page ideas and page drafts), set by the test parent with the family's `ai_features` consent.
+4. In staging's Flagship app, turn on what the demo shows: `ai-helpers` and each feature's flag (`ai-story-coach`, `ai-word-helper`, `ai-parent-writing-help`, `ai-storylines`, `ai-page-ideas`, `ai-page-draft`, `ai-magic-polish` and `ai-page-picture`), and `image-moderation` (without it no AI image is ever released). Each test child still needs AI level Light or Full (Full for Magic Polish, page pictures, storylines, page ideas and page drafts), set by the test parent with the family's `ai_features` consent.
 
 ### Azure AI Content Safety through the gateway
 
@@ -281,6 +282,27 @@ Owner decision, 2026-12-24: at AI level **Full**, the author of a book can ask f
 
 **Fails closed today.** No provider has signed terms (SS-116). Enabling Anthropic (below) and turning on `ai-helpers` and `ai-page-ideas` turns it on with no code change.
 
+## Storylines (SS-239)
+
+Owner decision, 2026-12-26: the plot board is optional, and at AI level **Full** the author can ask for a few storylines made from their main character, setting and kind of story, then pick one whole or mix parts of several. This loosens "AI doesn't write the plot": the helper offers plots, and the author chooses, changes and writes. For children and parents, on the Explorer and parent boards; the Junior picture cards already are the plot.
+
+| Piece | Where | What it guarantees |
+|---|---|---|
+| Who may ask | `packages/db/src/access/storylines.ts` (`getStorylinesSource`) | The same people as page ideas. Reads only. Returns the plan as saved in D1 and the AI level, also before the book has pages (then for a page nobody is credited on yet) |
+| When it shows | `apps/web/lib/storylines/view.ts` (`loadStorylinesView`) | When the helper is switched on and the AI level is Full. Display only |
+| Server action | `apps/web/lib/storylines/actions.ts` (`askStorylinesAction`) | Takes the book ID only: no prompt, no plan and no level from the browser. No call before the book has pages, because the AI-use log needs one: the planner saves the plan and makes the pages at the chosen length first |
+| Storylines | `packages/ai/src/storylines/` (`askStorylines`) | A character, a place and a kind of story, or no call (never a book from a prompt). The words are checked locally first (the Story Coach stand-down rule). A random "spark" for each storyline keeps the plots apart, so asking again gives new ones. Up to 2 calls through the one client: level, flags (`ai-helpers`, `ai-storylines`), quota (5 units), moderation, AI-use log (feature `storylines`, on the book's first page) |
+| Check | `packages/ai/src/storylines/storylineCheck.ts` (`checkStorylines`) | Three storylines of a title and five plot points in our form, or the answer is thrown away. One with quotes, markup, a persona, talk to the reader or a point too long for a card is dropped; fewer than two left is no answer |
+| Picking | `components/planner/Storylines.tsx`, `addStoryline` in `lib/planner/explorer-plan.ts` | Nothing is picked beforehand. The picked parts become cards of the author's own plan, marked `ai: true`, after their own cards, which always stay. A later pick replaces only the cards the author hasn't changed |
+| Storage | `story_plan.answers` | Storylines are never stored; only the picked cards are, through the planner's ordinary save. They are exported and deleted with the plan |
+| Label | `PlotBoard.tsx`, `MakePages.tsx`, `BookPageEditor.tsx` | Every storyline, every card made from one (also after the author changes it) and every page note made from such a card carries "AI helper" |
+
+**Live test.** `packages/ai/eval/storylines/live.ts` runs made-up plans against the staging gateway in demo mode (not in CI, spend-capped). Results: [`summary.json`](../packages/ai/eval/storylines/results/summary.json).
+
+**Credit (interim).** Each logged call turns on "polished with AI helpers", used or not, like page ideas. **[ATTORNEY]** to review whether it describes a picked plot fairly.
+
+**Fails closed today.** No provider has signed terms (SS-116). Enabling Anthropic (below) and turning on `ai-helpers` and `ai-storylines` turns it on with no code change.
+
 ## Page pictures (SS-237)
 
 Owner decision, 2026-12-26: AI can paint the pictures of a story, as a real storybook has. At AI level **Full**, whoever may change a page's picture (the family's parents and children) can ask for up to 2 storybook pictures of **the words already on that page**. There is no prompt to type and no button that illustrates the whole book. The page keeps what it has unless one is chosen.
@@ -293,7 +315,7 @@ It is the same request, queue, job, quota, moderation and `ai_version` storage a
 | Input | `packages/db/src/access/pagePictureSource.ts`, `workers/jobs/src/pagePictureSource.ts` | Read from D1 when the job runs: the page's words, and the main character, traits, place and kinds of story from the plan. Never a nickname, age or anything about the family. The author's own drawing is never sent |
 | The same characters on every page | the same loader, and the prompt | The first page that shows a page picture lends it to the next pages' calls as a reference image. Only a chosen picture that passed moderation, from the same book |
 | Call | `packages/ai/src/pagePicture/` (`drawPagePictures`) | The words are checked locally first (personal details or a possible sign of harm: no call). Our fixed prompt goes around them in `<story>` tags; the client refuses any call that isn't exactly that prompt, model and settings around the call's own `childInput`. The size follows the layout's picture box at 160 DPI, over the 150 that blocks printing (SS-95) |
-| Current or not | `packages/db/src/access/currentVersion.ts` | A page picture may stand on a page with no drawing. Any new drawing by the author takes the page back, and the picture is no longer offered. Migration 0043's triggers repeat the rule |
+| Current or not | `packages/db/src/access/currentVersion.ts` | A page picture may stand on a page with no drawing. Any new drawing by the author takes the page back, and the picture is no longer offered. Migration 0044's triggers repeat the rule |
 | Panel | `apps/web/components/editor/PagePicturePanel.tsx` | "Picture from my words". The picker opens on the author's drawing, or on "No picture for now", never on an AI picture. Each carries "AI helper: A computer made this picture." |
 
 **Credit.** While a page shows one, its picture is credited to "an AI helper" and not to a person: "Story by Mia · Pictures by an AI helper", or "Pictures by Mia and an AI helper" when Mia drew other pages. The copyright page says "Some pictures were made by an AI helper from the words of the story." A page picture alone doesn't add "polished with AI helpers". Taking it out of the book takes the credit away. **[ATTORNEY]** to review the wording, the copyright line for books with AI-made pictures, and whether the `ai_features` consent text should name pictures made from the child's words.
