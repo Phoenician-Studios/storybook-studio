@@ -14,6 +14,7 @@ const currentChild = vi.fn();
 const currentParent = vi.fn();
 const listPages = vi.fn();
 const getStoryPlan = vi.fn();
+const getBook = vi.fn();
 const getChildProfile = vi.fn();
 const loadPagePictureView = vi.fn();
 const getPageAbilities = vi.fn();
@@ -44,6 +45,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   listPages: (...args: unknown[]) => listPages(...args),
   getStoryPlan: (...args: unknown[]) => getStoryPlan(...args),
+  getBook: (...args: unknown[]) => getBook(...args),
   getChildProfile: (...args: unknown[]) => getChildProfile(...args),
   getPageAbilities: (...args: unknown[]) => getPageAbilities(...args),
   listSuggestions: (...args: unknown[]) => listSuggestions(...args),
@@ -144,7 +146,7 @@ function propsOf(html: string) {
 }
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, listBookPeople, loadPageHistory, listCharacters, listPaperDrawings, paperDrawingUploadOpen, getAiLevelForPage, getParentWritingHelpSource, getPageDraftSource, authorizeDictation, getScribeOptions, voiceTypingOpen, aiDemoModeOn, imageModerationDemoOn, aiHelperOpenFor, getMagicPolishStatus]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, listPages, getStoryPlan, getBook, getChildProfile, loadPagePictureView, getPageAbilities, listSuggestions, getTurn, listTurnCandidates, listBookPeople, loadPageHistory, listCharacters, listPaperDrawings, paperDrawingUploadOpen, getAiLevelForPage, getParentWritingHelpSource, getPageDraftSource, authorizeDictation, getScribeOptions, voiceTypingOpen, aiDemoModeOn, imageModerationDemoOn, aiHelperOpenFor, getMagicPolishStatus]) fn.mockReset();
   // Every AI helper is switched off unless a test says so (as today: no signed vendor).
   aiHelperOpenFor.mockResolvedValue(false);
   getMagicPolishStatus.mockResolvedValue(null);
@@ -155,7 +157,9 @@ beforeEach(() => {
   voiceTypingOpen.mockResolvedValue(false);
   // Not a parent-mode book unless a test says so.
   getParentWritingHelpSource.mockRejectedValue(new InvalidInputError("bookMode"));
-  getPageDraftSource.mockRejectedValue(new InvalidInputError("bookMode"));
+  // Whose helpers may be open (SS-240): the book's family.
+  getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a" });
+  getPageDraftSource.mockRejectedValue(new InvalidInputError("pages"));
   listCharacters.mockResolvedValue([]);
   listPaperDrawings.mockResolvedValue([]);
   paperDrawingUploadOpen.mockResolvedValue(false);
@@ -286,18 +290,17 @@ describe("/books/[bookId]/pages/[number]", () => {
     expect(getParentWritingHelpSource).not.toHaveBeenCalled();
   });
 
-  it("a draft of the page (SS-235): only for the family's parent on their planned parent-mode book, at AI level Full, while the helper is on", async () => {
+  it("a draft of the page (SS-235, SS-240): for the kid-mode child or the parent who writes here, on a planned book, at AI level Full, while the helper is on", async () => {
     const scope = { familyId: "fam-a", bookId: "book-a", childProfileId: null };
     const shown = async () => propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).page.pageDraft;
     aiHelperOpenFor.mockResolvedValue(true);
     currentParent.mockResolvedValue(parentA);
-    getParentWritingHelpSource.mockResolvedValue({ scope, pageId: "page-0", text: "" });
     getPageDraftSource.mockResolvedValue({ scope, pageId: "page-0", text: "" });
     getAiLevelForPage.mockResolvedValue({ aiLevel: "full", scope });
     expect(await shown()).toEqual({ label: { text: "AI helper", kidText: "A computer helped with this." } });
     expect(getPageDraftSource).toHaveBeenCalledWith({ db, actor: parentA }, { pageId: "page-0" });
 
-    // AI level Light: writing help only.
+    // AI level Light: no drafts.
     getAiLevelForPage.mockResolvedValue({ aiLevel: "light", scope });
     expect(await shown()).toBeUndefined();
     getAiLevelForPage.mockResolvedValue({ aiLevel: "full", scope });
@@ -310,12 +313,14 @@ describe("/books/[bookId]/pages/[number]", () => {
       getPageDraftSource.mockRejectedValueOnce(error);
       expect(await shown()).toBeUndefined();
     }
-    // A kid-mode child, or someone who can't write here: never even read.
-    getPageDraftSource.mockClear();
-    getPageAbilities.mockResolvedValueOnce({ write: false, illustrate: true });
-    expect(await shown()).toBeUndefined();
+    // The kid-mode child, read as that child.
     currentChild.mockResolvedValue(childA);
     getChildProfile.mockResolvedValue({ id: "child-a", ageBand: "5-8" });
+    expect(await shown()).toEqual({ label: { text: "AI helper", kidText: "A computer helped with this." } });
+    expect(getPageDraftSource).toHaveBeenLastCalledWith({ db, actor: childA }, { pageId: "page-0" });
+    // Someone who can't write here: never even read.
+    getPageDraftSource.mockClear();
+    getPageAbilities.mockResolvedValueOnce({ write: false, illustrate: true });
     expect(await shown()).toBeUndefined();
     expect(getPageDraftSource).not.toHaveBeenCalled();
   });

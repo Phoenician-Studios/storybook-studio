@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Authorization test for parent-mode story drafts (SS-238). The actor is the
-// verified parent session only: a kid-mode device is refused before anything
-// is read. The data-access layer decides who may ask and add
+// Authorization test for story drafts (SS-238, SS-240). The actor is the
+// verified session: the kid-mode child first, else the parent. The data-access layer decides who may ask and add
 // (`getStoryDraftSource`, `addStoryDraftPage`, tested on a local D1 in
 // packages/db storyDraft.authz) and the AI level (`aiAccess.read`). The AI
 // client checks the level, flags and quota again. Synthetic data only.
@@ -57,7 +56,7 @@ const plan = {
   pageIdeas: null,
 };
 const pages = Array.from({ length: 12 }, (_, i) => ({ id: `page-${i + 1}`, text: i === 0 ? "Olo yawned." : "" }));
-const source = { scope: scopeA, pageId: "page-1", plan, pages };
+const source = { scope: scopeA, parentMode: true, pageId: "page-1", plan, pages };
 const unavailable = { ok: false, reason: "unavailable" };
 const words = (n: number) => `Olo hooted at star ${"abcdefghijkl"[n - 1]}.`;
 const draftText = pages.slice(1).map((_, i) => `P${i + 2}: ${i + 2 === 5 ? "**bad**" : words(i + 2)}`).join("\n");
@@ -90,17 +89,26 @@ describe("askStoryDraftAction", () => {
     expect(addStoryDraftPage).not.toHaveBeenCalled();
   });
 
-  it("signed out, or in kid mode: refused before anything is read", async () => {
+  it("in kid mode, the child asks as themselves, and the call lands on them (SS-240)", async () => {
+    const scope = { ...scopeA, childProfileId: "child-a" };
+    const answers = { character: plan.answers.character, setting: plan.answers.setting, storyTypes: [], board: plan.answers.board };
+    currentChild.mockResolvedValue(childA);
+    getStoryDraftSource.mockResolvedValue({ ...source, parentMode: false, scope, plan: { ...plan, structure: "explorer_board", answers } });
+    getAiLevelForPage.mockResolvedValue({ aiLevel: "full", scope });
+    expect(await askStoryDraftAction({ bookId: "book-a2" })).toMatchObject({ ok: true });
+    expect(getStoryDraftSource).toHaveBeenCalledWith({ db, actor: childA }, { bookId: "book-a2" });
+    expect(aiClientFor).toHaveBeenCalledWith(childA);
+    expect((run.mock.calls[0]?.[0] as { context: unknown }).context).toEqual({ ...scope, pageId: "page-1", feature: "story_draft" });
+  });
+
+  it("signed out: refused before anything is read", async () => {
     currentParent.mockResolvedValue(null);
     expect(await askStoryDraftAction({ bookId: "book-a2" })).toEqual({ ok: false, reason: "signed_out" });
-    currentParent.mockResolvedValue(parentA);
-    currentChild.mockResolvedValue(childA);
-    expect(await askStoryDraftAction({ bookId: "book-a2" })).toEqual(unavailable);
     expect(getStoryDraftSource).not.toHaveBeenCalled();
   });
 
-  it("cross-family, no consent, not parent mode, below Full, or a child in the scope: no AI call", async () => {
-    for (const error of [new AccessDeniedError("outside_family"), new AccessDeniedError("consent_required"), new InvalidInputError("bookMode"), new InvalidInputError("pages")]) {
+  it("cross-family, no consent, no planned pages, below Full, or another child in the scope: no AI call", async () => {
+    for (const error of [new AccessDeniedError("outside_family"), new AccessDeniedError("consent_required"), new InvalidInputError("pages")]) {
       getStoryDraftSource.mockRejectedValueOnce(error);
       expect(await askStoryDraftAction({ bookId: "book-a2" })).toEqual(unavailable);
     }
@@ -139,9 +147,13 @@ describe("addStoryDraftPageAction", () => {
     expect(addStoryDraftPage).toHaveBeenCalledWith({ db, actor: parentA }, input);
   });
 
-  it("refuses kid mode, signed out, a denial and bad input", async () => {
-    currentChild.mockResolvedValueOnce(childA);
-    expect(await addStoryDraftPageAction(input)).toEqual({ ok: false, reason: "failed" });
+  it("in kid mode, adds it as the child (SS-240)", async () => {
+    currentChild.mockResolvedValue(childA);
+    expect(await addStoryDraftPageAction(input)).toEqual({ ok: true, added: true });
+    expect(addStoryDraftPage).toHaveBeenCalledWith({ db, actor: childA }, input);
+  });
+
+  it("refuses signed out, a denial and bad input", async () => {
     currentParent.mockResolvedValueOnce(null);
     expect(await addStoryDraftPageAction(input)).toEqual({ ok: false, reason: "signed_out" });
     for (const raw of [{ ...input, text: " " }, { ...input, text: "a".repeat(2001) }, { ...input, model: "x" }]) expect(await addStoryDraftPageAction(raw)).toEqual({ ok: false, reason: "failed" });
@@ -152,13 +164,14 @@ describe("addStoryDraftPageAction", () => {
 });
 
 describe("loadStoryDraftAction: whether it is offered", () => {
-  it("offers it to the family's parent at Full with an empty page", async () => {
+  it("offers it to the kid-mode child, or else the parent, at Full with an empty page", async () => {
     expect(await loadStoryDraftAction({ bookId: "book-a2" })).toEqual({ label: shownLabel, demo: false });
+    currentChild.mockResolvedValue(childA);
+    expect(await loadStoryDraftAction({ bookId: "book-a2" })).toEqual({ label: shownLabel, demo: false });
+    expect(getStoryDraftSource).toHaveBeenLastCalledWith({ db, actor: childA }, { bookId: "book-a2" });
   });
 
-  it("not in kid mode, signed out, switched off, below Full, with every page written, or when denied", async () => {
-    currentChild.mockResolvedValueOnce(childA);
-    expect(await loadStoryDraftAction({ bookId: "book-a2" })).toBeNull();
+  it("not signed out, switched off, below Full, with every page written, or when denied", async () => {
     currentParent.mockResolvedValueOnce(null);
     expect(await loadStoryDraftAction({ bookId: "book-a2" })).toBeNull();
     expect(getBook).not.toHaveBeenCalled();
@@ -168,7 +181,7 @@ describe("loadStoryDraftAction: whether it is offered", () => {
     expect(await loadStoryDraftAction({ bookId: "book-a2" })).toBeNull();
     getStoryDraftSource.mockResolvedValueOnce({ ...source, pages: pages.map((p) => ({ ...p, text: "Olo sat." })) });
     expect(await loadStoryDraftAction({ bookId: "book-a2" })).toBeNull();
-    getStoryDraftSource.mockRejectedValueOnce(new InvalidInputError("bookMode"));
+    getStoryDraftSource.mockRejectedValueOnce(new InvalidInputError("pages"));
     expect(await loadStoryDraftAction({ bookId: "book-a2" })).toBeNull();
     getBook.mockRejectedValueOnce(new AccessDeniedError("outside_family"));
     expect(await loadStoryDraftAction({ bookId: "book-a2" })).toBeNull();

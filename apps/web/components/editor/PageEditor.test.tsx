@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { Editor } from "@tiptap/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadTestSpeller } from "@/lib/editor/test-speller";
-import { appendPageWords, flushPendingSaves, lockPageWords, replacePageWords, setPageWords, swapPageWord } from "@/lib/editor/pendingSaves";
+import { appendPageWords, flushPendingSaves, lockPageWords, pageWordsFit, replacePageWords, setPageWords, swapPageWord } from "@/lib/editor/pendingSaves";
 import { PageDraftPanel } from "./PageDraftPanel";
 import { PageEditor } from "./PageEditor";
 import { editorAttributes } from "./PageTextBox";
@@ -259,6 +259,32 @@ describe("text stays inside the safe area", () => {
     });
     expect(taken).toBe(true);
     expect(editor.getText()).toBe("Pip peeked out. Hi.");
+  });
+
+  it("says whether a draft would fit, after the words or in place of them, without changing anything (SS-240)", async () => {
+    holdAnimationFrames();
+    const onSaveText = vi.fn(async () => ({ personalInfo: false }));
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" onSaveText={onSaveText} saveDelayMs={10} />);
+    const editor = await editorOf();
+    pretendBoxHolds(20);
+    act(() => {
+      editor.commands.insertContent("Pip peeked out.");
+    });
+    const fits = (words: string, replace: boolean) => {
+      let answer: boolean | undefined;
+      act(() => {
+        answer = pageWordsFit("page-1", words, replace);
+      });
+      return answer;
+    };
+    expect(fits("Hi.", false)).toBe(true);
+    expect(fits("The night was dark.", false)).toBe(false);
+    expect(fits("The night was dark.", true)).toBe(true);
+    expect(fits("The night was dark and very long.", true)).toBe(false);
+    expect(fits("The night was dark.\nSo dark.", true)).toBe(false);
+    expect(editor.getText()).toBe("Pip peeked out.");
+    expect(fits("Hi.", false)).toBe(true);
+    expect(pageWordsFit("page-2", "Hi.", false)).toBe(false);
   });
 
   it("refuses a word-helper swap that wouldn't fit the page, and leaves the words as they were", async () => {
@@ -783,6 +809,7 @@ describe("finishing saves before a suggestion replaces the words (SS-90)", () =>
           ask={vi.fn().mockResolvedValue({ ok: true, draft: "Pip leapt out of bed.", label })}
           keep={keep}
           hasWords
+          fits={(words, rewrite) => pageWordsFit("page-1", words, rewrite)}
           onAdd={(words) => appendPageWords("page-1", words)}
           onReplace={(words) => setPageWords("page-1", words)}
         />

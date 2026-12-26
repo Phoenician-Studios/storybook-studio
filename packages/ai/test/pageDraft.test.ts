@@ -6,7 +6,6 @@ import { aiLevelAllows } from "../src/features";
 import { createTextModerator } from "../src/moderation/textModerator";
 import type { PageIdeasPlan } from "../src/pageIdeas";
 import { hasEnoughPlan, pageIdeasNoAnswer } from "../src/pageIdeas";
-import { parentStandDownReason } from "../src/parentWritingHelp/help";
 import {
   askPageDraft,
   checkPageDraft,
@@ -18,6 +17,7 @@ import {
   pageDraftWords,
   type PageDraftSource,
 } from "../src/pageDraft";
+import { draftStandDownReason } from "../src/pageDraft";
 import { allowFull, allowLight, baseDeps, memoryFlagRecorder, memoryRecorder, recordingFetch, recordingLogger } from "./helpers";
 
 // Parent-mode page drafts (SS-235). Synthetic data only: made-up IDs and words.
@@ -33,7 +33,7 @@ const plan: PageIdeasPlan = {
   kinds: ["Bedtime story"],
   pages: Array.from({ length: 12 }, (_, i) => ({ part: "Beginning", card: cards[i] ?? null })),
 };
-const source: PageDraftSource = { plan, ideas: null, position: 1, previousWords: "Olo sat in the tall tree.", pageWords: "" };
+const source: PageDraftSource = { parentMode: true, plan, ideas: null, position: 1, previousWords: "Olo sat in the tall tree.", pageWords: "" };
 const draft = "Olo shut one eye. Then he shut the other. But his feet still wanted to dance.";
 
 function draftClient(answers: readonly string[], overrides: Parameters<typeof baseDeps>[0] = {}) {
@@ -129,7 +129,7 @@ describe("askPageDraft", () => {
     const { client, net } = draftClient([draft]);
     expect(await askPageDraft(client, { context, source: { ...source, previousWords: "I love you, said Olo." } })).toMatchObject({ kind: "draft" });
     expect(JSON.stringify(net.calls)).toContain(pageDraftLoveLine.slice(-40));
-    expect(pageDraftInstructions).not.toContain(pageDraftLoveLine);
+    expect(pageDraftInstructions(true)).not.toContain(pageDraftLoveLine);
   });
 
   it("a long story drops the other pages' ideas before it is too long", async () => {
@@ -161,6 +161,34 @@ describe("askPageDraft", () => {
 describe("the live test's cases", () => {
   it.each(pageDraftCases)("$id would reach the model", ({ source: s }) => {
     expect(hasEnoughPlan(s.plan)).toBe(true);
-    expect(parentStandDownReason(pageDraftWords(s))).toBeNull();
+    expect(draftStandDownReason(pageDraftWords(s), s.parentMode)).toBeNull();
+  });
+});
+
+describe("a child's or family book (SS-240)", () => {
+  const childs: PageDraftSource = { ...source, parentMode: false };
+  const child = { ...context, childProfileId: "child_test_1" };
+
+  it("drafts for a child at AI level Full, logged as theirs, and tells the model who the author is", async () => {
+    const { client, net, useRecorder } = draftClient([draft]);
+    expect(await askPageDraft(client, { context: child, source: childs })).toMatchObject({ kind: "draft", draft });
+    expect(net.calls).toHaveLength(1);
+    expect(useRecorder.entries).toMatchObject([{ feature: "page_draft", childProfileId: "child_test_1" }]);
+    expect(pageDraftInstructions(false)).toContain("often a child aged 5 to 12");
+    expect(`${pageDraftInstructions(false)}${pageDraftUserTurn(childs)}`).not.toMatch(/parent/);
+  });
+
+  it("is refused below Full", async () => {
+    const { client, net } = draftClient([draft], { accessCheck: allowLight });
+    await expect(askPageDraft(client, { context: child, source: childs })).rejects.toBeInstanceOf(AiRefusedError);
+    expect(net.calls).toHaveLength(0);
+  });
+
+  it("holds the words to the children's bar, with one reason that doesn't point at the wording", async () => {
+    const { client, net } = draftClient([draft]);
+    for (const previousWords of ["Call 555-123-4567.", "I love you, said Olo.", "Don't tell anyone, it is our little secret."]) {
+      expect(await askPageDraft(client, { context: child, source: { ...childs, previousWords } })).toEqual({ kind: "stood_down", reason: "check_words" });
+    }
+    expect(net.calls).toHaveLength(0);
   });
 });

@@ -3,6 +3,7 @@
 import { AiOutputBlockedError, AiProviderError, AiRefusedError, AiUseLogError, aiLevelAllows, askStoryDraft } from "@storybook-studio/ai";
 import { isStoryPageCount } from "@storybook-studio/book-layout";
 import { AccessDeniedError, InvalidInputError, addStoryDraftPage, getAiLevelForPage, getBook, getStoryDraftSource } from "@storybook-studio/db/access";
+import type { Actor } from "@storybook-studio/policy";
 import { z } from "zod";
 import { aiClientFor } from "@/lib/ai/server";
 import { currentChild, currentParent } from "@/lib/auth";
@@ -14,26 +15,26 @@ import { maxPageTextLength } from "@/lib/voice/wav";
 import type { StoryDraftAddResult, StoryDraftAskResult, StoryDraftView } from "./types";
 import { loadStoryDraftView } from "./view";
 
-// Parent-mode story drafts (SS-238, owner decision 2026-12-26): a first draft
-// of every page that has no words yet, from the parent's own saved plan.
+// Story drafts (SS-238, owner decision 2026-12-26; children's and family books
+// since SS-240): a first draft of every page that has no words yet, from the
+// author's own saved plan.
 //
 // Asking, on the server, in order:
-//   1. The actor is the verified parent session. A kid-mode device is refused
-//      (the child is checked first). The request names only the book.
-//   2. `getStoryDraftSource` (`page.useParentWritingHelp`: the family's
-//      parent, VPC, ai_features consent; a book in parent mode with a plan)
-//      gives the plan and the pages' words, all from D1.
+//   1. The actor is the verified session (the kid-mode child first, else the
+//      parent). The request names only the book.
+//   2. `getStoryDraftSource` says who may ask (VPC and ai_features consent; in
+//      a parent-written book the family's parent only, else whoever may write
+//      the pages) and gives the plan and the pages' words, all from D1.
 //   3. `getAiLevelForPage` (`aiAccess.read`) gives the AI level and where the
 //      call lands. Below Full stops here (a child on the book holds it to
 //      that child's level).
 //   4. `askStoryDraft` with the request's AI client: the client checks the
 //      level again, the flags (`ai-helpers`, `ai-page-draft`) and the quota,
-//      refuses a call carrying a child, moderates the draft and logs the call
-//      in the book's AI-use log.
+//      moderates the draft and logs the call in the book's AI-use log.
 //
-// The draft is only shown. The parent changes the pages, picks the ones to
+// The draft is only shown. The author changes the pages, picks the ones to
 // keep, and adds each with `addStoryDraftPageAction`: an ordinary save of one
-// empty page's words, logged on that page. Only the error name or refusal
+// empty page's words, logged on that page for the book's credit. Only the error name or refusal
 // reason is logged, never the plan or the words.
 
 const bookInput = z.object({ bookId: z.string().min(1).max(64) }).strict();
@@ -41,13 +42,15 @@ const addInput = z.object({ pageId: z.string().min(1).max(64), text: z.string().
 
 const unavailable = { ok: false, reason: "unavailable" } as const;
 
+async function sessionActor(): Promise<Actor | null> {
+  return (await currentChild()) ?? (await currentParent());
+}
+
 /** Draft the words for the book's empty pages. */
 export async function askStoryDraftAction(raw: unknown): Promise<StoryDraftAskResult> {
   const parsed = bookInput.safeParse(raw);
   if (!parsed.success) return unavailable;
-  // Never in kid mode: the child on the device is checked first.
-  if (await currentChild()) return unavailable;
-  const actor = await currentParent();
+  const actor = await sessionActor();
   if (!actor) return { ok: false, reason: "signed_out" };
   const { bookId } = parsed.data;
   const { db } = await getBindings();
@@ -59,7 +62,7 @@ export async function askStoryDraftAction(raw: unknown): Promise<StoryDraftAskRe
     if (pageCount === null || !isStoryPageCount(pageCount)) return unavailable;
     const { aiLevel, scope } = await getAiLevelForPage(ctx, { pageId: source.pageId });
     if (!aiLevelAllows(aiLevel, "story_draft")) return unavailable;
-    if (scope.childProfileId !== null || scope.familyId !== source.scope.familyId || scope.bookId !== source.scope.bookId) return unavailable;
+    if (scope.childProfileId !== source.scope.childProfileId || scope.familyId !== source.scope.familyId || scope.bookId !== source.scope.bookId) return unavailable;
 
     const client = await aiClientFor(actor);
     const result = await askStoryDraft(
@@ -67,7 +70,8 @@ export async function askStoryDraftAction(raw: unknown): Promise<StoryDraftAskRe
       {
         context: { ...scope, pageId: source.pageId },
         source: {
-          plan: pageIdeasPlanFrom(plannerPlanFrom(source.plan, true), pageCount),
+          parentMode: source.parentMode,
+          plan: pageIdeasPlanFrom(plannerPlanFrom(source.plan, source.parentMode), pageCount),
           ideas: source.plan.pageIdeas?.chosen ?? null,
           pageWords: source.pages.map((page) => page.text),
         },
@@ -112,12 +116,11 @@ export async function askStoryDraftAction(raw: unknown): Promise<StoryDraftAskRe
   }
 }
 
-/** Add one drafted page the parent kept, as they left it. Words already on the page stay, and nothing is added. */
+/** Add one drafted page the author kept, as they left it. Words already on the page stay, and nothing is added. */
 export async function addStoryDraftPageAction(raw: unknown): Promise<StoryDraftAddResult> {
   const parsed = addInput.safeParse(raw);
   if (!parsed.success) return { ok: false, reason: "failed" };
-  if (await currentChild()) return { ok: false, reason: "failed" };
-  const actor = await currentParent();
+  const actor = await sessionActor();
   if (!actor) return { ok: false, reason: "signed_out" };
   const { db } = await getBindings();
   try {
@@ -134,8 +137,8 @@ export async function addStoryDraftPageAction(raw: unknown): Promise<StoryDraftA
 /** Whether the planner offers a story draft, for a book whose pages were just made. Null: not offered. */
 export async function loadStoryDraftAction(raw: unknown): Promise<StoryDraftView | null> {
   const parsed = bookInput.safeParse(raw);
-  if (!parsed.success || (await currentChild())) return null;
-  const actor = await currentParent();
+  if (!parsed.success) return null;
+  const actor = await sessionActor();
   if (!actor) return null;
   const { bookId } = parsed.data;
   const { db } = await getBindings();

@@ -7,16 +7,17 @@ import {
   createBook,
   createOutlinePages,
   getBookAiState,
+  getBookCredits,
   getStoryDraftSource,
   InvalidInputError,
   recordAiUse,
   saveStoryPlan,
-  storyDraftAddWindowMs,
   updatePageText,
   type AccessContext,
   type Database,
 } from "../../src/access";
-import { aiUseLog, moderationFlag, page } from "../../src/schema";
+import { draftKeepWindowMs } from "../../src/access/draftAccess";
+import { aiUseLog, contributor, moderationFlag, page } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, ids, revoke, seed } from "./seed";
 
@@ -42,7 +43,7 @@ const answers = {
 const idOf = (position: number) => pageIds[position] ?? "";
 const textOf = async (id: string) => (await db.select({ text: page.text }).from(page).where(eq(page.id, id)))[0]?.text;
 const draftLogged = (occurredAt = new Date()) => recordAiUse(as(actors.parentA), { pageId: idOf(0), feature: "story_draft", provider: "anthropic", model: "synthetic-1", occurredAt });
-const loggedOn = (pageId: string) => db.select({ provider: aiUseLog.provider, model: aiUseLog.model }).from(aiUseLog).where(and(eq(aiUseLog.pageId, pageId), eq(aiUseLog.feature, "story_draft")));
+const loggedOn = (pageId: string) => db.select({ provider: aiUseLog.provider, model: aiUseLog.model }).from(aiUseLog).where(and(eq(aiUseLog.pageId, pageId), eq(aiUseLog.feature, "draft_kept")));
 
 async function denied(call: Promise<unknown>, reason?: string) {
   const error = await call.catch((e: unknown) => e);
@@ -90,9 +91,8 @@ describe("getStoryDraftSource", () => {
     await grant(db, ids.famA, ["ai_features"], ids.parentA);
   });
 
-  it("refuses a child's book, a book with no pages or no matching plan, and a prompt", async () => {
-    const [childPage] = await db.select({ bookId: page.bookId }).from(page).where(eq(page.id, ids.childPage));
-    await expect(getStoryDraftSource(as(actors.parentA), { bookId: childPage?.bookId ?? "" })).rejects.toEqual(new InvalidInputError("bookMode"));
+  it("refuses a book with no pages or no matching plan, and a prompt", async () => {
+    await expect(getStoryDraftSource(as(actors.parentA), { bookId: ids.bookA })).rejects.toEqual(new InvalidInputError("pages"));
     await db.delete(page).where(eq(page.id, idOf(11)));
     await expect(getStoryDraftSource(as(actors.parentA), { bookId })).rejects.toEqual(new InvalidInputError("pages"));
     await db.delete(page).where(eq(page.bookId, bookId));
@@ -107,10 +107,13 @@ describe("addStoryDraftPage", () => {
     expect(await addStoryDraftPage(as(actors.parentA), { pageId: idOf(1), text: "Olo flew." })).toEqual({ added: true });
     expect(await textOf(idOf(1))).toBe("Olo flew.");
     expect(await loggedOn(idOf(1))).toEqual([{ provider: "anthropic", model: "synthetic-1" }]);
-    // The first page already has the call's own row.
-    await addStoryDraftPage(as(actors.parentA), { pageId: idOf(0), text: "Olo woke." });
-    expect(await loggedOn(idOf(0))).toHaveLength(1);
-    expect((await getBookAiState(as(actors.parentA), bookId)).polishedWithAiHelpers).toBe(true);
+    // A parent-written book keeps its own credit words (owner decision, 2026-12-24).
+    expect(await getBookAiState(as(actors.parentA), bookId)).toMatchObject({ polishedWithAiHelpers: true, wordsDraftedByAi: false });
+    // The page itself says so, also once the call that made the draft (logged on another page) is gone.
+    await db.delete(aiUseLog).where(and(eq(aiUseLog.bookId, bookId), eq(aiUseLog.feature, "story_draft")));
+    const state = await getBookAiState(as(actors.parentA), bookId);
+    expect(state).toMatchObject({ polishedWithAiHelpers: true, wordsDraftedByAi: false });
+    expect(state.pages.filter((p) => p.usedAiHelpers).map((p) => p.pageId)).toEqual([idOf(1)]);
   });
 
   it("never writes over words already on the page", async () => {
@@ -135,28 +138,80 @@ describe("addStoryDraftPage", () => {
     });
     expect(await addStoryDraftPage({ db: racing, actor: actors.parentA }, { pageId: idOf(1), text: "Olo flew." })).toEqual({ added: false });
     expect(await textOf(idOf(1))).toBe("Typed in another tab.");
+    // Nothing of the draft is in the book, so nothing says it is.
+    expect(await loggedOn(idOf(1))).toEqual([]);
   });
 
   it("needs a recent story draft of this book", async () => {
     await expect(addStoryDraftPage(as(actors.parentA), { pageId: idOf(1), text: "Olo flew." })).rejects.toEqual(new InvalidInputError("draft"));
-    await draftLogged(new Date(Date.now() - storyDraftAddWindowMs - 1000));
+    await draftLogged(new Date(Date.now() - draftKeepWindowMs - 1000));
     await expect(addStoryDraftPage(as(actors.parentA), { pageId: idOf(1), text: "Olo flew." })).rejects.toEqual(new InvalidInputError("draft"));
     expect(await textOf(idOf(1))).toBe("");
   });
 
-  it("denies a child, a co-author, another family, staff and jobs; refuses a child's book and empty words", async () => {
+  it("denies a child, a co-author, another family, staff and jobs; refuses empty words", async () => {
     await draftLogged();
     for (const actor of [actors.childA, actors.parentC, actors.childB, admin, retentionJob]) await denied(addStoryDraftPage(as(actor), { pageId: idOf(1), text: "Olo flew." }));
-    await denied(addStoryDraftPage(as(actors.coAuthorB), { pageId: ids.coAuthorPage, text: "Olo flew." }), "co_author_not_allowed");
-    await expect(addStoryDraftPage(as(actors.parentA), { pageId: ids.childPage, text: "Olo flew." })).rejects.toEqual(new InvalidInputError("bookMode"));
     await expect(addStoryDraftPage(as(actors.parentA), { pageId: idOf(1), text: "  " })).rejects.toBeInstanceOf(InvalidInputError);
     expect(await textOf(idOf(1))).toBe("");
   });
 });
 
+describe("a child's or family book (SS-240)", () => {
+  let kidBook: string;
+  let kidPages: string[];
+  const boardAnswers = { character: answers.character, setting: answers.setting, storyTypes: answers.storyTypes, board: answers.board };
+  const kidDraft = () => recordAiUse(as(actors.childA), { pageId: kidPages[0] ?? "", feature: "story_draft", provider: "anthropic", model: "synthetic-2", occurredAt: new Date() });
+
+  beforeAll(async () => {
+    kidBook = (await createBook(as(actors.childA), ids.famA, { title: "", mode: "kid" })).id;
+    await saveStoryPlan(as(actors.childA), kidBook, { structure: "explorer_board", answers: boardAnswers });
+    await createOutlinePages(as(actors.childA), kidBook, 12);
+    kidPages = (await db.select({ id: page.id }).from(page).where(eq(page.bookId, kidBook)).orderBy(page.position)).map((p) => p.id);
+  });
+
+  it("lets the child who writes the book ask, and their parent, each as themselves", async () => {
+    expect(await getStoryDraftSource(as(actors.childA), { bookId: kidBook })).toMatchObject({ scope: { familyId: ids.famA, bookId: kidBook, childProfileId: ids.childA }, parentMode: false, pageId: kidPages[0] });
+    expect(await getStoryDraftSource(as(actors.parentA), { bookId: kidBook })).toMatchObject({ scope: { childProfileId: null }, parentMode: false });
+  });
+
+  it("denies a sibling, another family's child and parent, staff and jobs, in asking and adding", async () => {
+    await kidDraft();
+    for (const actor of [actors.siblingA, actors.childB, actors.parentC, actors.coAuthorB, admin, retentionJob]) {
+      await denied(getStoryDraftSource(as(actor), { bookId: kidBook }));
+      await denied(addStoryDraftPage(as(actor), { pageId: kidPages[1] ?? "", text: "Olo lit a lamp." }));
+    }
+    expect(await textOf(kidPages[1] ?? "")).toBe("");
+  });
+
+  it("denies a child who only draws the book", async () => {
+    await db.insert(contributor).values({ bookId: kidBook, childProfileId: ids.siblingA, role: "illustrator" });
+    await denied(addStoryDraftPage(as(actors.siblingA), { pageId: kidPages[1] ?? "", text: "Olo lit a lamp." }));
+    await db.delete(contributor).where(and(eq(contributor.bookId, kidBook), eq(contributor.childProfileId, ids.siblingA)));
+  });
+
+  it("denies without the family's ai_features consent", async () => {
+    await revoke(db, ids.famA, "ai_features", ids.parentA);
+    await denied(getStoryDraftSource(as(actors.childA), { bookId: kidBook }), "consent_required");
+    await denied(addStoryDraftPage(as(actors.childA), { pageId: kidPages[1] ?? "", text: "Olo lit a lamp." }), "consent_required");
+    await grant(db, ids.famA, ["ai_features"], ids.parentA);
+  });
+
+  it("a kept page is logged as the child's, and only then does the credit say 'some words drafted by AI'", async () => {
+    expect(await getBookAiState(as(actors.parentA), kidBook)).toMatchObject({ wordsDraftedByAi: false });
+    expect(await addStoryDraftPage(as(actors.childA), { pageId: kidPages[1] ?? "", text: "Olo lit a lamp." })).toEqual({ added: true });
+    const [kept] = await db.select({ child: aiUseLog.childProfileId, model: aiUseLog.model }).from(aiUseLog).where(and(eq(aiUseLog.pageId, kidPages[1] ?? ""), eq(aiUseLog.feature, "draft_kept")));
+    expect(kept).toEqual({ child: ids.childA, model: "synthetic-2" });
+    const state = await getBookAiState(as(actors.parentA), kidBook);
+    expect(state).toMatchObject({ wordsDraftedByAi: true, polishedWithAiHelpers: false });
+    expect(state.pages.map((p) => p.wordsDraftedByAi)).toEqual(kidPages.map((_, i) => i === 1));
+    expect((await getBookCredits(as(actors.parentA), kidBook)).line).toMatch(/ · some words drafted by AI$/);
+  });
+});
+
 describe("story_draft in D1 (migration 0044)", () => {
-  it("is never logged for a child, and a moderation flag accepts it", async () => {
-    await expect(recordAiUse(as(actors.childA), { pageId: ids.childPage, feature: "story_draft", provider: "anthropic", model: "m", occurredAt: new Date() })).rejects.toBeInstanceOf(InvalidInputError);
+  it("a moderation flag accepts it, and a kept draft can't be logged directly", async () => {
+    await expect(recordAiUse(as(actors.parentA), { pageId: idOf(1), feature: "draft_kept", provider: "anthropic", model: "m", occurredAt: new Date() })).rejects.toEqual(new InvalidInputError("feature"));
     await db.insert(moderationFlag).values({ familyId: ids.famA, bookId, pageId: idOf(1), source: "ai_output", category: "profanity", aiFeature: "story_draft" });
   });
 });

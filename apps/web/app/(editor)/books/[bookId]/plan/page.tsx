@@ -66,8 +66,8 @@ export default async function BookPlanPage({ params }: { params: Promise<{ bookI
     loadPageIdeasView(ctx, familyId, saved),
     // AI storylines (SS-239), on the boards: the button at AI level Full, and the label their cards keep.
     plan.structure === "junior_spine" ? undefined : loadStorylinesView(ctx, familyId, bookId),
-    // AI drafts of the empty pages (SS-238), for the parent of a parent-written book.
-    parentMode ? loadStoryDraftView(ctx, familyId, bookId) : undefined,
+    // AI drafts of the empty pages (SS-238, SS-240), once the plan has made some.
+    saved?.pageCount != null ? loadStoryDraftView(ctx, familyId, bookId) : undefined,
   ]);
 
   // The boards are wider than the Junior cards: three parts side by side (SS-228).

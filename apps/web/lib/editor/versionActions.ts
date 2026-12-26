@@ -1,6 +1,6 @@
 "use server";
 
-import { AccessDeniedError, InvalidInputError, keepPageVersion, restorePageVersion } from "@storybook-studio/db/access";
+import { AccessDeniedError, InvalidInputError, restorePageVersion } from "@storybook-studio/db/access";
 import type { Actor } from "@storybook-studio/policy";
 import { z } from "zod";
 import { currentChild, currentParent } from "@/lib/auth";
@@ -15,27 +15,6 @@ import { errorName, serverLog } from "@/lib/log";
 // the error name is logged.
 
 const restoreInput = z.object({ pageId: z.string().min(1).max(64), versionId: z.string().min(1).max(64) }).strict();
-
-const keepInput = z.object({ pageId: z.string().min(1).max(64) }).strict();
-
-export type KeepVersionResult = { readonly ok: boolean };
-
-/** Save the page as it is now, before a new version of its words takes their place (SS-238). */
-export async function keepPageVersionAction(input: unknown): Promise<KeepVersionResult> {
-  const parsed = keepInput.safeParse(input);
-  if (!parsed.success) return { ok: false };
-  const actor: Actor | null = (await currentChild()) ?? (await currentParent());
-  if (!actor) return { ok: false };
-  const { db } = await getBindings();
-  try {
-    await keepPageVersion({ db, actor }, parsed.data.pageId);
-    return { ok: true };
-  } catch (error) {
-    if (!(error instanceof AccessDeniedError)) throw error;
-    serverLog.log("warn", "page.keep_refused", { error: errorName(error) });
-    return { ok: false };
-  }
-}
 
 export type RestoreVersionResult =
   | { readonly ok: true; readonly personalInfo: boolean }

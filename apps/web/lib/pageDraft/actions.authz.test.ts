@@ -1,16 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Authorization test for parent-mode page drafts (SS-235). The actor is the
-// verified parent session only: a kid-mode device is refused before anything
-// is read. The data-access layer decides who may ask (`getPageDraftSource`,
-// tested on a local D1 in packages/db pageDraft.authz) and the AI level
-// (`aiAccess.read`). The AI client checks the level, flags and quota again
-// and refuses any call carrying a child. Synthetic data only.
+// Authorization test for page drafts (SS-235, SS-240). The actor is the
+// verified session: the kid-mode child first, else the parent. The
+// data-access layer decides who may ask and keep (`getPageDraftSource`,
+// `keepPageVersion`, `recordDraftKept`, tested on a local D1 in packages/db)
+// and the AI level (`aiAccess.read`). The AI client checks the level, flags
+// and quota again. Synthetic data only.
 
 const currentChild = vi.fn();
 const currentParent = vi.fn();
 const getPageDraftSource = vi.fn();
 const getAiLevelForPage = vi.fn();
+const keepPageVersion = vi.fn();
+const recordDraftKept = vi.fn();
 const aiClientFor = vi.fn();
 const run = vi.fn();
 const log = vi.fn();
@@ -23,11 +25,13 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   getPageDraftSource: (...args: unknown[]) => getPageDraftSource(...args),
   getAiLevelForPage: (...args: unknown[]) => getAiLevelForPage(...args),
+  keepPageVersion: (...args: unknown[]) => keepPageVersion(...args),
+  recordDraftKept: (...args: unknown[]) => recordDraftKept(...args),
 }));
 
 const { AccessDeniedError, InvalidInputError } = await import("@storybook-studio/db/access");
 const { AiProviderError, AiRefusedError } = await import("@storybook-studio/ai");
-const { askPageDraftAction } = await import("./actions");
+const { askPageDraftAction, keepPageDraftAction } = await import("./actions");
 
 const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } as const;
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
@@ -47,7 +51,7 @@ const plan = {
   },
   pageIdeas: { offered: chosen, chosen },
 };
-const source = { scope: scopeA, pageId: "page-p", position: 1, text: "Olo yawned.", previousText: "The tree was tall.", plan };
+const source = { scope: scopeA, parentMode: true, pageId: "page-p", position: 1, text: "Olo yawned.", previousText: "The tree was tall.", plan };
 const unavailable = { ok: false, reason: "unavailable" };
 
 function answer(text: string) {
@@ -55,7 +59,7 @@ function answer(text: string) {
 }
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, getPageDraftSource, getAiLevelForPage, aiClientFor, run, log]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, getPageDraftSource, getAiLevelForPage, keepPageVersion, recordDraftKept, aiClientFor, run, log]) fn.mockReset();
   currentChild.mockResolvedValue(null);
   currentParent.mockResolvedValue(parentA);
   getPageDraftSource.mockResolvedValue(source);
@@ -78,6 +82,63 @@ describe("askPageDraftAction: allowed", () => {
   });
 });
 
+describe("askPageDraftAction: a child's book (SS-240)", () => {
+  const scopeKid = { ...scopeA, bookId: "book-k", childProfileId: "child-a" };
+  const answers = { character: plan.answers.character, setting: plan.answers.setting, storyTypes: [], board: plan.answers.board };
+  const kidSource = { ...source, parentMode: false, scope: scopeKid, plan: { ...plan, structure: "explorer_board", answers } };
+
+  it("the kid-mode child asks as themselves, never as the parent, and the call lands on them", async () => {
+    currentChild.mockResolvedValue(childA);
+    getPageDraftSource.mockResolvedValue(kidSource);
+    getAiLevelForPage.mockResolvedValue({ aiLevel: "full", scope: scopeKid });
+    expect(await askPageDraftAction({ pageId: "page-p" })).toMatchObject({ ok: true });
+    expect(getPageDraftSource).toHaveBeenCalledWith({ db, actor: childA }, { pageId: "page-p" });
+    expect(aiClientFor).toHaveBeenCalledWith(childA);
+    expect((run.mock.calls[0]?.[0] as { context: unknown }).context).toEqual({ ...scopeKid, pageId: "page-p", feature: "page_draft" });
+  });
+
+  it("personal details in a child's words: a gentler reason, no call", async () => {
+    currentChild.mockResolvedValue(childA);
+    getPageDraftSource.mockResolvedValue({ ...kidSource, text: "Call 555-123-4567." });
+    getAiLevelForPage.mockResolvedValue({ aiLevel: "full", scope: scopeKid });
+    expect(await askPageDraftAction({ pageId: "page-p" })).toEqual({ ok: false, reason: "check_words" });
+    expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe("keepPageDraftAction", () => {
+  it("logs the draft as kept, for the session's child or else the parent", async () => {
+    expect(await keepPageDraftAction({ pageId: "page-p", rewrite: false })).toEqual({ ok: true });
+    expect(recordDraftKept).toHaveBeenLastCalledWith({ db, actor: parentA }, { pageId: "page-p" });
+    currentChild.mockResolvedValue(childA);
+    expect(await keepPageDraftAction({ pageId: "page-p" })).toEqual({ ok: true });
+    expect(recordDraftKept).toHaveBeenLastCalledWith({ db, actor: childA }, { pageId: "page-p" });
+    expect(keepPageVersion).not.toHaveBeenCalled();
+  });
+
+  it("saves the words a new version replaces before it logs; when that is refused, nothing is logged", async () => {
+    expect(await keepPageDraftAction({ pageId: "page-p", rewrite: true })).toEqual({ ok: true });
+    expect(keepPageVersion).toHaveBeenCalledWith({ db, actor: parentA }, "page-p");
+    expect(keepPageVersion.mock.invocationCallOrder[0]).toBeLessThan(recordDraftKept.mock.invocationCallOrder[0] ?? 0);
+    recordDraftKept.mockClear();
+    keepPageVersion.mockRejectedValueOnce(new AccessDeniedError("outside_family"));
+    expect(await keepPageDraftAction({ pageId: "page-p", rewrite: true })).toEqual({ ok: false });
+    expect(recordDraftKept).not.toHaveBeenCalled();
+  });
+
+  it("refuses signed out, a page nothing was drafted for, a denial and bad input", async () => {
+    for (const error of [new AccessDeniedError("outside_family"), new InvalidInputError("page_draft")]) {
+      recordDraftKept.mockRejectedValueOnce(error);
+      expect(await keepPageDraftAction({ pageId: "page-p" })).toEqual({ ok: false });
+    }
+    recordDraftKept.mockClear();
+    currentParent.mockResolvedValue(null);
+    expect(await keepPageDraftAction({ pageId: "page-p" })).toEqual({ ok: false });
+    for (const raw of [{}, { pageId: "" }, { pageId: "page-p", model: "x" }, null]) expect(await keepPageDraftAction(raw)).toEqual({ ok: false });
+    expect(recordDraftKept).not.toHaveBeenCalled();
+  });
+});
+
 describe("askPageDraftAction: a new version (SS-238)", () => {
   it("asks for words to take the place of the page's own", async () => {
     expect(await askPageDraftAction({ pageId: "page-p", rewrite: true })).toMatchObject({ ok: true });
@@ -86,22 +147,18 @@ describe("askPageDraftAction: a new version (SS-238)", () => {
 });
 
 describe("askPageDraftAction: denied", () => {
-  it("signed out, or in kid mode, before anything is read", async () => {
+  it("signed out, before anything is read", async () => {
     currentParent.mockResolvedValue(null);
     expect(await askPageDraftAction({ pageId: "page-p" })).toEqual({ ok: false, reason: "signed_out" });
-    currentParent.mockResolvedValue(parentA);
-    currentChild.mockResolvedValue(childA);
-    expect(await askPageDraftAction({ pageId: "page-p" })).toEqual(unavailable);
     expect(getPageDraftSource).not.toHaveBeenCalled();
     expect(aiClientFor).not.toHaveBeenCalled();
   });
 
-  it("cross-family, a co-author, no consent, not parent mode, or no plan: the generic refusal, no AI call", async () => {
+  it("cross-family, a co-author, no consent, or no plan: the generic refusal, no AI call", async () => {
     for (const error of [
       new AccessDeniedError("outside_family"),
       new AccessDeniedError("co_author_not_allowed"),
       new AccessDeniedError("consent_required"),
-      new InvalidInputError("bookMode"),
       new InvalidInputError("pages"),
     ]) {
       getPageDraftSource.mockRejectedValueOnce(error);
@@ -110,7 +167,7 @@ describe("askPageDraftAction: denied", () => {
     expect(aiClientFor).not.toHaveBeenCalled();
   });
 
-  it("below AI level Full, or a scope with a child in it: no client, no call", async () => {
+  it("below AI level Full, or a scope for another child than the one asking: no client, no call", async () => {
     for (const read of [
       { aiLevel: "off", scope: scopeA },
       { aiLevel: "light", scope: scopeA },
