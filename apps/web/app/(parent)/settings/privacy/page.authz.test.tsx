@@ -18,7 +18,7 @@ vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
 vi.mock("@/lib/share/open", () => ({ shareLinksOpenFor: (id: string) => shareLinksOpenFor(id) }));
 vi.mock("@/lib/share/actions", () => ({ revokeShareLinkAction: async () => undefined }));
-vi.mock("@/lib/consent/actions", () => ({ setSeparateConsentAction: async () => undefined }));
+vi.mock("@/lib/consent/actions", () => ({ setSeparateConsentAction: async () => undefined, saveSeparateConsentAction: async () => "saved" }));
 vi.mock("@/lib/privacy/actions", () => ({ deleteChildProfileAction: async () => undefined, deleteAccountAction: async () => undefined }));
 vi.mock("@/lib/grownUp/actions", () => ({ unlockGrownUpAction: async () => undefined }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
@@ -35,6 +35,7 @@ class Redirected extends Error {
   }
 }
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: () => undefined }),
   redirect: (to: string) => {
     throw new Redirected(to);
   },

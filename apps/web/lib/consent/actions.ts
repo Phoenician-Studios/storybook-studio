@@ -9,12 +9,14 @@ import {
   setSeparateConsent,
 } from "@storybook-studio/db/access";
 import { isSeparateConsentPurpose } from "@storybook-studio/policy";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { errorName, serverLog } from "@/lib/log";
 import { directNotice } from "./notice";
+import { toggleReturnPaths, type ToggleChange, type ToggleOutcome, type ToggleReturnPath } from "./toggleOutcomes";
 import { vpcVerifierFor } from "./verifiers";
 
 // Server actions for verifiable parental consent (SS-61). The actor comes
@@ -35,11 +37,8 @@ const toggleForm = z.object({
   value: z.enum(["on", "off"]),
 });
 
-/** Pages that show the toggles, so a change returns to where it was made (SS-66). Never a URL from the request. */
-const toggleReturnPaths = ["/settings/consent", "/settings/privacy"] as const;
-type ToggleReturnPath = (typeof toggleReturnPaths)[number];
-
-function toggleReturnPath(value: FormDataEntryValue | null): ToggleReturnPath {
+/** The page to come back to, so a change returns to where it was made (SS-66). */
+function toggleReturnPath(value: unknown): ToggleReturnPath {
   return toggleReturnPaths.find((path) => path === value) ?? "/settings/consent";
 }
 
@@ -119,12 +118,10 @@ export async function revokeParentalConsentAction(formData: FormData): Promise<v
   redirect(`/settings/consent?error=${outcome}`);
 }
 
-type ToggleOutcome = "saved" | "invalid" | "vpc" | "pin" | "failed" | "signed_out";
-
-async function toggle(formData: FormData): Promise<ToggleOutcome> {
+async function toggle(input: unknown): Promise<ToggleOutcome> {
   const parent = await currentParent();
   if (!parent) return "signed_out";
-  const form = toggleForm.safeParse({ purpose: formData.get("purpose"), value: formData.get("value") });
+  const form = toggleForm.safeParse(input);
   if (!form.success) return "invalid";
 
   const { db } = await getBindings();
@@ -149,12 +146,26 @@ async function toggle(formData: FormData): Promise<ToggleOutcome> {
 
 /**
  * Turn one separate-consent toggle on or off for the signed-in parent's
- * family (SS-62). The family comes from the session, never the form.
+ * family (SS-62), then come back to the page. The form's own action, for a
+ * page without JavaScript. The family comes from the session, never the form.
  */
 export async function setSeparateConsentAction(formData: FormData): Promise<void> {
-  const outcome = await toggle(formData);
+  const outcome = await toggle({ purpose: formData.get("purpose"), value: formData.get("value") });
   const back = toggleReturnPath(formData.get("returnTo"));
   if (outcome === "signed_out") redirect("/sign-in");
   if (outcome === "saved") redirect(`${back}?saved=1#privacy`);
   redirect(`${back}?toggleError=${outcome}#privacy`);
+}
+
+/**
+ * The same change without leaving the page (SS-242): the switch has already
+ * moved, so this says how the save ended. The page is rendered again with the
+ * answer, also after a refusal, so the switches end up showing what is saved.
+ */
+export async function saveSeparateConsentAction(change: ToggleChange): Promise<ToggleOutcome> {
+  // The argument comes from the browser, whatever its type says.
+  const input: Partial<Record<keyof ToggleChange, unknown>> = Object(change);
+  const outcome = await toggle(input);
+  if (outcome !== "signed_out") revalidatePath(toggleReturnPath(input.returnTo));
+  return outcome;
 }

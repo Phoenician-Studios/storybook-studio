@@ -7,7 +7,8 @@ import { checkboxClass } from "@/components/consent/VerifyFields";
 import { GrownUpPinGate } from "@/components/grownUp/GrownUpPinGate";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
-import { revokeParentalConsentAction, setSeparateConsentAction } from "@/lib/consent/actions";
+import { revokeParentalConsentAction, saveSeparateConsentAction, setSeparateConsentAction } from "@/lib/consent/actions";
+import { toggleErrorMessage } from "@/lib/consent/toggleOutcomes";
 import { methodLabels } from "@/lib/consent/verifiers";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -32,13 +33,6 @@ const errors: Record<string, string> = {
   pin: "Enter your grown-up PIN first.",
 };
 
-const toggleErrors: Record<string, string> = {
-  failed: "We couldn’t save that change. Please try again.",
-  invalid: "We couldn’t save that change. Please try again.",
-  vpc: "Give parental consent first. These options unlock once you have.",
-  pin: "Enter your grown-up PIN first.",
-};
-
 const date = (value: Date) => value.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 
 // The family's consent record, the separate-consent toggles (SS-62,
@@ -60,7 +54,7 @@ export default async function ConsentSettingsPage({
     getGrownUpPinStatus(ctx, parent.familyId),
   ]);
   const { error, revoked, saved, toggleError, pinError } = await searchParams;
-  const toggleMessage = toggleError ? (toggleErrors[toggleError] ?? null) : null;
+  const toggleMessage = toggleErrorMessage(toggleError);
   const granted = new Set<SeparateConsentPurpose>(status.granted.filter(isSeparateConsentPurpose));
   const message = error ? (errors[error] ?? null) : null;
 
@@ -129,9 +123,6 @@ export default async function ConsentSettingsPage({
         {!status.vpc ? (
           <p className="mb-2 font-strong">These unlock once you’ve given parental consent.</p>
         ) : null}
-        <p role="status" aria-live="polite" className="min-h-6 font-strong text-success">
-          {saved && !toggleMessage ? "Saved." : ""}
-        </p>
         <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
           {toggleMessage ?? ""}
         </p>
@@ -139,7 +130,10 @@ export default async function ConsentSettingsPage({
           granted={granted}
           vpcGiven={status.vpc !== null}
           locked={!pin.unlocked}
+          save={saveSeparateConsentAction}
           action={setSeparateConsentAction}
+          returnTo="/settings/consent"
+          saved={Boolean(saved) && !toggleMessage}
         />
       </Card>
 

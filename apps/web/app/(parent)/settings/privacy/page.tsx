@@ -9,7 +9,8 @@ import { GrownUpPinGate } from "@/components/grownUp/GrownUpPinGate";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { ageBandLabels, aiFeatureLabels, aiLevelLabels } from "@/lib/children/labels";
-import { setSeparateConsentAction } from "@/lib/consent/actions";
+import { saveSeparateConsentAction, setSeparateConsentAction } from "@/lib/consent/actions";
+import { toggleErrorMessage } from "@/lib/consent/toggleOutcomes";
 import { deleteAccountAction, deleteChildProfileAction } from "@/lib/privacy/actions";
 import { shareLinksOpenFor } from "@/lib/share/open";
 import { ShareLinkList } from "@/components/share/ShareLinkList";
@@ -49,13 +50,6 @@ const exportErrors: Record<string, string> = {
   too_large: "There’s too much to fit in one download. Download the words and lists below, and contact us for the drawings and recordings.",
   rate_limited: "You’ve made a lot of downloads today. Please try again tomorrow.",
   failed: "We couldn’t make your download. Please try again.",
-};
-
-const toggleErrors: Record<string, string> = {
-  failed: "We couldn’t save that change. Please try again.",
-  invalid: "We couldn’t save that change. Please try again.",
-  vpc: "Give parental consent first. These options unlock once you have.",
-  pin: "Enter your grown-up PIN first.",
 };
 
 const fileKinds: Record<string, string> = {
@@ -250,7 +244,7 @@ export default async function PrivacyPage({
   const exportMessage = exportError ? (exportErrors[exportError] ?? exportErrors.failed ?? null) : null;
   const accountMessage = accountError ? (accountErrors[accountError] ?? accountErrors.failed ?? null) : null;
   const message = error ? (errors[error] ?? errors.failed ?? null) : null;
-  const toggleMessage = toggleError ? (toggleErrors[toggleError] ?? null) : null;
+  const toggleMessage = toggleErrorMessage(toggleError);
   const granted = new Set<SeparateConsentPurpose>(status.granted.filter(isSeparateConsentPurpose));
 
   return (
@@ -308,9 +302,6 @@ export default async function PrivacyPage({
         <p className="mb-2 leading-relaxed text-ink-muted">
           Turn any of these off and it stops straight away, on our servers as well as in the app.
         </p>
-        <p role="status" aria-live="polite" className="min-h-6 font-strong text-success">
-          {saved && !toggleMessage ? "Saved." : ""}
-        </p>
         <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
           {toggleMessage ?? ""}
         </p>
@@ -318,8 +309,10 @@ export default async function PrivacyPage({
           granted={granted}
           vpcGiven={status.vpc !== null}
           locked={!pin.unlocked}
+          save={saveSeparateConsentAction}
           action={setSeparateConsentAction}
           returnTo="/settings/privacy"
+          saved={Boolean(saved) && !toggleMessage}
         />
         <TextLink href="/settings/consent" className="mt-2 self-start">
           Your consent record, and withdrawing consent
