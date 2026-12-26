@@ -1,7 +1,6 @@
 "use client";
 
 import type { LayoutId, TrimId } from "@storybook-studio/book-layout";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AiHelperLabel } from "@/components/ai/AiHelperLabel";
 import type { AiLabelView, PagePictureView } from "@/components/ai/types";
@@ -26,6 +25,7 @@ import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
 import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
 import { MagicPolishPanel, type MagicPolishActions } from "./MagicPolishPanel";
 import { PageDraftPanel } from "./PageDraftPanel";
+import { PageJump } from "./PageJump";
 import { PagePicturePanel, type PagePictureActions } from "./PagePicturePanel";
 import { ParentWritingHelpPanel } from "./ParentWritingHelpPanel";
 import { postReadBack, ReadBackButton } from "./ReadBackButton";
@@ -309,21 +309,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
   const link = `inline-flex min-h-14 items-center gap-2 rounded-2xl border-2 border-sand bg-white px-5 text-lg font-bold text-ink ${focus}`;
   return (
     <div className="flex flex-col gap-4">
-      <nav aria-label="Pages" className="flex flex-wrap items-center gap-3">
-        {page.number > 1 ? (
-          <Link href={`${base}/pages/${page.number - 1}`} className={link}>
-            Back a page
-          </Link>
-        ) : null}
-        <span className="text-lg font-bold" aria-current="page">
-          Page {page.number} of {page.pageCount}
-        </span>
-        {page.number < page.pageCount ? (
-          <Link href={`${base}/pages/${page.number + 1}`} className={link}>
-            Next page
-          </Link>
-        ) : null}
-      </nav>
+      <PageJump bookId={page.bookId} number={page.number} pageCount={page.pageCount} />
       {page.readBack ? <ReadBackButton key={`read-back-${page.pageId}`} pageId={page.pageId} label={page.readBack.label} fetchAudio={postReadBack} /> : null}
       {page.scribe ? <ScribePanel choices={choices} selected={scribing} onSelect={(next) => void chooseScribe(next)} lockedToOther={credit.lockedToOther} busy={switchingScribe} /> : null}
       {page.note ? (
