@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { flushPendingSaves } from "@/lib/editor/pendingSaves";
 import { noteActionError } from "@/lib/outdatedPage";
+import { currentStoryDraft, startStoryDraft } from "@/lib/storyDraft/run";
 import type { StoryDraftFailure, StoryDraftWriteResult } from "@/lib/storyDraft/types";
 
 export type StoryDraftState =
@@ -12,23 +13,33 @@ export type StoryDraftState =
 
 export type WriteStoryDraft = (input: { bookId: string }) => Promise<StoryDraftWriteResult>;
 
-/** Having AI write the book's empty pages (SS-238, SS-247): where it is, and starting it. `onWritten` gets a finished answer. */
-export function useStoryDraft(bookId: string, write: WriteStoryDraft | undefined, onWritten?: (result: Extract<StoryDraftWriteResult, { ok: true }>) => void) {
-  const [state, setState] = useState<StoryDraftState>({ kind: "idle", failure: null });
+/**
+ * Having AI write the book's empty pages (SS-238, SS-247): where it is, and
+ * starting it. A screen opened while the book is being written joins in.
+ */
+export function useStoryDraft(bookId: string, write: WriteStoryDraft | undefined) {
+  const [joined] = useState(() => currentStoryDraft(bookId));
+  const [state, setState] = useState<StoryDraftState>(joined ? { kind: "writing" } : { kind: "idle", failure: null });
+  const settle = useCallback((result: StoryDraftWriteResult) => {
+    setState(result.ok ? { kind: "written", count: result.filled.length, missing: result.missing } : { kind: "idle", failure: result.reason });
+  }, []);
+  useEffect(() => {
+    void joined?.then(settle);
+  }, [joined, settle]);
   const start = async () => {
     if (!write || state.kind === "writing") return;
     setState({ kind: "writing" });
-    try {
-      // It starts from what is saved: send any answer or words still waiting first.
-      const result: StoryDraftWriteResult = (await flushPendingSaves()) ? await write({ bookId }) : { ok: false, reason: "unavailable" };
-      if (result.ok) {
-        onWritten?.(result);
-        setState({ kind: "written", count: result.filled.length, missing: result.missing });
-      } else setState({ kind: "idle", failure: result.reason });
-    } catch (error) {
-      noteActionError(error);
-      setState({ kind: "idle", failure: "unavailable" });
-    }
+    settle(
+      await startStoryDraft(bookId, async () => {
+        try {
+          // It starts from what is saved: send any answer or words still waiting first.
+          return (await flushPendingSaves()) ? await write({ bookId }) : { ok: false, reason: "unavailable" };
+        } catch (error) {
+          noteActionError(error);
+          return { ok: false, reason: "unavailable" };
+        }
+      }),
+    );
   };
   return { state, start, clearFailure: () => setState((was) => (was.kind === "idle" ? { kind: "idle", failure: null } : was)) };
 }

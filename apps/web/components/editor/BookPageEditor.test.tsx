@@ -236,4 +236,63 @@ describe("BookPageEditor", () => {
     await act(async () => void (await flushPendingSaves()));
     expect(savePageTextAction).not.toHaveBeenCalled();
   });
+
+  describe("a story draft writing the book while the author moves between pages (SS-247)", () => {
+    const label = { text: "AI helper", kidText: "A computer helped with this." };
+    const empty = { ...page, aiPicture: undefined, emptyPages: { label } };
+    // Each test has its own book and pages: the tab remembers words no page has shown yet.
+    const result = (bookId: string) => ({ ok: true, filled: [{ pageId: `${bookId}-1`, number: 2, words: "Olo flew home." }, { pageId: `${bookId}-2`, number: 3, words: "Olo slept." }], missing: [] });
+    const show = (over: object) => render(<BookPageEditor trim="hardcover_8_5x8_5" mode="junior" page={{ ...empty, ...over }} />);
+    const words = () => screen.findByRole("textbox", { name: "Words for this page" });
+    const startWriting = async (bookId: string) => {
+      let finish: (value: unknown) => void = () => undefined;
+      writeStoryDraftAction.mockReset();
+      writeStoryDraftAction.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      savePageTextAction.mockClear();
+      show({ bookId, pageId: `${bookId}-1` });
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Write my empty pages" })));
+      cleanup();
+      return (value: unknown) => act(async () => finish(value));
+    };
+
+    it("a page opened meanwhile is locked, then shows its words as saved", async () => {
+      const finish = await startWriting("book-b");
+      show({ bookId: "book-b", pageId: "book-b-2", number: 3 });
+      expect(screen.getByText(/Writing your pages/)).toBeTruthy();
+      expect((await words()).getAttribute("contenteditable")).toBe("false");
+      await finish(result("book-b"));
+      await vi.waitFor(async () => expect((await words()).textContent).toContain("Olo slept."));
+      expect((await words()).getAttribute("contenteditable")).toBe("true");
+      expect(screen.getByTestId("drafted-words")).toBeTruthy();
+      await act(async () => void (await flushPendingSaves()));
+      expect(savePageTextAction).not.toHaveBeenCalled();
+      expect(writeStoryDraftAction).toHaveBeenCalledTimes(1);
+    });
+
+    it("a page that opens empty just after the draft ends gets its words, once", async () => {
+      const finish = await startWriting("book-c");
+      await finish(result("book-c"));
+      show({ bookId: "book-c", pageId: "book-c-2", number: 3 });
+      expect((await words()).textContent).toContain("Olo slept.");
+      cleanup();
+      show({ bookId: "book-c", pageId: "book-c-2", number: 3 });
+      expect((await words()).textContent).not.toContain("Olo slept.");
+    });
+
+    it("a page that already has words keeps them and stays open to changes", async () => {
+      const finish = await startWriting("book-d");
+      show({ bookId: "book-d", pageId: "book-d-2", number: 3, text: "My own words.", emptyPages: undefined });
+      expect((await words()).getAttribute("contenteditable")).toBe("true");
+      await finish(result("book-d"));
+      expect((await words()).textContent).toContain("My own words.");
+    });
+
+    it("a draft that fails says so on the page now open, and unlocks it", async () => {
+      const finish = await startWriting("book-e");
+      show({ bookId: "book-e", pageId: "book-e-2", number: 3 });
+      await finish({ ok: false, reason: "no_draft" });
+      expect(await screen.findByText(/No draft came back/)).toBeTruthy();
+      expect((await words()).getAttribute("contenteditable")).toBe("true");
+    });
+  });
 });

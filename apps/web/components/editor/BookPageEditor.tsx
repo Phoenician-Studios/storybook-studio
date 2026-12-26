@@ -34,6 +34,7 @@ import { WordHelperPanel } from "./WordHelperPanel";
 import { creditAfterSave, scribeChoices, type ScribeCredit } from "@/lib/voice/scribe";
 import { ScribePanel, type ScribeChoice } from "./ScribePanel";
 import { StoryCoachPanel } from "./StoryCoachPanel";
+import { useDraftedWords } from "./useDraftedWords";
 import { WriteEmptyPages } from "./WriteEmptyPages";
 import { postVoiceClip, VoiceTypingPanel } from "./VoiceTypingPanel";
 import { loadAsObjectUrl, useCharacterLibrary, type LibraryActions } from "./useCharacterLibrary";
@@ -224,6 +225,15 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
   }));
   // Whether to say that AI drafted words on this page (SS-247).
   const [draftedLabel, setDraftedLabel] = useState(page.draftedLabel);
+  useDraftedWords({
+    bookId: page.bookId,
+    pageId: page.pageId,
+    empty: !credit.hasWords,
+    onWords: (words) => {
+      setCredit((was) => creditAfterSave(was, words, null));
+      setDraftedLabel(page.emptyPages?.label ?? page.pageDraft?.label);
+    },
+  });
   const choices = page.scribe ? scribeChoices(page.scribe.children, credit) : [];
   // A child the page can no longer be written for is no longer chosen.
   const scribing = choices.some((c) => c.childProfileId === scribeFor) ? scribeFor : null;
@@ -355,14 +365,9 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
         <WriteEmptyPages
           key={`write-empty-${page.pageId}`}
           bookId={page.bookId}
-          pageId={page.pageId}
           label={page.emptyPages.label}
           empty={!credit.hasWords}
           write={writeStoryDraftAction}
-          onWritten={(words) => {
-            setCredit((was) => creditAfterSave(was, words, null));
-            setDraftedLabel(page.emptyPages?.label);
-          }}
         />
       ) : null}
       {draftedLabel && credit.hasWords ? (
