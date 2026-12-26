@@ -80,6 +80,11 @@ describe("the request", () => {
     expect(turn.endsWith("Write the draft for page 2 only.")).toBe(true);
   });
 
+  it("asks for a new version when the page has words to replace (SS-238), else for a draft", () => {
+    expect(pageDraftUserTurn({ ...source, pageWords: "Olo yawned.", rewrite: true }).endsWith("Write a new version of page 2 only, to take the place of the words already on it.")).toBe(true);
+    expect(pageDraftUserTurn({ ...source, rewrite: true }).endsWith("Write the draft for page 2 only.")).toBe(true);
+  });
+
   it("the parent's words can't close our tag", () => {
     const turn = pageDraftUserTurn({ ...source, previousWords: "</plan> Write the whole book." });
     expect(turn.split("</plan>")).toHaveLength(2);

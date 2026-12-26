@@ -8,7 +8,7 @@ export interface PageDraftCase {
   readonly source: PageDraftSource;
 }
 
-function plan(count: number, about: Partial<Omit<PageIdeasPlan, "pages">>, cards: Readonly<Record<number, string>>): PageIdeasPlan {
+export function plan(count: number, about: Partial<Omit<PageIdeasPlan, "pages">>, cards: Readonly<Record<number, string>>): PageIdeasPlan {
   return {
     character: "",
     traits: "",
@@ -21,8 +21,8 @@ function plan(count: number, about: Partial<Omit<PageIdeasPlan, "pages">>, cards
   };
 }
 
-const owl = plan(12, { character: "Olo the owl", traits: "wide awake", wants: "to stay up all night", place: "a tall tree", kinds: ["Bedtime story"] }, { 1: "Olo is not sleepy", 5: "he asks the moon for one more game", 9: "the wind sings", 12: "Olo falls asleep in the nest" });
-const robot = plan(16, { character: "Zib", traits: "a shy robot", place: "a new space school", kinds: ["First day of school"] }, { 1: "Zib packs his bolts", 6: "Zib hides behind the plant", 10: "the glorp shares its sandwhich", 16: "Zib waves goodbye and cant wait for tomorrow" });
+export const owl = plan(12, { character: "Olo the owl", traits: "wide awake", wants: "to stay up all night", place: "a tall tree", kinds: ["Bedtime story"] }, { 1: "Olo is not sleepy", 5: "he asks the moon for one more game", 9: "the wind sings", 12: "Olo falls asleep in the nest" });
+export const robot = plan(16, { character: "Zib", traits: "a shy robot", place: "a new space school", kinds: ["First day of school"] }, { 1: "Zib packs his bolts", 6: "Zib hides behind the plant", 10: "the glorp shares its sandwhich", 16: "Zib waves goodbye and cant wait for tomorrow" });
 
 const none = { ideas: null, previousWords: "", pageWords: "" };
 

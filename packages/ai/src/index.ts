@@ -58,6 +58,7 @@ export * from "./storyCoach";
 export * from "./parentWritingHelp";
 export * from "./pageIdeas";
 export * from "./pageDraft";
+export * from "./storyDraft";
 export * from "./speech";
 export * from "./readAloud";
 export * from "./wordHelper";

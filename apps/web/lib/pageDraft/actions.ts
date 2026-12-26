@@ -14,11 +14,12 @@ import type { PageDraftActionResult } from "./types";
 
 // Parent-mode page drafts (SS-235, owner decision 2026-12-24): a first draft
 // of one page's words, from the parent's own saved story plan. One page per
-// ask; there is no "write my book" action.
+// ask; every empty page at once is the story draft (lib/storyDraft, SS-238).
 //
 // On the server, in order:
 //   1. The actor is the verified parent session. A kid-mode device is refused
-//      (the child is checked first). The request names only the page.
+//      (the child is checked first). The request names only the page, and
+//      whether to write it a new way.
 //   2. `getPageDraftSource` (`page.useParentWritingHelp`: the family's
 //      parent, VPC, ai_features consent; a book in parent mode with a plan)
 //      gives the plan and the words, all from D1.
@@ -34,7 +35,8 @@ import type { PageDraftActionResult } from "./types";
 // draft: the parent's own "Add to my page" does, as an ordinary edit. Only
 // the error name or refusal reason is logged, never the plan or the draft.
 
-const input = z.object({ pageId: z.string().min(1).max(64) }).strict();
+// `rewrite` (SS-238): a new version of the page, to take the place of its words, instead of carrying on from them.
+const input = z.object({ pageId: z.string().min(1).max(64), rewrite: z.boolean().optional() }).strict();
 
 const unavailable = { ok: false, reason: "unavailable" } as const;
 
@@ -45,7 +47,7 @@ export async function askPageDraftAction(raw: unknown): Promise<PageDraftActionR
   if (await currentChild()) return unavailable;
   const actor = await currentParent();
   if (!actor) return { ok: false, reason: "signed_out" };
-  const { pageId } = parsed.data;
+  const { pageId, rewrite = false } = parsed.data;
   const { db } = await getBindings();
   const ctx = { db, actor };
 
@@ -68,6 +70,7 @@ export async function askPageDraftAction(raw: unknown): Promise<PageDraftActionR
           position: source.position,
           previousWords: source.previousText,
           pageWords: source.text,
+          rewrite,
         },
       },
       { logger: serverLog },

@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { Editor } from "@tiptap/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadTestSpeller } from "@/lib/editor/test-speller";
-import { appendPageWords, flushPendingSaves, lockPageWords, replacePageWords, swapPageWord } from "@/lib/editor/pendingSaves";
+import { appendPageWords, flushPendingSaves, lockPageWords, replacePageWords, setPageWords, swapPageWord } from "@/lib/editor/pendingSaves";
 import { PageEditor } from "./PageEditor";
 import { editorAttributes } from "./PageTextBox";
 
@@ -748,6 +748,24 @@ describe("finishing saves before a suggestion replaces the words (SS-90)", () =>
     expect(onSaveText).not.toHaveBeenCalled();
     // The rest of the editor stayed mounted: the layout the child picked is still picked.
     expect(layoutButton("Words only").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("a new version the parent picked takes the words' place, is saved, and can be undone (SS-238)", async () => {
+    const onSaveText = vi.fn().mockResolvedValue({ ok: true, status: "saved" });
+    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} pageId="page-1" initialText="Pip woke up." onSaveText={onSaveText} saveDelayMs={10} />);
+    const editor = await editorOf();
+    let taken = false;
+    await act(async () => {
+      expect(setPageWords("page-2", "Another page's words.")).toBe(false);
+      taken = setPageWords("page-1", "Pip leapt out of bed.");
+    });
+    expect(taken).toBe(true);
+    expect((await textbox()).textContent).toBe("Pip leapt out of bed.");
+    await waitFor(() => expect(onSaveText.mock.calls.some(([t]) => t === "Pip leapt out of bed.")).toBe(true));
+    await act(async () => {
+      editor.commands.undo();
+    });
+    expect((await textbox()).textContent).toBe("Pip woke up.");
   });
 
   it("locking the words stops typing until they're unlocked", async () => {

@@ -78,6 +78,13 @@ describe("askPageDraftAction: allowed", () => {
   });
 });
 
+describe("askPageDraftAction: a new version (SS-238)", () => {
+  it("asks for words to take the place of the page's own", async () => {
+    expect(await askPageDraftAction({ pageId: "page-p", rewrite: true })).toMatchObject({ ok: true });
+    expect(JSON.stringify((run.mock.calls[0]?.[0] as { body: unknown }).body)).toContain("Write a new version of page 2 only");
+  });
+});
+
 describe("askPageDraftAction: denied", () => {
   it("signed out, or in kid mode, before anything is read", async () => {
     currentParent.mockResolvedValue(null);
@@ -134,7 +141,7 @@ describe("askPageDraftAction: denied", () => {
   });
 
   it("refuses bad input without reading the session: no page, a prompt, a level, many pages", async () => {
-    for (const input of [{}, { pageId: "" }, { pageId: "page-p", prompt: "a book about dragons" }, { pageId: "page-p", aiLevel: "full" }, { pageId: ["page-p", "page-q"] }, null, "page-p"]) {
+    for (const input of [{}, { pageId: "" }, { pageId: "page-p", prompt: "a book about dragons" }, { pageId: "page-p", aiLevel: "full" }, { pageId: "page-p", rewrite: "a book" }, { pageId: ["page-p", "page-q"] }, null, "page-p"]) {
       expect(await askPageDraftAction(input)).toEqual(unavailable);
     }
     expect(currentParent).not.toHaveBeenCalled();

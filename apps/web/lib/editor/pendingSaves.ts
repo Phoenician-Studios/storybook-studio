@@ -78,6 +78,30 @@ export function appendPageWords(pageId: string, words: string): boolean {
   return taken;
 }
 
+type SetWords = (words: string) => boolean;
+
+const setters = new Map<string, Set<SetWords>>();
+
+/**
+ * Register how the open editor of `pageId` puts new words in place of all its
+ * own (a parent's new version of the page, SS-238), as an ordinary edit the
+ * editor's own autosave sends, so the page's history keeps the old ones. The
+ * setter returns false when the words can't be changed (locked, or someone
+ * else's) or the new ones don't fit. Returns the function that unregisters it.
+ */
+export function registerWordsSetter(pageId: string, set: SetWords): () => void {
+  return add(setters, pageId, set);
+}
+
+/** Put `words` in place of `pageId`'s words in its open editor. False when no editor took them. */
+export function setPageWords(pageId: string, words: string): boolean {
+  for (const set of setters.get(pageId) ?? []) {
+    // One page has one editor; stop at the first that took them.
+    if (set(words)) return true;
+  }
+  return false;
+}
+
 type SwapWord = (from: string, to: string) => boolean;
 
 const swappers = new Map<string, Set<SwapWord>>();

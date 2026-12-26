@@ -42,6 +42,14 @@ describe("MakePages", () => {
     expect(screen.queryByRole("button", { name: "Make my pages" })).toBeNull();
   });
 
+  it("a parent who may draft gets both ways to start, in place of the one link (SS-238)", () => {
+    const storyDraft = { view: { label: { text: "AI helper", kidText: "A computer helped with this." }, demo: false }, ask: vi.fn(), add: vi.fn() };
+    render(<MakePages bookId="book-a" plan={plan} made={12} onMade={vi.fn()} makePages={vi.fn()} storyDraft={storyDraft} />);
+    expect(screen.getByRole("link", { name: "Write it myself" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Draft it with AI/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Start writing" })).toBeNull();
+  });
+
   it("says when the pages couldn't be made, and lets the child try again", async () => {
     const makePages = vi.fn(async () => ({ ok: false, reason: "failed" }) as const);
     render(<Kept initial={null} makePages={makePages} />);

@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { FitToBox } from "@/lib/editor/fit-extension";
 import { TextMeasurer } from "@/lib/editor/text-measurer";
 import { GentleSpellcheck, misspellingsInDoc, spellcheckKey, type DocMisspelling } from "@/lib/editor/spellcheck-extension";
+import { textToContent } from "@/lib/editor/plainText";
 import type { Speller } from "@/lib/editor/speller";
 import { wordsIn } from "@/lib/editor/spelling";
 import { appendWords, maxPageTextLength } from "@/lib/voice/wav";
@@ -20,6 +21,9 @@ export type AppendToTextBox = (words: string) => boolean;
 
 /** Swaps the first whole-word `from` for `to` as an edit; false when nothing changed (read only, the word is gone, or it doesn't fit). */
 export type SwapInTextBox = (from: string, to: string) => boolean;
+
+/** Puts new words in place of all of this box's, as an edit; false when nothing changed (read only, or they don't fit). */
+export type SetInTextBox = (words: string) => boolean;
 
 const SPELLCHECK_DELAY_MS = 400;
 
@@ -59,6 +63,7 @@ export function PageTextBox({
   readOnly = false,
   appendRef,
   swapRef,
+  setRef,
 }: {
   /** The layout's text box, in inches from the page's bleed edge. */
   box: Box;
@@ -80,6 +85,8 @@ export function PageTextBox({
    * fit-to-box guard can refuse it and undo takes it back.
    */
   swapRef?: RefObject<SwapInTextBox | null>;
+  /** Filled with this box's setter (a parent's new version of the page, SS-238). Called only from the parent's tap. */
+  setRef?: RefObject<SetInTextBox | null>;
 }) {
   const [measurer] = useState(() => new TextMeasurer());
   const frame = useRef<HTMLDivElement>(null);
@@ -206,6 +213,20 @@ export function PageTextBox({
       swapRef.current = null;
     };
   }, [swapRef, editor, readOnly]);
+
+  useEffect(() => {
+    if (!setRef) return;
+    setRef.current = (words) => {
+      if (!editor || editor.isDestroyed || readOnly || words.length > maxPageTextLength) return false;
+      const before = editor.state.doc;
+      editor.chain().setContent(textToContent(words), { emitUpdate: true }).run();
+      // The fit-to-box guard drops an edit that wouldn't fit: then nothing changed.
+      return !editor.state.doc.eq(before);
+    };
+    return () => {
+      setRef.current = null;
+    };
+  }, [setRef, editor, readOnly]);
 
   // Switching to a smaller layout can leave text overflowing: say so, but keep every word.
   useEffect(() => {

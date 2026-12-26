@@ -9,7 +9,7 @@
 export const aiLevels = ["off", "light", "full"] as const;
 export type AiLevel = (typeof aiLevels)[number];
 
-export const aiFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish", "parent_writing_help", "page_ideas", "page_draft"] as const;
+export const aiFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish", "parent_writing_help", "page_ideas", "page_draft", "story_draft"] as const;
 export type AiFeature = (typeof aiFeatures)[number];
 
 export type AiOutputKind = "text" | "image" | "audio";
@@ -45,6 +45,10 @@ export const aiFeatureSpecs: Readonly<Record<AiFeature, AiFeatureSpec>> = {
   // page's words from the parent's own story plan. It writes text, so Full
   // only, and never for a child. Never added to the page by itself.
   page_draft: { minimumLevel: "full", outputKind: "text", rateLimitCost: 2 },
+  // Parent mode only (SS-238, owner decision 2026-12-26): a first draft of
+  // every page that has no words yet, in one call. Full only, never for a
+  // child, and each page is added only when the parent keeps it.
+  story_draft: { minimumLevel: "full", outputKind: "text", rateLimitCost: 5 },
 };
 
 const levelRank: Readonly<Record<AiLevel, number>> = { off: 0, light: 1, full: 2 };

@@ -12,9 +12,10 @@ const label = { text: "AI helper", kidText: "A computer helped with this." };
 const draft = "Olo shut one eye.\nThen he shut the other.";
 const ok = { ok: true, draft, label } as const;
 
-function show(ask = vi.fn().mockResolvedValue(ok), onAdd = vi.fn().mockReturnValue(true)) {
-  render(<PageDraftPanel pageId="page-1" label={label} ask={ask} onAdd={onAdd} />);
-  return { ask, onAdd };
+function show(ask = vi.fn().mockResolvedValue(ok), onAdd = vi.fn().mockReturnValue(true), hasWords = false) {
+  const onReplace = vi.fn().mockReturnValue(true);
+  render(<PageDraftPanel pageId="page-1" label={label} ask={ask} hasWords={hasWords} onAdd={onAdd} onReplace={onReplace} />);
+  return { ask, onAdd, onReplace };
 }
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const box = () => screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Draft for this page" });
@@ -51,6 +52,20 @@ describe("PageDraftPanel (SS-235)", () => {
     expect(onAdd).toHaveBeenCalledExactlyOnceWith("Olo shut both eyes.");
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.getByText(/Added to your page/)).toBeTruthy();
+  });
+
+  it("on a page with words, a new version takes their place only on the parent's tap (SS-238)", async () => {
+    const { ask, onAdd, onReplace } = show(undefined, undefined, true);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Carry on from my words", "Write this page a new way"]);
+    click("Write this page a new way");
+    const area = await screen.findByRole("textbox", { name: "New version of this page" });
+    expect(ask).toHaveBeenCalledWith({ pageId: "page-1", rewrite: true });
+    expect(onReplace).not.toHaveBeenCalled();
+    fireEvent.change(area, { target: { value: "Olo hooted." } });
+    click("Use this instead");
+    expect(onReplace).toHaveBeenCalledExactlyOnceWith("Olo hooted.");
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(screen.getByText(/earlier versions/)).toBeTruthy();
   });
 
   it("skips without touching the page", async () => {

@@ -9,7 +9,9 @@ import type { PageIdeasChoiceInput, PageIdeasResult, PageIdeasState, PageIdeasVi
 import { pageNote, planToOutline } from "@/lib/planner/outline";
 import type { PlannerPlan } from "@/lib/planner/plans";
 import { AiHelperLabel } from "@/components/ai/AiHelperLabel";
+import type { StoryDraftAddResult, StoryDraftAskResult, StoryDraftView } from "@/lib/storyDraft/types";
 import { PageIdeas } from "./PageIdeas";
+import { StoryDraft } from "./StoryDraft";
 
 const lengths: Readonly<Record<StoryPageCount, { name: string; picture: string }>> = {
   12: { name: "Short", picture: "📗" },
@@ -22,6 +24,12 @@ export interface PageIdeasControls {
   readonly onChange: (state: PageIdeasState) => void;
   readonly ask: (input: { bookId: string }) => Promise<PageIdeasResult>;
   readonly choose: (input: PageIdeasChoiceInput) => Promise<PageIdeasResult>;
+}
+
+export interface StoryDraftControls {
+  readonly view: StoryDraftView;
+  readonly ask: (input: { bookId: string }) => Promise<StoryDraftAskResult>;
+  readonly add: (input: { pageId: string; text: string }) => Promise<StoryDraftAddResult>;
 }
 
 const focus = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal";
@@ -40,6 +48,7 @@ export function MakePages({
   onMade,
   makePages,
   ideas,
+  storyDraft,
 }: {
   bookId: string;
   plan: PlannerPlan;
@@ -52,6 +61,8 @@ export function MakePages({
   makePages: (input: { bookId: string; storyPages: StoryPageCount }) => Promise<MakePagesResult>;
   /** AI page ideas (SS-234): absent when there are none and none can be asked for. */
   ideas?: PageIdeasControls;
+  /** AI drafts of the empty pages (SS-238), for the parent of a parent-written book: absent for everyone else. */
+  storyDraft?: StoryDraftControls;
 }) {
   const [length, setLength] = useState<StoryPageCount>(16);
   const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
@@ -64,12 +75,16 @@ export function MakePages({
         <h2 id="outline-h" className="font-story text-[26px] font-semibold">
           Your {made} pages are ready
         </h2>
-        <Link
-          href={`/books/${encodeURIComponent(bookId)}/pages/1`}
-          className={`inline-flex min-h-[60px] items-center self-start rounded-[18px] bg-teal px-6 text-[18px] font-bold text-white ${focus}`}
-        >
-          Start writing
-        </Link>
+        {storyDraft ? (
+          <StoryDraft bookId={bookId} view={storyDraft.view} ask={storyDraft.ask} add={storyDraft.add} />
+        ) : (
+          <Link
+            href={`/books/${encodeURIComponent(bookId)}/pages/1`}
+            className={`inline-flex min-h-[60px] items-center self-start rounded-[18px] bg-teal px-6 text-[18px] font-bold text-white ${focus}`}
+          >
+            Start writing
+          </Link>
+        )}
         {ideas ? <PageIdeas bookId={bookId} view={ideas.view} onChange={ideas.onChange} ask={ideas.ask} choose={ideas.choose} /> : null}
         <ol aria-label="Page outline" className="grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2">
           {outline.map((page) => (

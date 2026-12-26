@@ -8,6 +8,8 @@ import type { PageIdeasChoiceInput, PageIdeasResult, PageIdeasView } from "@/lib
 import { noteActionError } from "@/lib/outdatedPage";
 import { makeOutlinePagesAction, saveStoryPlanAction, type MakePagesResult, type SavePlanResult } from "@/lib/planner/actions";
 import type { PlannerPlan } from "@/lib/planner/plans";
+import { addStoryDraftPageAction, askStoryDraftAction, loadStoryDraftAction } from "@/lib/storyDraft/actions";
+import type { StoryDraftAddResult, StoryDraftAskResult, StoryDraftView } from "@/lib/storyDraft/types";
 import { ExplorerPlanner } from "./ExplorerPlanner";
 import { JuniorPlanner } from "./JuniorPlanner";
 import { MakePages } from "./MakePages";
@@ -63,6 +65,10 @@ export function SavedPlanner({
   loadIdeas = loadPageIdeasAction,
   askIdeas = askPageIdeasAction,
   chooseIdeas = choosePageIdeasAction,
+  storyDraft,
+  loadDraft = loadStoryDraftAction,
+  askDraft = askStoryDraftAction,
+  addDraft = addStoryDraftPageAction,
 }: {
   bookId: string;
   initialPlan: PlannerPlan;
@@ -76,15 +82,23 @@ export function SavedPlanner({
   loadIdeas?: (input: { bookId: string }) => Promise<PageIdeasView | null>;
   askIdeas?: (input: { bookId: string }) => Promise<PageIdeasResult>;
   chooseIdeas?: (input: PageIdeasChoiceInput) => Promise<PageIdeasResult>;
+  /** AI drafts of the empty pages (SS-238), for the parent of a parent-written book whose pages exist. */
+  storyDraft?: StoryDraftView;
+  loadDraft?: (input: { bookId: string }) => Promise<StoryDraftView | null>;
+  askDraft?: (input: { bookId: string }) => Promise<StoryDraftAskResult>;
+  addDraft?: (input: { pageId: string; text: string }) => Promise<StoryDraftAddResult>;
 }) {
   const [state, setState] = useState<SaveState>("saved");
   const [made, setMade] = useState<StoryPageCount | null>(pageCount);
   const [ideas, setIdeas] = useState<PageIdeasView | null>(pageIdeas ?? null);
 
+  const [draft, setDraft] = useState<StoryDraftView | null>(storyDraft ?? null);
+
   function onMade(storyPages: StoryPageCount) {
     setMade(storyPages);
     // The pages exist now, so AI page ideas may be on offer. Without an answer the outline shows as it is.
     loadIdeas({ bookId }).then(setIdeas, noteActionError);
+    if (initialPlan.structure === "parent_board") loadDraft({ bookId }).then(setDraft, noteActionError);
   }
 
   const makePagesFor = (plan: PlannerPlan) => (
@@ -95,6 +109,7 @@ export function SavedPlanner({
       onMade={onMade}
       makePages={makePages}
       ideas={ideas ? { view: ideas, onChange: (state) => setIdeas({ ...ideas, ...state }), ask: askIdeas, choose: chooseIdeas } : undefined}
+      storyDraft={draft ? { view: draft, ask: askDraft, add: addDraft } : undefined}
     />
   );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
