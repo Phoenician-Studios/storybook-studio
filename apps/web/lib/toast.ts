@@ -51,6 +51,24 @@ export function keepToastsOf(path: string): void {
   if (toasts.some((t) => t.path !== path)) set(toasts.filter((t) => t.path === path));
 }
 
+/**
+ * For work that takes a while: take this before the first `await`, and what
+ * it says once the person has left the page is dropped, not shown on the page
+ * they went to.
+ */
+export function toastsForThisPage(): { readonly show: typeof showToast; readonly clear: typeof clearToasts } {
+  const path = window.location.pathname;
+  const still = () => window.location.pathname === path;
+  return {
+    show: (toast) => {
+      if (still()) showToast(toast);
+    },
+    clear: (topic) => {
+      if (still()) clearToasts(topic);
+    },
+  };
+}
+
 export function onToasts(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

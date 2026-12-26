@@ -4,7 +4,7 @@ import { BLEED_IN, pageGeometry, type Box, type LayoutId, type TrimId } from "@s
 import type { JSONContent } from "@tiptap/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cutOutCharacter } from "@/lib/drawing/character";
-import { clearToasts, showToast } from "@/lib/toast";
+import { clearToasts, toastsForThisPage } from "@/lib/toast";
 import { noteActionError } from "@/lib/outdatedPage";
 import { addItem, addLayer, canAddLayer, findItem, flipCharacter, removeItem, setLayerVisible, updatePlaced, itemCount } from "@/lib/drawing/edit";
 import { fillAt } from "@/lib/drawing/fill-raster";
@@ -458,11 +458,12 @@ export function PageEditor({
   const placeCharacter = async (characterId: string) => {
     const tile = characters?.tiles.find((t) => t.id === characterId);
     if (!tile?.src || !picture || layerHidden) return;
+    const toasts = toastsForThisPage();
     let loaded: { image: CanvasImageSource; aspect: number };
     try {
       loaded = await loadImage(tile.src);
     } catch {
-      showToast({ topic: "characters", tone: "error", message: "That character didn’t load. Try again." });
+      toasts.show({ topic: "characters", tone: "error", message: "That character didn’t load. Try again." });
       return;
     }
     const id = crypto.randomUUID();
@@ -471,15 +472,16 @@ export function PageEditor({
     change((d) => addItem(d, layerId, { kind: "character", id, characterId, image: loaded.image, aspect: loaded.aspect, flipped: false, x: at.x, y: at.y, size }));
     setSelectedId(id);
     setTool("characters");
-    clearToasts("characters");
+    toasts.clear("characters");
   };
   // Photos of paper drawings (SS-74): the panel's open state. What just happened is a toast (SS-241).
   const [paperOpen, setPaperOpen] = useState(false);
   const uploadPaper = async (file: File) => {
     if (!paperDrawings) return;
-    clearToasts("paper");
+    const toasts = toastsForThisPage();
+    toasts.clear("paper");
     const outcome = await paperDrawings.upload(file);
-    showToast({
+    toasts.show({
       topic: "paper",
       tone: outcome === "sent" ? "success" : "error",
       message:
@@ -497,11 +499,12 @@ export function PageEditor({
   // A checked paper drawing goes on the page like a character: a picture to move and resize, saved into the page's drawing.
   const placePaper = async (paperDrawingId: string, src: string) => {
     if (!picture || layerHidden) return;
+    const toasts = toastsForThisPage();
     let loaded: { image: CanvasImageSource; aspect: number };
     try {
       loaded = await loadImage(src);
     } catch {
-      showToast({ topic: "paper", tone: "error", message: "That picture didn’t load. Try again." });
+      toasts.show({ topic: "paper", tone: "error", message: "That picture didn’t load. Try again." });
       return;
     }
     const id = crypto.randomUUID();
@@ -512,34 +515,36 @@ export function PageEditor({
     );
     setSelectedId(id);
     setTool("characters");
-    clearToasts("paper");
+    toasts.clear("paper");
   };
   const removePaper = async (paperDrawingId: string) => {
     if (!paperDrawings) return;
+    const toasts = toastsForThisPage();
     const ok = await paperDrawings.remove(paperDrawingId);
-    showToast({ topic: "paper", tone: ok ? "success" : "error", message: ok ? "Removed. Pages you put it on keep it." : "That didn’t work. Try again." });
+    toasts.show({ topic: "paper", tone: ok ? "success" : "error", message: ok ? "Removed. Pages you put it on keep it." : "That didn’t work. Try again." });
   };
   const saveCharacter = async (area: Box) => {
     if (!characters || !picture || libraryBusy) return;
+    const toasts = toastsForThisPage();
     setLibraryBusy(true);
-    clearToasts("characters");
+    toasts.clear("characters");
     try {
       // The saved picture underneath is part of what the child sees, so it's part of the character.
       const base = shownPicture ? await loadBase(shownPicture) : undefined;
       const cut = await cutOut(drawing, area, picture, geometry.bleedBox.height, base);
       if (!cut) {
-        showToast({ topic: "characters", tone: "error", message: "There’s nothing drawn there yet." });
+        toasts.show({ topic: "characters", tone: "error", message: "There’s nothing drawn there yet." });
         return;
       }
       const outcome = await characters.save(cut.png);
-      showToast({
+      toasts.show({
         topic: "characters",
         tone: outcome === "saved" ? "success" : "error",
         message: outcome === "saved" ? "Saved to My characters!" : outcome === "full" ? "Your characters are full. Remove one to save another." : "That didn’t save. Try again.",
       });
     } catch (error) {
       noteActionError(error);
-      showToast({ topic: "characters", tone: "error", message: "That didn’t save. Try again." });
+      toasts.show({ topic: "characters", tone: "error", message: "That didn’t save. Try again." });
     } finally {
       setLibraryBusy(false);
       setTool("characters");
@@ -547,10 +552,11 @@ export function PageEditor({
   };
   const removeFromLibrary = async (characterId: string) => {
     if (!characters || libraryBusy) return;
+    const toasts = toastsForThisPage();
     setLibraryBusy(true);
     try {
       const ok = await characters.remove(characterId);
-      showToast({ topic: "characters", tone: ok ? "success" : "error", message: ok ? "Removed from My characters. Pages keep it." : "That didn’t work. Try again." });
+      toasts.show({ topic: "characters", tone: ok ? "success" : "error", message: ok ? "Removed from My characters. Pages keep it." : "That didn’t work. Try again." });
     } finally {
       setLibraryBusy(false);
     }

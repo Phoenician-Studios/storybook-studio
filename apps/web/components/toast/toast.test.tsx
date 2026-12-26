@@ -2,9 +2,9 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { currentToasts, dismissToast, maxToasts, showToast, toastDurationMs } from "@/lib/toast";
+import { currentToasts, dismissToast, maxToasts, showToast, toastDurationMs, toastsForThisPage } from "@/lib/toast";
 import { FlashToast } from "./FlashToast";
-import { ShowOnce } from "./ShowOnce";
+import { expectAnswer, ShowOnce } from "./ShowOnce";
 import { Toaster } from "./Toaster";
 
 const nav = vi.hoisted(() => ({ pathname: "/family" }));
@@ -84,6 +84,17 @@ describe("Toaster", () => {
     rerender(<Toaster hearIt />);
     expect(screen.queryByText("We couldn’t turn that link off.")).toBeNull();
   });
+
+  it("drops what slow work says after the person has left its page, and leaves the new page's toasts alone", () => {
+    const toasts = toastsForThisPage();
+    toasts.show({ topic: "paper", message: "Got it!" });
+    expect(currentToasts().map((t) => t.message)).toEqual(["Got it!"]);
+    goTo("/kids");
+    showToast({ topic: "paper", message: "New page." });
+    toasts.show({ topic: "paper", message: "Too late." });
+    toasts.clear("paper");
+    expect(currentToasts().map((t) => t.message)).toEqual(["New page."]);
+  });
 });
 
 describe("FlashToast", () => {
@@ -111,6 +122,17 @@ describe("FlashToast", () => {
     act(() => void document.body.dispatchEvent(new Event("submit", { bubbles: true })));
     rerender(flash("b3"));
     expect(currentToasts()).toHaveLength(1);
+  });
+
+  it("shows again after a button that says it expects an answer (Codex, PR #165)", () => {
+    const { rerender } = render(flash("d1"));
+    closeAll();
+    expectAnswer();
+    rerender(flash("d2"));
+    expect(currentToasts()).toHaveLength(1);
+    closeAll();
+    rerender(flash("d3"));
+    expect(currentToasts()).toHaveLength(0);
   });
 
   it("stays quiet when the page is reloaded with the outcome still in its address, until something new happens", async () => {

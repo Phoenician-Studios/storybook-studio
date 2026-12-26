@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@t
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/toast/Toaster";
+import { currentToasts, dismissToast } from "@/lib/toast";
 import { loadTestSpeller } from "@/lib/editor/test-speller";
 import type { PaperDrawingTile } from "@/lib/editor/paperDrawingTypes";
 import { PageEditor } from "./PageEditor";
@@ -25,7 +26,10 @@ const shown = (editor: ReactElement) =>
       <Toaster />
     </>,
   );
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  for (const t of currentToasts()) dismissToast(t.id);
+});
 
 const image = { synthetic: true } as unknown as CanvasImageSource;
 
@@ -102,6 +106,20 @@ describe("Photo of paper panel", () => {
     await act(async () => fireEvent.change(screen.getByLabelText(/Take a photo/), { target: { files: [photo] } }));
     expect(upload).toHaveBeenCalledWith(photo);
     expect(screen.getByText(/We’ll check it/)).toBeTruthy();
+  });
+
+  it("says nothing on the next page when sending a photo ends after the child has left (Codex, PR #165)", async () => {
+    let finish: (outcome: "sent") => void = () => undefined;
+    const upload = vi.fn(() => new Promise<"sent">((resolve) => (finish = resolve)));
+    window.history.replaceState(null, "", "/books/book-a/pages/1");
+    editor(tray({ upload }));
+    openPanel();
+    const photo = new File(["synthetic"], "drawing.jpg", { type: "image/jpeg" });
+    await act(async () => fireEvent.change(screen.getByLabelText(/Take a photo/), { target: { files: [photo] } }));
+    window.history.replaceState(null, "", "/kids/home");
+    await act(async () => finish("sent"));
+    expect(currentToasts()).toHaveLength(0);
+    window.history.replaceState(null, "", "/");
   });
 
   it("says when photos aren't open yet, and offers no camera", () => {

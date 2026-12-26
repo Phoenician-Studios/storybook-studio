@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/toast/Toaster";
 import { loadTestSpeller } from "@/lib/editor/test-speller";
+import { currentToasts, dismissToast } from "@/lib/toast";
 import type { CharacterTile } from "@/lib/editor/characterTypes";
 import { characterName } from "./CharacterPanel";
 import { clampCharacterSize, initialCharacterSize, PageEditor } from "./PageEditor";
@@ -23,7 +24,10 @@ const shown = (editor: ReactElement) =>
       <Toaster />
     </>,
   );
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  for (const t of currentToasts()) dismissToast(t.id);
+});
 
 const image = { synthetic: true } as unknown as CanvasImageSource;
 
@@ -163,6 +167,20 @@ describe("My characters panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save one" }));
     expect(screen.getByText("Your characters are full. Remove one to save another.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save my whole picture" })).toBeNull();
+  });
+
+  it("says nothing on the next page when a save ends after the child has left (Codex, PR #165)", async () => {
+    let finish: (outcome: "saved") => void = () => undefined;
+    const save = vi.fn(() => new Promise<"saved">((resolve) => (finish = resolve)));
+    window.history.replaceState(null, "", "/books/book-a/pages/1");
+    editor(library({ save }));
+    fireEvent.click(screen.getByRole("button", { name: "Save one" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save my whole picture" }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    window.history.replaceState(null, "", "/kids/home");
+    await act(async () => finish("saved"));
+    expect(currentToasts()).toHaveLength(0);
+    window.history.replaceState(null, "", "/");
   });
 
   it("removes only the characters this person may remove", async () => {
