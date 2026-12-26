@@ -684,6 +684,17 @@ describe("/books/[bookId]/pages/[number]", () => {
     expect(listBookPeople).not.toHaveBeenCalled();
   });
 
+  it("allowed: a book with no pages yet points to its plan (SS-243), read as the child; any other number is not found", async () => {
+    currentChild.mockResolvedValue(childA);
+    listPages.mockResolvedValue([]);
+    const html = renderToStaticMarkup(await Page({ params: params("book-a", "1") }));
+    expect(listPages).toHaveBeenCalledWith({ db, actor: childA }, "book-a");
+    expect(html).toContain("No pages yet");
+    expect(html).toContain('href="/books/book-a/plan"');
+    expect(getPageAbilities).not.toHaveBeenCalled();
+    await expect(Page({ params: params("book-a", "2") })).rejects.toBeInstanceOf(NotFound);
+  });
+
   it("denied: signed out reads nothing", async () => {
     await expect(Page({ params: params("book-a", "1") })).rejects.toBeInstanceOf(Redirected);
     expect(listPages).not.toHaveBeenCalled();

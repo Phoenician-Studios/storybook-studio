@@ -19,7 +19,7 @@ describe("ParentHeader", () => {
     pathname = "/family";
     render(<ParentHeader />);
     const nav = screen.getByRole("navigation", { name: "Parent" });
-    expect(within(nav).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/family", "/family/children", "/settings/privacy"]);
+    expect(within(nav).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/family", "/family/children", "/settings/privacy", "/family#kid-mode"]);
     expect(within(nav).getByRole("link", { name: "Bookshelf" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: "Kid mode" }).getAttribute("href")).toBe("/family#kid-mode");
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();

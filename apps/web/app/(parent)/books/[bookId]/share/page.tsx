@@ -20,7 +20,6 @@ import { ShareLinkCreator } from "@/components/share/ShareLinkCreator";
 import { ShareLinkList } from "@/components/share/ShareLinkList";
 import { Card } from "@/components/ui/Card";
 import { Notice } from "@/components/ui/Notice";
-import { BackLink } from "@/components/ui/BackLink";
 import { TextLink } from "@/components/ui/TextLink";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
@@ -112,7 +111,6 @@ export default async function BookSharePage({
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 text-ink sm:px-8">
-      <BackLink href="/family">Back to your bookshelf</BackLink>
       <PageHero scene="share" title="Share with family">
         {book.title ? <p className="font-strong">{book.title}</p> : null}
         <p>

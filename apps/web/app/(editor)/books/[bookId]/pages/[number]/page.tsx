@@ -18,6 +18,7 @@ import {
   type PageView,
 } from "@storybook-studio/db/access";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AiDemoNotice } from "@/components/ai/AiDemoNotice";
 import { BookPageEditor } from "@/components/editor/BookPageEditor";
@@ -133,6 +134,23 @@ export default async function BookPage({
   } catch (error) {
     if (error instanceof AccessDeniedError) notFound();
     throw error;
+  }
+  // The book's menu offers "Pages" before there are any (SS-243): say where they come from.
+  if (pages.length === 0 && position === 0) {
+    return (
+      <main className="min-h-screen bg-paper-kid p-6 font-body text-ink">
+        <div className="mx-auto flex max-w-3xl flex-col items-start gap-4 rounded-[28px] bg-white p-6">
+          <h1 className="font-story text-[26px] font-semibold">No pages yet</h1>
+          <p className="text-lg">Your story plan makes the pages. Finish the plan, then come back here to write and draw.</p>
+          <Link
+            href={`/books/${encodeURIComponent(bookId)}/plan`}
+            className="inline-flex min-h-14 items-center rounded-2xl bg-teal px-6 text-lg font-bold text-white focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold"
+          >
+            Go to the plan
+          </Link>
+        </div>
+      </main>
+    );
   }
   const page = pages.find((p) => p.position === position);
   if (!page) notFound();
