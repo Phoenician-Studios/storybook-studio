@@ -12,6 +12,7 @@ const getStoryPlan = vi.fn();
 const getChildProfile = vi.fn();
 const getBook = vi.fn();
 const getPageIdeasSource = vi.fn();
+const getStoryDraftSource = vi.fn();
 const getAiLevelForPage = vi.fn();
 const getStorylinesSource = vi.fn();
 const aiHelperOpenFor = vi.fn();
@@ -25,6 +26,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   getChildProfile: (...args: unknown[]) => getChildProfile(...args),
   getBook: (...args: unknown[]) => getBook(...args),
   getPageIdeasSource: (...args: unknown[]) => getPageIdeasSource(...args),
+  getStoryDraftSource: (...args: unknown[]) => getStoryDraftSource(...args),
   getAiLevelForPage: (...args: unknown[]) => getAiLevelForPage(...args),
   getStorylinesSource: (...args: unknown[]) => getStorylinesSource(...args),
 }));
@@ -52,7 +54,7 @@ const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", g
 const params = (bookId: string) => Promise.resolve({ bookId });
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, getStoryPlan, getChildProfile, getBook, getPageIdeasSource, getAiLevelForPage, getStorylinesSource, aiHelperOpenFor]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, getStoryPlan, getChildProfile, getBook, getPageIdeasSource, getStoryDraftSource, getAiLevelForPage, getStorylinesSource, aiHelperOpenFor]) fn.mockReset();
   aiHelperOpenFor.mockResolvedValue(false);
   getBook.mockResolvedValue({ id: "book-a", familyId: "fam-a", title: "", mode: "co", status: "draft", lastEditedAt: new Date(0) });
   currentChild.mockResolvedValue(null);
@@ -148,6 +150,33 @@ describe("/books/[bookId]/plan", () => {
     expect(getBook).toHaveBeenCalledWith({ db, actor: parentA }, "book-p");
     expect(html).toContain("Start from a template");
     for (const name of ["Bedtime story", "First day of school", "New sibling", "Family history", "Memory book"]) expect(html).toContain(name);
+  });
+
+  it("AI story drafts (SS-238): offered to the parent of a parent-mode book at Full, never to a child or on another book", async () => {
+    const scope = { familyId: "fam-a", bookId: "book-p", childProfileId: null };
+    const answers = { template: null, character: { name: "Nell", traits: "", wants: "" }, setting: { place: "", when: "" }, storyTypes: [], board: { beginning: [{ id: "a", text: "Nell wakes" }], middle: [{ id: "b", text: "Nell digs" }], end: [{ id: "c", text: "Nell naps" }] } };
+    getStoryPlan.mockResolvedValue({ bookId: "book-p", structure: "parent_board", answers, pageCount: 12, pageIdeas: null, updatedAt: new Date(0) });
+    getPageIdeasSource.mockRejectedValue(new AccessDeniedError("consent_required"));
+    getStorylinesSource.mockRejectedValue(new AccessDeniedError("consent_required"));
+    getStoryDraftSource.mockResolvedValue({ pageId: "page-1", pages: [{ id: "page-1", text: "" }] });
+    getAiLevelForPage.mockResolvedValue({ aiLevel: "full", scope });
+    aiHelperOpenFor.mockResolvedValue(true);
+    currentParent.mockResolvedValue(parentA);
+    const html = async () => renderToStaticMarkup(await Page({ params: params("book-p") }));
+    expect(await html()).not.toContain("Draft it with AI");
+    expect(getStoryDraftSource).not.toHaveBeenCalled();
+    getBook.mockResolvedValue({ id: "book-p", familyId: "fam-a", title: "", mode: "parent", status: "draft", lastEditedAt: new Date(0) });
+    const offered = await html();
+    expect(offered).toContain("Draft it with AI");
+    expect(offered).toContain("Write it myself");
+    expect(getStoryDraftSource).toHaveBeenCalledWith({ db, actor: parentA }, { bookId: "book-p" });
+    getAiLevelForPage.mockResolvedValue({ aiLevel: "light", scope });
+    expect(await html()).not.toContain("Draft it with AI");
+    getAiLevelForPage.mockResolvedValue({ aiLevel: "full", scope });
+    getStoryDraftSource.mockClear();
+    currentChild.mockResolvedValue(childA);
+    expect(await html()).not.toContain("Draft it with AI");
+    expect(getStoryDraftSource).not.toHaveBeenCalled();
   });
 
   it("parent mode only: no templates for a parent on a book that isn't in parent mode, nor for a child on a parent-mode book", async () => {

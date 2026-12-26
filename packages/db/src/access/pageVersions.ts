@@ -17,7 +17,8 @@ import { authorizeFlagging, checkFor, flagStatements, scanStoryText, type StoryT
 // - On a meaningful edit (`edit`): the first save of an editing session (the
 //   page's last version is older than `pageVersionEditMinutes`), or a save
 //   that removes most of the page's words, whatever the time.
-// - Right before an AI change (`before_ai`): an AI version put in the book.
+// - Right before an AI change (`before_ai`): an AI version put in the book, or
+//   a new version of the page's words put in place of them (SS-238).
 // - Right before a restore (`before_restore`), so going back can be undone.
 //
 // A save that finds the page already saved as it is moves that version's time
@@ -167,6 +168,18 @@ export async function listPageVersions(ctx: AccessContext, pageId: string): Prom
       }),
     })),
   };
+}
+
+/**
+ * Save the page as it is now, whatever the time since its last version, right
+ * before an AI version of its words takes their place (SS-238). The ordinary
+ * save that follows only keeps the old words at the start of an editing
+ * session or when most of them go. Allowed as that save is (`page.write`).
+ * A page with no words or drawing has nothing to keep.
+ */
+export async function keepPageVersion(ctx: AccessContext, pageId: string): Promise<void> {
+  await authorize(ctx, "page.write", await loadPageResource(ctx.db, pageId), { type: "page", id: pageId });
+  await ctx.db.batch(pageSnapshotStatements(ctx.db, pageId, { reason: "before_ai", changes: sql`1`, always: true }));
 }
 
 /** The page after a restore, with what the story-text filter found (SS-106). */

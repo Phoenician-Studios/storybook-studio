@@ -18,7 +18,8 @@ import { askPageDraftAction } from "@/lib/pageDraft/actions";
 import { askStoryCoachAction } from "@/lib/storyCoach/actions";
 import { magicPolishStatusAction, requestMagicPolishAction, type MagicPolishStatus } from "@/lib/magicPolish/actions";
 import { pagePictureStatusAction, requestPagePictureAction } from "@/lib/pagePicture/actions";
-import { appendPageWords, flushPendingSaves, registerPendingSave, swapPageWord } from "@/lib/editor/pendingSaves";
+import { keepPageVersionAction } from "@/lib/editor/versionActions";
+import { appendPageWords, flushPendingSaves, registerPendingSave, setPageWords, swapPageWord } from "@/lib/editor/pendingSaves";
 import { acceptWordSuggestionAction, askWordHelperAction } from "@/lib/wordHelper/actions";
 import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
 import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
@@ -395,7 +396,10 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
           pageId={page.pageId}
           label={page.pageDraft.label}
           ask={askPageDraftAction}
+          keep={keepPageVersionAction}
+          hasWords={credit.hasWords}
           onAdd={(words) => appendPageWords(page.pageId, words)}
+          onReplace={(words) => setPageWords(page.pageId, words)}
         />
       ) : null}
       {page.writingHelp ? <ParentWritingHelpPanel pageId={page.pageId} label={page.writingHelp.label} ask={askParentWritingHelpAction} /> : null}

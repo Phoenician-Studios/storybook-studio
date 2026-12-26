@@ -8,7 +8,7 @@ import type { aiVersionFeatures } from "../schema";
 // drawing the page had when it was asked for, or null. Either way a new
 // drawing by the author takes the page back.
 //
-// Migration 0044's triggers on `asset` repeat this rule.
+// Migration 0045's triggers on `asset` repeat this rule.
 
 /** SQL: version `v` goes with the current drawing of page `p`. Pass the two table names or aliases. */
 export function versionIsCurrent(v: string, p: string): SQL {

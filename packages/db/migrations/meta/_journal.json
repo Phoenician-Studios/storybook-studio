@@ -313,8 +313,15 @@
     {
       "idx": 44,
       "version": "6",
-      "when": 1798315003467,
-      "tag": "0044_add_page_picture",
+      "when": 1798314927624,
+      "tag": "0044_add_story_draft",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "6",
+      "when": 1798315534193,
+      "tag": "0045_add_page_picture",
       "breakpoints": true
     }
   ]

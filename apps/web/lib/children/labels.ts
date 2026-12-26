@@ -25,6 +25,7 @@ export const aiFeatureLabels: Readonly<Record<string, string>> = {
   page_ideas: "Page ideas",
   page_draft: "Page drafts for you",
   storylines: "Storylines",
+  story_draft: "Story drafts for you",
   page_picture: "Page pictures",
   voice_to_text: "Voice typing",
   word_helper_accepted: "Word helper suggestion used",

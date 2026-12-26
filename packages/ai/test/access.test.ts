@@ -71,6 +71,7 @@ describe("createAiAccessCheck", () => {
     });
     expect(await childCheck.authorize(context("parent_writing_help"))).toEqual({ allowed: false });
     expect(await childCheck.authorize(context("page_draft"))).toEqual({ allowed: false });
+    expect(await childCheck.authorize(context("story_draft"))).toEqual({ allowed: false });
     expect(read).toBe(false);
   });
 

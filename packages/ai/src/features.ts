@@ -9,7 +9,7 @@
 export const aiLevels = ["off", "light", "full"] as const;
 export type AiLevel = (typeof aiLevels)[number];
 
-export const aiFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish", "parent_writing_help", "page_ideas", "page_draft", "storylines", "page_picture"] as const;
+export const aiFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish", "parent_writing_help", "page_ideas", "page_draft", "storylines", "story_draft", "page_picture"] as const;
 export type AiFeature = (typeof aiFeatures)[number];
 
 export type AiOutputKind = "text" | "image" | "audio";
@@ -49,6 +49,10 @@ export const aiFeatureSpecs: Readonly<Record<AiFeature, AiFeatureSpec>> = {
   // from the author's own character, setting and kind of story. It suggests
   // the plot, so Full only. Offered; only the author's picks reach the plan.
   storylines: { minimumLevel: "full", outputKind: "text", rateLimitCost: 5 },
+  // Parent mode only (SS-238, owner decision 2026-12-26): a first draft of
+  // every page that has no words yet, in one call. Full only, never for a
+  // child, and each page is added only when the parent keeps it.
+  story_draft: { minimumLevel: "full", outputKind: "text", rateLimitCost: 5 },
   // A storybook picture from the words on one page (SS-237, owner decision
   // 2026-12-26). Offered next to the author's own drawing, never put on the
   // page by itself, and never a whole book at once.

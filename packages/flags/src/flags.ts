@@ -54,7 +54,7 @@ export const flagDefinitions = {
     purpose: "rollout",
   },
   "ai-page-draft": {
-    description: "AI page drafts (a first draft of one page's words, for the parent of a parent-written book). Off stops them only.",
+    description: "AI drafts of page words, one page (SS-235) or every empty page at once (SS-238), for the parent of a parent-written book. Off stops them only.",
     purpose: "rollout",
   },
   "ai-storylines": {

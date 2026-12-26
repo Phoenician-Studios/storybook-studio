@@ -60,6 +60,8 @@ import { isOwnPagePictureCall } from "./pagePicture/openai";
 export const magicPolishTimeoutMs = 120_000;
 /** The gateway timeout for one page plan (SS-234): up to 24 ideas in one answer. */
 export const pageIdeasTimeoutMs = 60_000;
+/** The gateway timeout for one story draft (SS-238): the words for up to 24 pages in one answer. */
+export const storyDraftTimeoutMs = 90_000;
 
 const opaqueId = z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/);
 
@@ -169,7 +171,8 @@ export function createAiClient(deps: AiClientDeps): AiClient {
   const timeoutMs = deps.timeoutMs ?? 30_000;
   // An image edit often takes longer than a text answer (SS-83); it runs in a
   // background job, never while a request waits.
-  const timeoutFor = (feature: string) => deps.timeoutMs ?? (feature === "magic_polish" || feature === "page_picture" ? magicPolishTimeoutMs : feature === "page_ideas" || feature === "storylines" ? pageIdeasTimeoutMs : timeoutMs);
+  const longTimeouts: Readonly<Partial<Record<string, number>>> = { magic_polish: magicPolishTimeoutMs, page_picture: magicPolishTimeoutMs, page_ideas: pageIdeasTimeoutMs, storylines: pageIdeasTimeoutMs, story_draft: storyDraftTimeoutMs };
+  const timeoutFor = (feature: string) => deps.timeoutMs ?? longTimeouts[feature] ?? timeoutMs;
   const registry = deps.registry ?? vendorTerms;
 
   function refuse(feature: string, reason: AiRefusedError["reason"]): never {

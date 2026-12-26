@@ -11,6 +11,8 @@ import { hasBasics } from "@/lib/planner/parent-plan";
 import type { PlannerPlan } from "@/lib/planner/plans";
 import { askStorylinesAction } from "@/lib/storylines/actions";
 import type { StorylinesResult, StorylinesView } from "@/lib/storylines/types";
+import { addStoryDraftPageAction, askStoryDraftAction, loadStoryDraftAction } from "@/lib/storyDraft/actions";
+import type { StoryDraftAddResult, StoryDraftAskResult, StoryDraftView } from "@/lib/storyDraft/types";
 import { ExplorerPlanner } from "./ExplorerPlanner";
 import { JuniorPlanner } from "./JuniorPlanner";
 import { MakePages } from "./MakePages";
@@ -68,6 +70,10 @@ export function SavedPlanner({
   chooseIdeas = choosePageIdeasAction,
   storylines,
   askForStorylines = askStorylinesAction,
+  storyDraft,
+  loadDraft = loadStoryDraftAction,
+  askDraft = askStoryDraftAction,
+  addDraft = addStoryDraftPageAction,
 }: {
   bookId: string;
   initialPlan: PlannerPlan;
@@ -84,16 +90,24 @@ export function SavedPlanner({
   /** AI storylines (SS-239), on the boards. */
   storylines?: StorylinesView;
   askForStorylines?: (input: { bookId: string }) => Promise<StorylinesResult>;
+  /** AI drafts of the empty pages (SS-238), for the parent of a parent-written book whose pages exist. */
+  storyDraft?: StoryDraftView;
+  loadDraft?: (input: { bookId: string }) => Promise<StoryDraftView | null>;
+  askDraft?: (input: { bookId: string }) => Promise<StoryDraftAskResult>;
+  addDraft?: (input: { pageId: string; text: string }) => Promise<StoryDraftAddResult>;
 }) {
   const [state, setState] = useState<SaveState>("saved");
   const [made, setMade] = useState<StoryPageCount | null>(pageCount);
   const [length, setLength] = useState<StoryPageCount>(16);
   const [ideas, setIdeas] = useState<PageIdeasView | null>(pageIdeas ?? null);
 
+  const [draft, setDraft] = useState<StoryDraftView | null>(storyDraft ?? null);
+
   function onMade(storyPages: StoryPageCount) {
     setMade(storyPages);
     // The pages exist now, so AI page ideas may be on offer. Without an answer the outline shows as it is.
     loadIdeas({ bookId }).then(setIdeas, noteActionError);
+    if (initialPlan.structure === "parent_board") loadDraft({ bookId }).then(setDraft, noteActionError);
   }
 
   /**
@@ -123,6 +137,7 @@ export function SavedPlanner({
       cardLabel={storylines?.label}
       makePages={makePages}
       ideas={ideas ? { view: ideas, onChange: (state) => setIdeas({ ...ideas, ...state }), ask: askIdeas, choose: chooseIdeas } : undefined}
+      storyDraft={draft ? { view: draft, ask: askDraft, add: addDraft } : undefined}
     />
   );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
