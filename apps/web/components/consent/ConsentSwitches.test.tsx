@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { currentToasts, dismissToast } from "@/lib/toast";
 import type { ToggleChange, ToggleOutcome } from "@/lib/consent/toggleOutcomes";
 import { ConsentSwitches, type ConsentSwitch } from "./ConsentSwitches";
 
@@ -22,7 +23,10 @@ beforeEach(() => {
   saves = [];
   push.mockReset();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  for (const toast of currentToasts()) dismissToast(toast.id);
+});
 
 /** The page around the switches: a saved change comes back as new props, as the re-rendered page does. */
 function Page({ narration = false }: { readonly narration?: boolean }) {
@@ -54,7 +58,8 @@ function Page({ narration = false }: { readonly narration?: boolean }) {
 
 const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed");
 const press = (name: string) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
-const status = () => screen.getByRole("status").textContent;
+/** The "Saving…" line, or the toast once it is saved (SS-241). */
+const status = () => `${screen.getByRole("status").textContent}${currentToasts().map((t) => t.message).join("")}`;
 const save = (index: number): PendingSave => {
   const found = saves[index];
   if (!found) throw new Error(`no save ${index}`);

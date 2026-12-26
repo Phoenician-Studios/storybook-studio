@@ -4,6 +4,7 @@ import { KidBackBar } from "@/components/kids/KidBackBar";
 import { BookNav } from "@/components/navigation/BookNav";
 import { ParentHeader } from "@/components/parent/ParentHeader";
 import { MaybeStaffViewBanner } from "@/components/staffView/StaffViewBanner";
+import { Toaster } from "@/components/toast/Toaster";
 import { currentChild, currentParent } from "@/lib/auth";
 import { currentStaffView } from "@/lib/staffView/session";
 // Self-hosted fonts from npm (served from our own origin, no third-party request).
@@ -36,6 +37,7 @@ export default async function EditorLayout({ children }: { children: ReactNode }
         </>
       ) : null}
       {children}
+      <Toaster hearIt />
     </div>
   );
 }

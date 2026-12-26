@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/toast/Toaster";
 import { loadTestSpeller } from "@/lib/editor/test-speller";
+import { currentToasts, dismissToast } from "@/lib/toast";
 import type { CharacterTile } from "@/lib/editor/characterTypes";
 import { characterName } from "./CharacterPanel";
 import { clampCharacterSize, initialCharacterSize, PageEditor } from "./PageEditor";
@@ -13,7 +16,18 @@ import { useCharacterLibrary, type CharacterLibrary, type LibraryActions } from 
 // only; jsdom has no canvas, so cutting out and image loading are fakes.
 
 const speller = loadTestSpeller();
-afterEach(cleanup);
+/** The editor with the toasts its layout shows (SS-241). */
+const shown = (editor: ReactElement) =>
+  render(
+    <>
+      {editor}
+      <Toaster />
+    </>,
+  );
+afterEach(() => {
+  cleanup();
+  for (const t of currentToasts()) dismissToast(t.id);
+});
 
 const image = { synthetic: true } as unknown as CanvasImageSource;
 
@@ -33,7 +47,7 @@ function library(overrides: Partial<CharacterLibrary> = {}): CharacterLibrary {
 function editor(lib: CharacterLibrary, props: Partial<Parameters<typeof PageEditor>[0]> = {}) {
   const cutOut = vi.fn(async () => ({ png: new Blob(["png"], { type: "image/png" }), aspect: 1 }));
   const loadImage = vi.fn(async () => ({ image, aspect: 1.5 }));
-  render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} characters={lib} cutOut={cutOut} loadImage={loadImage} {...props} />);
+  shown(<PageEditor trim="hardcover_8_5x8_5" speller={speller} characters={lib} cutOut={cutOut} loadImage={loadImage} {...props} />);
   return { cutOut, loadImage };
 }
 
@@ -48,7 +62,7 @@ describe("My characters panel", () => {
     expect(screen.getByRole("button", { name: "Put Character 2 on your picture" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Put Character 1 on your picture" })).toBeTruthy();
     cleanup();
-    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
+    shown(<PageEditor trim="hardcover_8_5x8_5" speller={speller} />);
     expect(screen.queryByRole("heading", { name: "My characters" })).toBeNull();
   });
 
@@ -96,7 +110,7 @@ describe("My characters panel", () => {
     const loadImage = vi.fn(async () => {
       throw new Error("synthetic");
     });
-    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} characters={library()} loadImage={loadImage} />);
+    shown(<PageEditor trim="hardcover_8_5x8_5" speller={speller} characters={library()} loadImage={loadImage} />);
     fireEvent.click(screen.getByRole("button", { name: "Put Character 1 on your picture" }));
     expect(await screen.findByText("That character didn’t load. Try again.")).toBeTruthy();
     expect(screen.getByTestId("drawing-canvas").getAttribute("aria-label")).toContain("0 marks");
@@ -136,7 +150,7 @@ describe("My characters panel", () => {
   it("says when there's nothing drawn to save, and saves nothing", async () => {
     const lib = library();
     const cutOut = vi.fn(async () => null);
-    render(<PageEditor trim="hardcover_8_5x8_5" speller={speller} characters={lib} cutOut={cutOut} />);
+    shown(<PageEditor trim="hardcover_8_5x8_5" speller={speller} characters={lib} cutOut={cutOut} />);
     fireEvent.click(screen.getByRole("button", { name: "Save one" }));
     fireEvent.click(screen.getByRole("button", { name: "Save my whole picture" }));
     expect(await screen.findByText("There’s nothing drawn there yet.")).toBeTruthy();
@@ -153,6 +167,20 @@ describe("My characters panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save one" }));
     expect(screen.getByText("Your characters are full. Remove one to save another.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save my whole picture" })).toBeNull();
+  });
+
+  it("says nothing on the next page when a save ends after the child has left (Codex, PR #165)", async () => {
+    let finish: (outcome: "saved") => void = () => undefined;
+    const save = vi.fn(() => new Promise<"saved">((resolve) => (finish = resolve)));
+    window.history.replaceState(null, "", "/books/book-a/pages/1");
+    editor(library({ save }));
+    fireEvent.click(screen.getByRole("button", { name: "Save one" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save my whole picture" }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    window.history.replaceState(null, "", "/kids/home");
+    await act(async () => finish("saved"));
+    expect(currentToasts()).toHaveLength(0);
+    window.history.replaceState(null, "", "/");
   });
 
   it("removes only the characters this person may remove", async () => {

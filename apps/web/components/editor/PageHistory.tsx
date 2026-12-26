@@ -1,4 +1,5 @@
 import type { PageVersionReason } from "@storybook-studio/db/access";
+import { FlashToast } from "@/components/toast/FlashToast";
 import Link from "next/link";
 import { HearItButton } from "./HearItButton";
 import { RestoreVersionButton } from "./RestoreVersionButton";
@@ -73,10 +74,12 @@ export function PageHistory({ bookId, pageId, number, versions, outcome }: Props
           Close
         </Link>
       </div>
-      {message ? (
+      {message && outcome === "check" ? (
         <p role="status" className="rounded-2xl bg-white px-4 py-3 text-[17px]">
           {message}
         </p>
+      ) : message ? (
+        <FlashToast topic="restored" tone={outcome === "failed" || outcome === "changed" ? "error" : "success"} message={message} />
       ) : null}
       <HearItButton text="Earlier versions of this page. You can go back to one. Nothing is lost: the page as it is now is saved first." />
       {versions.length === 0 ? (

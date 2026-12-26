@@ -7,6 +7,7 @@ import { categoryLabels, fieldLabels, holdLabels, openDecisionLabels, refusalLab
 import { currentStaff } from "@/lib/staff/session";
 import { buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { FlashToast } from "@/components/toast/FlashToast";
 import { Notice } from "@/components/ui/Notice";
 
 export const metadata: Metadata = { title: "Review queue" };
@@ -32,9 +33,7 @@ export default async function ReviewQueuePage({ searchParams }: { searchParams: 
     <main className="mx-auto flex max-w-4xl flex-col gap-6 p-8">
       <h1 className="text-2xl font-semibold">Review queue</h1>
       {decided === "1" ? (
-        <Notice role="status" strong>
-          Decision saved.
-        </Notice>
+        <FlashToast topic="decided" message="Decision saved." />
       ) : null}
       {error !== undefined ? (
         <Notice role="alert" tone="danger" strong>

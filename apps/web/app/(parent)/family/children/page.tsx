@@ -14,7 +14,7 @@ import { ageBandLabels, aiLevelLabels } from "@/lib/children/labels";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { CollapsibleCard } from "@/components/ui/CollapsibleCard";
-import { Notice } from "@/components/ui/Notice";
+import { FlashToast } from "@/components/toast/FlashToast";
 import { BackLink } from "@/components/ui/BackLink";
 import { TextLink } from "@/components/ui/TextLink";
 
@@ -80,9 +80,7 @@ export default async function ChildrenPage({
       </PageHero>
 
       {added ? (
-        <Notice role="status" strong>
-          Profile added. Start kid mode from your bookshelf, hand over the device, and let the story begin.
-        </Notice>
+        <FlashToast topic="added" message="Profile added. Start kid mode from your bookshelf, hand over the device, and let the story begin." />
       ) : null}
 
       <Card aria-labelledby="list-h">

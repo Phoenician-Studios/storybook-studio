@@ -25,6 +25,7 @@ import { categoryLabels, decisionLabels, fieldLabels, holdLabels, openDecisionLa
 import { currentStaff } from "@/lib/staff/session";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { FlashToast } from "@/components/toast/FlashToast";
 import { Notice } from "@/components/ui/Notice";
 import { TextLink } from "@/components/ui/TextLink";
 
@@ -173,9 +174,7 @@ export default async function ReviewItemPage({
       </TextLink>
       <h1 className="text-2xl font-semibold">{item.kind === "flag" ? "Flag" : "Held book"}</h1>
       {q.data.decided === "1" ? (
-        <Notice role="status" strong>
-          Decision saved.
-        </Notice>
+        <FlashToast topic="decided" message="Decision saved." />
       ) : null}
       {q.data.error !== undefined ? (
         <Notice role="alert" tone="danger" strong>

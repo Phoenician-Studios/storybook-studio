@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { giveConsent, grownUpPin, password, setGrownUpPin, signUpAndVerify, unlockGate } from "./helpers";
+import { giveConsent, grownUpPin, password, seeToast, setGrownUpPin, signUpAndVerify, unlockGate } from "./helpers";
 
 // E2E: the grown-up PIN (SS-65). A parent sets it with their password, it
 // gates consent changes and AI levels, a wrong PIN is refused, it is changed
@@ -38,7 +38,7 @@ test("the grown-up PIN gates consent and AI-level changes, and is changed with t
   await add.getByLabel("Type it again").fill("2468");
   await add.getByRole("radio", { name: /^Off/ }).check();
   await add.getByRole("button", { name: "Add child" }).click();
-  await page.waitForURL("**/family/children?added=1");
+  await seeToast(page, "Profile added.");
 
   // While the gate is open, the AI level can be changed.
   // On the child's own page (SS-232).
@@ -47,7 +47,7 @@ test("the grown-up PIN gates consent and AI-level changes, and is changed with t
   const childPath = new URL(page.url()).pathname;
   await page.getByRole("radio", { name: /^Light/ }).check();
   await page.getByRole("button", { name: "Save AI level for Pip" }).click();
-  await page.waitForURL(`**${childPath}?aiSaved=1*`);
+  await seeToast(page, "Saved.");
   await expect(page.getByText("Now: Light.")).toBeVisible();
   await page.getByRole("link", { name: "Back to your children" }).click();
   await expect(page.getByText(/AI help:\s*Light/)).toBeVisible();
@@ -55,7 +55,7 @@ test("the grown-up PIN gates consent and AI-level changes, and is changed with t
   // Lock the gate: consent and AI levels need the PIN again.
   await page.goto("/settings/grown-up-pin");
   await page.getByRole("button", { name: "Lock now" }).click();
-  await page.waitForURL("**/family?locked=1");
+  await seeToast(page, "Grown-up choices are locked on this device.");
   await page.goto("/settings/consent");
   await expect(page.getByRole("heading", { name: "Enter your grown-up PIN" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Withdraw consent" })).toHaveCount(0);
@@ -73,7 +73,7 @@ test("the grown-up PIN gates consent and AI-level changes, and is changed with t
   await page.goto("/settings/grown-up-pin");
   await page.getByRole("button", { name: "Lock now" }).click();
   // Wait for the lock to land before leaving the page.
-  await page.waitForURL("**/family?locked=1");
+  await seeToast(page, "Grown-up choices are locked on this device.");
   await page.goto(childPath);
   await expect(page.getByRole("heading", { name: "Enter your grown-up PIN" }).first()).toBeVisible();
   await unlockGate(page);

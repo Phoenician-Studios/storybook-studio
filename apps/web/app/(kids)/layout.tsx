@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { MaybeStaffViewBanner } from "@/components/staffView/StaffViewBanner";
+import { Toaster } from "@/components/toast/Toaster";
 import { currentStaffView } from "@/lib/staffView/session";
 // Self-hosted fonts from npm (served from our own origin, no third-party request).
 import "@fontsource/fredoka/500.css";
@@ -21,6 +22,7 @@ export default async function KidsLayout({ children }: { children: ReactNode }) 
     <div data-route-group="kids" className="min-h-screen bg-paper-kid font-body text-ink">
       <MaybeStaffViewBanner view={await currentStaffView()} />
       {children}
+      <Toaster hearIt />
     </div>
   );
 }

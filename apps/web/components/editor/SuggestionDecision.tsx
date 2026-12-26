@@ -3,6 +3,7 @@
 import type { SuggestionKind } from "@storybook-studio/db/access";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { expectAnswer } from "@/components/toast/ShowOnce";
 import { flushPendingSaves, lockPageWords, replacePageWords } from "@/lib/editor/pendingSaves";
 import { decideSuggestionAction } from "@/lib/editor/suggestionActions";
 
@@ -54,6 +55,7 @@ export function SuggestionDecision({
       if (result.ok && result.text !== null) replacePageWords(pageId, result.text);
       if (!mounted.current) return;
       const outcome = !result.ok ? "failed" : result.text !== null ? "used" : "dismissed";
+      expectAnswer();
       router.replace(`/books/${encodeURIComponent(bookId)}/pages/${number}?suggestion=${outcome}`, { scroll: false });
     } finally {
       release?.();

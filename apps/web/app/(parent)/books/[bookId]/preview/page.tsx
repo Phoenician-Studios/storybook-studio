@@ -28,7 +28,7 @@ import { originalArtChoice } from "@/lib/preview/originalArtChoice";
 import { shareLinksOpenFor } from "@/lib/share/open";
 import { AiDemoNotice } from "@/components/ai/AiDemoNotice";
 import { Card } from "@/components/ui/Card";
-import { Notice } from "@/components/ui/Notice";
+import { FlashToast } from "@/components/toast/FlashToast";
 import { TextLink } from "@/components/ui/TextLink";
 import { PageHero } from "@/components/parent/PageHero";
 
@@ -169,19 +169,13 @@ export default async function BookPreviewPage({
       {demoNotice ? <AiDemoNotice /> : null}
 
       {query.approved ? (
-        <Notice role="status">
-          Approved for print.
-        </Notice>
+        <FlashToast topic="approved" message="Approved for print." />
       ) : null}
       {query.sent ? (
-        <Notice role="status">
-          Sent for approval.
-        </Notice>
+        <FlashToast topic="sent" message="Sent for approval." />
       ) : null}
       {kept ? (
-        <Notice role="status">
-          Kept for your printed copy.
-        </Notice>
+        <FlashToast topic="kept" message="Kept for your printed copy." />
       ) : null}
       <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
         {message ?? ""}

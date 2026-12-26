@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addChild, giveConsent, pageReady, signUpAndVerify, unlockGate } from "./helpers";
+import { addChild, giveConsent, pageReady, seeToast, signUpAndVerify, unlockGate } from "./helpers";
 
 // E2E: finding the way around the parent area (SS-216). Every section is one
 // click away, a parent can leave the planner, buttons say they can be pressed,
@@ -73,8 +73,7 @@ test("a parent can reach every section, add a child and get back from the planne
   if ((await page.getByRole("heading", { name: "Enter your grown-up PIN" }).count()) > 0) await unlockGate(page);
   await page.getByLabel(/I want to delete/).check();
   await page.getByRole("button", { name: "Delete this book" }).click();
-  await page.waitForURL("**/family?bookDeleted=1");
-  await expect(page.getByText("That book is deleted.")).toBeVisible();
+  await seeToast(page, "That book is deleted.");
   await expect(page.getByText("Synthetic Cave Story")).toHaveCount(0);
   // The loading screen is sent before the page knows the book is gone, so this is words, not a 404 status (SS-236).
   await page.goto(`/books/${bookId}/plan`);

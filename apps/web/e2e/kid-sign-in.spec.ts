@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { giveConsent, grownUpPin, signUpAndVerify } from "./helpers";
+import { giveConsent, grownUpPin, seeToast, signUpAndVerify } from "./helpers";
 
 // E2E: child sign-in by picture password under the parent session (SS-64).
 // A parent adds a child, turns kid mode on, and the child taps the 4
@@ -19,7 +19,7 @@ async function addChild(page: Page, nickname: string) {
   await form.getByLabel("Type it again").fill(pin);
   await form.getByRole("radio", { name: /^Off/ }).check();
   await form.getByRole("button", { name: "Add child" }).click();
-  await page.waitForURL("**/family/children?added=1");
+  await seeToast(page, "Profile added.");
 }
 
 async function tap(page: Page, pictures: readonly string[]) {

@@ -64,6 +64,21 @@ export async function pageReady(page: Page) {
   await expect(page.locator("[data-page-loading]")).toHaveCount(0);
 }
 
+/** A toast on show (SS-241). */
+export function toast(page: Page, message: string) {
+  return page.locator("[data-toast]").filter({ hasText: message });
+}
+
+/**
+ * Wait for an action's toast, then close it, so the next one with the same
+ * words isn't mistaken for it.
+ */
+export async function seeToast(page: Page, message: string) {
+  await expect(toast(page, message)).toBeVisible();
+  await toast(page, message).getByRole("button", { name: "Close this message" }).click();
+  await expect(toast(page, message)).toHaveCount(0);
+}
+
 /** Set (or change) the grown-up PIN with the account password. Opens the approval gate on this device. */
 export async function setGrownUpPin(page: Page, pin = grownUpPin) {
   await page.goto("/settings/grown-up-pin");
@@ -71,7 +86,7 @@ export async function setGrownUpPin(page: Page, pin = grownUpPin) {
   await page.getByLabel(/^(New PIN|PIN)$/).fill(pin);
   await page.getByLabel("Type it again").fill(pin);
   await page.getByRole("button", { name: "Save PIN" }).click();
-  await page.waitForURL(/\/(family|settings\/grown-up-pin\?saved=1)$/);
+  await expect(toast(page, "Your grown-up PIN is saved.").or(page.getByRole("heading", { name: "Your family’s bookshelf" }))).toBeVisible();
 }
 
 /**
@@ -100,7 +115,7 @@ export async function giveConsent(page: Page) {
   await page.getByLabel("Mark me as verified for testing").check();
   await page.getByLabel(/I have read the notice above/).check();
   await page.getByRole("button", { name: "Give consent" }).click();
-  await page.waitForURL("**/family?consent=recorded");
+  await seeToast(page, "Your consent is recorded.");
 }
 
 const childPin = "2468"; // Tree, Fish, Star, Apple
@@ -116,7 +131,7 @@ export async function addChild(page: Page, nickname: string) {
   await form.getByLabel("Type it again").fill(childPin);
   await form.getByRole("radio", { name: /^Off/ }).check();
   await form.getByRole("button", { name: "Add child" }).click();
-  await page.waitForURL("**/family/children?added=1");
+  await seeToast(page, "Profile added.");
 }
 
 /** The child plans a Junior story with the first picture on each card, then makes 12 pages. Returns the book's ID. */
@@ -148,7 +163,7 @@ export async function startKidMode(page: Page) {
 export async function sendAndApprove(page: Page, bookId: string) {
   await page.goto(`/books/${bookId}/flipbook`);
   await page.getByRole("button", { name: "Send for approval" }).click();
-  await page.waitForURL(/\?sent=1$/);
+  await seeToast(page, "Sent! A grown-up will look at your book.");
   await page.goto("/kids/grown-up");
   await page.getByLabel("Grown-up PIN", { exact: true }).fill(grownUpPin);
   await page.getByRole("button", { name: "Unlock" }).click();

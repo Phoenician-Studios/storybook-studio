@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addChild, giveConsent, grownUpPin, makeABook, pageReady, signUpAndVerify, startKidMode, unlockGate } from "./helpers";
+import { addChild, giveConsent, grownUpPin, makeABook, pageReady, seeToast, signUpAndVerify, startKidMode, unlockGate } from "./helpers";
 
 // E2E: the parent approval gate (SS-96, docs/approval.md). A child makes a
 // book in kid mode and sends it for approval from the flipbook; the parent
@@ -19,8 +19,12 @@ test("a child sends a book for approval, and the parent approves it with the gro
   // The child sends it from the flipbook.
   await page.goto(`/books/${bookId}/flipbook`);
   await page.getByRole("button", { name: "Send for approval" }).click();
-  await page.waitForURL(new RegExp(`/books/${bookId}/flipbook\\?sent=1$`));
-  await expect(page.getByText("Sent! A grown-up will look at your book.")).toBeVisible();
+  await seeToast(page, "Sent! A grown-up will look at your book.");
+  await expect(page.getByText("Your book is waiting for a grown-up to look at it.")).toBeVisible();
+  // A reload keeps the address but doesn't say it again (SS-241).
+  await page.reload();
+  await expect(page.getByText("Your book is waiting for a grown-up to look at it.")).toBeVisible();
+  await expect(page.locator("[data-toast]")).toHaveCount(0);
 
   // A child can't approve: the print checks are in the parent area, closed in kid mode.
   await page.goto(`/books/${bookId}/preview`);
@@ -55,6 +59,7 @@ test("a child sends a book for approval, and the parent approves it with the gro
   // The panel sends the format it checked (hardcover by default) and the Original art choice
   // (SS-131; no AI pages here, so none), and comes back to them.
   await page.waitForURL(new RegExp(`/books/${bookId}/preview\\?trim=hardcover_8_5x8_5&art=0&approved=1$`));
+  await seeToast(page, "Approved for print.");
   await expect(approval.getByText("Approved for print.")).toBeVisible();
   await expect(approval.getByRole("button", { name: "Approve for print" })).toHaveCount(0);
 

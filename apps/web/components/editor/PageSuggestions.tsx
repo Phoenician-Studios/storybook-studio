@@ -1,4 +1,5 @@
 import type { SuggestionSticker, SuggestionView } from "@storybook-studio/db/access";
+import { FlashToast } from "@/components/toast/FlashToast";
 import { createSuggestionAction } from "@/lib/editor/suggestionActions";
 import { HearItButton } from "./HearItButton";
 import { SuggestionDecision } from "./SuggestionDecision";
@@ -58,10 +59,12 @@ export function PageSuggestions({ bookId, pageId, number, suggestions, canSugges
       <h2 id="suggestions-h" className="font-story text-[24px] font-semibold">
         Suggestions
       </h2>
-      {message ? (
+      {message && outcome === "not_sent" ? (
         <p role="status" className="rounded-2xl bg-white px-4 py-3 text-[17px]">
           {message}
         </p>
+      ) : message ? (
+        <FlashToast topic="suggestion" tone={outcome === "failed" ? "error" : "success"} message={message} />
       ) : null}
 
       {suggestions.length > 0 ? (

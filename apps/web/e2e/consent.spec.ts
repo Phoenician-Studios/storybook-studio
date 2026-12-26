@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { setGrownUpPin, signUpAndVerify } from "./helpers";
+import { seeToast, setGrownUpPin, signUpAndVerify } from "./helpers";
 
 // E2E: verifiable parental consent (SS-61). A new parent signs up, verifies
 // their email, reads the direct notice, gives consent with the local test
@@ -34,8 +34,7 @@ test("a parent reads the notice, gives consent, sees the record and withdraws it
   await page.getByLabel("Mark me as verified for testing").check();
   await page.getByLabel(/I have read the notice above/).check();
   await submit.click();
-  await page.waitForURL("**/family?consent=recorded");
-  await expect(page.getByText("Your consent is recorded.")).toBeVisible();
+  await seeToast(page, "Your consent is recorded.");
   await expect(page.getByRole("heading", { name: "Next: verify you’re a parent" })).toHaveCount(0);
 
   // The consent record: method, time and notice version.
@@ -52,7 +51,7 @@ test("a parent reads the notice, gives consent, sees the record and withdraws it
   const narration = privacy.getByRole("button", { name: "Narration recording", exact: true });
   await expect(narration).toHaveAttribute("aria-pressed", "false");
   await narration.click();
-  await expect(privacy.getByText("Saved.", { exact: true })).toBeVisible();
+  await seeToast(page, "Saved.");
   await expect(privacy.getByRole("button", { name: "Narration recording", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(privacy.getByRole("button", { pressed: true })).toHaveCount(1);
   await expect(page.getByText("Narration recording: given")).toBeVisible();

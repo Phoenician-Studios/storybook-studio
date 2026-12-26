@@ -26,7 +26,6 @@ export function CharacterPanel({
   full,
   busy,
   cutting,
-  notice,
   selectedIsCharacter,
   onPlace,
   onSaveWhole,
@@ -45,8 +44,6 @@ export function CharacterPanel({
   busy: boolean;
   /** "Cut out a part" is on: dragging on the picture picks the part. */
   cutting: boolean;
-  /** What just happened, said plainly (saved, nothing to save, didn't work). */
-  notice: string | null;
   selectedIsCharacter: boolean;
   onPlace: (id: string) => void;
   onSaveWhole: () => void;
@@ -158,15 +155,9 @@ export function CharacterPanel({
         </button>
       ) : null}
 
-      {notice ? (
-        <p role="status" className="text-[15px] font-bold text-teal">
-          {notice}
-        </p>
-      ) : (
-        <p role="status" className="text-[14px] text-ink-muted">
-          {tiles.length === 0 ? "Save a hero you drew, then put them on any page." : "Tap one to put it on this page."}
-        </p>
-      )}
+      <p className="text-[14px] text-ink-muted">
+        {tiles.length === 0 ? "Save a hero you drew, then put them on any page." : "Tap one to put it on this page."}
+      </p>
 
       {selectedIsCharacter ? <PlacedControls onNudge={onNudge} onResize={onResize} onFlip={onFlip} onRemove={onRemoveSelected} onDone={onDone} /> : null}
     </section>

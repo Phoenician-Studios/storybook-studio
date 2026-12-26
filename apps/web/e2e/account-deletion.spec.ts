@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { giveConsent, pageReady, password, signUpAndVerify, unlockGate } from "./helpers";
+import { giveConsent, pageReady, password, seeToast, signUpAndVerify, unlockGate } from "./helpers";
 
 // E2E: deleting the whole account from the privacy dashboard (SS-165). No
 // form without the grown-up PIN; a wrong password deletes nothing; with the
@@ -21,12 +21,12 @@ test("a parent deletes the whole account behind the grown-up PIN and the passwor
   await add.getByLabel("Type it again").fill("2468");
   await add.getByRole("radio", { name: /^Off/ }).check();
   await add.getByRole("button", { name: "Add child" }).click();
-  await page.waitForURL("**/family/children?added=1");
+  await seeToast(page, "Profile added.");
 
   // Locked gate: no account deletion form.
   await page.goto("/settings/grown-up-pin");
   await page.getByRole("button", { name: "Lock now" }).click();
-  await page.waitForURL("**/family?locked=1");
+  await seeToast(page, "Grown-up choices are locked on this device.");
   await page.goto("/settings/privacy");
   await pageReady(page);
   const section = page.getByRole("region", { name: "Delete the whole account" });

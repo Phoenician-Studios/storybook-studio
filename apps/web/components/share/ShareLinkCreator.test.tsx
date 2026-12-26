@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/toast/Toaster";
 import type { CreateShareLinkState } from "@/lib/share/types";
 
 // The new-link step (SS-103): the link shows once, in the browser only, and
@@ -47,7 +48,12 @@ describe("ShareLinkCreator", () => {
     action.mockResolvedValue({ kind: "made", path: "/share/synthetic-secret", expiresOn: "2026-12-29T00:00:00.000Z" });
     const writeText = vi.fn<(text: string) => Promise<void>>(async () => undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    render(creator(true));
+    render(
+      <>
+        {creator(true)}
+        <Toaster />
+      </>,
+    );
     press();
     fireEvent.click(await screen.findByRole("button", { name: "Copy link" }));
     expect(await screen.findByText("Copied.")).toBeTruthy();
@@ -55,6 +61,8 @@ describe("ShareLinkCreator", () => {
     writeText.mockRejectedValue(new Error("synthetic"));
     fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
     expect(await screen.findByText(/Couldn’t copy/)).toBeTruthy();
+    // The link is only on this page, never in a toast.
+    expect(screen.getByText(/Couldn’t copy/).textContent).not.toContain("/share/");
   });
 
   it("says why a link couldn't be made, and offers no form until one can be", async () => {

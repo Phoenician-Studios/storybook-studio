@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { giveConsent, signUpAndVerify } from "./helpers";
+import { giveConsent, seeToast, signUpAndVerify } from "./helpers";
 
 // E2E: child profile creation (SS-63). Before consent the parent can't add a
 // child; after consent they add one with only a nickname, an age group, a
@@ -49,8 +49,7 @@ test("a parent adds a child profile only after giving consent", async ({ page })
   await form.getByRole("radio", { name: /^Light/ }).check();
   await form.getByRole("button", { name: "Add child" }).click();
 
-  await page.waitForURL("**/family/children?added=1");
-  await expect(page.getByText("Profile added.")).toBeVisible();
+  await seeToast(page, "Profile added.");
   const list = page.getByRole("region", { name: "Meet your storytellers" });
   await expect(list.getByText("Pip")).toBeVisible();
   await expect(list.getByText(/Explorer · ages 9–12 · AI help: Light/)).toBeVisible();

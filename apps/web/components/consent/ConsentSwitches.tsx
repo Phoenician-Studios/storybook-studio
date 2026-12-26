@@ -2,9 +2,10 @@
 
 import type { SeparateConsentPurpose } from "@storybook-studio/policy";
 import { useRouter } from "next/navigation";
-import { startTransition, useOptimistic, useState, type FormEvent } from "react";
+import { startTransition, useEffect, useOptimistic, useState, type FormEvent } from "react";
 import { toggleErrorMessage, toggleUnknownMessage, type ToggleChange, type ToggleOutcome, type ToggleReturnPath } from "@/lib/consent/toggleOutcomes";
 import { noteActionError } from "@/lib/outdatedPage";
+import { clearToasts, showToast } from "@/lib/toast";
 
 // The switches move as soon as they are pressed and save behind that
 // (SS-242). What a switch shows while saving is only optimistic: once the
@@ -44,6 +45,12 @@ export function ConsentSwitches({ switches, disabled, save, action, returnTo, sa
 
   const saving = Object.keys(asked).length > 0;
   const failed = Object.values(errors).some(Boolean);
+  // A toast (SS-241), only once every switch pressed has been saved.
+  const allSaved = saved === true && !saving && !failed;
+  useEffect(() => {
+    if (allSaved) showToast({ topic: "consent-switches", message: "Saved." });
+    else clearToasts("consent-switches");
+  }, [allSaved]);
 
   function change(event: FormEvent, purpose: SeparateConsentPurpose, on: boolean) {
     event.preventDefault();
@@ -73,7 +80,8 @@ export function ConsentSwitches({ switches, disabled, save, action, returnTo, sa
   return (
     <>
       <p role="status" aria-live="polite" className="min-h-6 font-strong text-success">
-        {saving ? "Saving…" : (saved ?? savedBefore) && !failed ? "Saved." : ""}
+        {/* `savedBefore`: a switch sent without JavaScript, so there is no toast. */}
+        {saving ? "Saving…" : saved === null && savedBefore ? "Saved." : ""}
       </p>
       <ul className="flex flex-col">
         {switches.map(({ purpose, title, summary, on: savedOn }) => {

@@ -19,6 +19,7 @@ import { NotedPictures } from "@/components/preview/NotedPictures";
 import { ShareLinkCreator } from "@/components/share/ShareLinkCreator";
 import { ShareLinkList } from "@/components/share/ShareLinkList";
 import { Card } from "@/components/ui/Card";
+import { FlashToast } from "@/components/toast/FlashToast";
 import { Notice } from "@/components/ui/Notice";
 import { TextLink } from "@/components/ui/TextLink";
 import { currentParent } from "@/lib/auth";
@@ -119,11 +120,9 @@ export default async function BookSharePage({
         </p>
       </PageHero>
       {demoNotice ? <AiDemoNotice /> : null}
-      {query.off ? <Notice role="status">That link is off. It doesn’t work any more.</Notice> : null}
+      {query.off ? <FlashToast topic="link-off" message="That link is off. It doesn’t work any more." /> : null}
       {query.offError ? (
-        <Notice role="alert" tone="danger">
-          We couldn’t turn that link off. Please try again.
-        </Notice>
+        <FlashToast topic="link-off" tone="error" message="We couldn’t turn that link off. Please try again." />
       ) : null}
 
       <ShareLinkList title="Links to this book" links={links.map((link) => ({ ...link, bookId }))} />

@@ -1,3 +1,4 @@
+import { FlashToast } from "@/components/toast/FlashToast";
 import { sendForApprovalAction } from "@/lib/preview/approvalActions";
 
 // "Send for approval" under the flipbook (SS-96). Kid-facing: a big button
@@ -14,6 +15,7 @@ interface SendForApprovalProps {
 export function SendForApproval({ bookId, status, justSent, failed }: SendForApprovalProps) {
   return (
     <section aria-label="Grown-up approval" className="flex flex-col items-start gap-2 rounded-2xl border border-line bg-white p-4">
+      {status === "review" && justSent ? <FlashToast topic="sent" message="Sent! A grown-up will look at your book." /> : null}
       {status === "draft" ? (
         <form action={sendForApprovalAction} className="flex flex-col items-start gap-2">
           <p className="text-lg leading-relaxed">All done? Send your book to a grown-up to look at.</p>
@@ -32,9 +34,7 @@ export function SendForApproval({ bookId, status, justSent, failed }: SendForApp
       ) : (
         <p role="status" className="text-lg leading-relaxed">
           {status === "review"
-            ? justSent
-              ? "Sent! A grown-up will look at your book."
-              : "Your book is waiting for a grown-up to look at it."
+            ? "Your book is waiting for a grown-up to look at it."
             : status === "approved"
               ? "A grown-up approved your book."
               : "Your book has been printed."}

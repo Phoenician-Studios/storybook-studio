@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Toaster } from "@/components/toast/Toaster";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const restorePageVersionAction = vi.fn();
@@ -41,9 +42,19 @@ describe("PageHistory (SS-76)", () => {
   });
 
   it("says so when there's nothing yet, and shows the outcome of a restore", () => {
-    render(<PageHistory {...base} versions={[]} outcome="ok" />);
+    render(
+      <>
+        <PageHistory {...base} versions={[]} outcome="ok" />
+        <Toaster />
+      </>,
+    );
     expect(screen.getByText(/No earlier versions yet/)).toBeTruthy();
     expect(screen.getByRole("status").textContent).toMatch(/back the way it was/);
+  });
+
+  it("keeps what a grown-up will check on the page, not in a toast", () => {
+    render(<PageHistory {...base} versions={[]} outcome="check" />);
+    expect(screen.getByRole("status").textContent).toMatch(/a grown-up will check this page/);
   });
 
   it("restoring waits for unsaved work, then restores and reloads on the outcome", async () => {

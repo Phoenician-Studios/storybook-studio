@@ -18,7 +18,7 @@ import { keepDraftAction } from "@/lib/retention/actions";
 import { shareLinksOpenFor } from "@/lib/share/open";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Notice } from "@/components/ui/Notice";
+import { FlashToast } from "@/components/toast/FlashToast";
 import { TextLink } from "@/components/ui/TextLink";
 
 export const metadata: Metadata = { title: "Your family’s bookshelf" };
@@ -110,23 +110,15 @@ export default async function FamilyPage({
         )}
       </PageHero>
       {locked ? (
-        <Notice role="status" strong>
-          Grown-up choices are locked on this device.
-        </Notice>
+        <FlashToast topic="locked" message="Grown-up choices are locked on this device." />
       ) : null}
       {bookDeleted ? (
-        <Notice role="status" strong>
-          That book is deleted.
-        </Notice>
+        <FlashToast topic="bookDeleted" message="That book is deleted." />
       ) : null}
       {draft === "kept" ? (
-        <Notice role="status" strong>
-          Kept. We won’t delete that draft.
-        </Notice>
+        <FlashToast topic="draft" message="Kept. We won’t delete that draft." />
       ) : draft === "failed" ? (
-        <Notice role="status" tone="danger" strong>
-          We couldn’t keep that draft. Please try again.
-        </Notice>
+        <FlashToast topic="draft" tone="error" message="We couldn’t keep that draft. Please try again." />
       ) : null}
       {notices.length > 0 ? (
         // SS-115: drafts nobody has edited for 11 months are deleted at 12, after this warning.
@@ -174,9 +166,7 @@ export default async function FamilyPage({
       {status.vpc ? (
         <>
           {consent === "recorded" ? (
-            <Notice role="status" strong>
-              Thank you. Your consent is recorded.
-            </Notice>
+            <FlashToast topic="consent" message="Thank you. Your consent is recorded." />
           ) : null}
           <WaitingOnYou books={books} turns={turns} />
           <div className="flex flex-col gap-8 lg:flex-row lg:items-start">

@@ -7,6 +7,7 @@ import { endStaffViewAction, findStaffViewTargetAction, startStaffViewAction } f
 import { currentStaffView } from "@/lib/staffView/session";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { FlashToast } from "@/components/toast/FlashToast";
 import { Notice } from "@/components/ui/Notice";
 
 export const metadata: Metadata = { title: "View as a family" };
@@ -57,9 +58,7 @@ export default async function ViewAsPage({ searchParams }: { searchParams: Promi
       </p>
 
       {ended === "1" ? (
-        <Notice role="status" strong>
-          Staff view ended.
-        </Notice>
+        <FlashToast topic="ended" message="Staff view ended." />
       ) : null}
       {active !== null ? (
         <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-card border-card border-ink bg-staff-view p-4 text-ink">
