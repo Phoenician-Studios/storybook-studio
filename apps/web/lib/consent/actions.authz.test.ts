@@ -10,6 +10,7 @@ const getBindings = vi.fn();
 const recordParentalConsent = vi.fn();
 const revokeParentalConsent = vi.fn();
 const setSeparateConsent = vi.fn();
+const revalidatePath = vi.fn();
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: () => getBindings() }));
 vi.mock("@/lib/log", () => ({ serverLog: { log: () => undefined }, errorName: (e: unknown) => (e instanceof Error ? e.name : "unknown") }));
@@ -19,6 +20,8 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   revokeParentalConsent: (...args: unknown[]) => revokeParentalConsent(...args),
   setSeparateConsent: (...args: unknown[]) => setSeparateConsent(...args),
 }));
+
+vi.mock("next/cache", () => ({ revalidatePath: (path: string) => revalidatePath(path) }));
 
 class Redirected extends Error {
   constructor(readonly to: string) {
@@ -34,7 +37,7 @@ vi.mock("next/navigation", () => ({
 const { AccessDeniedError, ConsentVerificationError } = await import("@storybook-studio/db/access");
 const { directNotice } = await import("./notice");
 const { localTestVerifier, vpcVerifierFor } = await import("./verifiers");
-const { grantParentalConsent, revokeParentalConsentAction, setSeparateConsentAction } = await import("./actions");
+const { grantParentalConsent, revokeParentalConsentAction, saveSeparateConsentAction, setSeparateConsentAction } = await import("./actions");
 
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
 const db = { synthetic: true };
@@ -53,6 +56,7 @@ beforeEach(() => {
   recordParentalConsent.mockReset();
   revokeParentalConsent.mockReset();
   setSeparateConsent.mockReset();
+  revalidatePath.mockReset();
   setSeparateConsent.mockResolvedValue({ vpc: null, granted: [] });
   getBindings.mockResolvedValue({ db, appEnv: "local" });
   recordParentalConsent.mockResolvedValue({ vpc: null, granted: [] });
@@ -243,5 +247,51 @@ describe("setSeparateConsentAction (SS-62)", () => {
     await expect(setSeparateConsentAction(form({ purpose: "narration", value: "off" }))).rejects.toEqual(
       new Redirected("/settings/consent?toggleError=pin#privacy"),
     );
+  });
+});
+
+describe("saveSeparateConsentAction (SS-242)", () => {
+  const change = { purpose: "narration", value: "on", returnTo: "/settings/privacy" } as const;
+
+  it("allowed: saves for the session's family, whatever family the browser names, and renders the page again", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const forged = { ...change, familyId: "fam-b" };
+    await expect(saveSeparateConsentAction(forged)).resolves.toBe("saved");
+    expect(setSeparateConsent).toHaveBeenCalledWith({ db, actor: parentA }, "fam-a", {
+      purpose: "narration",
+      granted: true,
+      noticeVersion: directNotice.version,
+    });
+    expect(revalidatePath).toHaveBeenCalledWith("/settings/privacy");
+  });
+
+  it("denied: no verified session, no change", async () => {
+    currentParent.mockResolvedValue(null);
+    await expect(saveSeparateConsentAction(change)).resolves.toBe("signed_out");
+    expect(setSeparateConsent).not.toHaveBeenCalled();
+  });
+
+  it("denied: policy refusals are named, and the page is rendered again with what is saved", async () => {
+    currentParent.mockResolvedValue(parentA);
+    for (const [reason, outcome] of [
+      ["consent_required", "vpc"],
+      ["grown_up_pin_required", "pin"],
+      ["outside_family", "failed"],
+    ] as const) {
+      revalidatePath.mockReset();
+      setSeparateConsent.mockRejectedValueOnce(new AccessDeniedError(reason));
+      await expect(saveSeparateConsentAction(change)).resolves.toBe(outcome);
+      expect(revalidatePath).toHaveBeenCalledWith("/settings/privacy");
+    }
+  });
+
+  it("refuses bad input before the data layer, and never renders a path from the browser", async () => {
+    currentParent.mockResolvedValue(parentA);
+    for (const bad of [null, "narration", {}, { ...change, purpose: "vpc" }, { ...change, value: "yes" }]) {
+      await expect(saveSeparateConsentAction(bad as never)).resolves.toBe("invalid");
+    }
+    expect(setSeparateConsent).not.toHaveBeenCalled();
+    await saveSeparateConsentAction({ ...change, returnTo: "/admin" } as never);
+    expect(revalidatePath).toHaveBeenLastCalledWith("/settings/consent");
   });
 });
