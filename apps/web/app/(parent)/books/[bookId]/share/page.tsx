@@ -120,9 +120,9 @@ export default async function BookSharePage({
         </p>
       </PageHero>
       {demoNotice ? <AiDemoNotice /> : null}
-      {query.off ? <FlashToast topic="off" message="That link is off. It doesn’t work any more." /> : null}
+      {query.off ? <FlashToast topic="link-off" message="That link is off. It doesn’t work any more." /> : null}
       {query.offError ? (
-        <FlashToast topic="offError" tone="error" message="We couldn’t turn that link off. Please try again." />
+        <FlashToast topic="link-off" tone="error" message="We couldn’t turn that link off. Please try again." />
       ) : null}
 
       <ShareLinkList title="Links to this book" links={links.map((link) => ({ ...link, bookId }))} />

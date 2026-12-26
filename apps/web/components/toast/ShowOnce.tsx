@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { showToast, type ToastTone } from "@/lib/toast";
+import { clearToasts, showToast, type ToastTone } from "@/lib/toast";
 
 /** The answers this tab has had: the router may show a kept page again. */
 const seen = new Set<string>();
@@ -9,14 +9,20 @@ const seen = new Set<string>();
 /** Counts what the person did that an answer may follow: a form sent, or `expectAnswer`. */
 let asked = 0;
 
+/** The topics of the answers on show. The next answer replaces them, wherever on the page it appears. */
+const answers = new Set<string>();
+
 /**
  * Say that the person did something whose answer comes back in the address
  * without a form being sent, for example a button that ends in
  * `router.replace("…?suggestion=used")`. Without it, a second answer on the
- * same page looks like the page refreshing itself, and shows nothing.
+ * same page looks like the page refreshing itself, and shows nothing. The
+ * last answer's toast goes: a failure mustn't stay beside a retry that worked.
  */
 export function expectAnswer(): void {
   asked += 1;
+  for (const topic of answers) clearToasts(topic);
+  answers.clear();
 }
 
 /** Whether this page came from a reload or the back button, with an old outcome still in its address. */
@@ -49,7 +55,9 @@ export function ShowOnce({ answer, topic, message, tone }: { answer: string; top
     const show = answered.current !== asked && !reopened();
     seen.add(answer);
     answered.current = asked;
-    if (show) showToast({ message, tone, topic });
+    if (!show) return;
+    answers.add(topic);
+    showToast({ message, tone, topic });
   }, [answer, topic, message, tone]);
   return null;
 }

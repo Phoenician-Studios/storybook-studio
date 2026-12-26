@@ -124,6 +124,14 @@ describe("FlashToast", () => {
     expect(currentToasts()).toHaveLength(1);
   });
 
+  it("takes the last answer away when a form is sent, so a failure doesn't stay beside a retry that worked (Codex, PR #165)", () => {
+    render(<ShowOnce answer="e1" topic="turn" message="That didn’t work." tone="error" />);
+    act(() => showToast({ topic: "copy-link", message: "Copied." }));
+    expect(currentToasts()).toHaveLength(2);
+    act(() => void document.body.dispatchEvent(new Event("submit", { bubbles: true })));
+    expect(currentToasts().map((t) => t.message)).toEqual(["Copied."]);
+  });
+
   it("shows again after a button that says it expects an answer (Codex, PR #165)", () => {
     const { rerender } = render(flash("d1"));
     closeAll();
