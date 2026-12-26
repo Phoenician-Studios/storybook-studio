@@ -1,3 +1,4 @@
+import { layoutHasPicture } from "@storybook-studio/book-layout";
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { aiCreditFeatures, aiUseLog, aiVersion, aiVersionFeatures, aiVersionSlots, asset, book, page } from "../schema";
@@ -404,7 +405,7 @@ export interface PageAiState {
    * their own drawing, the picture's credit stays theirs.
    */
   readonly usedAiHelpers: boolean;
-  /** AI made the picture shown from the page's words (SS-237): the picture credit is the AI helper's, not a person's. */
+  /** AI made the picture shown from the page's words (SS-237), on a layout that shows one: the picture credit is the AI helper's, not a person's. */
   readonly aiMadePicture: boolean;
   /** What the page's picture shows. An AI version gets the "AI helper" label in the editor, preview, flipbook and print. */
   readonly picture: ShownPicture;
@@ -450,7 +451,7 @@ export async function getBookAiState(ctx: AccessContext, bookId: string): Promis
 /** The read itself, for a caller that has authorized it (`getBookAiState`, the shared copy of SS-103). Internal, not exported from the package. */
 export async function loadBookAiState(db: Database, bookId: string): Promise<BookAiState> {
   const pages = await db
-    .select({ id: page.id, position: page.position, drawing: page.drawingAssetId })
+    .select({ id: page.id, position: page.position, layout: page.layout, drawing: page.drawingAssetId })
     .from(page)
     .where(eq(page.bookId, bookId))
     .orderBy(asc(page.position));
@@ -474,8 +475,10 @@ export async function loadBookAiState(db: Database, bookId: string): Promise<Boo
       p.drawing,
     );
     const picture = shownFor(versions, p.drawing);
-    const aiMadePicture = picture.kind === "ai_version" && picture.version.provenance.feature === "page_picture";
-    return { pageId: p.id, position: p.position, usedAiHelpers: usedPages.has(p.id) || (picture.kind === "ai_version" && !aiMadePicture), aiMadePicture, picture };
+    const fromWords = picture.kind === "ai_version" && picture.version.provenance.feature === "page_picture";
+    // A words-only page keeps its picture but shows none, so it credits none.
+    const aiMadePicture = fromWords && layoutHasPicture(p.layout);
+    return { pageId: p.id, position: p.position, usedAiHelpers: usedPages.has(p.id) || (picture.kind === "ai_version" && !fromWords), aiMadePicture, picture };
   });
   return { bookId, polishedWithAiHelpers: states.some((s) => s.usedAiHelpers), aiMadePictures: states.some((s) => s.aiMadePicture), pages: states };
 }

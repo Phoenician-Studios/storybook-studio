@@ -309,6 +309,12 @@ describe("in the book", () => {
     await choose(versionId);
     expect(await credits()).toMatch(/Pictures by an AI helper$/);
     expect(await getBookAiState(as(actors.parentA), ids.bookA)).toMatchObject({ aiMadePictures: true, polishedWithAiHelpers: false });
+    // A words-only page keeps its picture but shows none, so nobody is credited for it but the author again.
+    await db.update(page).set({ layout: "text_only" }).where(eq(page.id, ids.childPage));
+    expect(await credits()).toBe(before);
+    expect(await getBookAiState(as(actors.parentA), ids.bookA)).toMatchObject({ aiMadePictures: false, polishedWithAiHelpers: false });
+    await db.update(page).set({ layout: "picture_top" }).where(eq(page.id, ids.childPage));
+    expect(await credits()).toMatch(/Pictures by an AI helper$/);
     await keepOriginalDrawing(as(actors.childA), { pageId: ids.childPage, slot: "drawing" });
     expect(await credits()).toBe(before);
   });

@@ -1,3 +1,4 @@
+import { layoutHasPicture } from "@storybook-studio/book-layout";
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { aiUseLog, asset, book, cover, family, mediaDeletion, moderationFlag, orderItem, page, printJob, theme } from "../schema";
 import type { ageBands, pageLayouts, printProducts } from "../schema";
@@ -353,7 +354,7 @@ export async function loadPrintBookContent(ctx: AccessContext, bucket: MediaBuck
     illustrators: credited.illustrators,
     finishedOn: bookRow.updatedAt,
     usedAiHelpers: Number(helped?.n ?? 0) > 0 || shown.some((p) => p !== null && p.ai && !p.aiMade),
-    aiMadePictures: shown.some((p) => p?.aiMade === true),
+    aiMadePictures: pages.some((p, i) => shown[i]?.aiMade === true && layoutHasPicture(p.layout)),
     originalArt,
   };
 }
