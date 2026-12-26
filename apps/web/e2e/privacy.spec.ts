@@ -40,12 +40,32 @@ test("a parent reviews a child's data and deletes the profile behind the grown-u
 
   // A separate consent turned on, then off, from the dashboard.
   const sharing = page.getByRole("region", { name: "Privacy and sharing" });
-  await sharing.getByRole("button", { name: "Narration recording", exact: true }).click();
+  // The switch moves before the server answers, and a refused save moves it back (SS-242).
+  const narration = sharing.getByRole("button", { name: "Narration recording", exact: true });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/settings/privacy*", async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.continue();
+  });
+  await narration.click();
+  await expect(narration).toHaveAttribute("aria-pressed", "true");
+  await expect(sharing.getByText("Saving…")).toBeVisible();
+  release();
   await seeToast(page, "Saved.");
-  await expect(sharing.getByRole("button", { name: "Narration recording", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await sharing.getByRole("button", { name: "Narration recording", exact: true }).click();
+  await page.unroute("**/settings/privacy*");
+  await page.reload();
+  await expect(narration).toHaveAttribute("aria-pressed", "true");
+
+  await page.route("**/settings/privacy*", (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
+  await narration.click();
+  await expect(sharing.getByText(/couldn’t check whether that was saved/)).toBeVisible();
+  await expect(narration).toHaveAttribute("aria-pressed", "true");
+  await page.unroute("**/settings/privacy*");
+
+  await narration.click();
   await seeToast(page, "Saved.");
-  await expect(sharing.getByRole("button", { name: "Narration recording", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(narration).toHaveAttribute("aria-pressed", "false");
 
   // Download everything (SS-66): the words and lists only, as JSON.
   const download = page.waitForEvent("download");

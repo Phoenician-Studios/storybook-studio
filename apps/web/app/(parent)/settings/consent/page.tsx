@@ -7,11 +7,11 @@ import { checkboxClass } from "@/components/consent/VerifyFields";
 import { GrownUpPinGate } from "@/components/grownUp/GrownUpPinGate";
 import { currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
-import { revokeParentalConsentAction, setSeparateConsentAction } from "@/lib/consent/actions";
+import { revokeParentalConsentAction, saveSeparateConsentAction, setSeparateConsentAction } from "@/lib/consent/actions";
+import { toggleErrorMessage } from "@/lib/consent/toggleOutcomes";
 import { methodLabels } from "@/lib/consent/verifiers";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { FlashToast } from "@/components/toast/FlashToast";
 import { Notice } from "@/components/ui/Notice";
 import { TextLink } from "@/components/ui/TextLink";
 import { PageHero } from "@/components/parent/PageHero";
@@ -30,13 +30,6 @@ const purposeLabels: Record<string, string> = {
 const errors: Record<string, string> = {
   confirm: "Tick the box to confirm you want to withdraw consent.",
   failed: "We couldn’t withdraw your consent. Please try again.",
-  pin: "Enter your grown-up PIN first.",
-};
-
-const toggleErrors: Record<string, string> = {
-  failed: "We couldn’t save that change. Please try again.",
-  invalid: "We couldn’t save that change. Please try again.",
-  vpc: "Give parental consent first. These options unlock once you have.",
   pin: "Enter your grown-up PIN first.",
 };
 
@@ -61,7 +54,7 @@ export default async function ConsentSettingsPage({
     getGrownUpPinStatus(ctx, parent.familyId),
   ]);
   const { error, revoked, saved, toggleError, pinError } = await searchParams;
-  const toggleMessage = toggleError ? (toggleErrors[toggleError] ?? null) : null;
+  const toggleMessage = toggleErrorMessage(toggleError);
   const granted = new Set<SeparateConsentPurpose>(status.granted.filter(isSeparateConsentPurpose));
   const message = error ? (errors[error] ?? null) : null;
 
@@ -130,7 +123,6 @@ export default async function ConsentSettingsPage({
         {!status.vpc ? (
           <p className="mb-2 font-strong">These unlock once you’ve given parental consent.</p>
         ) : null}
-        {saved && !toggleMessage ? <FlashToast topic="saved" message="Saved." /> : null}
         <p role="alert" aria-live="assertive" className="font-strong text-error empty:hidden">
           {toggleMessage ?? ""}
         </p>
@@ -138,7 +130,10 @@ export default async function ConsentSettingsPage({
           granted={granted}
           vpcGiven={status.vpc !== null}
           locked={!pin.unlocked}
+          save={saveSeparateConsentAction}
           action={setSeparateConsentAction}
+          returnTo="/settings/consent"
+          saved={Boolean(saved) && !toggleMessage}
         />
       </Card>
 

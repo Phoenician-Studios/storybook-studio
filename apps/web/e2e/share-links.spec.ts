@@ -25,6 +25,8 @@ async function setShareConsent(page: Page, on: boolean) {
   await expect(toggle).toHaveAttribute("aria-pressed", String(!on));
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", String(on));
+  // The switch moves before the save ends (SS-242).
+  await seeToast(page, "Saved.");
 }
 
 /** Make a link on the book's share page and return its full address. */

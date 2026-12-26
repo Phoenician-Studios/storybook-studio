@@ -13,7 +13,7 @@ const listConsentHistory = vi.fn();
 const db = { synthetic: true };
 vi.mock("@/lib/auth", () => ({ currentParent: () => currentParent() }));
 vi.mock("@/lib/bindings", () => ({ getBindings: async () => ({ db, appEnv: "local" }) }));
-vi.mock("@/lib/consent/actions", () => ({ revokeParentalConsentAction: async () => undefined, setSeparateConsentAction: async () => undefined }));
+vi.mock("@/lib/consent/actions", () => ({ revokeParentalConsentAction: async () => undefined, setSeparateConsentAction: async () => undefined, saveSeparateConsentAction: async () => "saved" }));
 vi.mock("@/lib/grownUp/actions", () => ({ unlockGrownUpAction: async () => undefined }));
 vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
@@ -28,6 +28,7 @@ class Redirected extends Error {
   }
 }
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: () => undefined }),
   redirect: (to: string) => {
     throw new Redirected(to);
   },
