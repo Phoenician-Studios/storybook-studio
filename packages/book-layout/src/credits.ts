@@ -10,6 +10,9 @@ import { joinNames, type Author } from "./keepsakes";
  * credit only by reassigning the page. Authors appear by nickname or the family's name for a grown-up only.
  */
 
+/** Who the credits name for a picture AI made from the page's words (SS-237). Interim wording [ATTORNEY]. */
+export const aiPictureCredit = "an AI helper";
+
 /** The words added whenever a credited AI helper shaped the book or page (SS-86, SS-172). */
 export const aiHelpersCredit = "polished with AI helpers";
 
@@ -34,20 +37,31 @@ export interface CreditInput {
   readonly illustrators: readonly Author[];
   readonly polishedWithAiHelpers: boolean;
   readonly wordsDraftedByAi: boolean;
+  /**
+   * AI made a picture shown (SS-237, `getBookAiState`). `illustrators` must
+   * already leave out people credited only on such pages: they didn't draw them.
+   */
+  readonly aiMadePictures: boolean;
 }
 
 function aiCredits(input: CreditInput): string[] {
   return [...(input.polishedWithAiHelpers ? [aiHelpersCredit] : []), ...(input.wordsDraftedByAi ? [aiDraftedCredit] : [])];
 }
 
+/** The picture credit's names: the people who drew, then the AI helper if it made a picture. */
+function artNames(input: CreditInput): string[] {
+  return [...names(input.illustrators), ...(input.aiMadePictures ? [aiPictureCredit] : [])];
+}
+
 /**
  * The book credit: "Story and art by Mia · polished with AI helpers", or
  * "Story by Mia · Pictures by Mia and Dad" when the writers and illustrators
- * differ. Throws when nobody is credited: a book always has an author.
+ * differ. A picture AI made is credited to it: "Story by Mia · Pictures by an
+ * AI helper" (SS-237). Throws when nobody is credited: a book always has an author.
  */
 export function bookCreditLine(input: CreditInput): string {
   const story = names(input.writers);
-  const art = names(input.illustrators);
+  const art = artNames(input);
   if (story.length === 0 && art.length === 0) throw new Error("A book needs at least one author");
   const parts =
     sameNames(story, art)
@@ -59,7 +73,7 @@ export function bookCreditLine(input: CreditInput): string {
 /** One page's credit, for the preview and flipbook: "Words by Mia · Pictures by Mia, polished with AI helpers". */
 export function pageCreditLine(input: CreditInput): string {
   const words = names(input.writers);
-  const art = names(input.illustrators);
+  const art = artNames(input);
   const parts = [...(words.length > 0 ? [`Words by ${joinNames(words)}`] : []), ...(art.length > 0 ? [`Pictures by ${joinNames(art)}`] : [])];
   if (parts.length === 0) return aiCredits(input).length > 0 ? `Made with AI helpers` : "";
   return [parts.join(" · "), ...aiCredits(input)].join(", ");

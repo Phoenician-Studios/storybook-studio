@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import { aiVersion, asset, assetModerationNotes, assetModerationStatuses, cover, moderationCategories, moderationFlag, page } from "../../schema";
 import { authorize } from "../authorize";
+import { versionIsCurrent } from "../currentVersion";
 import type { AccessContext } from "../context";
 import { InvalidInputError } from "../errors";
 import { loadAssetResource, loadBookResource } from "../loaders";
@@ -63,7 +64,7 @@ export function hiddenPictureInBook(bookId: string | SQL, options: ReleasePictur
   // pictures must pass (Codex, PR #87): it is what the page would show.
   const chosenUnchecked = mustPass
     ? sql`OR EXISTS (SELECT 1 FROM ai_version hv JOIN page hp ON hp.id = hv.page_id JOIN asset ha ON ha.id = hv.asset_id
-        WHERE hp.book_id = ${bookId} AND hv.chosen_at IS NOT NULL AND hv.source_asset_id = hp.drawing_asset_id
+        WHERE hp.book_id = ${bookId} AND hv.chosen_at IS NOT NULL AND ${versionIsCurrent("hv", "hp")}
           AND ha.moderation_status = 'unchecked')`
     : sql``;
   return sql`(EXISTS (SELECT 1 FROM page hp JOIN asset ha ON ha.id = hp.drawing_asset_id
@@ -288,7 +289,7 @@ export async function moderateBookPictures(
       .from(aiVersion)
       .innerJoin(page, eq(page.id, aiVersion.pageId))
       .innerJoin(asset, eq(asset.id, aiVersion.assetId))
-      .where(and(eq(page.bookId, bookId), isNotNull(aiVersion.chosenAt), sql`${aiVersion.sourceAssetId} = ${page.drawingAssetId}`)),
+      .where(and(eq(page.bookId, bookId), isNotNull(aiVersion.chosenAt), versionIsCurrent("ai_version", "page"))),
   ]);
   // A chosen version that is held or blocked isn't shown (the original is), so it doesn't count against the book.
   const shownChosen = chosen.filter((c) => c.status === "unchecked" || c.status === "passed");

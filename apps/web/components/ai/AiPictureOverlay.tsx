@@ -12,11 +12,14 @@ import type { AiLabelView } from "./types";
 export function AiPictureOverlay({
   imageUrl,
   label,
+  hasDrawing = true,
   busy = false,
   onKeepOriginal,
 }: {
   imageUrl: string;
   label: AiLabelView;
+  /** False when nothing is drawn under it (a page picture, SS-237): the undo then opens an empty page to draw on. */
+  hasDrawing?: boolean;
   busy?: boolean;
   onKeepOriginal: () => void;
 }) {
@@ -24,7 +27,7 @@ export function AiPictureOverlay({
     <div data-testid="ai-picture" className="absolute inset-0 z-10 bg-white">
       {/* Signed, short-lived URL from our own origin. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={imageUrl} alt="The computer's version of your drawing" className="h-full w-full object-contain" />
+      <img src={imageUrl} alt={hasDrawing ? "The computer's version of your picture" : "The picture a computer made for this page"} className="h-full w-full object-contain" />
       <AiHelperLabel label={label} kid className="absolute left-2 top-2" />
       <button
         type="button"
@@ -36,7 +39,7 @@ export function AiPictureOverlay({
           <path d="M9 14L4 9l5-5" />
           <path d="M4 9h10a6 6 0 010 12h-3" />
         </svg>
-        Use my drawing
+        {hasDrawing ? "Use my drawing" : "Draw my own"}
       </button>
     </div>
   );

@@ -62,7 +62,7 @@ describe("chooseAiVersionAction", () => {
         pageId: "page-1",
         originalImageUrl: "/media/token-for-asset-original",
         shownVersionId: "v1",
-        versions: [{ id: "v1", name: "Version 1", imageUrl: "/media/token-for-asset-ai-1", inBook: true, label: { text: "AI helper", kidText: "A computer helped with this." } }],
+        versions: [{ id: "v1", name: "Version 1", feature: "magic_polish", imageUrl: "/media/token-for-asset-ai-1", inBook: true, label: { text: "AI helper", kidText: "A computer helped with this." } }],
       },
     });
     // Every image URL is issued through the policy layer for the same actor.

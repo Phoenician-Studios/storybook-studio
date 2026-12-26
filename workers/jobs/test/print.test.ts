@@ -35,6 +35,7 @@ function input(over: Partial<PrintRenderInput> = {}): PrintRenderInput {
     finishedOn: new Date("2026-12-01T00:00:00.000Z"),
     usedAiHelpers: true,
     wordsDraftedByAi: false,
+    aiMadePictures: false,
     originalArt: [],
     ...over,
   };

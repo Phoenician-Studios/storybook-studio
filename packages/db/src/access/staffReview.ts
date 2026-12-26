@@ -20,6 +20,7 @@ import {
   type reviewHolds,
 } from "../schema";
 import { authorize } from "./authorize";
+import { versionIsCurrent } from "./currentVersion";
 import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
 import { loadBookResource } from "./loaders";
@@ -554,7 +555,7 @@ export async function viewReviewPage(ctx: AccessContext, input: ReviewItemRef, o
       // The chosen AI version, counted only while made from the current original (as aiVersions.ts shows it).
       // SS-107 (code-review, PR #87): a chosen version image moderation hides isn't the page's picture.
       chosenAssetId: sql<string | null>`(SELECT v.asset_id FROM ai_version v JOIN asset va ON va.id = v.asset_id
-        WHERE v.page_id = ${page.id} AND v.slot = 'drawing' AND v.chosen_at IS NOT NULL AND v.source_asset_id = ${page.drawingAssetId}
+        WHERE v.page_id = ${page.id} AND v.slot = 'drawing' AND v.chosen_at IS NOT NULL AND ${versionIsCurrent("v", "page")}
           AND va.moderation_status IN ('unchecked', 'passed')
         LIMIT 1)`,
       writerAgeBand: childProfile.ageBand,

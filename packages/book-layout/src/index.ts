@@ -51,7 +51,7 @@ export {
   copyrightPage,
   joinNames,
 } from "./keepsakes";
-export { aiDraftedCredit, aiHelpersCredit, bookCreditLine, pageCreditLine, type CreditInput } from "./credits";
+export { aiDraftedCredit, aiHelpersCredit, aiPictureCredit, bookCreditLine, pageCreditLine, type CreditInput } from "./credits";
 export {
   storyPageCounts,
   type StoryPageCount,

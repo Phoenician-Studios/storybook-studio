@@ -24,8 +24,8 @@ const withVersions = (shownVersionId: string | null = null): PagePictureView => 
   originalImageUrl: "/media/original-token",
   shownVersionId,
   versions: [
-    { id: "v1", name: "Version 1", imageUrl: "/media/v1-token", inBook: shownVersionId === "v1", label },
-    { id: "v2", name: "Version 2", imageUrl: "/media/v2-token", inBook: shownVersionId === "v2", label },
+    { id: "v1", name: "Version 1", imageUrl: "/media/v1-token", feature: "magic_polish", inBook: shownVersionId === "v1", label },
+    { id: "v2", name: "Version 2", imageUrl: "/media/v2-token", feature: "magic_polish", inBook: shownVersionId === "v2", label },
   ],
 });
 
@@ -250,7 +250,7 @@ describe("MagicPolishPanel", () => {
     expect(screen.queryByRole("button", { name: "Choose a picture" })).toBeNull();
     expect(screen.getByRole("button", { name: "Try Magic Polish" })).toBeTruthy();
     // Fresh versions from the server are offered again.
-    view.rerender(panel({ ...withVersions(), versions: [{ id: "v3", name: "Version 1", imageUrl: "/media/v3-token", inBook: false, label }] }, null, 1));
+    view.rerender(panel({ ...withVersions(), versions: [{ id: "v3", name: "Version 1", imageUrl: "/media/v3-token", feature: "magic_polish", inBook: false, label }] }, null, 1));
     fireEvent.click(screen.getByRole("button", { name: "Choose a picture" }));
     // The server refuses a version that no longer matches the original.
     actions.choose.mockResolvedValue({ ok: false, reason: "failed" });
@@ -339,7 +339,7 @@ describe("MagicPolishPanel style slider", () => {
     // The reloaded view keeps the same original beside the new versions.
     const fresh: PagePictureView = {
       ...loaded,
-      versions: [...loaded.versions, { id: "v3", name: "Version 3", imageUrl: "/media/v3-token", inBook: false, label }],
+      versions: [...loaded.versions, { id: "v3", name: "Version 3", imageUrl: "/media/v3-token", feature: "magic_polish", inBook: false, label }],
     };
     view.rerender(panel(fresh));
     expect(fresh.originalImageUrl).toBe(loaded.originalImageUrl);

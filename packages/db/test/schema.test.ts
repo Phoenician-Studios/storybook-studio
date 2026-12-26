@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { getTableColumns, getTableName } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as schema from "../src/schema";
 import { legalHoldReasonCodes as policyReasonCodes, legalHoldStaffClearReasons } from "@storybook-studio/policy";
 import { childProfile } from "../src/schema";
-import { columnsOf, count, foreignKeysOf, migratedDb, now, seedFamily } from "./helpers";
+import { columnsOf, count, foreignKeysOf, migrate, migratedDb, now, seedFamily } from "./helpers";
 
 const coreTables = [
   "family",
@@ -470,5 +471,56 @@ describe("legal_hold (SS-167)", () => {
     expect(db.prepare("SELECT family_id FROM legal_hold_event WHERE id = 'e1'").get()?.family_id).toBeNull();
     db.prepare("DELETE FROM legal_hold WHERE id = 'h1'").run();
     expect(count(db, "legal_hold_event")).toBe(0);
+  });
+});
+
+describe("migration 0045 (page pictures, SS-237)", () => {
+  it("rebuilds its four tables without losing a row, and copies every request as Magic Polish", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("PRAGMA foreign_keys = ON;");
+    migrate(db, { before: "0045" });
+    const ids = seedFamily(db, "mig");
+    db.prepare("INSERT INTO asset (id, family_id, book_id, kind, status, r2_key, content_type, created_at) VALUES ('drawn', ?1, ?2, 'drawing', 'ready', 'media/a', 'image/png', 1), ('polished', ?1, ?2, 'drawing', 'ready', 'media/b', 'image/jpeg', 1)").run(ids.family, ids.book);
+    db.prepare("INSERT INTO page (id, book_id, position, drawing_asset_id, created_at, updated_at) VALUES ('p1', ?, 0, 'drawn', 1, 1)").run(ids.book);
+    db.prepare("INSERT INTO ai_use_log (id, family_id, book_id, page_id, actor_type, feature, provider, model, occurred_at) VALUES ('u1', ?, ?, 'p1', 'parent', 'magic_polish', 'x', 'y', 1)").run(ids.family, ids.book);
+    db.prepare("INSERT INTO moderation_flag (id, family_id, book_id, page_id, source, category, ai_feature, created_at) VALUES ('f1', ?, ?, 'p1', 'ai_output', 'violence', 'magic_polish', 1)").run(ids.family, ids.book);
+    db.prepare(
+      "INSERT INTO ai_version (id, family_id, book_id, page_id, slot, asset_id, source_asset_id, feature, provider, model, generated_at, chosen_at, idle_since, created_at) VALUES ('v1', ?, ?, 'p1', 'drawing', 'polished', 'drawn', 'magic_polish', 'x', 'y', 1, 2, 1, 1)",
+    ).run(ids.family, ids.book);
+    db.prepare(
+      "INSERT INTO magic_polish_request (id, family_id, book_id, page_id, source_asset_id, requested_by_parent_user_id, style, status, attempts, versions_saved, created_at, updated_at) VALUES ('r1', ?, ?, 'p1', 'drawn', ?, 'balanced', 'queued', 1, 2, 3, 4)",
+    ).run(ids.family, ids.book, ids.parent);
+    const revision = () => Number(db.prepare("SELECT content_revision AS n FROM book WHERE id = ?").get(ids.book)?.n);
+    const before = revision();
+
+    migrate(db, { from: "0045", before: "0046" });
+
+    expect(db.prepare("SELECT feature, source_asset_id, style, status, attempts, versions_saved, created_at, updated_at FROM magic_polish_request").all().map((r) => ({ ...r }))).toEqual([
+      { feature: "magic_polish", source_asset_id: "drawn", style: "balanced", status: "queued", attempts: 1, versions_saved: 2, created_at: 3, updated_at: 4 },
+    ]);
+    expect({ ...db.prepare("SELECT page_id, asset_id, source_asset_id, chosen_at FROM ai_version").get() }).toEqual({ page_id: "p1", asset_id: "polished", source_asset_id: "drawn", chosen_at: 2 });
+    for (const table of ["ai_use_log", "moderation_flag", "page", "book"]) expect(count(db, table), table).toBe(1);
+    expect(count(db, "asset")).toBe(2);
+    // Moving the rows is not a change to the book, and the triggers are back for the next one.
+    expect(revision()).toBe(before);
+    db.exec("UPDATE ai_version SET chosen_at = NULL");
+    expect(revision()).toBe(before + 1);
+    // Every trigger there was before is still there.
+    const triggers = (d: DatabaseSync) => d.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all().map((r) => r.name);
+    const old = new DatabaseSync(":memory:");
+    migrate(old, { before: "0045" });
+    expect(triggers(db)).toEqual(triggers(old));
+  });
+
+  it("Magic Polish still needs a drawing", () => {
+    const db = migratedDb();
+    const ids = seedFamily(db, "src");
+    db.prepare("INSERT INTO page (id, book_id, position, created_at, updated_at) VALUES ('p1', ?, 0, 1, 1)").run(ids.book);
+    const add = (id: string, feature: string) =>
+      db
+        .prepare("INSERT INTO magic_polish_request (id, family_id, book_id, page_id, feature, requested_by_parent_user_id, style, status, created_at, updated_at) VALUES (?, ?, ?, 'p1', ?, ?, 'storybook', 'done', 1, 1)")
+        .run(id, ids.family, ids.book, feature, ids.parent);
+    expect(() => add("a", "magic_polish")).toThrow(/source_check/);
+    add("b", "page_picture");
   });
 });

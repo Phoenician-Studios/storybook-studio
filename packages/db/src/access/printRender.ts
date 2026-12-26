@@ -1,3 +1,4 @@
+import { layoutHasPicture } from "@storybook-studio/book-layout";
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { aiUseLog, asset, book, cover, family, mediaDeletion, moderationFlag, orderItem, page, printJob, theme } from "../schema";
 import type { ageBands, pageLayouts, printProducts } from "../schema";
@@ -205,6 +206,8 @@ export interface PrintRenderInput {
   readonly usedAiHelpers: boolean;
   /** AI drafted words the author kept (SS-240). */
   readonly wordsDraftedByAi: boolean;
+  /** A page prints a picture AI made from its words (SS-237): the credits name an AI helper for pictures. */
+  readonly aiMadePictures: boolean;
   /**
    * The "Original art" spread's drawings, in page order (SS-131): empty unless
    * the grown-up chose the spread when approving, and the book has pages that
@@ -354,8 +357,9 @@ export async function loadPrintBookContent(ctx: AccessContext, bucket: MediaBuck
     writers: credited.writers,
     illustrators: credited.illustrators,
     finishedOn: bookRow.updatedAt,
-    usedAiHelpers: aiUse.polished.size > 0 || printPages.some((p) => p.aiPicture),
+    usedAiHelpers: aiUse.polished.size > 0 || shown.some((p) => p !== null && p.ai && !p.aiMade),
     wordsDraftedByAi: aiUse.drafted.size > 0,
+    aiMadePictures: pages.some((p, i) => shown[i]?.aiMade === true && layoutHasPicture(p.layout)),
     originalArt,
   };
 }

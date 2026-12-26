@@ -101,12 +101,12 @@ describe("copyright page", () => {
   const finishedOn = new Date(Date.UTC(2026, 11, 13));
 
   it("leaves no blank line for a book without a title (SS-221)", () => {
-    const page = copyrightPage({ title: " ", authors: [mia], finishedOn, usedAiHelpers: false, wordsDraftedByAi: false });
+    const page = copyrightPage({ title: " ", authors: [mia], finishedOn, usedAiHelpers: false, wordsDraftedByAi: false, aiMadePictures: false });
     expect(page.lines[0]).toMatch(/^Text and pictures ©/);
   });
 
   it("is generated from the title, the authors and the date", () => {
-    const page = copyrightPage({ title: "Pip and the Very Dark Night", authors: [mia, dad], finishedOn, usedAiHelpers: false, wordsDraftedByAi: false });
+    const page = copyrightPage({ title: "Pip and the Very Dark Night", authors: [mia, dad], finishedOn, usedAiHelpers: false, wordsDraftedByAi: false, aiMadePictures: false });
     expect(page.lines).toEqual([
       "Pip and the Very Dark Night",
       "Text and pictures © 2026 Mia and Dad.",
@@ -116,8 +116,15 @@ describe("copyright page", () => {
   });
 
   it("says AI helpers were used whenever they were", () => {
-    const page = copyrightPage({ title: "A", authors: [mia], finishedOn, usedAiHelpers: true, wordsDraftedByAi: true });
+    const page = copyrightPage({ title: "A", authors: [mia], finishedOn, usedAiHelpers: true, wordsDraftedByAi: true, aiMadePictures: false });
     expect(page.lines).toContain("Some pictures or words were polished with AI helpers.");
+  });
+
+  it("says so when AI made a picture from the words (SS-237)", () => {
+    const line = "Some pictures were made by an AI helper from the words of the story.";
+    const lines = (aiMadePictures: boolean) => copyrightPage({ title: "A", authors: [mia], finishedOn, usedAiHelpers: false, wordsDraftedByAi: false, aiMadePictures }).lines;
+    expect(lines(true)).toContain(line);
+    expect(lines(false)).not.toContain(line);
   });
 
   it("joins names naturally", () => {

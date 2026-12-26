@@ -9,7 +9,7 @@ import {
   type SignedUrl,
 } from "@storybook-studio/db/access";
 import type { FlipbookPageView } from "@/components/preview/flipbookTypes";
-import { magicPolishLabel } from "@/lib/aiVersions/view";
+import { aiPictureLabel } from "@/lib/aiVersions/view";
 
 // Server-only: a book's printed pages for the flipbook (SS-94), in print order
 // (`planInterior` under the product's print spec, packages/book-layout: the
@@ -68,14 +68,17 @@ export async function loadFlipbookView(access: AccessContext, media: MediaContex
     if (signed) firstExpiry = Math.min(firstExpiry ?? Infinity, signed.expiresAt.getTime());
   }
 
-  const label = magicPolishLabel();
+  const labelOf = (pageId: string) => {
+    const picture = aiByPage.get(pageId)?.picture;
+    return picture?.kind === "ai_version" ? aiPictureLabel(picture.version.provenance.feature) : null;
+  };
   const { pages: view, fits } = layoutFlipbook(
     pages.map((page) => ({
       pageId: page.id,
       layout: page.layout,
       text: page.text,
       imageUrl: imageUrls.get(page.id) ?? null,
-      aiLabel: aiByPage.get(page.id)?.picture?.kind === "ai_version" ? label : null,
+      aiLabel: labelOf(page.id),
     })),
     originals.map((original, i) => ({ page: original.page, imageUrl: originalUrls[i] ?? null })),
     trim,

@@ -68,6 +68,7 @@ export function buildScreenDocument(input: PrintBookContent, spec: PrintSpec = p
       finishedOn: input.finishedOn,
       usedAiHelpers: input.usedAiHelpers,
       wordsDraftedByAi: input.wordsDraftedByAi,
+      aiMadePictures: input.aiMadePictures,
     }),
   } as const;
 

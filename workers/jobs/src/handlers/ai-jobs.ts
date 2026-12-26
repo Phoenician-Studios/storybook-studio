@@ -1,4 +1,5 @@
-import { createServerAiClient, polishDrawing, serverImageModerator, type MagicPolishImageType, type MagicPolishResult } from "@storybook-studio/ai";
+import { createServerAiClient, drawPagePictures, polishDrawing, serverImageModerator, type AiClient, type ImageCallsResult, type MagicPolishImageType } from "@storybook-studio/ai";
+import { pageGeometry } from "@storybook-studio/book-layout";
 import {
   AccessDeniedError,
   InvalidInputError,
@@ -16,6 +17,7 @@ import {
   startMagicPolishRun,
   type AccessContext,
   type D1Client,
+  type ImageRequestFeature,
   type MagicPolishRunStart,
   type MediaBucket,
 } from "@storybook-studio/db/access";
@@ -25,6 +27,7 @@ import type { SystemActor } from "@storybook-studio/policy";
 import type { JobContext, JobHandler } from "../consumer";
 import { flagsFor } from "../flags";
 import type { AiJob } from "../messages";
+import { pagePictureSource } from "../pagePictureSource";
 import { queueSettings } from "../queues";
 
 // Magic Polish (SS-83): one `ai-jobs.run` message per request, its
@@ -56,19 +59,24 @@ import { queueSettings } from "../queues";
 //    versions exist yet, the message is retried by the queue (few, short retries: a child is waiting), and the
 //    next run makes only the missing ones.
 //
+// Page pictures (SS-237) are the same job: the request row's `feature` says
+// which AI helper runs. `drawPagePictures` starts from the page's saved words,
+// read from D1 when the job runs, instead of its drawing. Every step above is
+// the same, except that one shown picture is enough.
+//
 // An image over 4 MB can't be moderated, so the client withholds it (SS-202):
 // it is never stored, never retried and the child sees the usual friendly
 // failure if no other version was made. The quota it used isn't given back.
 //
 // Logs carry the request and job IDs, counts, reason codes, size buckets and
-// error class names only: never the drawing, a prompt, an image or its exact
+// error class names only: never the drawing, the page's words, a prompt, an image or its exact
 // size. The size metric (AI_METRICS) carries no ID at all.
 
 /** The AI job runner as the policy sees it. Built here, never from a message. */
 export const aiActor: SystemActor = { kind: "system", job: "ai" };
 
-/** At least this many versions, or a provider failure is worth another try (product plan §3.3a: 2–3). */
-export const magicPolishEnough = 2;
+/** At least this many versions, or a provider failure is worth another try (product plan §3.3a: 2–3 for Magic Polish). */
+export const enoughVersions: Readonly<Record<ImageRequestFeature, number>> = { magic_polish: 2, page_picture: 1 };
 
 /** Thrown to make the queue retry the message: the provider failed and too few versions exist yet. */
 export class MagicPolishRetryError extends Error {
@@ -137,6 +145,7 @@ interface RunScope {
 
 async function runClaimed(start: Extract<MagicPolishRunStart, { kind: "run" }>, { ctx, deps, access, bucket, fields }: RunScope): Promise<void> {
   const { requestId, runId } = start;
+  const { feature } = start.work;
   const env = ctx.env as unknown as Readonly<Record<string, unknown>>;
   const flags = deps.flags ? await deps.flags(ctx) : await flagsFor(ctx.env, ctx.log);
   // The stored files are checked by the same image moderator the client used.
@@ -153,7 +162,7 @@ async function runClaimed(start: Extract<MagicPolishRunStart, { kind: "run" }>, 
 
   let failed = 0;
   let withheld = 0;
-  let refused: MagicPolishResult["refused"] = null;
+  let refused: ImageCallsResult["refused"] = null;
   let stopped = false;
   if (start.versionsWanted > 0) {
     const client = createServerAiClient({
@@ -163,8 +172,8 @@ async function runClaimed(start: Extract<MagicPolishRunStart, { kind: "run" }>, 
         getAiLevelForPage: () => readMagicPolishAiLevel(access, { requestId }),
         consumeAiQuota: ({ units }) => consumeMagicPolishQuota(access, { requestId, units }),
         recordAiUse: (entry) => {
-          if (entry.feature !== "magic_polish") throw new InvalidInputError("feature");
-          return recordMagicPolishUse(access, { requestId, feature: "magic_polish", provider: entry.provider, model: entry.model, occurredAt: entry.occurredAt });
+          if (entry.feature !== feature) throw new InvalidInputError("feature");
+          return recordMagicPolishUse(access, { requestId, feature, provider: entry.provider, model: entry.model, occurredAt: entry.occurredAt });
         },
         recordAiModerationFlag: (entry) => recordMagicPolishFlag(access, { requestId, category: entry.category, flaggedAt: entry.flaggedAt }),
       },
@@ -172,15 +181,10 @@ async function runClaimed(start: Extract<MagicPolishRunStart, { kind: "run" }>, 
       logger: ctx.log,
     });
 
-    const result = await polishDrawing(client, {
-      context: { feature: "magic_polish", ...start.call },
-      drawing: { assetId: start.original.assetId, bytes: start.original.bytes, contentType: start.original.contentType as MagicPolishImageType },
-      style: start.style,
-      count: start.versionsWanted,
-    });
+    const result = await makeVersions(client, start, ctx, fields);
     ({ failed, withheld, refused } = result);
     // Before anything is stored, so a failed save can't lose it.
-    logOutputSizes(result.outputs, ctx, fields);
+    logOutputSizes(feature, result.outputs, ctx, fields);
 
     for (const version of result.versions) {
       let stored;
@@ -188,7 +192,7 @@ async function runClaimed(start: Extract<MagicPolishRunStart, { kind: "run" }>, 
         stored = await saveMagicPolishVersion(access, bucket, {
           requestId,
           runId,
-          provenance: { feature: "magic_polish", provider: version.provenance.provider, model: version.provenance.model, generatedAt: new Date(version.provenance.generatedAt) },
+          provenance: { feature, provider: version.provenance.provider, model: version.provenance.model, generatedAt: new Date(version.provenance.generatedAt) },
           image: { bytes: copyToArrayBuffer(version.image.bytes), contentType: version.image.contentType },
           ...(version.imageNote === undefined ? {} : { moderationNote: version.imageNote }),
         });
@@ -213,7 +217,7 @@ async function runClaimed(start: Extract<MagicPolishRunStart, { kind: "run" }>, 
   const retriesLeft = ctx.attempt <= queueSettings["ai-jobs"].maxRetries;
   // Worth another try: the provider failed or the quota was full this minute (while too few
   // are shown), or a stored version is still waiting on its check (the retry checks it again).
-  const transient = ((failed > 0 || refused === "rate_limited") && !stopped && shown < magicPolishEnough) || (held > 0 && moderator !== null);
+  const transient = ((failed > 0 || refused === "rate_limited") && !stopped && shown < enoughVersions[feature]) || (held > 0 && moderator !== null);
   if (transient && retriesLeft) {
     ctx.log.log("warn", "magic_polish.retry", { ...counts, ...(refused === null ? {} : { reason: refused }) });
     throw new MagicPolishRetryError();
@@ -223,13 +227,32 @@ async function runClaimed(start: Extract<MagicPolishRunStart, { kind: "run" }>, 
   ctx.log.log("info", "magic_polish.finished", counts);
 }
 
+const nothingMade: ImageCallsResult = { versions: [], failed: 0, withheld: 0, refused: null, outputs: [] };
+
+/** Run the request's AI helper for the versions still missing. */
+async function makeVersions(client: AiClient, start: Extract<MagicPolishRunStart, { kind: "run" }>, ctx: JobContext, fields: Readonly<Record<string, string>>): Promise<ImageCallsResult> {
+  const { work, call, versionsWanted: count } = start;
+  if (work.feature === "magic_polish") {
+    const { assetId, bytes, contentType } = work.original;
+    return polishDrawing(client, { context: { feature: "magic_polish", ...call }, drawing: { assetId, bytes, contentType: contentType as MagicPolishImageType }, style: start.style, count });
+  }
+  const box = pageGeometry("hardcover_8_5x8_5", work.layout).picture;
+  // A layout with no picture box never gets a run (`startMagicPolishRun`).
+  if (box === undefined) return nothingMade;
+  const result = await drawPagePictures(client, { context: { feature: "page_picture", ...call }, source: pagePictureSource(work), box, reference: work.reference, count });
+  if (result.kind === "made") return result;
+  // No call was made, and a retry would read the same words: the request ends as failed.
+  ctx.log.log("info", "magic_polish.no_call", { ...fields, reason: result.reason });
+  return nothingMade;
+}
+
 /** How big the model's images were (SS-202): counts per size bucket in the log, and one metric per image. */
-function logOutputSizes(outputs: MagicPolishResult["outputs"], ctx: JobContext, fields: Readonly<Record<string, string>>): void {
+function logOutputSizes(feature: ImageRequestFeature, outputs: ImageCallsResult["outputs"], ctx: JobContext, fields: Readonly<Record<string, string>>): void {
   if (outputs.length === 0) return;
   const outputSizes: Partial<Record<(typeof outputs)[number]["size"], number>> = {};
   for (const { size, outcome } of outputs) {
     outputSizes[size] = (outputSizes[size] ?? 0) + 1;
-    recordAiImageMetric(ctx.env.AI_METRICS, ctx.env.APP_ENV, { feature: "magic_polish", size, outcome }, ctx.log);
+    recordAiImageMetric(ctx.env.AI_METRICS, ctx.env.APP_ENV, { feature, size, outcome }, ctx.log);
   }
   ctx.log.log("info", "magic_polish.outputs", { ...fields, outputSizes });
 }

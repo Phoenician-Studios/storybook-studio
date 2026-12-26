@@ -240,7 +240,7 @@ export const aiQuotaScopes = ["family", "child"] as const;
  * names one of these. A new AI feature needs a migration that widens the
  * CHECKs.
  */
-export const aiHelperFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish", "parent_writing_help", "page_ideas", "page_draft", "storylines", "story_draft"] as const;
+export const aiHelperFeatures = ["story_coach", "word_helper", "read_aloud", "magic_polish", "parent_writing_help", "page_ideas", "page_draft", "storylines", "story_draft", "page_picture"] as const;
 
 /**
  * What a per-book AI-use log row can name (SS-82): the AI helpers, and voice
@@ -275,8 +275,10 @@ export const aiUseFeatures = [...aiHelperFeatures, "voice_to_text", "word_helper
  * 2026-12-24; attorney review open). So do story drafts (SS-238).
  * Storylines (SS-239) count from the AI-use log like page ideas: they
  * suggest what happens in the story.
+ * Page pictures (SS-237) count like Magic Polish, only while one is the page's
+ * picture, and then the credit says an AI helper made the picture.
  */
-export const aiCreditFeatures = ["story_coach", "word_helper", "magic_polish", "parent_writing_help", "page_ideas", "page_draft", "storylines", "story_draft"] as const satisfies readonly (typeof aiUseFeatures)[number][];
+export const aiCreditFeatures = ["story_coach", "word_helper", "magic_polish", "parent_writing_help", "page_ideas", "page_draft", "storylines", "story_draft", "page_picture"] as const satisfies readonly (typeof aiUseFeatures)[number][];
 
 /**
  * What an AI version replaces on its page (SS-86). Only the picture today:
@@ -285,8 +287,8 @@ export const aiCreditFeatures = ["story_coach", "word_helper", "magic_polish", "
  */
 export const aiVersionSlots = ["drawing"] as const;
 
-/** The AI features that make AI versions (SS-86). Each slot accepts only its own feature (src/access/aiVersions.ts). */
-export const aiVersionFeatures = ["magic_polish"] as const;
+/** The AI features that make AI versions (SS-86). Page pictures (SS-237) fill the same slot: a page shows one picture. */
+export const aiVersionFeatures = ["magic_polish", "page_picture"] as const;
 
 /**
  * How far Magic Polish may move from the child's drawing (SS-83; the style

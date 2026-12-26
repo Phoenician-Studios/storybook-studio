@@ -30,7 +30,7 @@ import { aiDemoModeOn } from "@/lib/ai/server";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { loadPagePictureView } from "@/lib/aiVersions/view";
-import { loadMagicPolishView } from "@/lib/magicPolish/view";
+import { loadPictureHelpersView } from "@/lib/magicPolish/view";
 import { imageModerationDemoOn } from "@/lib/moderation/server";
 import { loadPageHistory } from "@/lib/editor/versionView";
 import { pageIdeasLabel } from "@/lib/pageIdeas/view";
@@ -90,8 +90,8 @@ async function loadCoachAndWordTools(ctx: AccessContext, pageId: string, canWrit
 // `loadPagePictureView` (AI versions and signed URLs, each authorized), the
 // page's earlier versions when `?history=1` opens them (SS-76,
 // `loadPageHistory`), the family's characters (SS-75, `listCharacters`) for
-// those who may use them, Magic Polish (SS-84, `loadMagicPolishView`) for
-// those who may change the picture at AI level Full, Story Coach (SS-77, `loadStoryCoachView`) for
+// those who may use them, Magic Polish (SS-84) and page
+// pictures (SS-237, both `loadPictureHelpersView`) for those who may change the picture at AI level Full, Story Coach (SS-77, `loadStoryCoachView`) for
 // those who write here at AI level Light or Full, the word helper and
 // "Hear my page" (SS-78, `loadWordToolsView`) for the same people while each
 // is switched on, parent-mode writing help
@@ -144,7 +144,7 @@ export default async function BookPage({
   ]);
   const savedPictureUrl = picture.originalImageUrl ?? undefined;
   // The rest depends on what this person may do here, not on each other, so it loads together (SS-236).
-  const [characters, paperDrawings, { storyCoach, wordTools }, writingHelp, pageDraft, voiceTyping, scribe, magicPolish, plan, childProfile] =
+  const [characters, paperDrawings, { storyCoach, wordTools }, writingHelp, pageDraft, voiceTyping, scribe, { magicPolish, pagePictures }, plan, childProfile] =
     await Promise.all([
       // The family's character library (SS-75), only for those who may use it and draw here.
       abilities.characters && abilities.illustrate ? loadCharacters(ctx, media, bookId) : null,
@@ -159,9 +159,9 @@ export default async function BookPage({
       loadVoiceTypingView(ctx, page.id, abilities.dictate && abilities.write),
       // Scribe mode (SS-72): the family's parent on a co-authored book, writing for a child.
       loadScribeView(ctx, page.id, abilities.write),
-      // Magic Polish (SS-84): for someone who may change the picture, at AI level Full while the helper
-      // is switched on for the family. A page with no drawing yet waits for the first one.
-      loadMagicPolishView(ctx, page.id, abilities.illustrate),
+      // Magic Polish (SS-84) and page pictures (SS-237): for someone who may change the picture, at AI
+      // level Full while each is switched on for the family. A page with no drawing, or no words, yet waits for them.
+      loadPictureHelpersView(ctx, page.id, abilities.illustrate),
       getStoryPlan(ctx, bookId),
       actor.kind === "child" ? getChildProfile(ctx, actor.childProfileId) : null,
     ]);
@@ -177,6 +177,7 @@ export default async function BookPage({
     writingHelp !== undefined ||
     pageDraft !== undefined ||
     magicPolish !== undefined ||
+    pagePictures !== undefined ||
     picture.versions.length > 0;
   const demoNotice = (offersAi && (await aiDemoModeOn())) || (abilities.illustrate && (await imageModerationDemoOn()));
 
@@ -235,6 +236,7 @@ export default async function BookPage({
           noteLabel: outlinePage?.ai ? storylinesLabel() : undefined,
           idea: idea === null ? undefined : { text: idea, label: pageIdeasLabel() },
           magicPolish: magicPolish ? { ...magicPolish, picture, madeBy } : undefined,
+          pagePictures: pagePictures ? { ...pagePictures, picture, madeBy } : undefined,
           storyCoach,
           wordHelper: wordTools.wordHelper,
           readBack: wordTools.readBack,
