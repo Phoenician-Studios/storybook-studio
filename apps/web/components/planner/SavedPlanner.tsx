@@ -27,6 +27,8 @@ interface SaveQueue {
   running: boolean;
   /** Whether the last save failed. */
   failed: boolean;
+  /** The plan whose save failed: only on screen, sent again when the author moves on. */
+  unsaved: PlannerPlan | null;
   /** Told once nothing is waiting or running. */
   idle: ((ok: boolean) => void)[];
 }
@@ -47,6 +49,7 @@ async function flushQueue(queue: SaveQueue, saveOne: (plan: PlannerPlan) => Prom
       ok = false;
     }
     queue.failed = !ok;
+    queue.unsaved = ok ? null : plan;
     report(queue.pending ? "saving" : ok ? "saved" : "failed");
   }
   queue.running = false;
@@ -144,7 +147,7 @@ export function SavedPlanner({
   );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const queue = useRef<SaveQueue>({ pending: null, running: false, failed: false, idle: [] });
+  const queue = useRef<SaveQueue>({ pending: null, running: false, failed: false, unsaved: null, idle: [] });
   const flush = () => flushQueue(queue.current, (plan) => save({ bookId, plan }), setState);
 
   function onPlanChange(plan: PlannerPlan) {
@@ -180,6 +183,8 @@ export function SavedPlanner({
     window.addEventListener("beforeunload", onBeforeUnload);
     // Going home waits for the answers to land, so the home shows them (SS-218).
     const unregister = registerPendingSave(() => {
+      // A plan whose save failed goes again: trying again needs no other change.
+      if (!waiting.running) waiting.pending ??= waiting.unsaved;
       sendNow(setState);
       if (!waiting.running) return Promise.resolve(!waiting.failed);
       return new Promise<boolean>((resolve) => waiting.idle.push(resolve));
@@ -190,6 +195,7 @@ export function SavedPlanner({
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("beforeunload", onBeforeUnload);
       // Leaving the planner inside the app: send what's waiting too.
+      if (!waiting.running) waiting.pending ??= waiting.unsaved;
       sendNow(() => {});
     };
   }, [bookId, save]);
