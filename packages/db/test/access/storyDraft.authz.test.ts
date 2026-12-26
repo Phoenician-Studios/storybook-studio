@@ -109,6 +109,11 @@ describe("addStoryDraftPage", () => {
     expect(await loggedOn(idOf(1))).toEqual([{ provider: "anthropic", model: "synthetic-1" }]);
     // A parent-written book keeps its own credit words (owner decision, 2026-12-24).
     expect(await getBookAiState(as(actors.parentA), bookId)).toMatchObject({ polishedWithAiHelpers: true, wordsDraftedByAi: false });
+    // The page itself says so, also once the call that made the draft (logged on another page) is gone.
+    await db.delete(aiUseLog).where(and(eq(aiUseLog.bookId, bookId), eq(aiUseLog.feature, "story_draft")));
+    const state = await getBookAiState(as(actors.parentA), bookId);
+    expect(state).toMatchObject({ polishedWithAiHelpers: true, wordsDraftedByAi: false });
+    expect(state.pages.filter((p) => p.usedAiHelpers).map((p) => p.pageId)).toEqual([idOf(1)]);
   });
 
   it("never writes over words already on the page", async () => {

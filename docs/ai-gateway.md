@@ -324,7 +324,7 @@ Owner decision, 2026-12-24: at AI level **Full**, the parent writing a **parent-
 
 | Book | What turns the credit on | Words |
 |---|---|---|
-| Parent-mode | Any logged draft call, added or skipped | "polished with AI helpers" (owner decision, 2026-12-24) |
+| Parent-mode | Any logged draft call, added or skipped, and every page a draft was added to | "polished with AI helpers" (owner decision, 2026-12-24) |
 | Children's or family | A draft the author **added** to a page, however much they changed it | "Story and art by Mia · some words drafted by AI" (owner decision, 2026-12-26) |
 
 Adding a draft logs `draft_kept` on the page, before the words go on it: `keepPageDraftAction` (`recordDraftKept`) for one page, `addStoryDraftPage` for a story draft. It needs a draft call for that page or book in the last 24 hours, and the words are not added when it can't be logged. `creditedAiUse` (`packages/db/src/access/aiVersions.ts`) is the one rule for the editor, the preview and print. The credit stays if the author later rewrites or deletes the words: we don't compare texts. The approval triggers (migration 0045) send an approved book back to review when either credit turns on or off. **[ATTORNEY]** to review both wordings before launch.

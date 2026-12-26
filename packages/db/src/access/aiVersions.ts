@@ -447,7 +447,9 @@ export const creditReadFeatures = [...loggedCreditFeatures, "draft_kept"] as con
  * decision, 2026-12-24).
  */
 export function creditedAiUse(mode: string, uses: readonly { readonly pageId: string; readonly feature: string }[]): { readonly polished: ReadonlySet<string>; readonly drafted: ReadonlySet<string> } {
-  const drafted = new Set(mode === "parent" ? [] : uses.filter((u) => u.feature === "draft_kept").map((u) => u.pageId));
+  // Kept drafts count too: the call that made a story draft is logged on one page, which may be gone.
+  if (mode === "parent") return { polished: new Set(uses.map((u) => u.pageId)), drafted: new Set() };
+  const drafted = new Set(uses.filter((u) => u.feature === "draft_kept").map((u) => u.pageId));
   const polished = uses.filter((u) => u.feature !== "draft_kept" && (drafted.size === 0 || !draftFeatures.has(u.feature)));
   return { polished: new Set(polished.map((u) => u.pageId)), drafted };
 }
