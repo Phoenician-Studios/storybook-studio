@@ -1,5 +1,5 @@
 import { InvalidInputError, issueAssetDownloadUrl, listNotedPictures, type AccessContext, type MediaContext, type NotedPicture, type ReleaseAction } from "@storybook-studio/db/access";
-import { magicPolishLabel } from "@/lib/aiVersions/view";
+import { aiPictureLabel } from "@/lib/aiVersions/view";
 
 // Server-only: the pictures image moderation noted for the parent (SS-205),
 // for the approval step and, with its own action, for a new share link
@@ -29,7 +29,8 @@ export async function loadNotedPicturesView(access: AccessContext, media: MediaC
       assetId: picture.assetId,
       name: nameOf(picture),
       imageUrl: await urlOrNull(access, media, picture.assetId),
-      aiLabel: picture.ai ? magicPolishLabel().text : null,
+      // The words shown ("AI helper") are the same for every AI picture.
+      aiLabel: picture.ai ? aiPictureLabel("magic_polish").text : null,
     })),
   );
 }

@@ -13,12 +13,16 @@ import { asset, book, page } from "./book";
  * (`chosen_at`) and it was made from the page's current original
  * (`source_asset_id`). Undo clears `chosen_at`.
  *
+ * A page picture (SS-237) is stored the same way but was made from the page's
+ * words: its `source_asset_id` is the drawing the page had when it was asked
+ * for, or null when it had none (src/access/currentVersion.ts).
+ *
  * - `asset_id`: the AI image, an `asset` row of kind `drawing` with the
  *   page's book, so book, family and child deletions take it (and queue its
  *   R2 object) like any book file. Deleting the asset deletes this row.
  * - `source_asset_id`: the child's original it was made from. Set to null
  *   if the original goes; `page_id` is set to null if the page goes. Either
- *   way the version is never shown again, and the nightly `ai-versions` rule
+ *   way a Magic Polish version is never shown again, and the nightly `ai-versions` rule
  *   deletes it with its file. A version row is only ever deleted with its
  *   own asset (or its book or family), so no AI file is left behind.
  * - Provenance (feature, provider, model, time) is kept for the label, the

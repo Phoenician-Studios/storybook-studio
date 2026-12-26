@@ -271,6 +271,21 @@ describe("startPrintRender", () => {
     expect(await titles("", "")).toEqual(["", ""]);
   });
 
+  it("says AI made a picture only when the page's layout prints one (SS-237)", async () => {
+    await drawing("d-ai");
+    const t = new Date();
+    await db.insert(aiVersion).values({ familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, slot: "drawing", assetId: "d-ai", sourceAssetId: null, feature: "page_picture", provider: "synthetic", model: "synthetic-model", generatedAt: t, chosenAt: t, idleSince: t });
+    for (const [layout, aiMadePictures] of [["picture_top", true], ["text_only", false]] as const) {
+      await db.update(page).set({ layout }).where(eq(page.id, ids.childPage));
+      await db.update(printJob).set({ status: "queued" }).where(eq(printJob.id, jobA));
+      await approveAsIs();
+      const start = await startPrintRender(as(printer), bucket, jobA);
+      if (start.kind !== "render") throw new Error("expected a render");
+      expect(start.input.aiMadePictures, layout).toBe(aiMadePictures);
+      expect(start.input.usedAiHelpers, layout).toBe(false);
+    }
+  });
+
   it("credits AI helpers on the copyright page only as the editor and preview do", async () => {
     await drawing("d-child");
     await drawing("d-ai");

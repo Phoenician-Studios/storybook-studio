@@ -39,7 +39,7 @@ const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9
 const polished = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 4, 4, 4, 4]);
 const editAnswer = (bytes: Uint8Array) => Response.json({ data: [{ b64_json: Buffer.from(bytes).toString("base64") }] });
 const quiet = { log: () => {} };
-const allFlags = ["ai-helpers", "ai-magic-polish", "image-moderation"];
+const allFlags = ["ai-helpers", "ai-magic-polish", "ai-page-picture", "image-moderation"];
 
 async function flagsWith(on: readonly string[]): Promise<FlagEvaluator> {
   const rules = Object.fromEntries(on.map((f) => [f, true]));
@@ -76,7 +76,7 @@ function fakeGateway(opts: { openai?: () => Response; azureSeverity?: number; az
   const calls: { provider: string; body: unknown }[] = [];
   const fn = (async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
-    if (u.includes("/openai/v1/images/edits")) {
+    if (u.includes("/openai/v1/images/edits") || u.includes("/openai/v1/images/generations")) {
       calls.push({ provider: "openai", body: init?.body });
       return opts.openai ? opts.openai() : Response.json({ data: [{ b64_json: btoa(String.fromCharCode(...polished)) }] });
     }
@@ -478,5 +478,110 @@ describe("ai-jobs handler: Magic Polish (SS-83)", () => {
     await handler(message(f.requestId), jobCtx(env(), 2));
     expect(await requestOf(f.requestId)).toMatchObject({ status: "done", versions_saved: 3 });
     expect(flaky.calls.filter((c) => c.provider === "openai")).toHaveLength(5);
+  });
+});
+
+describe("ai-jobs handler: page pictures (SS-237)", () => {
+  /** The same family, asking for a picture of the page's words instead. The page keeps its drawing unless `drawing` is false. */
+  async function pictureRequest(opts: Parameters<typeof familyWithRequest>[0] & { drawing?: boolean; text?: string } = {}) {
+    const f = await familyWithRequest(opts);
+    if (opts.drawing === false) await exec("UPDATE page SET drawing_asset_id = NULL WHERE id = ?", f.page);
+    await exec("UPDATE page SET text = ? WHERE id = ?", opts.text ?? "Pip the synthetic dragon finds a lamp.", f.page);
+    await exec("UPDATE magic_polish_request SET feature = 'page_picture', style = 'storybook', source_asset_id = ? WHERE id = ?", opts.drawing === false ? null : f.drawing, f.requestId);
+    return f;
+  }
+  const run = (requestId: string, gateway: ReturnType<typeof fakeGateway>, ctx = jobCtx(env()), using = flags) => createAiJobHandler({ fetch: gateway.fetch, flags: async () => using })(message(requestId), ctx);
+  const sentToOpenAi = (gateway: ReturnType<typeof fakeGateway>) => gateway.calls.filter((c) => c.provider === "openai");
+
+  it("allowed: makes 2 pictures from the page's words, moderated, logged for the child and never chosen", async () => {
+    const f = await pictureRequest({ drawing: false });
+    const gateway = fakeGateway();
+    const ctx = jobCtx(env());
+    await run(f.requestId, gateway, ctx);
+    expect(await requestOf(f.requestId)).toMatchObject({ status: "done", attempts: 1, versions_saved: 2 });
+    const versions = await versionsOf(f.page);
+    expect(versions).toHaveLength(2);
+    for (const v of versions) expect(v).toMatchObject({ source_asset_id: null, chosen_at: null, moderation_status: "passed", created_by_child_profile_id: f.kid });
+    const [first] = sentToOpenAi(gateway);
+    const body = JSON.parse(String(first?.body)) as { prompt: string };
+    expect(body.prompt).toContain("Pip the synthetic dragon finds a lamp.");
+    // Nothing about the family goes with the words.
+    for (const secret of [f.fam, f.kid, f.book, "Kid MP", "Synthetic Parent"]) expect(String(first?.body)).not.toContain(secret);
+    expect(await rows("SELECT DISTINCT feature, child_profile_id AS child FROM ai_use_log WHERE page_id = ?", f.page)).toEqual([{ feature: "page_picture", child: f.kid }]);
+    // The words stay out of the logs.
+    expect(JSON.stringify(ctx.log.entries)).not.toContain("Pip");
+  });
+
+  it("never sends the author's own drawing, and leaves it on the page", async () => {
+    const f = await pictureRequest();
+    const gateway = fakeGateway();
+    await run(f.requestId, gateway);
+    for (const call of sentToOpenAi(gateway)) expect(call.body).not.toBeInstanceOf(FormData);
+    expect((await rows<{ d: string }>("SELECT drawing_asset_id AS d FROM page WHERE id = ?", f.page))[0]?.d).toBe(f.drawing);
+  });
+
+  it("sends the picture another page of the book shows, so the characters match", async () => {
+    const f = await pictureRequest({ drawing: false });
+    await run(f.requestId, fakeGateway());
+    const [version] = await versionsOf(f.page);
+    await exec("UPDATE ai_version SET chosen_at = ? WHERE id = ?", Date.now(), version?.id);
+    const next = `${f.page}-next`;
+    const requestId = uuid(900 + n);
+    const now = Date.now();
+    await exec("INSERT INTO page (id, book_id, position, layout, text, writer_contributor_id, created_at, updated_at) SELECT ?, book_id, 1, layout, 'Pip sleeps.', illustrator_contributor_id, ?, ? FROM page WHERE id = ?", next, now, now, f.page);
+    await exec(
+      "INSERT INTO magic_polish_request (id, family_id, book_id, page_id, feature, requested_by_child_profile_id, style, status, attempts, versions_saved, created_at, updated_at) VALUES (?, ?, ?, ?, 'page_picture', ?, 'storybook', 'queued', 0, 0, ?, ?)",
+      requestId,
+      f.fam,
+      f.book,
+      next,
+      f.kid,
+      now,
+      now,
+    );
+    await nextMinute();
+    const gateway = fakeGateway();
+    await run(requestId, gateway);
+    const [call] = sentToOpenAi(gateway);
+    const image = (call?.body as FormData).get("image") as File;
+    expect(new Uint8Array(await image.arrayBuffer())).toEqual(polished);
+    expect(await requestOf(requestId)).toMatchObject({ status: "done", versions_saved: 2 });
+  });
+
+  it("denied: below Full, its own flag off, no ai_features consent, or production: no call is made", async () => {
+    const light = await pictureRequest({ aiLevel: "light" });
+    const off = await pictureRequest();
+    const noConsent = await pictureRequest({ aiFeatures: false });
+    const production = await pictureRequest();
+    const gateway = fakeGateway();
+    await run(light.requestId, gateway);
+    await run(off.requestId, gateway, jobCtx(env()), await flagsWith(allFlags.filter((flag) => flag !== "ai-page-picture")));
+    await run(noConsent.requestId, gateway);
+    await run(production.requestId, gateway, jobCtx(env({ APP_ENV: "production", AI_GATEWAY_ID: "storybook-studio-production" })));
+    expect(sentToOpenAi(gateway)).toHaveLength(0);
+    for (const f of [light, off, noConsent, production]) {
+      expect((await requestOf(f.requestId))?.status).toBe("failed");
+      expect(await versionsOf(f.page)).toHaveLength(0);
+    }
+  });
+
+  it("words that don't go to a vendor end the request without a call or a retry", async () => {
+    const f = await pictureRequest({ text: "Call me on 555-010-4477 or mail kid@example.test" });
+    const gateway = fakeGateway();
+    const ctx = jobCtx(env());
+    await run(f.requestId, gateway, ctx);
+    expect(gateway.calls).toHaveLength(0);
+    expect((await requestOf(f.requestId))?.status).toBe("failed");
+    expect(JSON.stringify(ctx.log.entries)).toContain("stood_down");
+    expect(JSON.stringify(ctx.log.entries)).not.toContain("555");
+  });
+
+  it("one shown picture is enough; none is retried", async () => {
+    const one = await pictureRequest({ drawing: false });
+    let calls = 0;
+    await run(one.requestId, fakeGateway({ openai: () => ((calls += 1) === 1 ? editAnswer(polished) : new Response("down", { status: 503 })) }));
+    expect(await requestOf(one.requestId)).toMatchObject({ status: "done", versions_saved: 1 });
+    const none = await pictureRequest({ drawing: false });
+    await expect(run(none.requestId, fakeGateway({ openai: () => new Response("down", { status: 503 }) }))).rejects.toBeInstanceOf(MagicPolishRetryError);
   });
 });

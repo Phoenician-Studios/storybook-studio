@@ -11,8 +11,14 @@ const migrationsDir = join(import.meta.dirname, "..", "migrations");
 export function migratedDb(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON;");
+  migrate(db);
+  return db;
+}
+
+/** Applies the migrations whose file name is in [`from`, `before`), for a test that needs rows from before a migration. */
+export function migrate(db: DatabaseSync, { from = "", before = "~" }: { readonly from?: string; readonly before?: string } = {}): void {
   const files = readdirSync(migrationsDir)
-    .filter((f) => f.endsWith(".sql"))
+    .filter((f) => f.endsWith(".sql") && f >= from && f < before)
     .sort();
   for (const file of files) {
     const sql = readFileSync(join(migrationsDir, file), "utf8");
@@ -20,7 +26,6 @@ export function migratedDb(): DatabaseSync {
       if (statement.trim()) db.exec(statement);
     }
   }
-  return db;
 }
 
 export function columnsOf(db: DatabaseSync, table: string): string[] {

@@ -34,6 +34,7 @@ export const aiFeatureFlags: Readonly<Record<AiFeature, FlagKey>> = {
   storylines: "ai-storylines",
   // The same help for the same parent, a page or a book at a time: one switch (SS-238).
   story_draft: "ai-page-draft",
+  page_picture: "ai-page-picture",
 };
 
 /** Features only a parent (no acting child) may use. */

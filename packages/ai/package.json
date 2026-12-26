@@ -17,7 +17,8 @@
     "eval:page-ideas": "tsx eval/pageIdeas/live.ts",
     "eval:storylines": "tsx eval/storylines/live.ts",
     "eval:page-draft": "tsx eval/pageDraft/live.ts",
-    "eval:story-draft": "tsx eval/storyDraft/live.ts"
+    "eval:story-draft": "tsx eval/storyDraft/live.ts",
+    "eval:page-picture": "tsx eval/pagePicture/live.ts"
   },
   "dependencies": {
     "@storybook-studio/flags": "0.0.0",

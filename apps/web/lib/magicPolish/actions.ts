@@ -3,18 +3,17 @@
 import {
   AccessDeniedError,
   InvalidInputError,
-  abandonMagicPolishRequest,
   getMagicPolishStatus,
   magicPolishStyles,
   requestMagicPolish,
   type MagicPolishRequestView,
 } from "@storybook-studio/db/access";
-import { aiJob } from "@storybook-studio/jobs/messages";
 import type { Actor } from "@storybook-studio/policy";
 import { z } from "zod";
 import { currentChild, currentParent } from "@/lib/auth";
 import { getBindings } from "@/lib/bindings";
 import { errorName, serverLog } from "@/lib/log";
+import { enqueueImageRequest } from "./enqueue";
 import { magicPolishOpen } from "./open";
 
 // Server actions for Magic Polish (SS-83). The picker (SS-84) calls them:
@@ -64,7 +63,7 @@ export async function requestMagicPolishAction(input: unknown): Promise<MagicPol
   if (!parsed.success) return { ok: false, reason: "failed" };
   const actor = await sessionActor();
   if (!actor) return { ok: false, reason: "signed_out" };
-  const { db, aiJobsQueue } = await getBindings();
+  const { db } = await getBindings();
   const access = { db, actor };
   const pageId = parsed.data.pageId;
 
@@ -81,16 +80,7 @@ export async function requestMagicPolishAction(input: unknown): Promise<MagicPol
   const view = { status: asked.request.status, versionsSaved: asked.request.versionsSaved };
   if (!asked.created) return { ok: true, request: view };
 
-  const requestId = asked.request.requestId;
-  try {
-    if (aiJobsQueue === undefined) throw new Error("AI_JOBS_QUEUE is not bound");
-    await aiJobsQueue.send(aiJob.parse({ v: 1, jobId: crypto.randomUUID(), enqueuedAt: new Date().toISOString(), kind: "ai-jobs.run", aiRequestId: requestId }));
-  } catch (error) {
-    // Nothing will run it: give it up, so the page can be asked again.
-    serverLog.log("error", "magic_polish.enqueue_failed", { error: errorName(error) });
-    await abandonMagicPolishRequest(access, { pageId, requestId }).catch(() => undefined);
-    return { ok: false, reason: "failed" };
-  }
+  if (!(await enqueueImageRequest(access, asked.request))) return { ok: false, reason: "failed" };
   return { ok: true, request: view };
 }
 

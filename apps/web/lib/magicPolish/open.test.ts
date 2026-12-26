@@ -13,7 +13,7 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
 vi.mock("@/lib/ai/server", () => ({ aiHelperOpenFor: (...args: unknown[]) => aiHelperOpenFor(...args) }));
 
 const { AccessDeniedError, InvalidInputError } = await import("@storybook-studio/db/access");
-const { magicPolishOpen, magicPolishProvider } = await import("./open");
+const { magicPolishOpen, magicPolishProvider, openPictureHelpers, pagePicturesOpen } = await import("./open");
 
 const ctx = { db: { synthetic: true }, actor: { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } } as never;
 const level = (aiLevel: string) => ({ aiLevel, scope: { familyId: "fam-a", bookId: "book-a", childProfileId: "child-a" } });
@@ -57,5 +57,24 @@ describe("magicPolishOpen", () => {
   it("lets an unexpected failure through rather than opening", async () => {
     getAiLevelForPage.mockRejectedValue(new Error("db down"));
     await expect(magicPolishOpen(ctx, "page-1")).rejects.toThrow("db down");
+  });
+});
+
+describe("pagePicturesOpen and openPictureHelpers (SS-237)", () => {
+  it("page pictures follow their own flag, at Full only", async () => {
+    getAiLevelForPage.mockResolvedValue(level("full"));
+    aiHelperOpenFor.mockImplementation(async (feature: string) => feature === "page_picture");
+    expect(await pagePicturesOpen(ctx, "page-1")).toBe(true);
+    expect(await magicPolishOpen(ctx, "page-1")).toBe(false);
+    getAiLevelForPage.mockResolvedValue(level("light"));
+    expect(await pagePicturesOpen(ctx, "page-1")).toBe(false);
+  });
+
+  it("checks both from one read of the page's level, and a refusal opens neither", async () => {
+    getAiLevelForPage.mockResolvedValue(level("full"));
+    expect([...(await openPictureHelpers(ctx, "page-1", ["magic_polish", "page_picture"]))]).toEqual(["magic_polish", "page_picture"]);
+    expect(getAiLevelForPage).toHaveBeenCalledTimes(1);
+    getAiLevelForPage.mockRejectedValue(new AccessDeniedError("consent_required"));
+    expect((await openPictureHelpers(ctx, "page-1", ["magic_polish", "page_picture"])).size).toBe(0);
   });
 });

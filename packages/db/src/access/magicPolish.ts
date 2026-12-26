@@ -1,7 +1,8 @@
 import type { PageResource } from "@storybook-studio/policy";
+import { layoutHasPicture } from "@storybook-studio/book-layout";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { z } from "zod";
-import { aiUseLog, aiVersion, asset, assetModerationNotes, magicPolishRequest, magicPolishStyles, moderationCategories, moderationFlag, page } from "../schema";
+import { aiUseLog, aiVersion, aiVersionFeatures, asset, assetModerationNotes, magicPolishRequest, magicPolishStyles, moderationCategories, moderationFlag, page } from "../schema";
 import { aiLevelOnPage, type AiLevelForPage } from "./aiAccess";
 import { takeAiQuota, type AiQuotaResult } from "./aiQuota";
 import { authorize } from "./authorize";
@@ -9,6 +10,7 @@ import type { AccessContext } from "./context";
 import { InvalidInputError } from "./errors";
 import { loadPageResource } from "./loaders";
 import type { MediaBucket } from "./media/context";
+import { loadPagePictureInputs, type PagePictureInputs } from "./pagePictureSource";
 import { maxUploadBytes, uploadContentTypes } from "./media/issue";
 import { newMediaKey } from "./media/keys";
 import { displayableModerationStatuses, moderateStoredAsset, type AssetImageModerator, type AssetModerationOutcome } from "./media/moderation";
@@ -34,11 +36,22 @@ import { displayableModerationStatuses, moderateStoredAsset, type AssetImageMode
 //        checks the stored image (SS-107), so it is shown only once it passed;
 //      - `finishMagicPolishRun` marks it done or failed.
 //
+// Page pictures (SS-237) use the same requests and the same job: the row's
+// `feature` says which. They start from the page's words instead of its
+// drawing (`requestPagePicture`, src/access/pagePicture.ts), and everything
+// from the claim on is shared: the lease, the quota, the log, the checks.
+//
 // The original is never changed or deleted here, and no version is ever
 // chosen: the picker (SS-84) opens on "Keep my drawing".
 
 /** The most AI versions one request makes (product plan §3.3a: 2–3). */
 export const magicPolishVersionsPerRequest = 3;
+/** The most pictures one page picture request makes (SS-237). */
+export const pagePictureVersionsPerRequest = 2;
+
+/** The AI features a request can be for. */
+export type ImageRequestFeature = (typeof aiVersionFeatures)[number];
+const versionsPerRequest: Readonly<Record<ImageRequestFeature, number>> = { magic_polish: magicPolishVersionsPerRequest, page_picture: pagePictureVersionsPerRequest };
 
 /** The most times the job may try one request (the first run and the queue's retries). */
 export const magicPolishMaxAttempts = 3;
@@ -129,6 +142,23 @@ export async function requestMagicPolish(
   if (level.aiLevel !== "full") invalid("aiLevel");
   const original = await currentOriginal(ctx, pageId, familyId);
   if (original === null) invalid("drawing");
+  return openImageRequest(ctx, { resource, pageId, feature: "magic_polish", style, sourceAssetId: original.assetId }, now);
+}
+
+/**
+ * Record the request, or return the page's open one for the same feature.
+ * Internal: the caller has authorized the actor on the page and checked the
+ * AI level.
+ */
+export async function openImageRequest(
+  ctx: AccessContext,
+  input: { readonly resource: PageResource; readonly pageId: string; readonly feature: ImageRequestFeature; readonly style: MagicPolishStyle; readonly sourceAssetId: string | null },
+  now: Date,
+): Promise<{ readonly request: MagicPolishRequestView; readonly created: boolean }> {
+  const { resource, pageId, feature, style, sourceAssetId } = input;
+  if (ctx.actor.kind !== "parent" && ctx.actor.kind !== "child") invalid("actor");
+  const familyId = resource.book.family.familyId;
+  const actingChild = ctx.actor.kind === "child" ? ctx.actor.childProfileId : null;
 
   // An open request nothing has touched for a while is given up, so the page can be asked again.
   await ctx.db
@@ -137,6 +167,7 @@ export async function requestMagicPolish(
     .where(
       and(
         eq(magicPolishRequest.pageId, pageId),
+        eq(magicPolishRequest.feature, feature),
         inArray(magicPolishRequest.status, ["queued", "running"]),
         lt(magicPolishRequest.updatedAt, new Date(now.getTime() - magicPolishAbandonedAfterMs)),
         sql`(${magicPolishRequest.leaseUntil} IS NULL OR ${magicPolishRequest.leaseUntil} < ${now.getTime()})`,
@@ -151,7 +182,8 @@ export async function requestMagicPolish(
       familyId,
       bookId: resource.book.bookId,
       pageId,
-      sourceAssetId: original.assetId,
+      feature,
+      sourceAssetId,
       requestedByParentUserId: ctx.actor.kind === "parent" ? ctx.actor.parentUserId : null,
       requestedByChildProfileId: actingChild,
       style,
@@ -167,8 +199,8 @@ export async function requestMagicPolish(
   const [open] = await ctx.db
     .select(viewColumns)
     .from(magicPolishRequest)
-    .where(and(eq(magicPolishRequest.pageId, pageId), inArray(magicPolishRequest.status, ["queued", "running"])));
-  if (!open) throw new Error("Magic Polish request insert conflicted without an open request");
+    .where(and(eq(magicPolishRequest.pageId, pageId), eq(magicPolishRequest.feature, feature), inArray(magicPolishRequest.status, ["queued", "running"])));
+  if (!open) throw new Error("Image request insert conflicted without an open request");
   return { request: open, created: false };
 }
 
@@ -191,19 +223,20 @@ export async function abandonMagicPolishRequest(ctx: AccessContext, input: { rea
 
 /**
  * The page's latest Magic Polish request, for the picker (SS-84) to show
- * "making your magic…" and then the versions. Authorized as `aiVersion.read`.
- * Never says why a request failed.
+ * "making your magic…" and then the versions, or its latest page picture
+ * request (SS-237). Authorized as `aiVersion.read`. Never says why a request
+ * failed.
  */
-export async function getMagicPolishStatus(ctx: AccessContext, input: { readonly pageId: string }): Promise<MagicPolishRequestView | null> {
-  const parsed = z.object({ pageId: opaqueId }).strict().safeParse(input);
+export async function getMagicPolishStatus(ctx: AccessContext, input: { readonly pageId: string; readonly feature?: ImageRequestFeature }): Promise<MagicPolishRequestView | null> {
+  const parsed = z.object({ pageId: opaqueId, feature: z.enum(aiVersionFeatures).default("magic_polish") }).strict().safeParse(input);
   if (!parsed.success) invalid("pageId");
-  const { pageId } = parsed.data;
+  const { pageId, feature } = parsed.data;
   const resource = await loadPageResource(ctx.db, pageId);
   await authorize(ctx, "aiVersion.read", resource, { type: "page", id: pageId });
   const [latest] = await ctx.db
     .select(viewColumns)
     .from(magicPolishRequest)
-    .where(eq(magicPolishRequest.pageId, pageId))
+    .where(and(eq(magicPolishRequest.pageId, pageId), eq(magicPolishRequest.feature, feature)))
     .orderBy(desc(magicPolishRequest.createdAt), desc(magicPolishRequest.id))
     .limit(1);
   return latest ?? null;
@@ -246,11 +279,42 @@ export type MagicPolishRunStart =
       readonly versionsWanted: number;
       /** The AI call's context: from D1, never from the message. */
       readonly call: { readonly familyId: string; readonly bookId: string; readonly pageId: string; readonly childProfileId: string | null };
-      /** The child's own drawing, the only input. */
-      readonly original: { readonly assetId: string; readonly bytes: Uint8Array; readonly contentType: string };
+      readonly work:
+        /** The child's own drawing, the only input. */
+        | { readonly feature: "magic_polish"; readonly original: { readonly assetId: string; readonly bytes: Uint8Array; readonly contentType: string } }
+        /** The page's own words, and what goes with them (SS-237). */
+        | ({ readonly feature: "page_picture" } & PagePictureInputs);
     }
   /** Nothing to do: already finished, held by another run, given up (too many attempts, the drawing changed), or its file is gone. */
-  | { readonly kind: "skip"; readonly reason: "finished" | "in_progress" | "attempts_used" | "drawing_changed" | "original_unreadable" };
+  | { readonly kind: "skip"; readonly reason: "finished" | "in_progress" | "attempts_used" | "drawing_changed" | "original_unreadable" | "no_words" };
+
+type RunWork = Extract<MagicPolishRunStart, { kind: "run" }>["work"];
+
+/** The page still has the drawing the request was made with. For Magic Polish it must also still be showable. */
+async function sourceUnchanged(ctx: AccessContext, row: RequestRow): Promise<boolean> {
+  if (row.feature === "magic_polish") return row.sourceAssetId !== null && (await currentOriginal(ctx, row.pageId, row.familyId))?.assetId === row.sourceAssetId;
+  const [now] = await ctx.db.select({ drawing: page.drawingAssetId }).from(page).where(eq(page.id, row.pageId));
+  return now !== undefined && now.drawing === row.sourceAssetId;
+}
+
+/** What the run works from, or why there is nothing to work from. */
+async function loadWork(ctx: AccessContext, bucket: MediaBucket, row: RequestRow): Promise<RunWork | "drawing_changed" | "original_unreadable" | "no_words"> {
+  if (row.feature === "page_picture") {
+    if (!(await sourceUnchanged(ctx, row))) return "drawing_changed";
+    const inputs = await loadPagePictureInputs(ctx, bucket, row);
+    return inputs === null || inputs.text.trim() === "" || !layoutHasPicture(inputs.layout) ? "no_words" : { feature: "page_picture", ...inputs };
+  }
+  const original = await currentOriginal(ctx, row.pageId, row.familyId);
+  if (original === null || original.assetId !== row.sourceAssetId) return "drawing_changed";
+  if (!(uploadContentTypes as readonly string[]).includes(original.contentType) || (original.byteSize !== null && original.byteSize > maxUploadBytes)) {
+    return "original_unreadable";
+  }
+  const object = await bucket.get(original.r2Key);
+  if (object === null) return "original_unreadable";
+  const bytes = new Uint8Array(await new Response(object.body).arrayBuffer());
+  if (bytes.byteLength === 0 || bytes.byteLength > maxUploadBytes) return "original_unreadable";
+  return { feature: "magic_polish", original: { assetId: original.assetId, bytes, contentType: original.contentType } };
+}
 
 /**
  * Claim a queued request for one run (SS-83). Authorized as
@@ -265,20 +329,13 @@ export async function startMagicPolishRun(ctx: AccessContext, bucket: MediaBucke
   if (row.status === "done" || row.status === "failed") return { kind: "skip", reason: "finished" };
   // Another delivery is working on it now: leave it to that run.
   if (row.status === "running" && row.leaseUntil !== null && row.leaseUntil.getTime() > now.getTime()) return { kind: "skip", reason: "in_progress" };
-  const giveUp = async (reason: "attempts_used" | "drawing_changed" | "original_unreadable"): Promise<MagicPolishRunStart> => {
+  const giveUp = async (reason: Extract<MagicPolishRunStart, { kind: "skip" }>["reason"]): Promise<MagicPolishRunStart> => {
     await finishRow(ctx, row.id, "failed", now);
     return { kind: "skip", reason };
   };
   if (row.attempts >= magicPolishMaxAttempts) return giveUp("attempts_used");
-  const original = await currentOriginal(ctx, row.pageId, row.familyId);
-  if (original === null || original.assetId !== row.sourceAssetId) return giveUp("drawing_changed");
-  if (!(uploadContentTypes as readonly string[]).includes(original.contentType) || (original.byteSize !== null && original.byteSize > maxUploadBytes)) {
-    return giveUp("original_unreadable");
-  }
-  const object = await bucket.get(original.r2Key);
-  if (object === null) return giveUp("original_unreadable");
-  const bytes = new Uint8Array(await new Response(object.body).arrayBuffer());
-  if (bytes.byteLength === 0 || bytes.byteLength > maxUploadBytes) return giveUp("original_unreadable");
+  const work = await loadWork(ctx, bucket, row);
+  if (typeof work === "string") return giveUp(work);
 
   // Claimed only while no other run holds it (queued, or running with no live lease), in one statement.
   const runId = crypto.randomUUID();
@@ -301,9 +358,9 @@ export async function startMagicPolishRun(ctx: AccessContext, bucket: MediaBucke
     requestId: row.id,
     runId,
     style: row.style,
-    versionsWanted: Math.max(0, magicPolishVersionsPerRequest - row.versionsSaved),
+    versionsWanted: Math.max(0, versionsPerRequest[row.feature] - row.versionsSaved),
     call: { familyId: row.familyId, bookId: row.bookId, pageId: row.pageId, childProfileId: requesterChild(row) },
-    original: { assetId: original.assetId, bytes, contentType: original.contentType },
+    work,
   };
 }
 
@@ -329,7 +386,7 @@ export async function consumeMagicPolishQuota(ctx: AccessContext, input: { reado
 const useSchema = z
   .object({
     requestId: opaqueId,
-    feature: z.literal("magic_polish"),
+    feature: z.enum(aiVersionFeatures),
     provider: z.string().min(1).max(64).regex(/^[a-z0-9_-]+$/),
     model: z.string().min(1).max(128).regex(/^[A-Za-z0-9._:@/-]+$/),
     occurredAt: z.date().refine((d) => !Number.isNaN(d.getTime())),
@@ -338,16 +395,17 @@ const useSchema = z
 
 /**
  * One AI-use log row for the request's call (SS-82: feature, page, model,
- * time, and the requester). Authorized as `magicPolish.run`. Magic Polish
- * only.
+ * time, and the requester). Authorized as `magicPolish.run`. Only for the
+ * request's own feature.
  */
 export async function recordMagicPolishUse(
   ctx: AccessContext,
-  input: { readonly requestId: string; readonly feature: "magic_polish"; readonly provider: string; readonly model: string; readonly occurredAt: Date },
+  input: { readonly requestId: string; readonly feature: ImageRequestFeature; readonly provider: string; readonly model: string; readonly occurredAt: Date },
 ): Promise<void> {
   const parsed = useSchema.safeParse(input);
   if (!parsed.success) invalid(String(parsed.error.issues[0]?.path[0] ?? "input"));
   const { row } = await authorizedRequest(ctx, parsed.data.requestId);
+  if (parsed.data.feature !== row.feature) invalid("feature");
   const child = requesterChild(row);
   await ctx.db.insert(aiUseLog).values({
     familyId: row.familyId,
@@ -355,7 +413,7 @@ export async function recordMagicPolishUse(
     pageId: row.pageId,
     actorType: child === null ? "parent" : "child",
     childProfileId: child,
-    feature: "magic_polish",
+    feature: row.feature,
     provider: parsed.data.provider,
     model: parsed.data.model,
     occurredAt: parsed.data.occurredAt,
@@ -388,7 +446,7 @@ export async function recordMagicPolishFlag(
     pageId: row.pageId,
     source: "ai_output",
     category: parsed.data.category,
-    aiFeature: "magic_polish",
+    aiFeature: row.feature,
     createdAt: parsed.data.flaggedAt,
   });
 }
@@ -399,7 +457,7 @@ const saveSchema = z
     runId: opaqueId,
     provenance: z
       .object({
-        feature: z.literal("magic_polish"),
+        feature: z.enum(aiVersionFeatures),
         provider: z.string().min(1).max(64).regex(/^[a-z0-9_-]+$/),
         model: z.string().min(1).max(128).regex(/^[A-Za-z0-9._:@/-]+$/),
         generatedAt: z.date().refine((d) => !Number.isNaN(d.getTime())),
@@ -433,7 +491,7 @@ export async function saveMagicPolishVersion(
     readonly requestId: string;
     /** The run that claimed the request (`startMagicPolishRun`). Only it may store versions. */
     readonly runId: string;
-    readonly provenance: { readonly feature: "magic_polish"; readonly provider: string; readonly model: string; readonly generatedAt: Date };
+    readonly provenance: { readonly feature: ImageRequestFeature; readonly provider: string; readonly model: string; readonly generatedAt: Date };
     readonly image: { readonly bytes: ArrayBuffer; readonly contentType: (typeof uploadContentTypes)[number] };
     /** What the AI client's check of the image noted for the parent (SS-205). The stored file's own check never clears it. */
     readonly moderationNote?: (typeof assetModerationNotes)[number];
@@ -444,9 +502,9 @@ export async function saveMagicPolishVersion(
   if (!parsed.success) invalid(String(parsed.error.issues[0]?.path.join(".") ?? "input"));
   const { requestId, runId, provenance, image, moderationNote } = parsed.data;
   const { row } = await authorizedRequest(ctx, requestId);
-  if (row.status !== "running" || row.runId !== runId || row.versionsSaved >= magicPolishVersionsPerRequest) invalid("requestId");
-  const original = await currentOriginal(ctx, row.pageId, row.familyId);
-  if (original === null || original.assetId !== row.sourceAssetId) invalid("sourceAssetId");
+  if (row.status !== "running" || row.runId !== runId || row.versionsSaved >= versionsPerRequest[row.feature]) invalid("requestId");
+  if (provenance.feature !== row.feature) invalid("provenance.feature");
+  if (!(await sourceUnchanged(ctx, row))) invalid("sourceAssetId");
 
   const [logged] = await ctx.db
     .select({ id: aiUseLog.id })
@@ -454,7 +512,7 @@ export async function saveMagicPolishVersion(
     .where(
       and(
         eq(aiUseLog.pageId, row.pageId),
-        eq(aiUseLog.feature, "magic_polish"),
+        eq(aiUseLog.feature, row.feature),
         eq(aiUseLog.provider, provenance.provider),
         eq(aiUseLog.model, provenance.model),
         eq(aiUseLog.occurredAt, provenance.generatedAt),
@@ -472,7 +530,7 @@ export async function saveMagicPolishVersion(
   // Each write lands only while the request is still running with room and
   // the page still shows its original, checked again inside the batch.
   const stillOpen = sql`EXISTS (SELECT 1 FROM magic_polish_request r JOIN page p ON p.id = r.page_id
-    WHERE r.id = ${row.id} AND r.status = 'running' AND r.run_id = ${runId} AND r.versions_saved < ${magicPolishVersionsPerRequest} AND p.drawing_asset_id = r.source_asset_id)`;
+    WHERE r.id = ${row.id} AND r.status = 'running' AND r.run_id = ${runId} AND r.versions_saved < ${versionsPerRequest[row.feature]} AND p.drawing_asset_id IS r.source_asset_id)`;
   try {
     // insert().select() lists every column in schema order (schema/book.ts, schema/aiVersion.ts).
     const [, versions] = await ctx.db.batch([
@@ -482,7 +540,7 @@ export async function saveMagicPolishVersion(
         WHERE ${stillOpen}`),
       ctx.db.insert(aiVersion).select(sql`
         SELECT ${versionId}, ${row.familyId}, ${row.bookId}, ${row.pageId}, 'drawing', ${assetId}, ${row.sourceAssetId},
-          'magic_polish', ${provenance.provider}, ${provenance.model}, ${provenance.generatedAt.getTime()}, NULL, ${now.getTime()}, ${now.getTime()}
+          ${row.feature}, ${provenance.provider}, ${provenance.model}, ${provenance.generatedAt.getTime()}, NULL, ${now.getTime()}, ${now.getTime()}
         WHERE EXISTS (SELECT 1 FROM asset WHERE asset.id = ${assetId})`).returning({ id: aiVersion.id }),
       ctx.db
         .update(magicPolishRequest)
@@ -525,8 +583,8 @@ export async function moderateMagicPolishVersion(
         eq(aiVersion.assetId, assetIdParsed.data),
         eq(aiVersion.pageId, row.pageId),
         eq(aiVersion.familyId, row.familyId),
-        eq(aiVersion.sourceAssetId, row.sourceAssetId),
-        eq(aiVersion.feature, "magic_polish"),
+        sql`${aiVersion.sourceAssetId} IS ${row.sourceAssetId}`,
+        eq(aiVersion.feature, row.feature),
       ),
     );
   if (!version) invalid("assetId");
@@ -537,7 +595,7 @@ export async function moderateMagicPolishVersion(
  * The request's stored versions and their moderation state (Codex review, PR
  * #112): the job re-checks `held` ones and counts only `passed` ones as made.
  * Authorized as `magicPolish.run`. Versions on the request's page, made from
- * its original by Magic Polish since it was asked for.
+ * its original by its feature since it was asked for.
  */
 export async function listMagicPolishVersions(
   ctx: AccessContext,
@@ -552,8 +610,8 @@ export async function listMagicPolishVersions(
       and(
         eq(aiVersion.pageId, row.pageId),
         eq(aiVersion.familyId, row.familyId),
-        eq(aiVersion.sourceAssetId, row.sourceAssetId),
-        eq(aiVersion.feature, "magic_polish"),
+        sql`${aiVersion.sourceAssetId} IS ${row.sourceAssetId}`,
+        eq(aiVersion.feature, row.feature),
         sql`${aiVersion.createdAt} >= ${row.createdAt.getTime()}`,
       ),
     )

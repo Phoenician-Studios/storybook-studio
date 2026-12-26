@@ -76,6 +76,8 @@ export function copyrightPage(input: {
   readonly finishedOn: Date;
   /** True when the book's AI log isn't empty: the page then says AI helpers were used. */
   readonly usedAiHelpers: boolean;
+  /** True when a page prints a picture AI made from its words (SS-237). Interim wording [ATTORNEY]. */
+  readonly aiMadePictures: boolean;
 }): KeepsakePage {
   if (input.authors.length === 0) throw new Error("A book needs at least one author");
   const names = joinNames(input.authors.map(nameOf));
@@ -87,6 +89,7 @@ export function copyrightPage(input: {
     `Text and pictures © ${year} ${names}.`,
     `Finished on ${date}.`,
     ...(input.usedAiHelpers ? ["Some pictures or words were polished with AI helpers."] : []),
+    ...(input.aiMadePictures ? ["Some pictures were made by an AI helper from the words of the story."] : []),
     "Made with Storybook Studio.",
   ];
   return { kind: "copyright", heading: "Copyright", lines };

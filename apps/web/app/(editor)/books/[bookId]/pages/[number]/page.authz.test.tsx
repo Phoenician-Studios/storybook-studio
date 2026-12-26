@@ -582,7 +582,8 @@ describe("/books/[bookId]/pages/[number]", () => {
     const html = renderToStaticMarkup(await Page({ params: params("book-a", "1") }));
     const props = propsOf(html);
     expect(aiHelperOpenFor).toHaveBeenCalledWith("magic_polish", "openai", "fam-a");
-    expect(getMagicPolishStatus).toHaveBeenCalledWith({ db, actor: childA }, { pageId: "page-0" });
+    expect(getMagicPolishStatus).toHaveBeenCalledWith({ db, actor: childA }, { pageId: "page-0", feature: "magic_polish" });
+    expect(props.page.pagePictures).toBeUndefined();
     expect(props.page.magicPolish).toEqual({
       label: { text: "AI helper", kidText: expect.any(String) },
       latest: { status: "running", versionsSaved: 1 },
@@ -616,6 +617,36 @@ describe("/books/[bookId]/pages/[number]", () => {
     getAiLevelForPage.mockRejectedValue(new AccessDeniedError("consent_required"));
     expect(propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).page.magicPolish).toBeUndefined();
     expect(getMagicPolishStatus).not.toHaveBeenCalled();
+  });
+
+  it("allowed (SS-237): page pictures for whoever may draw here, at Full while they are switched on, with the demo notice", async () => {
+    currentChild.mockResolvedValue(childA);
+    currentParent.mockResolvedValue(parentA);
+    getChildProfile.mockResolvedValue({ id: "child-a", nickname: "Kid A", ageBand: "5-8" });
+    getAiLevelForPage.mockResolvedValue({ aiLevel: "full", scope: { familyId: "fam-a", bookId: "book-a", childProfileId: "child-a" } });
+    aiHelperOpenFor.mockImplementation(async (feature: string) => feature === "page_picture");
+    aiDemoModeOn.mockResolvedValue(true);
+    const html = renderToStaticMarkup(await Page({ params: params("book-a", "1") }));
+    const { page } = propsOf(html);
+    expect(page.magicPolish).toBeUndefined();
+    expect(page.pagePictures).toMatchObject({ label: { text: "AI helper", kidText: "A computer made this picture." }, latest: null, madeBy: "Kid A" });
+    expect(html).toContain("Demo: synthetic data only");
+  });
+
+  it("denied (SS-237): no page pictures below Full, while switched off, or for someone who can't draw here", async () => {
+    currentParent.mockResolvedValue(parentA);
+    const scope = { familyId: "fam-a", bookId: "book-a", childProfileId: null };
+    const offered = async () => propsOf(renderToStaticMarkup(await Page({ params: params("book-a", "1") }))).page.pagePictures;
+    aiHelperOpenFor.mockResolvedValue(true);
+    getAiLevelForPage.mockResolvedValue({ aiLevel: "light", scope });
+    expect(await offered()).toBeUndefined();
+    getAiLevelForPage.mockResolvedValue({ aiLevel: "full", scope });
+    expect(await offered()).toBeDefined();
+    aiHelperOpenFor.mockResolvedValue(false);
+    expect(await offered()).toBeUndefined();
+    aiHelperOpenFor.mockResolvedValue(true);
+    getPageAbilities.mockResolvedValue({ write: true, illustrate: false, suggest: false, decideSuggestions: true, passTurn: true });
+    expect(await offered()).toBeUndefined();
   });
 
   it("cross-family (SS-84): another family's page offers no Magic Polish", async () => {

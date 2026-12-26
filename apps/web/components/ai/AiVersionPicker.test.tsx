@@ -18,14 +18,24 @@ const picture = (shownVersionId: string | null = null): PagePictureView => ({
   originalImageUrl: "/media/original-token",
   shownVersionId,
   versions: [
-    { id: "v1", name: "Version 1", imageUrl: "/media/v1-token", inBook: shownVersionId === "v1", label },
-    { id: "v2", name: "Version 2", imageUrl: "/media/v2-token", inBook: shownVersionId === "v2", label },
+    { id: "v1", name: "Version 1", imageUrl: "/media/v1-token", feature: "magic_polish", inBook: shownVersionId === "v1", label },
+    { id: "v2", name: "Version 2", imageUrl: "/media/v2-token", feature: "magic_polish", inBook: shownVersionId === "v2", label },
   ],
 });
 
 describe("AiVersionPicker", () => {
+  it("page pictures (SS-237) on a page with no drawing: opens on no picture, and never claims a drawing", () => {
+    const onConfirm = vi.fn();
+    render(<AiVersionPicker picture={{ ...picture(), originalImageUrl: null }} madeFrom="words" madeBy="Mia" onConfirm={onConfirm} />);
+    expect((screen.getByRole("radio", { name: /No picture for now/ }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByText("Made by Mia")).toBeNull();
+    expect(screen.getAllByAltText(/made by a computer from your words/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Leave the picture out" }));
+    expect(onConfirm).toHaveBeenCalledWith(null);
+  });
+
   it("opens with Keep my drawing selected and no AI version pre-selected", () => {
-    render(<AiVersionPicker picture={picture()} madeBy="Kid A" onConfirm={() => {}} />);
+    render(<AiVersionPicker picture={picture()} madeFrom="drawing" madeBy="Kid A" onConfirm={() => {}} />);
     const radios = screen.getAllByRole("radio") as HTMLInputElement[];
     expect(radios).toHaveLength(3);
     expect(radios.map((r) => r.checked)).toEqual([true, false, false]);
@@ -34,13 +44,13 @@ describe("AiVersionPicker", () => {
   });
 
   it("still opens on the original when an AI version is in the book now", () => {
-    render(<AiVersionPicker picture={picture("v2")} madeBy="Kid A" onConfirm={() => {}} />);
+    render(<AiVersionPicker picture={picture("v2")} madeFrom="drawing" madeBy="Kid A" onConfirm={() => {}} />);
     expect(screen.getByRole("radio", { name: /Keep my drawing/ })).toHaveProperty("checked", true);
     expect(screen.getByText("In your book now")).toBeTruthy();
   });
 
   it("labels every AI version, and never the child's original", () => {
-    render(<AiVersionPicker picture={picture()} madeBy="Kid A" onConfirm={() => {}} />);
+    render(<AiVersionPicker picture={picture()} madeFrom="drawing" madeBy="Kid A" onConfirm={() => {}} />);
     for (const choice of screen.getAllByTestId("choice-ai")) expect(within(choice).getByTestId("ai-helper-label").textContent).toContain("AI helper");
     const original = screen.getByTestId("choice-original");
     expect(within(original).queryByTestId("ai-helper-label")).toBeNull();
@@ -50,7 +60,7 @@ describe("AiVersionPicker", () => {
 
   it("confirms the child's pick: an AI version only after they choose it, the original otherwise", () => {
     const onConfirm = vi.fn();
-    render(<AiVersionPicker picture={picture()} madeBy="Kid A" onConfirm={onConfirm} />);
+    render(<AiVersionPicker picture={picture()} madeFrom="drawing" madeBy="Kid A" onConfirm={onConfirm} />);
     fireEvent.click(screen.getByRole("button", { name: "Use my drawing" }));
     expect(onConfirm).toHaveBeenLastCalledWith(null);
     fireEvent.click(screen.getByRole("radio", { name: /Version 2/ }));

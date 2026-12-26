@@ -31,6 +31,7 @@ The closed list is in `packages/flags/src/flags.ts`. Every flag is a boolean, an
 | `ai-parent-writing-help` | Rollout | No parent-mode writing help (SS-80) |
 | `ai-page-ideas` | Rollout | No new AI page ideas in the planner (SS-234); ideas already in use stay |
 | `ai-storylines` | Rollout | No new AI storylines in the planner (SS-239); cards already picked stay |
+| `ai-page-picture` | Rollout | No new AI page pictures (SS-237); pictures already in a book stay |
 | `ai-page-draft` | Rollout | No new AI page drafts (SS-235) or whole-story drafts (SS-238) for parents of parent-written books; words already added stay |
 | `image-moderation` | Rollout | No image is sent to the moderation vendor (SS-107); uploads and AI images stay hidden, since they can't pass moderation. Not an AI helper: `ai-helpers` doesn't touch it, and it runs whatever the child's AI level |
 | `voice-to-text` | Rollout | The mic ("Say my words") is hidden and the speech endpoint sends no audio anywhere (SS-72); typing always works. Not an AI helper (user decision 2026-12-19): `ai-helpers` and the child's AI level don't apply. Also off while Azure AI Speech isn't signed and enabled ([voice-typing.md](voice-typing.md)) |
@@ -68,7 +69,7 @@ Logs carry the flag key and an error class name only, never the family ID or its
 | Worker | Where | How |
 |---|---|---|
 | Web app | `apps/web/lib/ai/server.ts`, through `lib/bindings.ts` (`flagSettings`) | `createFlagEvaluatorFromEnv(flagSettings, flagshipProviderFromEnv(flagSettings))` for every AI client |
-| Jobs Worker | `workers/jobs/src/flags.ts` | `flagsFor(env)`, the same call. The Magic Polish job (SS-83) reads `ai-helpers`, `ai-magic-polish` and `image-moderation` through it |
+| Jobs Worker | `workers/jobs/src/flags.ts` | `flagsFor(env)`, the same call. The Magic Polish job (SS-83) (and page pictures, SS-237) reads `ai-helpers`, `ai-magic-polish`, `ai-page-picture` and `image-moderation` through it |
 
 `flagshipProviderFromEnv(env)` reads the `FLAGS` binding. It returns null, so every flag is off, when the Worker has no binding or it isn't a Flagship binding, and it builds one provider per binding (once per isolate).
 

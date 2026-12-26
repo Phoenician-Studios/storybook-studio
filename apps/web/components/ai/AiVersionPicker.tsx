@@ -12,16 +12,22 @@ import type { PagePictureView } from "./types";
  * (CLAUDE.md). Every AI version carries the "AI helper" label. Native radio
  * inputs, so it works with a keyboard, a switch and a screen reader; each
  * choice is far bigger than 48 × 48 px.
+ *
+ * Page pictures (SS-237, `madeFrom="words"`) use the same picker. A page with
+ * no drawing then opens on "No picture for now" instead.
  */
 export function AiVersionPicker({
   picture,
   madeBy,
+  madeFrom,
   busy = false,
   onConfirm,
 }: {
   picture: PagePictureView;
   /** The child's nickname, for "Made by Mia". */
   madeBy: string;
+  /** What the AI versions were made from. */
+  madeFrom: "drawing" | "words";
   busy?: boolean;
   /** The choice the child confirmed: an AI version's ID, or null to keep the original. */
   onConfirm: (versionId: string | null) => void;
@@ -30,6 +36,8 @@ export function AiVersionPicker({
   const [selected, setSelected] = useState<string | null>(null);
   const name = useId();
   const original = selected === null;
+  // Only a page picture can be offered on a page with nothing drawn on it.
+  const nothingDrawn = madeFrom === "words" && picture.originalImageUrl === null;
 
   return (
     <form
@@ -43,16 +51,20 @@ export function AiVersionPicker({
         <legend className="mb-3 font-story text-[28px] font-semibold text-ink">Which one goes in your book?</legend>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Choice name={name} value="" checked={original} onSelect={() => setSelected(null)} kind="original">
-            <Picture url={picture.originalImageUrl} alt="Your drawing" />
+            <Picture url={picture.originalImageUrl} alt={nothingDrawn ? "" : "Your drawing"} />
             <span className="flex w-full flex-wrap items-center gap-2">
-              <span className="flex-1 font-story text-[20px] font-semibold">Keep my drawing</span>
-              <span className="rounded-full bg-marigold-soft px-2 py-0.5 text-[13px] font-bold text-marigold-ink">Made by {madeBy}</span>
-              <span className="text-[13px] font-bold text-ink-muted">Always kept</span>
+              <span className="flex-1 font-story text-[20px] font-semibold">{nothingDrawn ? "No picture for now" : "Keep my drawing"}</span>
+              {nothingDrawn ? null : (
+                <>
+                  <span className="rounded-full bg-marigold-soft px-2 py-0.5 text-[13px] font-bold text-marigold-ink">Made by {madeBy}</span>
+                  <span className="text-[13px] font-bold text-ink-muted">Always kept</span>
+                </>
+              )}
             </span>
           </Choice>
           {picture.versions.map((v) => (
             <Choice key={v.id} name={name} value={v.id} checked={selected === v.id} onSelect={() => setSelected(v.id)} kind="ai">
-              <Picture url={v.imageUrl} alt={`${v.name}, made by a computer from your drawing`} />
+              <Picture url={v.imageUrl} alt={`${v.name}, made by a computer from your ${madeFrom}`} />
               <span className="flex w-full flex-wrap items-center gap-2">
                 <span className="flex-1 font-story text-[20px] font-semibold">{v.name}</span>
                 <AiHelperLabel label={v.label} />
@@ -67,7 +79,7 @@ export function AiVersionPicker({
         disabled={busy}
         className="min-h-16 self-end rounded-[20px] bg-teal px-7 text-[20px] font-bold text-white disabled:opacity-50 focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-marigold"
       >
-        {original ? "Use my drawing" : "Put this one in my book"}
+        {!original ? "Put this one in my book" : nothingDrawn ? "Leave the picture out" : "Use my drawing"}
       </button>
     </form>
   );
