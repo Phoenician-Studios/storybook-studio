@@ -248,7 +248,7 @@ export default async function PrivacyPage({
   const granted = new Set<SeparateConsentPurpose>(status.granted.filter(isSeparateConsentPurpose));
 
   return (
-    <main className="flex max-w-3xl flex-col gap-6 pt-6 pb-10 text-ink md:pt-0">
+    <main className="flex flex-col gap-6 pt-6 pb-10 text-ink md:pt-0">
       <PageHero scene="privacy" title="Your children’s data">
         <p>
           No small print to dig through. This is everything we keep about each of your children, in plain words. You can look at it,

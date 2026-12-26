@@ -215,7 +215,7 @@ export function CoverDesigner({
   }, [bookId]);
 
   return (
-    <div className="flex flex-col gap-6 lg:flex-row">
+    <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
       <section aria-labelledby="cover-fields" className="flex w-full flex-none flex-col gap-4 rounded-[20px] border border-line bg-white p-5 lg:w-[340px]">
         <h1 id="cover-fields" className="font-story text-[24px] font-semibold">
           Cover

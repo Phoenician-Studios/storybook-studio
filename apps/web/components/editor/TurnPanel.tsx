@@ -51,7 +51,7 @@ export function TurnPanel({ bookId, number, pageCount, turn, candidates, canPass
   const message = outcome ? outcomes[outcome] : undefined;
   if (!turn && !canPass && !message) return null;
   return (
-    <section aria-label="Taking turns" className="mx-auto mb-4 flex max-w-[720px] flex-col gap-3">
+    <section aria-label="Taking turns" className="flex flex-col gap-3">
       {message && outcome === "cant" ? (
         <p role="status" className="rounded-2xl bg-white px-4 py-3 text-[17px]">
           {message}
@@ -75,7 +75,7 @@ export function TurnPanel({ bookId, number, pageCount, turn, candidates, canPass
       {canPass && others.length > 0 ? (
         <details className="rounded-[22px] border-2 border-dashed border-line bg-white p-4">
           <summary className={`min-h-12 cursor-pointer content-center font-story text-[20px] font-semibold ${focus}`}>Pass the turn</summary>
-          <form action={passTurnAction} className="mt-3 flex flex-col gap-4">
+          <form action={passTurnAction} className="mt-3 flex max-w-[720px] flex-col gap-4">
             <input type="hidden" name="bookId" value={bookId} />
             <input type="hidden" name="fromPage" value={number} />
             <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">

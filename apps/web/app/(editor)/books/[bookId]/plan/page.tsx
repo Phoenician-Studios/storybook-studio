@@ -48,7 +48,7 @@ export default async function BookPlanPage({ params }: { params: Promise<{ bookI
   if (saved?.structure === "parent_board" && parentMode && actor.kind !== "parent") {
     return (
       <div className="min-h-screen bg-paper-kid">
-        <main className="mx-auto max-w-5xl p-6 font-body text-ink">
+        <main className="mx-auto max-w-6xl px-4 py-6 sm:px-8 font-body text-ink">
           <p className="rounded-[22px] bg-white p-5 text-[20px]">A grown-up is planning this story.</p>
         </main>
       </div>
@@ -71,10 +71,9 @@ export default async function BookPlanPage({ params }: { params: Promise<{ bookI
   ]);
 
   // The boards are wider than the Junior cards: three parts side by side (SS-228).
-  const frame = plan.structure === "junior_spine" ? "max-w-5xl p-6" : "max-w-6xl px-3 py-4 sm:p-6";
   return (
     <div className={`min-h-screen ${plan.structure === "parent_board" ? "bg-paper" : "bg-paper-kid"}`}>
-      <main className={`mx-auto font-body text-ink ${frame}`}>
+      <main className="mx-auto max-w-6xl px-4 py-6 font-body text-ink sm:px-8">
         <SavedPlanner
           bookId={bookId}
           initialPlan={plan}

@@ -90,7 +90,7 @@ export function PaperDrawingPanel({
   };
 
   return (
-    <section aria-labelledby={`${ids}-heading`} className="flex w-[320px] flex-col gap-3 rounded-[20px] bg-white p-[18px]">
+    <section aria-labelledby={`${ids}-heading`} className="flex flex-col gap-3 rounded-[20px] bg-white p-[18px]">
       <h2 id={`${ids}-heading`} className="flex items-center gap-2 font-story text-[17px] font-semibold">
         {cameraIcon}
         Photo of paper

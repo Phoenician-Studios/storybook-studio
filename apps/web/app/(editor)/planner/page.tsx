@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Story planner" };
 export default function PlannerPage() {
   return (
     <div className="min-h-screen bg-paper-kid">
-      <main className="mx-auto max-w-5xl p-6 font-body text-ink">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-8 font-body text-ink">
         <JuniorPlanner />
       </main>
     </div>

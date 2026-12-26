@@ -53,7 +53,7 @@ export function PageHistory({ bookId, pageId, number, versions, outcome }: Props
   const pageUrl = `/books/${encodeURIComponent(bookId)}/pages/${number}`;
   if (versions === null) {
     return (
-      <section aria-label="Earlier versions" className="mx-auto mt-6 flex max-w-[720px]">
+      <section aria-label="Earlier versions" className="flex">
         <Link
           href={`${pageUrl}?history=1#history`}
           className={`flex min-h-14 items-center gap-2 rounded-[18px] border-2 border-line bg-white px-5 text-[18px] font-bold ${focus}`}
@@ -65,7 +65,7 @@ export function PageHistory({ bookId, pageId, number, versions, outcome }: Props
   }
   const message = outcome ? outcomes[outcome] : undefined;
   return (
-    <section id="history" aria-labelledby="history-h" className="mx-auto mt-6 flex max-w-[720px] flex-col gap-4">
+    <section id="history" aria-labelledby="history-h" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="history-h" className="font-story text-[24px] font-semibold">
           Earlier versions of this page

@@ -50,7 +50,7 @@ test("a child goes home from every book screen and finds the book again", async 
 
   // Every book screen has it, big enough to tap, and nothing scrolls sideways on a phone.
   await page.setViewportSize({ width: 360, height: 740 });
-  for (const screen of ["plan", "cover", "flipbook", "read"]) {
+  for (const screen of ["plan", "pages/1", "cover", "flipbook", "read"]) {
     await page.goto(`/books/${bookId}/${screen}`);
     await pageReady(page);
     await expect(home).toBeVisible();

@@ -2,7 +2,7 @@
 
 import type { LayoutId, TrimId } from "@storybook-studio/book-layout";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AiHelperLabel } from "@/components/ai/AiHelperLabel";
 import type { AiLabelView, PagePictureView } from "@/components/ai/types";
 import { chooseAiVersionAction, keepOriginalDrawingAction } from "@/lib/aiVersions/actions";
@@ -28,6 +28,7 @@ import { MagicPolishPanel, type MagicPolishActions } from "./MagicPolishPanel";
 import { PageDraftPanel } from "./PageDraftPanel";
 import { PagePicturePanel, type PagePictureActions } from "./PagePicturePanel";
 import { ParentWritingHelpPanel } from "./ParentWritingHelpPanel";
+import { hasWordHelpers } from "./wordHelpers";
 import { postReadBack, ReadBackButton } from "./ReadBackButton";
 import { WordHelperPanel } from "./WordHelperPanel";
 import { creditAfterSave, scribeChoices, type ScribeCredit } from "@/lib/voice/scribe";
@@ -169,9 +170,11 @@ const paperActions: PaperActions = {
 /**
  * One page of a saved book (SS-70): the page editor wired to the server
  * actions that save its words, layout and drawing, with the outline's note
- * above it and links to the pages around it.
+ * above it and links to the pages around it. The helpers sit beside the page
+ * where there is room, in two groups: the picture and the words (SS-246).
+ * `children` is what follows the page: suggestions and earlier versions.
  */
-export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim: TrimId; mode: EditorMode }) {
+export function BookPageEditor({ page, trim, mode, children }: { page: BookPageView; trim: TrimId; mode: EditorMode; children?: ReactNode }) {
   const [aiPicture, setAiPicture] = useState(page.aiPicture);
   const library = useCharacterLibrary({
     bookId: page.bookId,
@@ -324,21 +327,6 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
           </Link>
         ) : null}
       </nav>
-      {page.readBack ? <ReadBackButton key={`read-back-${page.pageId}`} pageId={page.pageId} label={page.readBack.label} fetchAudio={postReadBack} /> : null}
-      {page.scribe ? <ScribePanel choices={choices} selected={scribing} onSelect={(next) => void chooseScribe(next)} lockedToOther={credit.lockedToOther} busy={switchingScribe} /> : null}
-      {page.note ? (
-        <p className="rounded-[18px] bg-white p-4 font-story text-[20px]">
-          <span className="block text-[14px] font-bold text-teal">Your plan says</span>
-          {page.note}
-          {page.noteLabel ? <AiHelperLabel label={page.noteLabel} /> : null}
-        </p>
-      ) : null}
-      {page.idea ? (
-        <div className="flex flex-col items-start gap-1 rounded-[18px] bg-ai-soft p-4" data-testid="page-idea">
-          <AiHelperLabel label={page.idea.label} kid />
-          <p className="font-story text-[20px]">{page.idea.text}</p>
-        </div>
-      ) : null}
       <PageEditor
         key={page.pageId}
         pageId={page.pageId}
@@ -355,66 +343,98 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
         canDraw={page.canDraw ?? true}
         characters={page.characters ? library : undefined}
         paperDrawings={page.paperDrawings ? paper : undefined}
+        abovePage={
+          <>
+            {page.readBack ? <ReadBackButton key={`read-back-${page.pageId}`} pageId={page.pageId} label={page.readBack.label} fetchAudio={postReadBack} /> : null}
+            {page.note ? (
+              <p className="rounded-[18px] bg-white p-4 font-story text-[20px]">
+                <span className="block text-[14px] font-bold text-teal">Your plan says</span>
+                {page.note}
+                {page.noteLabel ? <AiHelperLabel label={page.noteLabel} /> : null}
+              </p>
+            ) : null}
+            {page.idea ? (
+              <div className="flex flex-col items-start gap-1 rounded-[18px] bg-ai-soft p-4" data-testid="page-idea">
+                <AiHelperLabel label={page.idea.label} kid />
+                <p className="font-story text-[20px]">{page.idea.text}</p>
+              </div>
+            ) : null}
+          </>
+        }
+        underPage={
+          <SaveBar
+            state={saveState}
+            // The flipbook shows the whole book, and is where it's sent for approval.
+            next={page.number < page.pageCount ? { href: `${base}/pages/${page.number + 1}`, label: `Save and go to page ${page.number + 1}` } : { href: `${base}/flipbook`, label: "Finish and see my book" }}
+          />
+        }
+        pictureHelpers={
+          <>
+            {page.magicPolish ? (
+              <MagicPolishPanel
+                key={`magic-polish-${page.pageId}`}
+                pageId={page.pageId}
+                label={page.magicPolish.label}
+                picture={page.magicPolish.picture}
+                madeBy={page.magicPolish.madeBy}
+                latest={page.magicPolish.latest}
+                drawingSaves={drawingSaves}
+                actions={magicPolishActions}
+                onPictureChange={showPicture}
+              />
+            ) : null}
+            {page.pagePictures ? (
+              <PagePicturePanel
+                key={`page-pictures-${page.pageId}`}
+                pageId={page.pageId}
+                label={page.pagePictures.label}
+                picture={page.pagePictures.picture}
+                madeBy={page.pagePictures.madeBy}
+                latest={page.pagePictures.latest}
+                drawingSaves={drawingSaves}
+                actions={pagePictureActions}
+                onPictureChange={showPicture}
+              />
+            ) : null}
+          </>
+        }
+        wordHelpers={
+          hasWordHelpers(page) ? (
+            <>
+              {page.scribe ? <ScribePanel choices={choices} selected={scribing} onSelect={(next) => void chooseScribe(next)} lockedToOther={credit.lockedToOther} busy={switchingScribe} /> : null}
+              {page.voiceTyping && (page.canWrite ?? true) ? (
+                <VoiceTypingPanel pageId={page.pageId} transcribe={postVoiceClip} onAdd={(words) => appendPageWords(page.pageId, words)} scribingFor={scribeName} />
+              ) : null}
+              {page.storyCoach ? <StoryCoachPanel pageId={page.pageId} label={page.storyCoach.label} ask={askStoryCoachAction} /> : null}
+              {page.wordHelper && (page.canWrite ?? true) ? (
+                <WordHelperPanel
+                  key={`word-helper-${page.pageId}`}
+                  pageId={page.pageId}
+                  label={page.wordHelper.label}
+                  ask={askWordHelperAction}
+                  accept={acceptWordSuggestionAction}
+                  onUse={(from, to) => swapPageWord(page.pageId, from, to)}
+                />
+              ) : null}
+              {page.pageDraft && (page.canWrite ?? true) ? (
+                <PageDraftPanel
+                  key={`page-draft-${page.pageId}`}
+                  pageId={page.pageId}
+                  label={page.pageDraft.label}
+                  ask={askPageDraftAction}
+                  keep={keepPageDraftAction}
+                  hasWords={credit.hasWords}
+                  fits={(words, rewrite) => pageWordsFit(page.pageId, words, rewrite)}
+                  onAdd={(words) => appendPageWords(page.pageId, words)}
+                  onReplace={(words) => setPageWords(page.pageId, words)}
+                />
+              ) : null}
+              {page.writingHelp ? <ParentWritingHelpPanel pageId={page.pageId} label={page.writingHelp.label} ask={askParentWritingHelpAction} /> : null}
+            </>
+          ) : undefined
+        }
+        afterPage={children}
       />
-      <SaveBar
-        state={saveState}
-        // The flipbook shows the whole book, and is where it's sent for approval.
-        next={page.number < page.pageCount ? { href: `${base}/pages/${page.number + 1}`, label: `Save and go to page ${page.number + 1}` } : { href: `${base}/flipbook`, label: "Finish and see my book" }}
-      />
-      {page.magicPolish ? (
-        <MagicPolishPanel
-          key={`magic-polish-${page.pageId}`}
-          pageId={page.pageId}
-          label={page.magicPolish.label}
-          picture={page.magicPolish.picture}
-          madeBy={page.magicPolish.madeBy}
-          latest={page.magicPolish.latest}
-          drawingSaves={drawingSaves}
-          actions={magicPolishActions}
-          onPictureChange={showPicture}
-        />
-      ) : null}
-      {page.pagePictures ? (
-        <PagePicturePanel
-          key={`page-pictures-${page.pageId}`}
-          pageId={page.pageId}
-          label={page.pagePictures.label}
-          picture={page.pagePictures.picture}
-          madeBy={page.pagePictures.madeBy}
-          latest={page.pagePictures.latest}
-          drawingSaves={drawingSaves}
-          actions={pagePictureActions}
-          onPictureChange={showPicture}
-        />
-      ) : null}
-      {page.voiceTyping && (page.canWrite ?? true) ? (
-        <VoiceTypingPanel pageId={page.pageId} transcribe={postVoiceClip} onAdd={(words) => appendPageWords(page.pageId, words)} scribingFor={scribeName} />
-      ) : null}
-      {page.storyCoach ? <StoryCoachPanel pageId={page.pageId} label={page.storyCoach.label} ask={askStoryCoachAction} /> : null}
-      {page.wordHelper && (page.canWrite ?? true) ? (
-        <WordHelperPanel
-          key={`word-helper-${page.pageId}`}
-          pageId={page.pageId}
-          label={page.wordHelper.label}
-          ask={askWordHelperAction}
-          accept={acceptWordSuggestionAction}
-          onUse={(from, to) => swapPageWord(page.pageId, from, to)}
-        />
-      ) : null}
-      {page.pageDraft && (page.canWrite ?? true) ? (
-        <PageDraftPanel
-          key={`page-draft-${page.pageId}`}
-          pageId={page.pageId}
-          label={page.pageDraft.label}
-          ask={askPageDraftAction}
-          keep={keepPageDraftAction}
-          hasWords={credit.hasWords}
-          fits={(words, rewrite) => pageWordsFit(page.pageId, words, rewrite)}
-          onAdd={(words) => appendPageWords(page.pageId, words)}
-          onReplace={(words) => setPageWords(page.pageId, words)}
-        />
-      ) : null}
-      {page.writingHelp ? <ParentWritingHelpPanel pageId={page.pageId} label={page.writingHelp.label} ask={askParentWritingHelpAction} /> : null}
     </div>
   );
 }

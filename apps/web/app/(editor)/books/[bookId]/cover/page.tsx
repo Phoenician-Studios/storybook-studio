@@ -42,7 +42,7 @@ export default async function BookCoverPage({ params }: { params: Promise<{ book
 
   return (
     <div className="min-h-screen bg-paper-kid">
-      <main className="mx-auto flex max-w-6xl flex-col gap-4 p-6 font-body text-ink">
+      <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 font-body text-ink sm:px-8">
         <CoverDesigner
           bookId={bookId}
           bookTitle={cover.bookTitle}

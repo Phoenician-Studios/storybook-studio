@@ -2,7 +2,7 @@
 
 import { BLEED_IN, pageGeometry, type Box, type LayoutId, type TrimId } from "@storybook-studio/book-layout";
 import type { JSONContent } from "@tiptap/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { cutOutCharacter } from "@/lib/drawing/character";
 import { clearToasts, toastsForThisPage } from "@/lib/toast";
 import { noteActionError } from "@/lib/outdatedPage";
@@ -32,6 +32,7 @@ import { DrawingCanvas } from "./DrawingCanvas";
 import type { CharacterLibrary } from "./useCharacterLibrary";
 import { PaperDrawingPanel } from "./PaperDrawingPanel";
 import type { PaperDrawingTray } from "./usePaperDrawings";
+import { useAvailableWidth } from "./useAvailableWidth";
 import { loadSavedPicture, useDrawingAutosave, type SaveDrawing } from "./useDrawingAutosave";
 import { textToContent } from "@/lib/editor/plainText";
 import { LayersPanel } from "./LayersPanel";
@@ -41,6 +42,7 @@ import { PersonalInfoPrompt } from "./PersonalInfoPrompt";
 import { PlacePanel } from "./PlacePanel";
 import { crayonColors, ToolRail } from "./ToolRail";
 
+/** The widest a page is shown; a narrower window makes it smaller. */
 const SINGLE_PAGE_WIDTH_PX = 640;
 const SPREAD_WIDTH_PX = 1000;
 /** New shapes and stickers start this wide, in inches. */
@@ -113,6 +115,11 @@ export function PageEditor({
   cutOut = cutOutCharacter,
   loadImage = loadCharacterImage,
   loadBase = loadSavedPicture,
+  abovePage,
+  underPage,
+  pictureHelpers,
+  wordHelpers,
+  afterPage,
 }: {
   trim: TrimId;
   initialLayout?: LayoutId;
@@ -170,6 +177,16 @@ export function PageEditor({
   cutOut?: typeof cutOutCharacter;
   loadImage?: (src: string) => Promise<{ image: CanvasImageSource; aspect: number }>;
   loadBase?: (url: string) => Promise<CanvasImageSource>;
+  /** Shown over the page, as wide as the tools and the page together: the plan's note, for example. */
+  abovePage?: ReactNode;
+  /** Shown right under the page, as wide as the tools and the page together: the save bar. */
+  underPage?: ReactNode;
+  /** Panels that help with the picture, under the page's own picture panels (SS-246). */
+  pictureHelpers?: ReactNode;
+  /** Panels that help with the words, in a column of their own where there is room (SS-246). */
+  wordHelpers?: ReactNode;
+  /** What comes after the page and its helpers: under the page where the helpers sit beside it, else last. */
+  afterPage?: ReactNode;
 }) {
   const [layout, setLayout] = useState<LayoutId>(initialLayout);
   const [content, setContent] = useState<JSONContent | undefined>(() => (initialText ? textToContent(initialText) : undefined));
@@ -431,7 +448,13 @@ export function PageEditor({
 
   const geometry = pageGeometry(trim, layout);
   const trimWidthIn = geometry.trimBox.width;
-  const pxPerIn = (geometry.pageCount === 2 ? SPREAD_WIDTH_PX : SINGLE_PAGE_WIDTH_PX) / trimWidthIn;
+  const isSpread = geometry.pageCount === 2;
+  const fullWidthPx = isSpread ? SPREAD_WIDTH_PX : SINGLE_PAGE_WIDTH_PX;
+  // The page fits the room it has, so a phone or a tablet never scrolls sideways (SS-246).
+  const [pageColumn, availablePx] = useAvailableWidth();
+  const fullPxPerIn = fullWidthPx / trimWidthIn;
+  const pxPerIn = Math.min(fullWidthPx, availablePx ?? fullWidthPx) / trimWidthIn;
+  const [notesSlot, setNotesSlot] = useState<HTMLElement | null>(null);
   const picture = geometry.picture;
   // Undo can remove the selected item or the active layer: fall back gracefully.
   const selectedItem = selectedId ? findItem(drawing, selectedId) : undefined;
@@ -585,301 +608,327 @@ export function PageEditor({
     change((d) => updatePlaced(d, selected.id, { size }));
   };
 
+  const onDrawingKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("[contenteditable=true], input, textarea")) return;
+    if (drawingLocked) return;
+    // Drawing undo: Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (the text box has its own).
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      setHistory((h) => (e.shiftKey ? redo(h) : undo(h)));
+      return;
+    }
+    // Arrow keys move the selected shape or sticker.
+    const arrows: Record<string, [number, number]> = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+    };
+    const step = arrows[e.key];
+    if (step && selected && (e.target as HTMLElement).dataset.testid === "drawing-canvas") {
+      e.preventDefault();
+      nudge(step[0], step[1]);
+    }
+  };
+
   return (
     <div
-      className="flex flex-wrap items-start gap-6"
-      onKeyDown={(e) => {
-        if ((e.target as HTMLElement).closest("[contenteditable=true], input, textarea")) return;
-        if (drawingLocked) return;
-        // Drawing undo: Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z (the text box has its own).
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
-          e.preventDefault();
-          setHistory((h) => (e.shiftKey ? redo(h) : undo(h)));
-          return;
-        }
-        // Arrow keys move the selected shape or sticker.
-        const arrows: Record<string, [number, number]> = {
-          ArrowLeft: [-1, 0],
-          ArrowRight: [1, 0],
-          ArrowUp: [0, -1],
-          ArrowDown: [0, 1],
-        };
-        const step = arrows[e.key];
-        if (step && selected && (e.target as HTMLElement).dataset.testid === "drawing-canvas") {
-          e.preventDefault();
-          nudge(step[0], step[1]);
-        }
-      }}
+      // Beside each other from 1280 px: the page on the left, its helpers on the
+      // right. Below that they stack: the page, its helpers, then the rest.
+      className={`grid grid-cols-[minmax(0,1fr)] items-start gap-6 ${isSpread ? "xl:grid-cols-[minmax(0,1fr)_340px] xl:grid-rows-[auto_auto_1fr]" : "xl:grid-cols-[minmax(0,784px)_minmax(320px,1fr)] xl:grid-rows-[auto_1fr]"}`}
     >
-      {picture && !drawingLocked ? (
-        <ToolRail
-          tool={tool}
-          color={color}
-          onToolChange={(t) => {
-            setTool(t);
-            if (t !== "shapes" && t !== "stickers") setSelectedId(null);
-          }}
-          onColorChange={setColor}
-          photoOfPaper={paperDrawings ? { open: paperOpen, onToggle: () => setPaperOpen((v) => !v) } : undefined}
-        />
-      ) : null}
-      <div className="flex flex-col items-center gap-3 pb-40">
-        {!canWrite || !canDraw ? (
-          // SS-87: the part of the page that's someone else's job, said plainly.
-          <p className="rounded-full bg-white px-4 py-2 text-[16px] font-bold text-ink">
-            {!canWrite && !canDraw
-              ? "Someone else makes this page. You can look at it."
-              : !canWrite
-                ? "You’re drawing this book. Someone else writes the words."
-                : "You’re writing this book. Someone else draws the pictures."}
-          </p>
-        ) : null}
-        <div className="flex items-center gap-2">
-          <span className="rounded-full bg-white px-3 py-1.5 text-[14px] font-bold text-ink-muted">
-            Layout: {layoutName(layout)}
-          </span>
-          <button
-            type="button"
-            aria-label="Undo drawing"
-            disabled={!canUndo(history) || drawingLocked}
-            onClick={() => setHistory(undo)}
-            className="grid h-14 w-14 place-items-center rounded-2xl border-2 border-line bg-white text-ink disabled:opacity-40 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal"
-          >
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-              <path d="M9 14L4 9l5-5" />
-              <path d="M4 9h10a6 6 0 010 12h-3" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            aria-label="Redo drawing"
-            disabled={!canRedo(history) || drawingLocked}
-            onClick={() => setHistory(redo)}
-            className="grid h-14 w-14 place-items-center rounded-2xl border-2 border-line bg-white text-ink disabled:opacity-40 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal"
-          >
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-              <path d="M15 14l5-5-5-5" />
-              <path d="M20 9H10a6 6 0 000 12h3" />
-            </svg>
-          </button>
-        </div>
-        {/* The page at trim size. Bleed is drawn but cut off, as it will be in print. */}
+      <div className="flex min-w-0 flex-col gap-4">
+        {abovePage}
         <div
-          data-testid="page"
-          className="relative bg-white shadow-[0_14px_34px_rgba(30,39,64,.18)]"
-          style={{ width: trimWidthIn * pxPerIn, height: geometry.trimBox.height * pxPerIn }}
+          className="flex flex-col gap-6 md:flex-row md:items-start"
+          onKeyDown={onDrawingKeyDown}
         >
-          <div className="absolute inset-0 overflow-hidden rounded-[6px]">
-            <div className="absolute" style={{ left: -BLEED_IN * pxPerIn, top: -BLEED_IN * pxPerIn }}>
-              {picture ? (
-                <>
-                  <div
-                    data-testid="picture-area"
-                    className="absolute grid place-items-center bg-paper-kid text-[16px] font-bold text-ink-muted"
-                    style={{
-                      left: picture.x * pxPerIn,
-                      top: picture.y * pxPerIn,
-                      width: picture.width * pxPerIn,
-                      height: picture.height * pxPerIn,
-                    }}
-                  >
-                    {itemCount(drawing) === 0 && !openedPictureUrl ? "Draw your picture here" : null}
-                  </div>
-                  {openedPictureUrl ? (
-                    <div
-                      className="absolute overflow-hidden"
-                      style={{ left: picture.x * pxPerIn, top: picture.y * pxPerIn, width: picture.width * pxPerIn, height: picture.height * pxPerIn }}
-                    >
-                      {/* The saved print PNG starts at the page's top-left bleed corner, at the page's height: offset it so the picture lines up. */}
-                      {/* eslint-disable-next-line @next/next/no-img-element -- a same-origin signed URL; next/image optimisation doesn't run on Workers */}
-                      <img
-                        src={shownPicture}
-                        alt="Your saved picture"
-                        data-testid="saved-picture"
-                        className="absolute max-w-none"
-                        style={{ left: -picture.x * pxPerIn, top: -picture.y * pxPerIn, width: "auto", height: geometry.bleedBox.height * pxPerIn }}
+          {picture && !drawingLocked ? (
+            <ToolRail
+              tool={tool}
+              color={color}
+              onToolChange={(t) => {
+                setTool(t);
+                if (t !== "shapes" && t !== "stickers") setSelectedId(null);
+              }}
+              onColorChange={setColor}
+              photoOfPaper={paperDrawings ? { open: paperOpen, onToggle: () => setPaperOpen((v) => !v) } : undefined}
+            />
+          ) : null}
+          <div ref={pageColumn} className="flex min-w-0 flex-1 flex-col items-center gap-3">
+            {!canWrite || !canDraw ? (
+              // SS-87: the part of the page that's someone else's job, said plainly.
+              <p className="rounded-full bg-white px-4 py-2 text-[16px] font-bold text-ink">
+                {!canWrite && !canDraw
+                  ? "Someone else makes this page. You can look at it."
+                  : !canWrite
+                    ? "You’re drawing this book. Someone else writes the words."
+                    : "You’re writing this book. Someone else draws the pictures."}
+              </p>
+            ) : null}
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-white px-3 py-1.5 text-[14px] font-bold text-ink-muted">
+                Layout: {layoutName(layout)}
+              </span>
+              <button
+                type="button"
+                aria-label="Undo drawing"
+                disabled={!canUndo(history) || drawingLocked}
+                onClick={() => setHistory(undo)}
+                className="grid h-14 w-14 place-items-center rounded-2xl border-2 border-line bg-white text-ink disabled:opacity-40 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal"
+              >
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M9 14L4 9l5-5" />
+                  <path d="M4 9h10a6 6 0 010 12h-3" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                aria-label="Redo drawing"
+                disabled={!canRedo(history) || drawingLocked}
+                onClick={() => setHistory(redo)}
+                className="grid h-14 w-14 place-items-center rounded-2xl border-2 border-line bg-white text-ink disabled:opacity-40 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal"
+              >
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M15 14l5-5-5-5" />
+                  <path d="M20 9H10a6 6 0 000 12h3" />
+                </svg>
+              </button>
+            </div>
+            {/* The page at trim size. Bleed is drawn but cut off, as it will be in print. */}
+            <div
+              data-testid="page"
+              className="relative bg-white shadow-[0_14px_34px_rgba(30,39,64,.18)]"
+              style={{ width: trimWidthIn * pxPerIn, height: geometry.trimBox.height * pxPerIn }}
+            >
+              <div className="absolute inset-0 overflow-hidden rounded-[6px]">
+                <div className="absolute" style={{ left: -BLEED_IN * pxPerIn, top: -BLEED_IN * pxPerIn }}>
+                  {picture ? (
+                    <>
+                      <div
+                        data-testid="picture-area"
+                        className="absolute grid place-items-center bg-paper-kid text-[16px] font-bold text-ink-muted"
+                        style={{
+                          left: picture.x * pxPerIn,
+                          top: picture.y * pxPerIn,
+                          width: picture.width * pxPerIn,
+                          height: picture.height * pxPerIn,
+                        }}
+                      >
+                        {itemCount(drawing) === 0 && !openedPictureUrl ? "Draw your picture here" : null}
+                      </div>
+                      {openedPictureUrl ? (
+                        <div
+                          className="absolute overflow-hidden"
+                          style={{ left: picture.x * pxPerIn, top: picture.y * pxPerIn, width: picture.width * pxPerIn, height: picture.height * pxPerIn }}
+                        >
+                          {/* The saved print PNG starts at the page's top-left bleed corner, at the page's height: offset it so the picture lines up. */}
+                          {/* eslint-disable-next-line @next/next/no-img-element -- a same-origin signed URL; next/image optimisation doesn't run on Workers */}
+                          <img
+                            src={shownPicture}
+                            alt="Your saved picture"
+                            data-testid="saved-picture"
+                            className="absolute max-w-none"
+                            style={{ left: -picture.x * pxPerIn, top: -picture.y * pxPerIn, width: "auto", height: geometry.bleedBox.height * pxPerIn }}
+                          />
+                        </div>
+                      ) : null}
+                      <DrawingCanvas
+                        box={picture}
+                        pxPerIn={pxPerIn}
+                        drawing={drawing}
+                        activeLayerId={layerId}
+                        tool={tool}
+                        color={color}
+                        selectedId={selected?.id ?? null}
+                        disabled={layerHidden || !canDraw}
+                        onStroke={(stroke) => change((d) => addItem(d, layerId, stroke))}
+                        onPlace={placeCurrent}
+                        onFill={(at) => {
+                          if (!activeLayer || layerHidden) return;
+                          const fill = fillAt(activeLayer, picture, at, color, crypto.randomUUID());
+                          if (fill) change((d) => addItem(d, layerId, fill));
+                        }}
+                        onSelect={setSelectedId}
+                        onMove={(id, to) => change((d) => updatePlaced(d, id, clampToBox(to, picture)))}
+                        onCutout={(area) => void saveCharacter(area)}
                       />
-                    </div>
+                      {aiPicture ? (
+                        <div
+                          className="absolute"
+                          style={{ left: picture.x * pxPerIn, top: picture.y * pxPerIn, width: picture.width * pxPerIn, height: picture.height * pxPerIn }}
+                        >
+                          <AiPictureOverlay imageUrl={aiPicture.imageUrl} label={aiPicture.label} hasDrawing={aiPicture.hasDrawing} busy={aiPicture.busy} onKeepOriginal={aiPicture.onKeepOriginal} />
+                        </div>
+                      ) : null}
+                    </>
                   ) : null}
-                  <DrawingCanvas
-                    box={picture}
-                    pxPerIn={pxPerIn}
-                    drawing={drawing}
-                    activeLayerId={layerId}
-                    tool={tool}
-                    color={color}
-                    selectedId={selected?.id ?? null}
-                    disabled={layerHidden || !canDraw}
-                    onStroke={(stroke) => change((d) => addItem(d, layerId, stroke))}
-                    onPlace={placeCurrent}
-                    onFill={(at) => {
-                      if (!activeLayer || layerHidden) return;
-                      const fill = fillAt(activeLayer, picture, at, color, crypto.randomUUID());
-                      if (fill) change((d) => addItem(d, layerId, fill));
-                    }}
-                    onSelect={setSelectedId}
-                    onMove={(id, to) => change((d) => updatePlaced(d, id, clampToBox(to, picture)))}
-                    onCutout={(area) => void saveCharacter(area)}
-                  />
-                  {aiPicture ? (
+                  {geometry.gutterX ? (
                     <div
-                      className="absolute"
-                      style={{ left: picture.x * pxPerIn, top: picture.y * pxPerIn, width: picture.width * pxPerIn, height: picture.height * pxPerIn }}
-                    >
-                      <AiPictureOverlay imageUrl={aiPicture.imageUrl} label={aiPicture.label} hasDrawing={aiPicture.hasDrawing} busy={aiPicture.busy} onKeepOriginal={aiPicture.onKeepOriginal} />
-                    </div>
+                      aria-hidden="true"
+                      className="absolute top-0 w-px bg-ink/20"
+                      style={{ left: geometry.gutterX * pxPerIn, height: geometry.bleedBox.height * pxPerIn }}
+                    />
                   ) : null}
-                </>
+                </div>
+              </div>
+              {layerHidden && picture ? (
+                <p role="status" className="absolute left-0 right-0 top-2 z-10 mx-auto w-fit rounded-full bg-white px-4 py-2 text-[15px] font-bold text-error shadow">
+                  {activeLayer?.name} is hidden. Show it to draw on it.
+                </p>
               ) : null}
-              {geometry.gutterX ? (
-                <div
-                  aria-hidden="true"
-                  className="absolute top-0 w-px bg-ink/20"
-                  style={{ left: geometry.gutterX * pxPerIn, height: geometry.bleedBox.height * pxPerIn }}
-                />
+              {geometry.text ? (
+                // Covers the page so the text box sits by bleed-edge coordinates; only the text box takes clicks.
+                <div className="pointer-events-none absolute" style={{ left: -BLEED_IN * pxPerIn, top: -BLEED_IN * pxPerIn, right: 0, bottom: 0 }}>
+                  <div className="relative h-full w-full">
+                    <PageTextBox
+                      key={`${layout}-${textVersion}`}
+                      box={geometry.text}
+                      pxPerIn={fullPxPerIn}
+                      scale={pxPerIn / fullPxPerIn}
+                      content={content}
+                      onChange={setContent}
+                      speller={speller}
+                      readOnly={!canWrite || wordsLocked}
+                      appendRef={textBoxAppend}
+                      swapRef={textBoxSwap}
+                      setRef={textBoxSet}
+                      notesSlot={notesSlot}
+                    />
+                  </div>
+                </div>
               ) : null}
+            </div>
+            <div ref={setNotesSlot} className="flex w-full flex-col items-center gap-2">
+              {geometry.text ? null : (
+                <p className="text-center text-[15px] text-ink-muted">This layout is all picture. Your words are kept for when you pick a layout with words.</p>
+              )}
             </div>
           </div>
-          {layerHidden && picture ? (
-            <p role="status" className="absolute left-0 right-0 top-2 z-10 mx-auto w-fit rounded-full bg-white px-4 py-2 text-[15px] font-bold text-error shadow">
-              {activeLayer?.name} is hidden. Show it to draw on it.
-            </p>
-          ) : null}
-          {geometry.text ? (
-            // Covers the page so the text box sits by bleed-edge coordinates; only the text box takes clicks.
-            <div className="pointer-events-none absolute" style={{ left: -BLEED_IN * pxPerIn, top: -BLEED_IN * pxPerIn, right: 0, bottom: 0 }}>
-              <div className="relative h-full w-full">
-                <PageTextBox
-                  key={`${layout}-${textVersion}`}
-                  box={geometry.text}
-                  pxPerIn={pxPerIn}
-                  content={content}
-                  onChange={setContent}
-                  speller={speller}
-                  readOnly={!canWrite || wordsLocked}
-                  appendRef={textBoxAppend}
-                  swapRef={textBoxSwap}
-                  setRef={textBoxSet}
-                />
-              </div>
-            </div>
-          ) : (
-            <p className="absolute left-0 right-0 top-full mt-3 text-center text-[15px] text-ink-muted">
-              This layout is all picture. Your words are kept for when you pick a layout with words.
-            </p>
-          )}
         </div>
+        {underPage}
       </div>
-      <div className="flex flex-col gap-4">
-        {personalInfo === "showing" ? <PersonalInfoPrompt onDismiss={() => setPersonalInfo("dismissed")} /> : null}
-        <aside className="w-[320px] rounded-[20px] bg-white p-[18px]">
-          <LayoutPicker
-            value={layout}
-            // Locked with the words: a restore (SS-76) replaces the layout too.
-            disabled={wordsLocked}
-            onChange={(next) => {
-              if (wordsLocked) return;
-              setLayout(next);
-              onLayoutChange?.(next);
-            }}
-          />
-        </aside>
-        {picture && !drawingLocked && (tool === "shapes" || tool === "stickers") ? (
-          <PlacePanel
-            tool={tool}
-            shape={shape}
-            sticker={sticker}
-            selected={selected}
-            placed={placedOnLayer}
-            onSelect={setSelectedId}
-            onPickShape={(k) => {
-              setShape(k);
-              place(centerOf(picture), { shape: k });
-            }}
-            onPickSticker={(k) => {
-              setSticker(k);
-              place(centerOf(picture), { sticker: k });
-            }}
-            onNudge={nudge}
-            onResize={resize}
-            onRemove={() => {
-              if (!selected) return;
-              change((d) => removeItem(d, selected.id));
-              setSelectedId(null);
-            }}
-            onDone={() => setSelectedId(null)}
-          />
-        ) : null}
-        {picture && !drawingLocked && characters ? (
-          <CharacterPanel
-            tiles={characters.tiles}
-            full={characters.full}
-            busy={libraryBusy}
-            cutting={tool === "cutout"}
-            selectedIsCharacter={selected?.kind === "character" && selected.source !== "paper"}
-            onPlace={(id) => void placeCharacter(id)}
-            onSaveWhole={() => void saveCharacter(picture)}
-            onStartCutout={() => {
-              setSelectedId(null);
-              setTool("cutout");
-              clearToasts("characters");
-            }}
-            onCancelCutout={() => setTool("characters")}
-            onRemove={(id) => void removeFromLibrary(id)}
-            onNudge={nudge}
-            onResize={resize}
-            onFlip={() => {
-              if (selected) change((d) => flipCharacter(d, selected.id));
-            }}
-            onRemoveSelected={() => {
-              if (!selected) return;
-              change((d) => removeItem(d, selected.id));
-              setSelectedId(null);
-            }}
-            onDone={() => setSelectedId(null)}
-          />
-        ) : null}
-        {picture && !drawingLocked && paperDrawings && paperOpen ? (
-          <PaperDrawingPanel
-            tiles={paperDrawings.tiles}
-            enabled={paperDrawings.enabled}
-            step={paperDrawings.step}
-            selectedIsPaper={selected?.kind === "character" && selected.source === "paper"}
-            onUpload={(file) => void uploadPaper(file)}
-            onPlace={(id, src) => void placePaper(id, src)}
-            onRemove={(id) => void removePaper(id)}
-            onNudge={nudge}
-            onResize={resize}
-            onRemoveSelected={() => {
-              if (!selected) return;
-              change((d) => removeItem(d, selected.id));
-              setSelectedId(null);
-            }}
-            onDone={() => setSelectedId(null)}
-          />
-        ) : null}
-        {picture && !drawingLocked && mode === "explorer" ? (
-          <LayersPanel
-            drawing={drawing}
-            activeLayerId={layerId}
-            canAdd={canAddLayer(drawing)}
-            onSelect={(id) => {
-              setActiveLayerId(id);
-              setSelectedId(null);
-            }}
-            onToggle={(id, visible) => change((d) => setLayerVisible(d, id, visible))}
-            onAdd={() => {
-              const id = crypto.randomUUID();
-              change((d) => addLayer(d, id));
-              setActiveLayerId(id);
-              setSelectedId(null);
-            }}
-          />
-        ) : null}
+      {/* A spread leaves room for one column beside it, so the word helpers go under it. Only the classes change with the layout: moving a panel would lose what it shows. */}
+      <div className={`flex min-w-0 flex-wrap items-start gap-4 ${isSpread ? "xl:contents" : "xl:row-span-2"}`}>
+        <div className={`${helperColumn} ${isSpread ? "xl:col-start-2 xl:row-span-3 xl:row-start-1" : ""}`}>
+          <div className="flex flex-col gap-4" onKeyDown={onDrawingKeyDown}>
+            {personalInfo === "showing" ? <PersonalInfoPrompt onDismiss={() => setPersonalInfo("dismissed")} /> : null}
+            <aside className="rounded-[20px] bg-white p-[18px]">
+              <LayoutPicker
+                value={layout}
+                // Locked with the words: a restore (SS-76) replaces the layout too.
+                disabled={wordsLocked}
+                onChange={(next) => {
+                  if (wordsLocked) return;
+                  setLayout(next);
+                  onLayoutChange?.(next);
+                }}
+              />
+            </aside>
+            {picture && !drawingLocked && (tool === "shapes" || tool === "stickers") ? (
+              <PlacePanel
+                tool={tool}
+                shape={shape}
+                sticker={sticker}
+                selected={selected}
+                placed={placedOnLayer}
+                onSelect={setSelectedId}
+                onPickShape={(k) => {
+                  setShape(k);
+                  place(centerOf(picture), { shape: k });
+                }}
+                onPickSticker={(k) => {
+                  setSticker(k);
+                  place(centerOf(picture), { sticker: k });
+                }}
+                onNudge={nudge}
+                onResize={resize}
+                onRemove={() => {
+                  if (!selected) return;
+                  change((d) => removeItem(d, selected.id));
+                  setSelectedId(null);
+                }}
+                onDone={() => setSelectedId(null)}
+              />
+            ) : null}
+            {picture && !drawingLocked && characters ? (
+              <CharacterPanel
+                tiles={characters.tiles}
+                full={characters.full}
+                busy={libraryBusy}
+                cutting={tool === "cutout"}
+                selectedIsCharacter={selected?.kind === "character" && selected.source !== "paper"}
+                onPlace={(id) => void placeCharacter(id)}
+                onSaveWhole={() => void saveCharacter(picture)}
+                onStartCutout={() => {
+                  setSelectedId(null);
+                  setTool("cutout");
+                  clearToasts("characters");
+                }}
+                onCancelCutout={() => setTool("characters")}
+                onRemove={(id) => void removeFromLibrary(id)}
+                onNudge={nudge}
+                onResize={resize}
+                onFlip={() => {
+                  if (selected) change((d) => flipCharacter(d, selected.id));
+                }}
+                onRemoveSelected={() => {
+                  if (!selected) return;
+                  change((d) => removeItem(d, selected.id));
+                  setSelectedId(null);
+                }}
+                onDone={() => setSelectedId(null)}
+              />
+            ) : null}
+            {picture && !drawingLocked && paperDrawings && paperOpen ? (
+              <PaperDrawingPanel
+                tiles={paperDrawings.tiles}
+                enabled={paperDrawings.enabled}
+                step={paperDrawings.step}
+                selectedIsPaper={selected?.kind === "character" && selected.source === "paper"}
+                onUpload={(file) => void uploadPaper(file)}
+                onPlace={(id, src) => void placePaper(id, src)}
+                onRemove={(id) => void removePaper(id)}
+                onNudge={nudge}
+                onResize={resize}
+                onRemoveSelected={() => {
+                  if (!selected) return;
+                  change((d) => removeItem(d, selected.id));
+                  setSelectedId(null);
+                }}
+                onDone={() => setSelectedId(null)}
+              />
+            ) : null}
+            {picture && !drawingLocked && mode === "explorer" ? (
+              <LayersPanel
+                drawing={drawing}
+                activeLayerId={layerId}
+                canAdd={canAddLayer(drawing)}
+                onSelect={(id) => {
+                  setActiveLayerId(id);
+                  setSelectedId(null);
+                }}
+                onToggle={(id, visible) => change((d) => setLayerVisible(d, id, visible))}
+                onAdd={() => {
+                  const id = crypto.randomUUID();
+                  change((d) => addLayer(d, id));
+                  setActiveLayerId(id);
+                  setSelectedId(null);
+                }}
+              />
+            ) : null}
+          </div>
+          {pictureHelpers}
+        </div>
+        {wordHelpers ? <div className={`${helperColumn} ${isSpread ? "xl:col-start-1 xl:row-start-2 xl:grid xl:grid-cols-2 xl:items-start" : ""}`}>{wordHelpers}</div> : null}
       </div>
+      {afterPage ? <div className={`flex min-w-0 flex-col gap-6 ${isSpread ? "xl:col-start-1" : ""}`}>{afterPage}</div> : null}
     </div>
   );
 }
+
+/** Two columns of helpers where 640 px or more is free, else one under the other. */
+const helperColumn = "flex min-w-0 flex-1 basis-[310px] flex-col gap-4";
 
 function centerOf(box: Box): { x: number; y: number } {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };

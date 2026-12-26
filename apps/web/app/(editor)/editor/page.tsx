@@ -11,9 +11,11 @@ export default async function EditorPage({ searchParams }: { searchParams: Promi
   const { mode } = await searchParams;
   const editorMode: EditorMode = mode === "explorer" ? "explorer" : "junior";
   return (
-    <main className="min-h-screen bg-paper-kid p-6 font-body text-ink">
-      <h1 className="sr-only">Page editor</h1>
-      <PageEditor trim="hardcover_8_5x8_5" mode={editorMode} />
+    <main className="min-h-screen bg-paper-kid py-6 font-body text-ink">
+      <div className="mx-auto max-w-6xl px-4 sm:px-8">
+        <h1 className="sr-only">Page editor</h1>
+        <PageEditor trim="hardcover_8_5x8_5" mode={editorMode} />
+      </div>
     </main>
   );
 }

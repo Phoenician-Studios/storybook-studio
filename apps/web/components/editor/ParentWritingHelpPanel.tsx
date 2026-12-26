@@ -81,7 +81,7 @@ export function ParentWritingHelpPanel({
 
   const asking = state.kind === "asking";
   return (
-    <section aria-labelledby="writing-help-heading" className="flex max-w-xl flex-col gap-3 rounded-3xl bg-ai-soft p-4 text-ink">
+    <section aria-labelledby="writing-help-heading" className="flex flex-col gap-3 rounded-3xl bg-ai-soft p-4 text-ink">
       <div className="flex items-center gap-2">
         <h2 id="writing-help-heading" className="flex-1 text-[20px] font-semibold">
           Writing help

@@ -77,7 +77,7 @@ export function VoiceTypingPanel({
   };
 
   return (
-    <section aria-labelledby="voice-typing-heading" className="flex max-w-md flex-col gap-3 rounded-3xl bg-white p-4 text-ink">
+    <section aria-labelledby="voice-typing-heading" className="flex flex-col gap-3 rounded-3xl bg-white p-4 text-ink">
       <div className="flex items-center gap-2">
         <span className="grid h-10 w-10 place-items-center rounded-xl bg-paper-kid" aria-hidden="true">
           <MicIcon color="#B8432A" />
