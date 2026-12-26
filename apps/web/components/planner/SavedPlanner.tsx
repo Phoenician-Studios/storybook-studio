@@ -5,6 +5,7 @@ import type { StoryPageCount } from "@storybook-studio/book-layout";
 import { flushPendingSaves, registerPendingSave } from "@/lib/editor/pendingSaves";
 import { askPageIdeasAction, choosePageIdeasAction, loadPageIdeasAction } from "@/lib/pageIdeas/actions";
 import type { PageIdeasChoiceInput, PageIdeasResult, PageIdeasView } from "@/lib/pageIdeas/types";
+import type { SaveState } from "@/lib/editor/saveState";
 import { noteActionError } from "@/lib/outdatedPage";
 import { makeOutlinePagesAction, saveStoryPlanAction, type MakePagesResult, type SavePlanResult } from "@/lib/planner/actions";
 import { hasBasics } from "@/lib/planner/parent-plan";
@@ -13,6 +14,7 @@ import { askStorylinesAction } from "@/lib/storylines/actions";
 import type { StorylinesResult, StorylinesView } from "@/lib/storylines/types";
 import { addStoryDraftPageAction, askStoryDraftAction, loadStoryDraftAction } from "@/lib/storyDraft/actions";
 import type { StoryDraftAddResult, StoryDraftAskResult, StoryDraftView } from "@/lib/storyDraft/types";
+import { SaveBar } from "@/components/ui/SaveBar";
 import { ExplorerPlanner } from "./ExplorerPlanner";
 import { JuniorPlanner } from "./JuniorPlanner";
 import { MakePages } from "./MakePages";
@@ -20,13 +22,13 @@ import { MakePages } from "./MakePages";
 /** How long typing pauses before the plan is saved. Taps save at the same pace. */
 export const SAVE_DELAY_MS = 700;
 
-type SaveState = "saved" | "saving" | "failed";
-
 interface SaveQueue {
   pending: PlannerPlan | null;
   running: boolean;
   /** Whether the last save failed. */
   failed: boolean;
+  /** The plan whose save failed: only on screen, sent again when the author moves on. */
+  unsaved: PlannerPlan | null;
   /** Told once nothing is waiting or running. */
   idle: ((ok: boolean) => void)[];
 }
@@ -47,6 +49,7 @@ async function flushQueue(queue: SaveQueue, saveOne: (plan: PlannerPlan) => Prom
       ok = false;
     }
     queue.failed = !ok;
+    queue.unsaved = ok ? null : plan;
     report(queue.pending ? "saving" : ok ? "saved" : "failed");
   }
   queue.running = false;
@@ -101,6 +104,8 @@ export function SavedPlanner({
   const [length, setLength] = useState<StoryPageCount>(16);
   const [ideas, setIdeas] = useState<PageIdeasView | null>(pageIdeas ?? null);
 
+  // A draft on screen that isn't in the book yet: moving on would lose it.
+  const [reviewing, setReviewing] = useState(false);
   const [draft, setDraft] = useState<StoryDraftView | null>(storyDraft ?? null);
 
   function onMade(storyPages: StoryPageCount) {
@@ -137,12 +142,12 @@ export function SavedPlanner({
       cardLabel={storylines?.label}
       makePages={makePages}
       ideas={ideas ? { view: ideas, onChange: (state) => setIdeas({ ...ideas, ...state }), ask: askIdeas, choose: chooseIdeas } : undefined}
-      storyDraft={draft ? { view: draft, ask: askDraft, add: addDraft } : undefined}
+      storyDraft={draft ? { view: draft, ask: askDraft, add: addDraft, startHref: storylines?.canAsk && plan.structure !== "junior_spine" ? "#storylines-h" : "#board-h", onReviewing: setReviewing } : undefined}
     />
   );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const queue = useRef<SaveQueue>({ pending: null, running: false, failed: false, idle: [] });
+  const queue = useRef<SaveQueue>({ pending: null, running: false, failed: false, unsaved: null, idle: [] });
   const flush = () => flushQueue(queue.current, (plan) => save({ bookId, plan }), setState);
 
   function onPlanChange(plan: PlannerPlan) {
@@ -178,6 +183,8 @@ export function SavedPlanner({
     window.addEventListener("beforeunload", onBeforeUnload);
     // Going home waits for the answers to land, so the home shows them (SS-218).
     const unregister = registerPendingSave(() => {
+      // A plan whose save failed goes again: trying again needs no other change.
+      if (!waiting.running) waiting.pending ??= waiting.unsaved;
       sendNow(setState);
       if (!waiting.running) return Promise.resolve(!waiting.failed);
       return new Promise<boolean>((resolve) => waiting.idle.push(resolve));
@@ -188,6 +195,7 @@ export function SavedPlanner({
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("beforeunload", onBeforeUnload);
       // Leaving the planner inside the app: send what's waiting too.
+      if (!waiting.running) waiting.pending ??= waiting.unsaved;
       sendNow(() => {});
     };
   }, [bookId, save]);
@@ -209,9 +217,11 @@ export function SavedPlanner({
           whenComplete={makePagesFor}
         />
       )}
-      <p role="status" aria-live="polite" className="text-base text-ink-muted">
-        {state === "saved" ? "Saved" : state === "saving" ? "Saving…" : "Not saved yet. Your answers are still here, and your next answer tries again."}
-      </p>
+      <SaveBar
+        state={state}
+        next={made === null ? undefined : { href: `/books/${encodeURIComponent(bookId)}/pages/1`, label: "Save and go to page 1" }}
+        note={reviewing ? "Your draft isn’t in your book yet. Add it above, or choose not to use it." : undefined}
+      />
     </div>
   );
 }

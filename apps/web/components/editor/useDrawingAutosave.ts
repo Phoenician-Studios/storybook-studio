@@ -7,6 +7,7 @@ import { noteActionError } from "@/lib/outdatedPage";
 import { renderForPrint } from "@/lib/drawing/export";
 import type { Drawing } from "@/lib/drawing/types";
 import { drawingSavesHeld, registerPendingSave } from "@/lib/editor/pendingSaves";
+import { useSaveReporter } from "@/lib/editor/saveState";
 
 /** How long drawing pauses before the picture is exported and saved. */
 export const DRAWING_SAVE_DELAY_MS = 2000;
@@ -101,6 +102,7 @@ export function useDrawingAutosave({
   render?: (drawing: Drawing, trim: TrimId, layout: LayoutId, base?: CanvasImageSource) => Promise<Blob>;
   loadBase?: (url: string) => Promise<CanvasImageSource>;
 }): void {
+  const report = useSaveReporter();
   const opened = useRef(drawing);
   // Once the drawing has moved away from the one it opened with, every
   // change saves, including undo all the way back to it.
@@ -157,6 +159,7 @@ export function useDrawingAutosave({
     q.pending = next;
     if (q.running) return;
     q.running = true;
+    report("saving");
     void (async () => {
       while (q.pending) {
         const item = q.pending;
@@ -183,21 +186,27 @@ export function useDrawingAutosave({
         if (!ok && !q.pending && !scheduled.current) scheduled.current = item;
       }
       q.running = false;
+      report(scheduled.current && !q.failed ? "saving" : q.failed ? "failed" : "saved");
       for (const resolve of q.idle.splice(0)) resolve(!q.failed);
     })();
   });
 
+  // Only whether it can save: the callback is a new one on every render, and a
+  // render alone (the save state changing, say) must not save the same drawing again.
+  const canSave = save !== undefined;
   useEffect(() => {
     // Whatever was waiting is replaced by this drawing, or dropped when this
     // one isn't saved (for example an undo back to an empty canvas).
     scheduled.current = null;
-    if (save === undefined) return;
+    if (!canSave) return;
     if (drawing !== opened.current) edited.current = true;
     // Nothing to save (an undo back to an empty canvas, say) and nothing in
     // flight: nothing unsaved is left, so an earlier failure no longer counts (SS-76).
     const nothingLeft = () => {
       const q = queue.current;
-      if (!q.running && !q.pending && !scheduled.current) q.failed = false;
+      if (q.running || q.pending || scheduled.current) return;
+      q.failed = false;
+      report("saved");
     };
     if (!edited.current || itemCount(drawing) === 0) {
       nothingLeft();
@@ -210,10 +219,13 @@ export function useDrawingAutosave({
       const pictureLayout = lastPictureLayout.current;
       if (pictureLayout) scheduled.current = { drawing, layout: pictureLayout };
       else nothingLeft();
+      // Kept for a layout with a picture, or for leaving the page: nothing is being saved now.
+      if (!queue.current.running) report("saved");
       return;
     }
     const pending = { drawing, layout };
     scheduled.current = pending;
+    report("saving");
     const timer = setTimeout(() => {
       // A restore is replacing the picture (SS-76): keep this waiting instead.
       if (drawingSavesHeld()) return;
@@ -221,7 +233,7 @@ export function useDrawingAutosave({
       send(pending);
     }, delayMs);
     return () => clearTimeout(timer);
-  }, [drawing, layout, trim, save, delayMs, send]);
+  }, [drawing, layout, trim, canSave, delayMs, send, report]);
 
   useEffect(() => {
     const sendNow = () => {

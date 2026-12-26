@@ -6,7 +6,7 @@ import { registerPendingSave } from "@/lib/editor/pendingSaves";
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/books/book-a/plan" }));
 const { KidBackBar } = await import("./KidBackBar");
-const { MAX_SAVE_WAIT_MS } = await import("@/components/navigation/SaveFirstLink");
+const { MAX_SAVE_WAIT_MS } = await import("@/lib/editor/saveBeforeLeaving");
 
 let unregister = () => {};
 beforeEach(() => {

@@ -3,10 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ComponentProps, type MouseEvent } from "react";
-import { flushPendingSaves, hasPendingSaves } from "@/lib/editor/pendingSaves";
-
-/** The longest a tap waits for the last save before leaving anyway. */
-export const MAX_SAVE_WAIT_MS = 2000;
+import { hasPendingSaves } from "@/lib/editor/pendingSaves";
+import { saveBeforeLeaving } from "@/lib/editor/saveBeforeLeaving";
 
 type Props = Omit<ComponentProps<typeof Link>, "href" | "onClick"> & { readonly href: string };
 
@@ -29,8 +27,7 @@ export function SaveFirstLink({ href, className = "", ...link }: Props) {
     if (leaving.current) return;
     leaving.current = true;
     setBusy(true);
-    const tooLong = new Promise<void>((resolve) => setTimeout(resolve, MAX_SAVE_WAIT_MS));
-    await Promise.race([flushPendingSaves().catch(() => false), tooLong]);
+    await saveBeforeLeaving();
     leaving.current = false;
     setBusy(false);
     router.push(href);

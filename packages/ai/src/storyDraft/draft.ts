@@ -2,15 +2,16 @@ import { createLogger, type Logger } from "@storybook-studio/observability";
 import type { AiClient } from "../client";
 import type { AiCallContext } from "../hooks";
 import type { AiOutputLabel, AiProvenance } from "../labels";
-import { hasEnoughPlan, maxPageIdeasWordsLength } from "../pageIdeas";
+import { maxPageIdeasWordsLength } from "../pageIdeas";
 import { draftStandDownReason, type DraftStandDownReason } from "../pageDraft/standDown";
+import { hasDraftStart } from "../pageDraft/start";
 import { checkStoryDraft, type DraftedPage } from "./draftCheck";
 import { pagesToDraft, storyDraftRequest, storyDraftWords, type StoryDraftSource } from "./request";
 
 // The story draft (SS-238; product plan §3.3b, owner decision 2026-12-26;
 // children's and family books since SS-240): at AI level Full, a first draft
 // of every page that has no words yet, from the author's own story plan. It
-// needs enough cards in the plan (never a book from a prompt), and every
+// needs enough cards in the plan, or page ideas in use (`hasDraftStart`; never a book from a prompt), and every
 // answer passes `checkStoryDraft` or is asked for again. Nothing here writes
 // to a page: the author changes, keeps or leaves out each one.
 //
@@ -37,7 +38,7 @@ export type StoryDraftResult =
   | { readonly kind: "none" }
   /** Every page already has words: no call made. */
   | { readonly kind: "all_written" }
-  /** Too few cards with words: no call made. */
+  /** Too few cards with words, and no page ideas in use: no call made. */
   | { readonly kind: "needs_plan" }
   /** The story is longer than one call takes: no call made. */
   | { readonly kind: "too_long" }
@@ -55,9 +56,11 @@ export async function askStoryDraft(client: AiClient, input: StoryDraftInput, de
   if (source.pageWords.length !== source.plan.pages.length) throw new RangeError("One entry of words per page");
   const positions = pagesToDraft(source);
   if (positions.length === 0) return { kind: "all_written" };
-  if (!hasEnoughPlan(source.plan)) return { kind: "needs_plan" };
+  if (!hasDraftStart(source.plan, source.ideas)) return { kind: "needs_plan" };
   // The ideas are left out when the story is long: the cards and the author's words matter most.
   const fitted = storyDraftWords(source).length <= maxPageIdeasWordsLength ? source : { ...source, ideas: null };
+  // Without enough cards the ideas are the story, so a draft never goes ahead without them.
+  if (!hasDraftStart(fitted.plan, fitted.ideas)) return { kind: "too_long" };
   const words = storyDraftWords(fitted);
   if (words.length > maxPageIdeasWordsLength) return { kind: "too_long" };
   const reason = draftStandDownReason(words, source.parentMode);

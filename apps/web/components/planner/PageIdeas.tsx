@@ -31,12 +31,15 @@ export function PageIdeas({
   onChange,
   ask,
   choose,
+  step,
 }: {
   bookId: string;
   view: PageIdeasView;
   onChange: (state: PageIdeasState) => void;
   ask: (input: { bookId: string }) => Promise<PageIdeasResult>;
   choose: (input: PageIdeasChoiceInput) => Promise<PageIdeasResult>;
+  /** This section's place on the page, such as "Step 1". */
+  step?: string;
 }) {
   const [busy, setBusy] = useState<"asking" | "choosing" | null>(null);
   const [failure, setFailure] = useState<PageIdeasFailure | null>(null);
@@ -63,17 +66,20 @@ export function PageIdeas({
     <section aria-labelledby="page-ideas-h" className="flex flex-col gap-3 rounded-[22px] bg-ai-soft p-4 text-ink">
       {view.demo ? <AiDemoNotice /> : null}
       <div className="flex flex-wrap items-start gap-3">
-        <h3 id="page-ideas-h" className="flex-1 text-[20px] font-semibold">
-          {offered ? "Do you want these ideas?" : chosen ? "Your pages have ideas" : "Want an idea for each page?"}
-        </h3>
+        <div className="flex-1">
+          {step ? <p className="text-[15px] font-bold text-ink-muted">{step}</p> : null}
+          <h3 id="page-ideas-h" className="text-[20px] font-semibold">
+            {offered ? "Do you want these ideas?" : chosen ? "Your pages have ideas" : "Want an idea for each page?"}
+          </h3>
+        </div>
         <AiHelperLabel label={view.label} kid />
       </div>
       <p className="text-[17px]">
         {offered
           ? "Look at the ideas on the pages below. Use them, or keep your own plan. It’s your story."
           : chosen
-            ? "They’re only ideas. Change anything you like: you write the words and draw the pictures."
-            : "A computer helper reads your plan and thinks of one idea for each page. Ideas never go on your pages by themselves."}
+            ? "Ideas are notes that help you while you write. They show next to each page here, and are never printed in your book."
+            : "A computer helper reads your plan and thinks of one idea for each page. Ideas are notes that help you while you write, and are never printed in your book."}
       </p>
       <div className="flex flex-wrap gap-3">
         {offered ? (

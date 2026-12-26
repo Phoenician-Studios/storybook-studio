@@ -20,6 +20,20 @@ test("a parent makes a book's pages without the plot board", async ({ page }) =>
   await page.getByRole("button", { name: /: 12 pages$/ }).click();
   await page.getByRole("button", { name: "Make my pages" }).click();
   await expect(page.getByRole("heading", { name: "Your 12 pages are ready" })).toBeVisible();
+  // Saving is automatic, and the way on is always there (SS-244).
+  await expect(page.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+  await page.getByRole("button", { name: "Save and go to page 1" }).click();
+  await page.waitForURL("**/books/*/pages/1");
+  await page.getByRole("textbox", { name: "Words for this page" }).fill("Wobble-Bot rolled in.");
+  await page.getByRole("button", { name: "Save and go to page 2" }).click();
+  await page.waitForURL("**/books/*/pages/2");
+  await page.getByRole("link", { name: "Back a page" }).click();
+  await expect(page.getByRole("textbox", { name: "Words for this page" })).toHaveText("Wobble-Bot rolled in.");
+  await page.goto(page.url().replace(/pages\/1$/, "pages/12"));
+  await page.getByRole("button", { name: "Finish and see my book" }).click();
+  await page.waitForURL("**/books/*/flipbook");
+  await page.goBack();
+  await page.getByRole("navigation", { name: "This book" }).getByRole("link", { name: "Plan" }).click();
   // AI storylines need the family's consent and the helper switched on: neither is here.
   await expect(page.getByRole("button", { name: "Show me storylines" })).toHaveCount(0);
 });

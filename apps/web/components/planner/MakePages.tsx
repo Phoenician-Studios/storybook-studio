@@ -14,6 +14,7 @@ import { LengthPicker } from "./LengthPicker";
 import type { StoryDraftAddResult, StoryDraftAskResult, StoryDraftView } from "@/lib/storyDraft/types";
 import { PageIdeas } from "./PageIdeas";
 import { StoryDraft } from "./StoryDraft";
+import { canStartDraft } from "@/lib/storyDraft/start";
 
 export interface PageIdeasControls {
   readonly view: PageIdeasView;
@@ -26,6 +27,10 @@ export interface StoryDraftControls {
   readonly view: StoryDraftView;
   readonly ask: (input: { bookId: string }) => Promise<StoryDraftAskResult>;
   readonly add: (input: { pageId: string; text: string }) => Promise<StoryDraftAddResult>;
+  /** Where on the page to add more story when there isn't enough for a draft. */
+  readonly startHref: string;
+  /** Told while a draft is on screen that isn't in the book yet. */
+  readonly onReviewing?: (reviewing: boolean) => void;
 }
 
 const focus = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal";
@@ -80,8 +85,19 @@ export function MakePages({
         <h2 id="outline-h" className="font-story text-[26px] font-semibold">
           Your {made} pages are ready
         </h2>
+        {ideas ? <PageIdeas bookId={bookId} view={ideas.view} onChange={ideas.onChange} ask={ideas.ask} choose={ideas.choose} step={storyDraft ? "Step 1, if you like: ideas" : undefined} /> : null}
         {storyDraft ? (
-          <StoryDraft bookId={bookId} view={storyDraft.view} ask={storyDraft.ask} add={storyDraft.add} />
+          <StoryDraft
+            bookId={bookId}
+            view={storyDraft.view}
+            ask={storyDraft.ask}
+            add={storyDraft.add}
+            ready={canStartDraft(plan, made, ideas?.view.chosen)}
+            step={ideas ? "Step 2: the words" : undefined}
+            demoNotice={!ideas?.view.demo}
+            startHref={storyDraft.startHref}
+            onReviewing={storyDraft.onReviewing}
+          />
         ) : (
           <Link
             href={`/books/${encodeURIComponent(bookId)}/pages/1`}
@@ -90,7 +106,6 @@ export function MakePages({
             Start writing
           </Link>
         )}
-        {ideas ? <PageIdeas bookId={bookId} view={ideas.view} onChange={ideas.onChange} ask={ideas.ask} choose={ideas.choose} /> : null}
         <ol aria-label="Page outline" className="grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2">
           {outline.map((page) => (
             <li key={page.position}>

@@ -13,6 +13,9 @@ import type { SavePlanResult } from "@/lib/planner/actions";
 vi.mock("@/lib/planner/actions", () => ({ saveStoryPlanAction: vi.fn(), makeOutlinePagesAction: vi.fn() }));
 vi.mock("@/lib/pageIdeas/actions", () => ({ loadPageIdeasAction: vi.fn(async () => null), askPageIdeasAction: vi.fn(), choosePageIdeasAction: vi.fn() }));
 vi.mock("@/lib/storylines/actions", () => ({ askStorylinesAction: vi.fn() }));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
 const { SavedPlanner, SAVE_DELAY_MS } = await import("./SavedPlanner");
 
 beforeEach(() => {
@@ -179,6 +182,29 @@ describe("SavedPlanner", () => {
     expect(screen.getByRole("heading", { name: "Your 16 pages are ready" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Make my pages" })).toBeNull();
     expect(makePages).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends a plan whose save failed again when the author moves on, without another change (Codex, PR #166)", async () => {
+    let complete = emptyJuniorPlan;
+    for (const card of juniorCards) complete = answer(complete, card.step, { kind: "choice", choiceId: card.choices[0]!.id });
+    const save = vi.fn<(input: { plan: PlannerPlan }) => Promise<SavePlanResult>>().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ ok: true });
+    render(<SavedPlanner bookId="book-a" initialPlan={complete} pageCount={16} save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "Change hero" }));
+    fireEvent.click(screen.getByRole("button", { name: "A robot" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+    });
+    expect(status()).toContain("Not saved yet");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save and go to page 1" }));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[1]?.[0].plan).toEqual(save.mock.calls[0]?.[0].plan);
+    expect(push).toHaveBeenCalledWith("/books/book-a/pages/1");
+    // It landed: nothing is left to send again.
+    expect(await flushPendingSaves()).toBe(true);
+    expect(save).toHaveBeenCalledTimes(2);
   });
 
   it("lets the way home wait for the answers to land, and says when they didn't (SS-218)", async () => {

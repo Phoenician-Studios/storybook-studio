@@ -18,6 +18,8 @@ import { askPageDraftAction, keepPageDraftAction } from "@/lib/pageDraft/actions
 import { askStoryCoachAction } from "@/lib/storyCoach/actions";
 import { magicPolishStatusAction, requestMagicPolishAction, type MagicPolishStatus } from "@/lib/magicPolish/actions";
 import { pagePictureStatusAction, requestPagePictureAction } from "@/lib/pagePicture/actions";
+import { useSaveReporter, useSaveState } from "@/lib/editor/saveState";
+import { SaveBar } from "@/components/ui/SaveBar";
 import { appendPageWords, flushPendingSaves, registerPendingSave, pageWordsFit, setPageWords, swapPageWord } from "@/lib/editor/pendingSaves";
 import { acceptWordSuggestionAction, askWordHelperAction } from "@/lib/wordHelper/actions";
 import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
@@ -264,11 +266,13 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
   // only if it still doesn't land.
   const layoutSave = useRef<{ inFlight: Promise<boolean>; unsaved: LayoutId | null }>({ inFlight: Promise.resolve(true), unsaved: null });
   const pageId = page.pageId;
+  const reportLayout = useSaveReporter();
   const saveLayout = useCallback(
     (layout: LayoutId) => {
       const state = layoutSave.current;
       state.unsaved = layout;
-      state.inFlight = savePageLayoutAction({ pageId, layout }).then(
+      reportLayout("saving");
+      const saving = savePageLayoutAction({ pageId, layout }).then(
         (result) => {
           if (result.ok && state.unsaved === layout) state.unsaved = null;
           return result.ok;
@@ -278,8 +282,13 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
           return false;
         },
       );
+      state.inFlight = saving;
+      // A newer layout reports for itself.
+      void saving.then(() => {
+        if (state.inFlight === saving) reportLayout(state.unsaved === null ? "saved" : "failed");
+      });
     },
-    [pageId],
+    [pageId, reportLayout],
   );
   useEffect(
     () =>
@@ -295,6 +304,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
     [saveLayout],
   );
 
+  const saveState = useSaveState();
   const base = `/books/${encodeURIComponent(page.bookId)}`;
   const link = `inline-flex min-h-14 items-center gap-2 rounded-2xl border-2 border-sand bg-white px-5 text-lg font-bold text-ink ${focus}`;
   return (
@@ -345,6 +355,11 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
         canDraw={page.canDraw ?? true}
         characters={page.characters ? library : undefined}
         paperDrawings={page.paperDrawings ? paper : undefined}
+      />
+      <SaveBar
+        state={saveState}
+        // The flipbook shows the whole book, and is where it's sent for approval.
+        next={page.number < page.pageCount ? { href: `${base}/pages/${page.number + 1}`, label: `Save and go to page ${page.number + 1}` } : { href: `${base}/flipbook`, label: "Finish and see my book" }}
       />
       {page.magicPolish ? (
         <MagicPolishPanel

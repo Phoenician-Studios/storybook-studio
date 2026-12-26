@@ -22,6 +22,7 @@ import { registerPendingSave, registerWordSwapper, registerWordsAppender, regist
 import { appendWords, maxPageTextLength } from "@/lib/voice/wav";
 import { plainText } from "@/lib/editor/plainText";
 import { swapFirstWord } from "@/lib/editor/spelling";
+import { useSaveReporter } from "@/lib/editor/saveState";
 import type { Speller } from "@/lib/editor/speller";
 import { AiPictureOverlay } from "@/components/ai/AiPictureOverlay";
 import type { AiLabelView } from "@/components/ai/types";
@@ -202,6 +203,7 @@ export function PageEditor({
   // words wait, and go once it finishes. Overlapping saves could otherwise
   // land out of order and store older words over newer ones. Only the result
   // for the newest words moves the prompt.
+  const reportSave = useSaveReporter();
   const inFlight = useRef(false);
   const queued = useRef<string | null>(null);
   // Waiting for every save to finish (flushPendingSaves, SS-90).
@@ -227,6 +229,7 @@ export function PageEditor({
       if (save === undefined) return;
       lastSent.current = text;
       inFlight.current = true;
+      reportSave("saving");
       save(text)
         .then(
           (result) => {
@@ -252,12 +255,16 @@ export function PageEditor({
           queued.current = null;
           // Newer words still go after the editor closes (the child moved to another page).
           if (next !== null) start(next);
-          else for (const resolve of settled.current.splice(0)) resolve();
+          else {
+            // Words typed during a save that landed wait for their own.
+            reportSave(lastFailed.current ? "failed" : waitingText.current === null ? "saved" : "saving");
+            for (const resolve of settled.current.splice(0)) resolve();
+          }
         });
     };
     if (inFlight.current) queued.current = first;
     else start(first);
-  }, []);
+  }, [reportSave]);
   // The words it opened with aren't saved again; a change waits for a pause,
   // and is sent at once if the editor closes or the tab is hidden first.
   const [openedContent] = useState(content);
@@ -266,15 +273,19 @@ export function PageEditor({
     const text = plainText(content);
     // The editor normalizing the opening words, or a change undone before
     // its save, leaves the words the server already has: nothing to send.
-    if (lastSent.current === null && openedContent !== undefined) lastSent.current = plainText(openedContent);
+    if (lastSent.current === null) lastSent.current = openedContent === undefined ? "" : plainText(openedContent);
     // What the server ends up with: the newest words waiting behind a save in flight, else the last sent.
     if (text === (queued.current ?? lastSent.current)) {
       waitingText.current = null;
       // Back to the words the server has, with no save in flight: nothing is unsaved (SS-76).
-      if (!inFlight.current && queued.current === null) lastFailed.current = false;
+      if (!inFlight.current && queued.current === null) {
+        lastFailed.current = false;
+        reportSave("saved");
+      }
       return;
     }
     waitingText.current = text;
+    reportSave("saving");
     const timer = setTimeout(() => {
       // A flush (or the tab hiding) may have sent these words already.
       if (waitingText.current !== text) return;
@@ -282,7 +293,7 @@ export function PageEditor({
       runSave(text);
     }, saveDelayMs);
     return () => clearTimeout(timer);
-  }, [content, openedContent, saveDelayMs, runSave]);
+  }, [content, openedContent, saveDelayMs, runSave, reportSave]);
   useEffect(() => {
     const sendWaiting = () => {
       const text = waitingText.current;
@@ -308,6 +319,7 @@ export function PageEditor({
       // The server saved these words: they're both sent and confirmed.
       lastSent.current = text;
       confirmed.current = text;
+      if (!inFlight.current) reportSave("saved");
       setContent(textToContent(text));
       setTextVersion((v) => v + 1);
     });
@@ -376,7 +388,7 @@ export function PageEditor({
       window.removeEventListener("pagehide", sendWaiting);
       sendWaiting();
     };
-  }, [runSave, pageId]);
+  }, [runSave, reportSave, pageId]);
   const [history, setHistory] = useState<History>(() => startHistory(emptyDrawing));
   const [tool, setTool] = useState<Tool>("crayon");
   const [color, setColor] = useState<string>(crayonColors[0].value);

@@ -98,6 +98,17 @@ describe("askStoryDraft", () => {
     expect(net.calls).toHaveLength(0);
   });
 
+  it("page ideas in use are enough of a story without cards (SS-244), and are never dropped then", async () => {
+    const { client, net } = draftClient([answerFor(all)]);
+    const bare = { ...plan, pages: plan.pages.map((p) => ({ ...p, card: null })) };
+    const ideas = names.map((name) => `Olo finds feather ${name}.`);
+    expect(await askStoryDraft(client, { context, source: { ...source, plan: bare, ideas } })).toMatchObject({ kind: "draft" });
+    expect(await askStoryDraft(client, { context, source: { ...source, plan: bare, ideas: ideas.map(() => null) } })).toEqual({ kind: "needs_plan" });
+    const long = ideas.map((idea) => `${idea} ${"Olo looks around. ".repeat(30)}`);
+    expect(await askStoryDraft(client, { context, source: { ...source, plan: bare, ideas: long } })).toEqual({ kind: "too_long" });
+    expect(net.calls).toHaveLength(1);
+  });
+
   it("a long story leaves the ideas out before it is too long", async () => {
     const { client, net } = draftClient([answerFor(all.slice(1))]);
     const ideas = plan.pages.map((_, i) => `Idea ${i} ${"hoot ".repeat(48)}?`);

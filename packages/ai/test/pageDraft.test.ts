@@ -114,8 +114,10 @@ describe("askPageDraft", () => {
   it("never a book from a prompt: too few cards means no call", async () => {
     const { client, net } = draftClient([draft]);
     const thin = { ...source, plan: { ...plan, pages: plan.pages.map((p, i) => (i > 4 ? { ...p, card: null } : p)) } };
-    expect(await askPageDraft(client, { context, source: thin })).toEqual({ kind: "needs_plan" });
+    expect(await askPageDraft(client, { context, source: { ...thin, ideas: null } })).toEqual({ kind: "needs_plan" });
     expect(net.calls).toHaveLength(0);
+    // Page ideas the author chose are a story too (SS-244).
+    expect(await askPageDraft(client, { context, source: { ...thin, ideas: plan.pages.map(() => "Olo finds a feather.") } })).toMatchObject({ kind: "draft" });
   });
 
   it("no call for personal details or safety wording anywhere in what it would send", async () => {
