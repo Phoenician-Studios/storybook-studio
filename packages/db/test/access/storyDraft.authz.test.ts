@@ -121,6 +121,22 @@ describe("addStoryDraftPage", () => {
     expect(await loggedOn(idOf(1))).toEqual([]);
   });
 
+  it("lets words saved from another tab during the add win", async () => {
+    await draftLogged();
+    // The other tab's save lands after the add has read the page, right before its write.
+    const racing = new Proxy(db, {
+      get(target, key) {
+        if (key !== "batch") return Reflect.get(target, key) as unknown;
+        return async (statements: Parameters<Database["batch"]>[0]) => {
+          await db.update(page).set({ text: "Typed in another tab." }).where(eq(page.id, idOf(1)));
+          return target.batch(statements);
+        };
+      },
+    });
+    expect(await addStoryDraftPage({ db: racing, actor: actors.parentA }, { pageId: idOf(1), text: "Olo flew." })).toEqual({ added: false });
+    expect(await textOf(idOf(1))).toBe("Typed in another tab.");
+  });
+
   it("needs a recent story draft of this book", async () => {
     await expect(addStoryDraftPage(as(actors.parentA), { pageId: idOf(1), text: "Olo flew." })).rejects.toEqual(new InvalidInputError("draft"));
     await draftLogged(new Date(Date.now() - storyDraftAddWindowMs - 1000));

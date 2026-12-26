@@ -436,6 +436,7 @@ export {
 export { setPageDrawing, type PageDrawingView } from "./pageDrawing";
 export {
   listPageVersions,
+  keepPageVersion,
   restorePageVersion,
   type PageVersionReason,
   type PageVersions,

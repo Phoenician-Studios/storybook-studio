@@ -32,7 +32,7 @@ describe("PageHistory (SS-76)", () => {
     render(<PageHistory {...base} versions={[edit, beforeAi]} />);
     expect(screen.getByText("The synthetic dragon flew home.")).toBeTruthy();
     expect(screen.getByText(/Saved while you worked · 5 minutes ago/)).toBeTruthy();
-    expect(screen.getByText(/Before an AI helper changed the picture · yesterday/)).toBeTruthy();
+    expect(screen.getByText(/Before an AI helper changed the page · yesterday/)).toBeTruthy();
     expect(screen.getByRole("img", { name: "Your drawing in this version" }).getAttribute("src")).toBe("/media/token-1");
     expect(screen.getByText("No drawing")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /Go back to this one/ })).toHaveLength(1);

@@ -7,6 +7,7 @@ import {
   deleteChildProfile,
   exportChildData,
   InvalidInputError,
+  keepPageVersion,
   listPageVersions,
   purgePageVersions,
   restorePageVersion,
@@ -179,6 +180,37 @@ describe("saving versions", () => {
     await chooseAiVersion(as(actors.childA), { pageId: ids.childPage, slot: "drawing", versionId: "v1" });
     const latest = (await versionsOf(ids.childPage)).at(-1);
     expect(latest).toMatchObject({ reason: "before_ai", text: "Synthetic words before the AI picture", drawingAssetId: "orig" });
+  });
+});
+
+describe("keepPageVersion (SS-238)", () => {
+  it("keeps the words a similar-length new version replaces, within the same editing session", async () => {
+    await updatePageText(as(actors.childA), ids.childPage, "Synthetic child text, more");
+    await keepPageVersion(as(actors.childA), ids.childPage);
+    await updatePageText(as(actors.childA), ids.childPage, "Another synthetic version.");
+    const versions = await versionsOf(ids.childPage);
+    expect(versions.map((v) => [v.reason, v.text])).toEqual([
+      ["edit", "Synthetic child text"],
+      ["before_ai", "Synthetic child text, more"],
+    ]);
+  });
+
+  it("keeps nothing of an empty page, and no second copy", async () => {
+    await keepPageVersion(as(actors.parentA), ids.childPage);
+    await keepPageVersion(as(actors.parentA), ids.childPage);
+    expect(await versionsOf(ids.childPage)).toHaveLength(1);
+    await db.delete(pageVersion);
+    await db.update(page).set({ text: "" }).where(eq(page.id, ids.childPage));
+    await keepPageVersion(as(actors.parentA), ids.childPage);
+    expect(await versionsOf(ids.childPage)).toHaveLength(0);
+  });
+
+  it("denies whoever may not change the page's words, another family, staff and a missing page", async () => {
+    for (const actor of [actors.siblingA, actors.coAuthorB, actors.parentC, actors.childB, admin, retentionJob]) {
+      await expectDenied(() => keepPageVersion(as(actor), ids.childPage));
+    }
+    await expectDenied(() => keepPageVersion(as(actors.parentA), "page-missing"), "not_found");
+    expect(await versionsOf(ids.childPage)).toHaveLength(0);
   });
 });
 

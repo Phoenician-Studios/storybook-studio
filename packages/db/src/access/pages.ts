@@ -75,6 +75,12 @@ export interface PageTextOptions {
    * mode, the child's role, and the page's current credit).
    */
   readonly scribeFor?: string;
+  /**
+   * Save only while the page has no words (a drafted page, SS-238). Checked
+   * in the write itself, so words another tab or device saves meanwhile are
+   * never overwritten; else `InvalidInputError("page_has_words")`.
+   */
+  readonly onlyIfEmpty?: boolean;
 }
 
 /**
@@ -100,8 +106,10 @@ export async function updatePageText(ctx: AccessContext, pageId: string, text: s
   // trim() strips only spaces); the UPDATE checks the text is still that one.
   // SS-72: in scribe mode the credit is the child's row, never the parent's.
   const credit = text.trim() === "" ? null : (scribe ?? (await creditFor(ctx, resource.book.bookId, "writer")));
-  const [old] = credit === null ? [] : await ctx.db.select({ text: page.text }).from(page).where(eq(page.id, pageId));
+  const onlyIfEmpty = options.onlyIfEmpty === true;
+  const [old] = credit === null && !onlyIfEmpty ? [] : await ctx.db.select({ text: page.text }).from(page).where(eq(page.id, pageId));
   const wasEmpty = old !== undefined && old.text.trim() === "";
+  if (onlyIfEmpty && !wasEmpty) throw new InvalidInputError("page_has_words");
   const writer =
     credit === null
       ? page.writerContributorId
@@ -125,12 +133,13 @@ export async function updatePageText(ctx: AccessContext, pageId: string, text: s
         writerContributorId: writer,
         updatedAt: now,
       })
-      .where(eq(page.id, pageId))
+      .where(and(eq(page.id, pageId), onlyIfEmpty && old !== undefined ? eq(page.text, old.text) : undefined))
       .returning(viewColumns),
     ctx.db.update(book).set({ lastEditedAt: now }).where(eq(book.id, resource.book.bookId)),
     ...flagStatements(ctx.db, target, found, now, { kind: "stored", text }),
   ]);
   const [row] = rows;
+  if (!row && onlyIfEmpty) throw new InvalidInputError("page_has_words");
   if (!row) throw new Error("Page disappeared after authorization");
   return { ...row, textCheck: checkFor(found) };
 }

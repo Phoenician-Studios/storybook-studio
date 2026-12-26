@@ -61,7 +61,8 @@ export async function getStoryDraftSource(ctx: AccessContext, input: { readonly 
  * Add a drafted page the parent kept, as they left it, to `pageId`. Only
  * after a story draft was made for this book (within `storyDraftAddWindowMs`;
  * else `InvalidInputError("draft")`), and only while the page has no words:
- * otherwise nothing is written and `added` is false.
+ * otherwise nothing is written and `added` is false. The write checks that
+ * again itself, so words saved from another tab meanwhile always win.
  *
  * The page's AI use is logged first, with the provider and model of that
  * draft, never the caller's: a page can't end up with AI words and no record.
@@ -86,6 +87,11 @@ export async function addStoryDraftPage(ctx: AccessContext, input: { readonly pa
   if (!drafts.some((row) => row.pageId === pageId)) {
     await recordAiUse(ctx, { pageId, feature: "story_draft", provider: latest.provider, model: latest.model, occurredAt: now });
   }
-  await updatePageText(ctx, pageId, text);
+  try {
+    await updatePageText(ctx, pageId, text, { onlyIfEmpty: true });
+  } catch (error) {
+    if (error instanceof InvalidInputError && error.field === "page_has_words") return { added: false };
+    throw error;
+  }
   return { added: true };
 }

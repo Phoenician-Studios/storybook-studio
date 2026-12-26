@@ -24,7 +24,7 @@ export interface PageVersionItem {
 
 const reasons: Record<PageVersionReason, string> = {
   edit: "Saved while you worked",
-  before_ai: "Before an AI helper changed the picture",
+  before_ai: "Before an AI helper changed the page",
   before_restore: "Before going back",
 };
 
