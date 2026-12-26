@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { flushSync } from "react-dom";
 import { AiHelperLabel } from "@/components/ai/AiHelperLabel";
 import type { AiLabelView } from "@/components/ai/types";
 import { flushPendingSaves, lockPageWords } from "@/lib/editor/pendingSaves";
@@ -95,7 +96,8 @@ export function PageDraftPanel({
       noteActionError(error);
       return false;
     } finally {
-      release();
+      // The editor must be unlocked now, not on its next render: the new words go in right after.
+      flushSync(release);
     }
   };
 
