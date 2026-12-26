@@ -30,7 +30,7 @@ export function imageSizeBucket(byteLength: number): ImageSizeBucket {
 }
 
 export const aiImageMetricSchema = z.strictObject({
-  feature: z.enum(["magic_polish"]),
+  feature: z.enum(["magic_polish", "page_picture"]),
   size: z.enum(imageSizeBuckets),
   /** `withheld`: flagged, too big or otherwise not checked, or its use couldn't be logged. */
   outcome: z.enum(["released", "withheld"]),

@@ -199,9 +199,9 @@ describe("startMagicPolishRun: the AI job only", () => {
       style: "close",
       versionsWanted: 3,
       call: { familyId: ids.famA, bookId: ids.bookA, pageId: ids.childPage, childProfileId: ids.childA },
-      original: { assetId: original, contentType: "image/png" },
+      work: { feature: "magic_polish", original: { assetId: original, contentType: "image/png" } },
     });
-    if (start.kind === "run") expect([...start.original.bytes]).toEqual([...syntheticPng()]);
+    if (start.kind === "run" && start.work.feature === "magic_polish") expect([...start.work.original.bytes]).toEqual([...syntheticPng()]);
     const [row] = await db.select().from(magicPolishRequest).where(eq(magicPolishRequest.id, requestId));
     expect(row).toMatchObject({ status: "running", attempts: 1 });
   });

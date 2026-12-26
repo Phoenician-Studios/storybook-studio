@@ -15,7 +15,8 @@
     "eval:word-helper": "tsx eval/wordHelper/live.ts",
     "eval:parent-writing-help": "tsx eval/parentWritingHelp/live.ts",
     "eval:page-ideas": "tsx eval/pageIdeas/live.ts",
-    "eval:page-draft": "tsx eval/pageDraft/live.ts"
+    "eval:page-draft": "tsx eval/pageDraft/live.ts",
+    "eval:page-picture": "tsx eval/pagePicture/live.ts"
   },
   "dependencies": {
     "@storybook-studio/flags": "0.0.0",

@@ -19,7 +19,7 @@ Messages hold IDs only (`workers/jobs/src/messages.ts`, strict zod schemas). Han
 
 The `vendor-submit` handler is a skeleton until its ticket lands: a message sent to it today retries and dead-letters (and alerts). Nothing enqueues to it yet.
 
-**`ai-jobs` (SS-83): Magic Polish.** `requestMagicPolishAction` in the web app sends `{ kind: "ai-jobs.run", aiRequestId }` (a `magic_polish_request` ID, nothing else). The handler runs as the `ai` system actor (`magicPolish.run` only, with VPC and ai_features), re-checks the request, the child's AI level, the flags and the quota, makes the missing versions through the AI client and stores them held until image moderation passes them. A provider failure or a full quota with fewer than 2 versions throws, so the queue retries (2 retries); a refusal or a denial is acked. It needs the AI Gateway secrets on the jobs Worker ([ai-gateway.md](ai-gateway.md#magic-polish-ss-83)).
+**`ai-jobs` (SS-83): Magic Polish, and page pictures (SS-237), which `requestPagePictureAction` sends the same way.** `requestMagicPolishAction` in the web app sends `{ kind: "ai-jobs.run", aiRequestId }` (a `magic_polish_request` ID, nothing else). The handler runs as the `ai` system actor (`magicPolish.run` only, with VPC and ai_features), re-checks the request, the child's AI level, the flags and the quota, makes the missing versions through the AI client and stores them held until image moderation passes them. A provider failure or a full quota with fewer than 2 versions (1 for a page picture) throws, so the queue retries (2 retries); a refusal or a denial is acked. It needs the AI Gateway secrets on the jobs Worker ([ai-gateway.md](ai-gateway.md#magic-polish-ss-83)).
 
 ## Print rendering (SS-97)
 

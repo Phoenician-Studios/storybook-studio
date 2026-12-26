@@ -151,7 +151,7 @@ export function PageEditor({
    * shown with its "AI helper" label and the one-tap undo. The drawing stays
    * here, kept, under it.
    */
-  aiPicture?: { readonly imageUrl: string; readonly label: AiLabelView; readonly busy?: boolean; readonly onKeepOriginal: () => void };
+  aiPicture?: { readonly imageUrl: string; readonly label: AiLabelView; readonly hasDrawing?: boolean; readonly busy?: boolean; readonly onKeepOriginal: () => void };
   /**
    * The family's character library (SS-75): "My characters" to put on the
    * page, and saving the picture (or a part of it) as a new one. Without it
@@ -686,7 +686,7 @@ export function PageEditor({
                       className="absolute"
                       style={{ left: picture.x * pxPerIn, top: picture.y * pxPerIn, width: picture.width * pxPerIn, height: picture.height * pxPerIn }}
                     >
-                      <AiPictureOverlay imageUrl={aiPicture.imageUrl} label={aiPicture.label} busy={aiPicture.busy} onKeepOriginal={aiPicture.onKeepOriginal} />
+                      <AiPictureOverlay imageUrl={aiPicture.imageUrl} label={aiPicture.label} hasDrawing={aiPicture.hasDrawing} busy={aiPicture.busy} onKeepOriginal={aiPicture.onKeepOriginal} />
                     </div>
                   ) : null}
                 </>

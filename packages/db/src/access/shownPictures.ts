@@ -1,6 +1,7 @@
 import { layoutHasPicture, type LayoutId } from "@storybook-studio/book-layout";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { aiVersion, asset } from "../schema";
+import { isCurrentVersion } from "./currentVersion";
 import type { Database } from "./db";
 import { displayableModerationStatuses } from "./media/moderation";
 
@@ -22,6 +23,8 @@ export interface ShownPicture {
   readonly contentType: string | null;
   /** True when it is a chosen AI version, not the child's original. */
   readonly ai: boolean;
+  /** True when AI made the whole picture from the page's words (SS-237), not a polished drawing. */
+  readonly aiMade: boolean;
 }
 
 /** A drawing in the "Original art" spread (SS-131). */
@@ -54,7 +57,7 @@ export async function shownPictures(db: Database, pages: readonly PageDrawingRef
     pageIds.length === 0
       ? []
       : await db
-          .select({ pageId: aiVersion.pageId, sourceAssetId: aiVersion.sourceAssetId, key: asset.r2Key, contentType: asset.contentType })
+          .select({ pageId: aiVersion.pageId, feature: aiVersion.feature, sourceAssetId: aiVersion.sourceAssetId, key: asset.r2Key, contentType: asset.contentType })
           .from(aiVersion)
           .innerJoin(asset, eq(asset.id, aiVersion.assetId))
           .where(
@@ -67,8 +70,8 @@ export async function shownPictures(db: Database, pages: readonly PageDrawingRef
             ),
           );
   return pages.map((p) => {
-    const version = chosen.find((v) => v.pageId === p.id && v.sourceAssetId !== null && v.sourceAssetId === p.drawingAssetId);
-    if (version) return { key: version.key, contentType: version.contentType, ai: true };
-    return p.drawingKey === null ? null : { key: p.drawingKey, contentType: p.drawingType, ai: false };
+    const version = chosen.find((v) => v.pageId === p.id && isCurrentVersion(v, p.drawingAssetId));
+    if (version) return { key: version.key, contentType: version.contentType, ai: true, aiMade: version.feature === "page_picture" };
+    return p.drawingKey === null ? null : { key: p.drawingKey, contentType: p.drawingType, ai: false, aiMade: false };
   });
 }

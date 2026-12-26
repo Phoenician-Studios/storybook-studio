@@ -3,6 +3,7 @@ import { z } from "zod";
 import { aiCreditFeatures, aiUseLog, aiVersion, aiVersionFeatures, aiVersionSlots, asset, book, page } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
+import { isCurrentVersion, versionIsCurrent } from "./currentVersion";
 import type { Database } from "./db";
 import { InvalidInputError } from "./errors";
 import { loadBookResource, loadPageResource } from "./loaders";
@@ -36,7 +37,7 @@ import { pageSnapshotStatements } from "./pageVersions";
 export type AiVersionSlot = (typeof aiVersionSlots)[number];
 export type AiVersionFeature = (typeof aiVersionFeatures)[number];
 
-/** Which AI feature may fill each slot. */
+/** The AI feature `saveAiVersion` stores in each slot. Page pictures (SS-237) are stored by their own job only. */
 const featureForSlot: Readonly<Record<AiVersionSlot, AiVersionFeature>> = { drawing: "magic_polish" };
 
 const opaqueId = z.string().min(1).max(64);
@@ -55,8 +56,8 @@ export interface AiVersionView {
   readonly slot: AiVersionSlot;
   /** The AI image. Read it through a signed URL (`issueAssetDownloadUrl`). */
   readonly assetId: string;
-  /** The child's original it was made from. */
-  readonly sourceAssetId: string;
+  /** The child's original it was made from. For a page picture (SS-237), the drawing the page had, or null for none. */
+  readonly sourceAssetId: string | null;
   readonly provenance: AiVersionProvenance;
   /** True while this version is in the book in place of the original. */
   readonly chosen: boolean;
@@ -140,7 +141,7 @@ type VersionRow = {
 };
 
 function toView(row: VersionRow): AiVersionView | null {
-  if (row.pageId === null || row.sourceAssetId === null) return null;
+  if (row.pageId === null) return null;
   return {
     id: row.id,
     pageId: row.pageId,
@@ -158,11 +159,10 @@ function toView(row: VersionRow): AiVersionView | null {
  */
 const versionShowable = sql`EXISTS (SELECT 1 FROM asset a WHERE a.id = ${aiVersion.assetId} AND ${inArray(sql`a.moderation_status`, [...displayableModerationStatuses])})`;
 
-/** Only versions made from the page's current original count; anything else is never shown or chosen. */
+/** Only versions that go with the page's current original count; anything else is never shown or chosen. */
 function current(rows: readonly VersionRow[], originalAssetId: string | null): AiVersionView[] {
-  if (originalAssetId === null) return [];
   return rows
-    .filter((r) => r.sourceAssetId === originalAssetId)
+    .filter((r) => isCurrentVersion(r, originalAssetId))
     .map(toView)
     .filter((v): v is AiVersionView => v !== null);
 }
@@ -343,7 +343,7 @@ export async function chooseAiVersion(
   // The version is eligible when the batch runs: on this page and slot, made from the current original.
   // And its image passed image moderation (SS-107): a held or blocked one can't be put in the book.
   const eligible = sql`EXISTS (SELECT 1 FROM ai_version v JOIN page p ON p.id = v.page_id JOIN asset a ON a.id = v.asset_id
-    WHERE v.id = ${versionId} AND v.page_id = ${pageId} AND v.slot = ${slot} AND v.source_asset_id = p.drawing_asset_id
+    WHERE v.id = ${versionId} AND v.page_id = ${pageId} AND v.slot = ${slot} AND ${versionIsCurrent("v", "p")}
       AND ${inArray(sql`a.moderation_status`, [...displayableModerationStatuses])})`;
   const [, , , chosen] = await ctx.db.batch([
     // SS-76: the page as it was, right before an AI change, so it can be put back.
@@ -404,6 +404,8 @@ export interface PageAiState {
    * their own drawing, the picture's credit stays theirs.
    */
   readonly usedAiHelpers: boolean;
+  /** AI made the picture shown from the page's words (SS-237): the picture credit is the AI helper's, not a person's. */
+  readonly aiMadePicture: boolean;
   /** What the page's picture shows. An AI version gets the "AI helper" label in the editor, preview, flipbook and print. */
   readonly picture: ShownPicture;
 }
@@ -418,6 +420,8 @@ export interface BookAiState {
    * (SS-172, user decision 2026-12-14). The log itself still keeps every call.
    */
   readonly polishedWithAiHelpers: boolean;
+  /** The book credit names an AI helper for pictures (SS-237): true when any page's `aiMadePicture` is. */
+  readonly aiMadePictures: boolean;
   readonly pages: readonly PageAiState[];
 }
 
@@ -470,7 +474,8 @@ export async function loadBookAiState(db: Database, bookId: string): Promise<Boo
       p.drawing,
     );
     const picture = shownFor(versions, p.drawing);
-    return { pageId: p.id, position: p.position, usedAiHelpers: usedPages.has(p.id) || picture.kind === "ai_version", picture };
+    const aiMadePicture = picture.kind === "ai_version" && picture.version.provenance.feature === "page_picture";
+    return { pageId: p.id, position: p.position, usedAiHelpers: usedPages.has(p.id) || (picture.kind === "ai_version" && !aiMadePicture), aiMadePicture, picture };
   });
-  return { bookId, polishedWithAiHelpers: states.some((s) => s.usedAiHelpers), pages: states };
+  return { bookId, polishedWithAiHelpers: states.some((s) => s.usedAiHelpers), aiMadePictures: states.some((s) => s.aiMadePicture), pages: states };
 }

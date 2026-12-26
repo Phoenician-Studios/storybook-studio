@@ -1,41 +1,23 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { AiHelperLabel } from "@/components/ai/AiHelperLabel";
 import { AiVersionPicker } from "@/components/ai/AiVersionPicker";
 import type { AiLabelView, PagePictureView } from "@/components/ai/types";
-import type { AiVersionActionResult } from "@/lib/aiVersions/actions";
-import { noteActionError } from "@/lib/outdatedPage";
-import { flushPendingSaves } from "@/lib/editor/pendingSaves";
 import type { MagicPolishActionResult, MagicPolishStatus } from "@/lib/magicPolish/actions";
 import type { MagicPolishStyle } from "@storybook-studio/db/access";
 import { MagicPolishStyleSlider, magicPolishStartStyle } from "./MagicPolishStyleSlider";
+import { pictureRequestMaxPolls, pictureRequestPollMs, useAiPictureRequest, type PictureChoiceActions } from "./useAiPictureRequest";
 
 const focus = "focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold";
 
-/** How often the panel asks how the request is going, and for how long before it gives up waiting. */
-export const magicPolishPollMs = 3000;
-export const magicPolishMaxPolls = 100;
+export const magicPolishPollMs = pictureRequestPollMs;
+export const magicPolishMaxPolls = pictureRequestMaxPolls;
 
-export interface MagicPolishActions {
+export interface MagicPolishActions extends PictureChoiceActions {
   readonly request: (input: { pageId: string; style: MagicPolishStyle }) => Promise<MagicPolishActionResult>;
   readonly status: (input: { pageId: string }) => Promise<MagicPolishActionResult>;
-  readonly choose: (input: { pageId: string; versionId: string }) => Promise<AiVersionActionResult>;
-  readonly keepOriginal: (input: { pageId: string }) => Promise<AiVersionActionResult>;
 }
-
-type Phase =
-  | { readonly kind: "idle" }
-  | { readonly kind: "asking" }
-  | { readonly kind: "working" }
-  | { readonly kind: "picking"; readonly opened: number }
-  | { readonly kind: "saving"; readonly opened: number }
-  | { readonly kind: "saved"; readonly original: boolean }
-  | { readonly kind: "none_made" }
-  | { readonly kind: "unavailable" };
-
-const open = (status: MagicPolishStatus["status"]) => status === "queued" || status === "running";
 
 /**
  * Magic Polish (SS-84; boards "6 · Page editor" for the entry and "7 · Magic
@@ -86,114 +68,21 @@ export function MagicPolishPanel({
   /** The picture the book shows after a choice (an AI version or the original). */
   onPictureChange: (picture: PagePictureView) => void;
 }) {
-  const router = useRouter();
-  const [phase, setPhase] = useState<Phase>(() => (latest !== null && open(latest.status) ? { kind: "working" } : { kind: "idle" }));
-  // The picture after a choice, until the server sends a fresher one.
-  const [chosen, setChosen] = useState<{ readonly from: PagePictureView; readonly picture: PagePictureView } | null>(null);
-  // The drawing saves counted when this picture came from the server (Codex, PR #114).
-  const [pictureAt, setPictureAt] = useState({ picture, saves: drawingSaves });
-  if (pictureAt.picture !== picture) setPictureAt({ picture, saves: drawingSaves });
-  const redrawn = drawingSaves > pictureAt.saves;
-  const fromServer = chosen !== null && chosen.from === picture ? chosen.picture : picture;
-  const shown: PagePictureView = redrawn ? { ...fromServer, versions: [], shownVersionId: null } : fromServer;
   const hasDrawing = picture.originalImageUrl !== null || drawingSaves > 0;
   // Not remembered between openings: every opening starts at "My drawing".
   const [style, setStyle] = useState<MagicPolishStyle>(magicPolishStartStyle);
-  const opening = useRef(0);
-  const nextOpening = () => (opening.current += 1);
+  const { phase, shown, busy, ask, confirm, openPicker, close } = useAiPictureRequest({
+    pageId,
+    feature: "magic_polish",
+    picture,
+    latest,
+    drawingSaves,
+    request: () => actions.request({ pageId, style }),
+    status: actions.status,
+    choices: actions,
+    onPictureChange,
+  });
 
-  const { status } = actions;
-  useEffect(() => {
-    if (phase.kind !== "working") return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let polls = 0;
-    const check = async () => {
-      polls += 1;
-      let result: MagicPolishActionResult;
-      try {
-        result = await status({ pageId });
-      } catch (error) {
-        noteActionError(error);
-        result = { ok: false, reason: "failed" };
-      }
-      if (stopped) return;
-      if (!result.ok || result.request === null || result.request.status === "failed") {
-        setPhase({ kind: "unavailable" });
-        return;
-      }
-      if (result.request.status === "done") {
-        if (result.request.versionsSaved === 0) {
-          setPhase({ kind: "none_made" });
-          return;
-        }
-        // The versions come with the page's view, with signed URLs and labels.
-        router.refresh();
-        setPhase({ kind: "picking", opened: nextOpening() });
-        return;
-      }
-      if (polls >= magicPolishMaxPolls) {
-        setPhase({ kind: "unavailable" });
-        return;
-      }
-      timer = setTimeout(() => void check(), magicPolishPollMs);
-    };
-    timer = setTimeout(() => void check(), magicPolishPollMs);
-    return () => {
-      stopped = true;
-      if (timer !== undefined) clearTimeout(timer);
-    };
-  }, [phase.kind, pageId, status, router]);
-
-  const tryMagic = async () => {
-    setPhase({ kind: "asking" });
-    try {
-      // Magic Polish works from the saved drawing: send what the editor hasn't saved yet.
-      if (!(await flushPendingSaves())) {
-        setPhase({ kind: "unavailable" });
-        return;
-      }
-      const result = await actions.request({ pageId, style });
-      if (!result.ok || result.request === null) setPhase({ kind: "unavailable" });
-      else if (result.request.status === "done") {
-        router.refresh();
-        setPhase({ kind: "picking", opened: nextOpening() });
-      } else if (open(result.request.status)) setPhase({ kind: "working" });
-      else setPhase({ kind: "unavailable" });
-    } catch (error) {
-      noteActionError(error);
-      setPhase({ kind: "unavailable" });
-    }
-  };
-
-  const confirm = useCallback(
-    async (versionId: string | null, opened: number) => {
-      setPhase({ kind: "saving", opened });
-      try {
-        // A drawing still saving would replace the original under the choice: let it land first.
-        if (!(await flushPendingSaves())) {
-          setPhase({ kind: "unavailable" });
-          return;
-        }
-        const result = versionId === null ? await actions.keepOriginal({ pageId }) : await actions.choose({ pageId, versionId });
-        if (!result.ok) {
-          // The versions may be of an older drawing now: fetch what the server offers.
-          router.refresh();
-          setPhase({ kind: "unavailable" });
-          return;
-        }
-        setChosen({ from: picture, picture: result.picture });
-        onPictureChange(result.picture);
-        setPhase({ kind: "saved", original: result.picture.shownVersionId === null });
-      } catch (error) {
-        noteActionError(error);
-        setPhase({ kind: "unavailable" });
-      }
-    },
-    [actions, pageId, onPictureChange, picture, router],
-  );
-
-  const busy = phase.kind === "asking" || phase.kind === "working";
   const picking = phase.kind === "picking" || phase.kind === "saving";
   const hasVersions = shown.versions.length > 0;
 
@@ -235,6 +124,7 @@ export function MagicPolishPanel({
           key={phase.opened}
           picture={shown}
           madeBy={madeBy}
+          madeFrom="drawing"
           busy={phase.kind === "saving"}
           onConfirm={(versionId) => void confirm(versionId, phase.opened)}
         />
@@ -244,7 +134,7 @@ export function MagicPolishPanel({
 
       <div className="flex flex-wrap gap-2">
         {picking ? (
-          <button type="button" onClick={() => setPhase({ kind: "idle" })} className={`min-h-14 rounded-[14px] border-2 border-line bg-white px-5 text-[18px] font-bold text-ink ${focus}`}>
+          <button type="button" onClick={close} className={`min-h-14 rounded-[14px] border-2 border-line bg-white px-5 text-[18px] font-bold text-ink ${focus}`}>
             Close
           </button>
         ) : (
@@ -253,7 +143,7 @@ export function MagicPolishPanel({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => setPhase({ kind: "picking", opened: nextOpening() })}
+                onClick={openPicker}
                 className={`min-h-14 flex-1 rounded-[14px] bg-teal px-5 text-[18px] font-bold text-white disabled:opacity-60 ${focus}`}
               >
                 Choose a picture
@@ -262,7 +152,7 @@ export function MagicPolishPanel({
             <button
               type="button"
               disabled={busy || !hasDrawing}
-              onClick={() => void tryMagic()}
+              onClick={() => void ask()}
               className={`min-h-14 flex-1 rounded-[14px] border-2 border-ai/30 bg-white px-5 text-[18px] font-bold text-ai disabled:opacity-60 ${focus}`}
             >
               {hasVersions ? "Try new versions" : "Try Magic Polish"}

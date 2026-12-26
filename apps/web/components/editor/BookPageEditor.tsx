@@ -17,12 +17,14 @@ import { askParentWritingHelpAction } from "@/lib/parentWritingHelp/actions";
 import { askPageDraftAction } from "@/lib/pageDraft/actions";
 import { askStoryCoachAction } from "@/lib/storyCoach/actions";
 import { magicPolishStatusAction, requestMagicPolishAction, type MagicPolishStatus } from "@/lib/magicPolish/actions";
+import { pagePictureStatusAction, requestPagePictureAction } from "@/lib/pagePicture/actions";
 import { appendPageWords, flushPendingSaves, registerPendingSave, swapPageWord } from "@/lib/editor/pendingSaves";
 import { acceptWordSuggestionAction, askWordHelperAction } from "@/lib/wordHelper/actions";
 import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
 import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
 import { MagicPolishPanel, type MagicPolishActions } from "./MagicPolishPanel";
 import { PageDraftPanel } from "./PageDraftPanel";
+import { PagePicturePanel, type PagePictureActions } from "./PagePicturePanel";
 import { ParentWritingHelpPanel } from "./ParentWritingHelpPanel";
 import { postReadBack, ReadBackButton } from "./ReadBackButton";
 import { WordHelperPanel } from "./WordHelperPanel";
@@ -71,6 +73,17 @@ export interface BookPageView {
    * and the latest request. Display only: the server actions check again.
    */
   readonly magicPolish?: {
+    readonly label: AiLabelView;
+    readonly picture: PagePictureView;
+    readonly madeBy: string;
+    readonly latest: MagicPolishStatus | null;
+  };
+  /**
+   * Page pictures (SS-237), for the same people while that helper is switched
+   * on: storybook pictures from the page's words. Display only: the server
+   * actions check again.
+   */
+  readonly pagePictures?: {
     readonly label: AiLabelView;
     readonly picture: PagePictureView;
     readonly madeBy: string;
@@ -133,6 +146,13 @@ const magicPolishActions: MagicPolishActions = {
   keepOriginal: keepOriginalDrawingAction,
 };
 
+const pagePictureActions: PagePictureActions = {
+  request: requestPagePictureAction,
+  status: pagePictureStatusAction,
+  choose: chooseAiVersionAction,
+  keepOriginal: keepOriginalDrawingAction,
+};
+
 const paperActions: PaperActions = {
   startUpload: startPaperDrawingUploadAction,
   process: processPaperDrawingAction,
@@ -173,7 +193,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
       setKeeping(false);
     }
   };
-  // A choice in the Magic Polish picker (SS-84) changes what the page shows at once.
+  // A choice in an AI picture picker (SS-84, SS-237) changes what the page shows at once.
   const showPicture = useCallback((picture: PagePictureView) => {
     const shown = picture.versions.find((v) => v.id === picture.shownVersionId);
     setAiPicture(shown ? { imageUrl: shown.imageUrl, label: shown.label } : undefined);
@@ -317,7 +337,7 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
         initialLayout={page.layout}
         initialText={page.text}
         savedPictureUrl={page.savedPictureUrl}
-        aiPicture={aiPicture ? { ...aiPicture, busy: keeping, onKeepOriginal: () => void keepMine() } : undefined}
+        aiPicture={aiPicture ? { ...aiPicture, hasDrawing: page.savedPictureUrl !== undefined || drawingSaves > 0, busy: keeping, onKeepOriginal: () => void keepMine() } : undefined}
         onSaveText={saveText}
         onSaveDrawing={saveDrawing}
         onLayoutChange={saveLayout}
@@ -336,6 +356,19 @@ export function BookPageEditor({ page, trim, mode }: { page: BookPageView; trim:
           latest={page.magicPolish.latest}
           drawingSaves={drawingSaves}
           actions={magicPolishActions}
+          onPictureChange={showPicture}
+        />
+      ) : null}
+      {page.pagePictures ? (
+        <PagePicturePanel
+          key={`page-pictures-${page.pageId}`}
+          pageId={page.pageId}
+          label={page.pagePictures.label}
+          picture={page.pagePictures.picture}
+          madeBy={page.pagePictures.madeBy}
+          latest={page.pagePictures.latest}
+          drawingSaves={drawingSaves}
+          actions={pagePictureActions}
           onPictureChange={showPicture}
         />
       ) : null}

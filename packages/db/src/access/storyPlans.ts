@@ -171,6 +171,25 @@ export function heroOf(structure: string, answers: unknown): StoryPlanAnswer | n
   return hero;
 }
 
+/** Who and where a stored plan's story is about, as the author answered it, for a page picture (SS-237). */
+export interface PlanSubject {
+  readonly hero: StoryPlanAnswer | null;
+  readonly traits: string;
+  readonly place: StoryPlanAnswer | null;
+  readonly storyTypes: readonly ExplorerStoryType[];
+}
+
+/** The subject of a stored plan, or null when it can't be read: a picture never fails over a plan. */
+export function planSubject(structure: string, answers: unknown): PlanSubject | null {
+  const parsed = planSchema.safeParse({ structure, answers });
+  if (!parsed.success) return null;
+  const plan = parsed.data;
+  const hero = heroOf(structure, answers);
+  if (plan.structure === "junior_spine") return { hero, traits: "", place: plan.answers.place ?? null, storyTypes: [] };
+  const { character, setting, storyTypes } = plan.answers;
+  return { hero, traits: character.traits, place: { kind: "typed", text: setting.place }, storyTypes };
+}
+
 /** The book's story plan, or null if nobody has started it. */
 export async function getStoryPlan(ctx: AccessContext, bookId: string): Promise<StoryPlanView | null> {
   const resource = await loadBookResource(ctx.db, bookId);

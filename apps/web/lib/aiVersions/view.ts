@@ -1,6 +1,6 @@
 import { aiOutputLabel } from "@storybook-studio/ai";
 import { InvalidInputError, issueAssetDownloadUrl, listAiVersions, type AccessContext, type MediaContext, type PageAiVersions } from "@storybook-studio/db/access";
-import type { AiLabelView, AiVersionChoiceView, PagePictureView } from "@/components/ai/types";
+import type { AiLabelView, AiVersionChoiceView, AiVersionFeature, PagePictureView } from "@/components/ai/types";
 
 // Server-only: turns a page's AI versions (SS-86) into what the kid screens
 // show. Images go through signed, short-lived URLs (issueAssetDownloadUrl
@@ -8,9 +8,9 @@ import type { AiLabelView, AiVersionChoiceView, PagePictureView } from "@/compon
 // carries the same "AI helper" label everywhere. Nothing here is sent to an
 // AI provider.
 
-/** The label every AI version carries (packages/ai labels.ts, SS-117). */
-export function magicPolishLabel(): AiLabelView {
-  const label = aiOutputLabel("magic_polish");
+/** The label every AI version carries (packages/ai labels.ts, SS-117), for the feature that made it. */
+export function aiPictureLabel(feature: AiVersionFeature): AiLabelView {
+  const label = aiOutputLabel(feature);
   return { text: label.text, kidText: label.kidText };
 }
 
@@ -22,8 +22,11 @@ function versionName(index: number): string {
 export async function pagePictureView(access: AccessContext, media: MediaContext, state: PageAiVersions): Promise<PagePictureView> {
   const url = async (assetId: string) => (await issueAssetDownloadUrl(access, media, assetId)).url;
   const versions: AiVersionChoiceView[] = [];
-  for (const [index, v] of state.versions.entries()) {
-    versions.push({ id: v.id, name: versionName(index), imageUrl: await url(v.assetId), inBook: v.chosen, label: magicPolishLabel() });
+  // Each picker lists one feature's versions, so each feature counts from 1.
+  const made = { magic_polish: 0, page_picture: 0 };
+  for (const v of state.versions) {
+    const { feature } = v.provenance;
+    versions.push({ id: v.id, name: versionName(made[feature]++), feature, imageUrl: await url(v.assetId), inBook: v.chosen, label: aiPictureLabel(feature) });
   }
   return {
     pageId: state.pageId,
@@ -33,7 +36,7 @@ export async function pagePictureView(access: AccessContext, media: MediaContext
   };
 }
 
-/** The page's picture state for the editor and the Magic Polish picker. */
+/** The page's picture state for the editor and the AI picture pickers. */
 export async function loadPagePictureView(access: AccessContext, media: MediaContext, pageId: string): Promise<PagePictureView> {
   return pagePictureView(access, media, await listAiVersions(access, { pageId, slot: "drawing" }));
 }

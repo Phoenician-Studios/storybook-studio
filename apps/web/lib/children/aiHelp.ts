@@ -56,6 +56,11 @@ export const aiHelpers: readonly AiHelper[] = [
     "Magic Polish",
     "Makes up to three polished versions of your child’s own drawing, and a slider sets how far they go. “Keep my drawing” is always selected first, and the original is always kept.",
   ),
+  helper(
+    "page_picture",
+    "Page pictures",
+    "Paints up to two storybook pictures from the words on a page, one page at a time, with the same characters all through the book. Nobody types a prompt. The page keeps its own drawing unless one is chosen, and the book then says an AI helper made the picture.",
+  ),
 ];
 
 /** What a child can do at every level, Off included. None of it uses an AI helper. */
@@ -88,8 +93,8 @@ export const aiLevelCopy: Readonly<Record<AiLevel, LevelCopy>> = {
   },
   full: {
     tagline: "Every helper, for words and pictures",
-    intro: "Everything in Light, plus an idea for each page from your child’s own plan, and polished versions of the drawings they make. Your child always chooses what goes in the book.",
-    goodFor: "a child who likes some help turning a plan into a whole story, or who’d love to see their drawing with a storybook finish.",
+    intro: "Everything in Light, plus an idea for each page from your child’s own plan, polished versions of the drawings they make, and storybook pictures painted from their words. Your child always chooses what goes in the book.",
+    goodFor: "a child who likes some help turning a plan into a whole story, or who’d love to see their story with storybook pictures.",
   },
 };
 

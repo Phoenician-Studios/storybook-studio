@@ -203,6 +203,8 @@ export interface PrintRenderInput {
   readonly illustrators: readonly PrintAuthor[];
   readonly finishedOn: Date;
   readonly usedAiHelpers: boolean;
+  /** A page prints a picture AI made from its words (SS-237): the credits name an AI helper for pictures. */
+  readonly aiMadePictures: boolean;
   /**
    * The "Original art" spread's drawings, in page order (SS-131): empty unless
    * the grown-up chose the spread when approving, and the book has pages that
@@ -350,7 +352,8 @@ export async function loadPrintBookContent(ctx: AccessContext, bucket: MediaBuck
     writers: credited.writers,
     illustrators: credited.illustrators,
     finishedOn: bookRow.updatedAt,
-    usedAiHelpers: Number(helped?.n ?? 0) > 0 || printPages.some((p) => p.aiPicture),
+    usedAiHelpers: Number(helped?.n ?? 0) > 0 || shown.some((p) => p !== null && p.ai && !p.aiMade),
+    aiMadePictures: shown.some((p) => p?.aiMade === true),
     originalArt,
   };
 }

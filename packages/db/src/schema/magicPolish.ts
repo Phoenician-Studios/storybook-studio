@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { id, oneOf, timestamp } from "./columns";
-import { magicPolishRequestStatuses, magicPolishStyles } from "./enums";
+import { aiVersionFeatures, magicPolishRequestStatuses, magicPolishStyles } from "./enums";
 import { asset, book, page } from "./book";
 import { childProfile, family, parentUser } from "./family";
 
@@ -10,13 +10,17 @@ import { childProfile, family, parentUser } from "./family";
  * versions of a page's picture, and the ai-jobs queue runs it. IDs, a style,
  * a status and counts only: never the drawing, a prompt or the output.
  *
+ * - `feature`: Magic Polish, or a page picture (SS-237), which the same job
+ *   makes from the page's words instead of its drawing. `style` is Magic
+ *   Polish's only.
  * - `source_asset_id`: the page's original drawing when it was asked for.
- *   The job works from it only while it is still the page's drawing.
+ *   The job works from it only while it is still the page's drawing. Null for
+ *   a page picture on a page with no drawing.
  * - The requester (a parent or a child, exactly one) is whose AI level, quota
  *   and AI-use log row the job uses. Deleting them deletes the request.
  * - `versions_saved`: AI versions stored for it so far, so a retried job
  *   only makes the ones still missing.
- * - At most one open (`queued` or `running`) request per page.
+ * - At most one open (`queued` or `running`) request per page and feature.
  * - `run_id` and `lease_until`: the one job run that may work on it. Another
  *   delivery can't claim it until the lease ends or the run releases it, and
  *   only that run can store versions or finish it.
@@ -39,9 +43,8 @@ export const magicPolishRequest = sqliteTable(
     pageId: text("page_id")
       .notNull()
       .references(() => page.id, { onDelete: "cascade" }),
-    sourceAssetId: text("source_asset_id")
-      .notNull()
-      .references(() => asset.id, { onDelete: "cascade" }),
+    feature: text("feature", { enum: aiVersionFeatures }).notNull().default("magic_polish"),
+    sourceAssetId: text("source_asset_id").references(() => asset.id, { onDelete: "cascade" }),
     requestedByParentUserId: text("requested_by_parent_user_id").references(() => parentUser.id, { onDelete: "cascade" }),
     requestedByChildProfileId: text("requested_by_child_profile_id").references(() => childProfile.id, { onDelete: "cascade" }),
     style: text("style", { enum: magicPolishStyles }).notNull(),
@@ -59,7 +62,9 @@ export const magicPolishRequest = sqliteTable(
     index("magic_polish_request_page_idx").on(t.pageId, t.createdAt),
     index("magic_polish_request_family_idx").on(t.familyId),
     index("magic_polish_request_updated_idx").on(t.updatedAt),
-    uniqueIndex("magic_polish_request_one_open_unique").on(t.pageId).where(sql`${t.status} in ('queued', 'running')`),
+    uniqueIndex("magic_polish_request_one_open_unique").on(t.pageId, t.feature).where(sql`${t.status} in ('queued', 'running')`),
+    check("magic_polish_request_feature_check", oneOf(t.feature, aiVersionFeatures)),
+    check("magic_polish_request_source_check", sql`${t.feature} <> 'magic_polish' OR ${t.sourceAssetId} IS NOT NULL`),
     check("magic_polish_request_style_check", oneOf(t.style, magicPolishStyles)),
     check("magic_polish_request_status_check", oneOf(t.status, magicPolishRequestStatuses)),
     check(
