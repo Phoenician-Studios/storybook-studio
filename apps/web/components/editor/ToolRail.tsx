@@ -75,7 +75,7 @@ const toolIcons: Readonly<Record<Tool, ReactNode>> = {
 
 const order: readonly Tool[] = ["crayon", "marker", "paint", "fill", "eraser", "shapes", "stickers"];
 
-/** Drawing tools and colors. Kid-sized: 74 px tool buttons, 48 px color swatches. */
+/** Drawing tools and colors: beside the page, or above it on a phone. Kid-sized: 74 px tool buttons, 48 px color swatches. */
 export function ToolRail({
   tool,
   color,
@@ -91,7 +91,7 @@ export function ToolRail({
   photoOfPaper?: { readonly open: boolean; readonly onToggle: () => void };
 }) {
   return (
-    <nav aria-label="Drawing tools" className="flex w-[120px] flex-none flex-col gap-2 rounded-[20px] bg-white p-2.5">
+    <nav aria-label="Drawing tools" className="grid w-full flex-none grid-cols-4 gap-2 rounded-[20px] bg-white p-2.5 md:flex md:w-[120px] md:flex-col">
       {order.map((t) => {
         const selected = t === tool;
         return (
@@ -128,8 +128,8 @@ export function ToolRail({
           Photo of paper
         </button>
       ) : null}
-      <div className="my-1 h-px bg-line" />
-      <div role="radiogroup" aria-label="Color" className="grid grid-cols-2 justify-items-center gap-2">
+      <div className="col-span-4 my-1 h-px bg-line" />
+      <div role="radiogroup" aria-label="Color" className="col-span-4 grid grid-cols-6 justify-items-center gap-2 md:grid-cols-2">
         {crayonColors.map((c) => {
           const checked = c.value === color;
           return (

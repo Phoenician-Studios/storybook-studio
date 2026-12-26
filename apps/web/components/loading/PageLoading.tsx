@@ -41,7 +41,7 @@ export function ParentPageLoading() {
 /** A settings page, beside the settings menu. */
 export function SettingsPageLoading() {
   return (
-    <main className="flex max-w-3xl flex-col pt-6 pb-10 md:pt-0">
+    <main className="flex flex-col pt-6 pb-10 md:pt-0">
       <LoadingWords />
       <Blocks ground="bg-teal-soft" />
     </main>

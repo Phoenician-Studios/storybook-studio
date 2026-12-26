@@ -47,7 +47,7 @@ export default async function GrownUpPinPage({
   const message = error ? (errors[error] ?? errors.failed) : null;
 
   return (
-    <main className="flex max-w-3xl flex-col gap-6 pt-6 pb-10 text-ink md:pt-0">
+    <main className="flex flex-col gap-6 pt-6 pb-10 text-ink md:pt-0">
       <PageHero scene="pin" title={status.isSet ? "Change your grown-up PIN" : "Set your grown-up PIN"}>
         <p>
           Four digits that keep the grown-up decisions with you. Hand over the device with an easy mind: your settings, sharing and

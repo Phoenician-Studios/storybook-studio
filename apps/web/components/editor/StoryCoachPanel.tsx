@@ -62,7 +62,7 @@ export function StoryCoachPanel({
   const asking = state.kind === "asking";
   const hasQuestion = state.kind === "question";
   return (
-    <section aria-labelledby="story-coach-heading" className="flex max-w-md flex-col gap-3 rounded-3xl bg-ai-soft p-4 text-ink">
+    <section aria-labelledby="story-coach-heading" className="flex flex-col gap-3 rounded-3xl bg-ai-soft p-4 text-ink">
       <div className="flex items-center gap-2">
         <span className="grid h-10 w-10 place-items-center rounded-xl bg-white" aria-hidden="true">
           <QuestionIcon />

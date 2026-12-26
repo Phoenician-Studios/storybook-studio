@@ -61,7 +61,7 @@ export function CharacterPanel({
   const anyRemovable = tiles.some((t) => t.canRemove);
 
   return (
-    <section aria-labelledby="characters-heading" className="flex w-[320px] flex-col gap-3 rounded-[20px] bg-white p-[18px]">
+    <section aria-labelledby="characters-heading" className="flex flex-col gap-3 rounded-[20px] bg-white p-[18px]">
       <h2 id="characters-heading" className="font-story text-[17px] font-semibold">
         My characters
       </h2>

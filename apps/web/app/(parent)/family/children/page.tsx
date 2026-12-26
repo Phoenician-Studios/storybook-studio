@@ -70,7 +70,7 @@ export default async function ChildrenPage({
   const addOpen = open === "add" || message !== null || children.length === 0;
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6 text-ink sm:px-8">
+    <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 text-ink sm:px-8">
       <BackLink href="/family">Back to your bookshelf</BackLink>
       <PageHero scene="children" title="Your children">
         <p>

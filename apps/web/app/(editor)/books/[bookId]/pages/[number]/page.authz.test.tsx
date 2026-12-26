@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Route authorization test for /books/[bookId]/pages/[number] (SS-70): the
@@ -101,7 +102,12 @@ vi.mock("@/components/editor/PageSuggestions", () => ({
   PageSuggestions: (props: unknown) => <output data-suggestions={JSON.stringify(props)} />,
 }));
 vi.mock("@/components/editor/BookPageEditor", () => ({
-  BookPageEditor: (props: { page: unknown; mode: string }) => <pre data-props={JSON.stringify(props)} />,
+  BookPageEditor: ({ children, ...props }: { page: unknown; mode: string; children?: ReactNode }) => (
+    <>
+      <pre data-props={JSON.stringify(props)} />
+      {children}
+    </>
+  ),
 }));
 
 class Redirected extends Error {

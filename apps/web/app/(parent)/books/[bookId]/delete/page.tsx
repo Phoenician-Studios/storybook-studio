@@ -54,7 +54,7 @@ export default async function DeleteBookPage({
   const { error, pinError } = await searchParams;
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-8 text-ink sm:px-8">
+    <main className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-8 text-ink sm:px-8">
       <BackLink href="/family">Back to your bookshelf</BackLink>
       <h1 className="text-[34px] leading-[1.1] font-semibold wrap-anywhere">Delete “{name}”?</h1>
       {error ? (

@@ -34,7 +34,7 @@ export function ScribePanel({
   busy?: boolean;
 }) {
   return (
-    <section aria-labelledby="scribe-heading" className="flex max-w-xl flex-col gap-3 rounded-3xl bg-white p-4 text-ink">
+    <section aria-labelledby="scribe-heading" className="flex flex-col gap-3 rounded-3xl bg-white p-4 text-ink">
       <h2 id="scribe-heading" className="font-story text-[20px] font-semibold">
         Writing for a child
       </h2>

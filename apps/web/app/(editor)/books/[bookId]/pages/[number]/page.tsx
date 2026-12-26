@@ -22,11 +22,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AiDemoNotice } from "@/components/ai/AiDemoNotice";
-import { BookPageEditor } from "@/components/editor/BookPageEditor";
+import { BookPageEditor, type BookPageView } from "@/components/editor/BookPageEditor";
 import { BookPresence } from "@/components/editor/BookPresence";
 import type { EditorMode } from "@/components/editor/PageEditor";
 import { PageHistory } from "@/components/editor/PageHistory";
 import { PageSuggestions } from "@/components/editor/PageSuggestions";
+import { editorFrameClass } from "@/components/editor/wordHelpers";
 import { TurnPanel } from "@/components/editor/TurnPanel";
 import { aiDemoModeOn } from "@/lib/ai/server";
 import { currentChild, currentParent } from "@/lib/auth";
@@ -131,16 +132,18 @@ export default async function BookPage({
   // The book's menu offers "Pages" before there are any (SS-243): say where they come from.
   if (pages.length === 0 && position === 0) {
     return (
-      <main className="min-h-screen bg-paper-kid p-6 font-body text-ink">
-        <div className="mx-auto flex max-w-3xl flex-col items-start gap-4 rounded-[28px] bg-white p-6">
-          <h1 className="font-story text-[26px] font-semibold">No pages yet</h1>
-          <p className="text-lg">Your story plan makes the pages. Finish the plan, then come back here to write and draw.</p>
-          <Link
-            href={`/books/${encodeURIComponent(bookId)}/plan`}
-            className="inline-flex min-h-14 items-center rounded-2xl bg-teal px-6 text-lg font-bold text-white focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold"
-          >
-            Go to the plan
-          </Link>
+      <main className="min-h-screen bg-paper-kid py-6 font-body text-ink">
+        <div className="mx-auto max-w-6xl px-4 sm:px-8">
+          <div className="flex flex-col items-start gap-4 rounded-[28px] bg-white p-6">
+            <h1 className="font-story text-[26px] font-semibold">No pages yet</h1>
+            <p className="text-lg">Your story plan makes the pages. Finish the plan, then come back here to write and draw.</p>
+            <Link
+              href={`/books/${encodeURIComponent(bookId)}/plan`}
+              className="inline-flex min-h-14 items-center rounded-2xl bg-teal px-6 text-lg font-bold text-white focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold"
+            >
+              Go to the plan
+            </Link>
+          </div>
         </div>
       </main>
     );
@@ -232,71 +235,76 @@ export default async function BookPage({
     madeBy = childProfile.nickname;
   }
 
+  const view: BookPageView = {
+    bookId,
+    pageId: page.id,
+    number: position + 1,
+    pageCount: pages.length,
+    layout: page.layout,
+    text: page.text,
+    savedPictureUrl,
+    canWrite: abilities.write,
+    canDraw: abilities.illustrate,
+    characters: characters ? { initial: characters, limit: maxCharactersPerFamily } : undefined,
+    paperDrawings: paperDrawings ?? undefined,
+    aiPicture: shownVersion ? { imageUrl: shownVersion.imageUrl, label: shownVersion.label } : undefined,
+    note: note ?? undefined,
+    noteLabel: outlinePage?.ai ? storylinesLabel() : undefined,
+    idea: idea === null ? undefined : { text: idea, label: pageIdeasLabel() },
+    magicPolish: magicPolish ? { ...magicPolish, picture, madeBy } : undefined,
+    pagePictures: pagePictures ? { ...pagePictures, picture, madeBy } : undefined,
+    storyCoach,
+    wordHelper: wordTools.wordHelper,
+    readBack: wordTools.readBack,
+    writingHelp,
+    pageDraft,
+    emptyPages: canFill ? { label: storyDraftLabel() } : undefined,
+    draftedLabel: drafted ? storyDraftLabel() : undefined,
+    voiceTyping,
+    scribe: scribe ?? undefined,
+  };
+
   return (
-    <main className="min-h-screen bg-paper-kid p-6 font-body text-ink">
-      <h1 className="sr-only">
-        Page {position + 1} of {pages.length}
-      </h1>
-      {demoNotice ? <AiDemoNotice className="mx-auto mb-4 max-w-3xl" /> : null}
-      {presenceNames ? <BookPresence pageId={page.id} names={presenceNames} pageNumbers={pageNumbers} /> : null}
-      <TurnPanel
-        bookId={bookId}
-        number={position + 1}
-        pageCount={pages.length}
-        turn={turn}
-        candidates={candidates}
-        canPass={abilities.passTurn}
-        outcome={typeof query.turn === "string" ? query.turn : undefined}
-      />
-      <BookPageEditor
-        trim={DEFAULT_TRIM}
-        mode={mode}
-        page={{
-          bookId,
-          pageId: page.id,
-          number: position + 1,
-          pageCount: pages.length,
-          layout: page.layout,
-          text: page.text,
-          savedPictureUrl,
-          canWrite: abilities.write,
-          canDraw: abilities.illustrate,
-          characters: characters ? { initial: characters, limit: maxCharactersPerFamily } : undefined,
-          paperDrawings: paperDrawings ?? undefined,
-          aiPicture: shownVersion ? { imageUrl: shownVersion.imageUrl, label: shownVersion.label } : undefined,
-          note: note ?? undefined,
-          noteLabel: outlinePage?.ai ? storylinesLabel() : undefined,
-          idea: idea === null ? undefined : { text: idea, label: pageIdeasLabel() },
-          magicPolish: magicPolish ? { ...magicPolish, picture, madeBy } : undefined,
-          pagePictures: pagePictures ? { ...pagePictures, picture, madeBy } : undefined,
-          storyCoach,
-          wordHelper: wordTools.wordHelper,
-          readBack: wordTools.readBack,
-          writingHelp,
-          pageDraft,
-          emptyPages: canFill ? { label: storyDraftLabel() } : undefined,
-          draftedLabel: drafted ? storyDraftLabel() : undefined,
-          voiceTyping,
-          scribe: scribe ?? undefined,
-        }}
-      />
-      <PageSuggestions
-        bookId={bookId}
-        pageId={page.id}
-        number={position + 1}
-        suggestions={suggestions}
-        canSuggest={abilities.suggest}
-        canDecide={abilities.decideSuggestions}
-        canTakeWords={abilities.decideSuggestions && abilities.write}
-        outcome={typeof query.suggestion === "string" ? query.suggestion : undefined}
-      />
-      <PageHistory
-        bookId={bookId}
-        pageId={page.id}
-        number={position + 1}
-        versions={history}
-        outcome={typeof query.restored === "string" ? query.restored : undefined}
-      />
+    <main className="min-h-screen bg-paper-kid py-6 font-body text-ink">
+      <div className={editorFrameClass(view)}>
+        <h1 className="sr-only">
+          Page {position + 1} of {pages.length}
+        </h1>
+        {demoNotice ? <AiDemoNotice /> : null}
+        {presenceNames ? <BookPresence pageId={page.id} names={presenceNames} pageNumbers={pageNumbers} /> : null}
+        <TurnPanel
+          bookId={bookId}
+          number={position + 1}
+          pageCount={pages.length}
+          turn={turn}
+          candidates={candidates}
+          canPass={abilities.passTurn}
+          outcome={typeof query.turn === "string" ? query.turn : undefined}
+        />
+        <BookPageEditor
+          trim={DEFAULT_TRIM}
+          mode={mode}
+          page={view}
+        >
+          <PageSuggestions
+            bookId={bookId}
+            pageId={page.id}
+            number={position + 1}
+            suggestions={suggestions}
+            canSuggest={abilities.suggest}
+            canDecide={abilities.decideSuggestions}
+            canTakeWords={abilities.decideSuggestions && abilities.write}
+            outcome={typeof query.suggestion === "string" ? query.suggestion : undefined}
+          />
+          <PageHistory
+            bookId={bookId}
+            pageId={page.id}
+            number={position + 1}
+            versions={history}
+            outcome={typeof query.restored === "string" ? query.restored : undefined}
+          />
+        </BookPageEditor>
+      </div>
     </main>
   );
 }

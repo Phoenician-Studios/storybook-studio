@@ -88,11 +88,11 @@ export function MagicPolishPanel({
 
   return (
     <section aria-labelledby="magic-polish-heading" data-testid="magic-polish" className="flex flex-col gap-3 rounded-3xl border-2 border-ai/30 bg-white p-4 text-ink">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="grid h-[52px] w-[52px] flex-none place-items-center rounded-2xl bg-ai-soft" aria-hidden="true">
           <SparkleIcon />
         </span>
-        <span className="flex flex-1 flex-col">
+        <span className="flex flex-1 basis-[180px] flex-col">
           <h2 id="magic-polish-heading" className="font-story text-[20px] font-semibold">
             Magic Polish
           </h2>

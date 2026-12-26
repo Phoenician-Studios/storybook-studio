@@ -44,7 +44,7 @@ export function BookPresence({ pageId, names, pageNumbers }: Props) {
   const lines = state?.status === "connected" ? presenceLines(state, names, pageNumbers, pageId) : [];
   // The live region stays in place so a screen reader hears people arrive and leave.
   return (
-    <div aria-live="polite" className="mx-auto mb-4 max-w-[720px] empty:hidden">
+    <div aria-live="polite" className="empty:hidden">
       {lines.length > 0 ? (
         <section aria-label="Who else is here" className="flex flex-wrap items-center gap-2">
           <ul className="m-0 flex list-none flex-wrap gap-2 p-0">

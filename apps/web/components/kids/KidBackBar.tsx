@@ -7,17 +7,19 @@ import { SaveFirstLink } from "@/components/navigation/SaveFirstLink";
 // only, never to the parent area. On a phone the icon sits over the word.
 export function KidBackBar() {
   return (
-    <div className="flex items-stretch gap-1 bg-paper-kid px-2 pt-3 font-body text-ink sm:gap-4 sm:px-6">
-      <nav aria-label="My books" className="flex flex-none">
-        <SaveFirstLink
-          href="/kids/home"
-          className="flex min-h-14 flex-col items-center justify-center rounded-2xl border-2 border-sand bg-white px-1.5 text-[15px] leading-tight font-bold transition-colors duration-150 hover:bg-teal-soft active:bg-teal-soft focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold motion-reduce:transition-none sm:flex-row sm:gap-2.5 sm:px-5 sm:text-lg"
-        >
-          <NavIcon name="home" size={24} />
-          My books
-        </SaveFirstLink>
-      </nav>
-      <BookNav viewer="child" />
+    <div className="bg-paper-kid font-body text-ink">
+      <div className="mx-auto flex max-w-6xl items-stretch gap-1 px-2 pt-3 sm:gap-4 sm:px-8">
+        <nav aria-label="My books" className="flex flex-none">
+          <SaveFirstLink
+            href="/kids/home"
+            className="flex min-h-14 flex-col items-center justify-center rounded-2xl border-2 border-sand bg-white px-1.5 text-[15px] leading-tight font-bold transition-colors duration-150 hover:bg-teal-soft active:bg-teal-soft focus-visible:outline-4 focus-visible:outline-offset-3 focus-visible:outline-marigold motion-reduce:transition-none sm:flex-row sm:gap-2.5 sm:px-5 sm:text-lg"
+          >
+            <NavIcon name="home" size={24} />
+            My books
+          </SaveFirstLink>
+        </nav>
+        <BookNav viewer="child" />
+      </div>
     </div>
   );
 }

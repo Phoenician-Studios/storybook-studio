@@ -123,7 +123,7 @@ export function PageDraftPanel({
   };
 
   return (
-    <section aria-labelledby="page-draft-heading" className="flex max-w-xl flex-col gap-3 rounded-3xl bg-ai-soft p-4 text-ink">
+    <section aria-labelledby="page-draft-heading" className="flex flex-col gap-3 rounded-3xl bg-ai-soft p-4 text-ink">
       <div className="flex items-center gap-2">
         <h2 id="page-draft-heading" className="flex-1 text-[20px] font-semibold">
           Draft this page

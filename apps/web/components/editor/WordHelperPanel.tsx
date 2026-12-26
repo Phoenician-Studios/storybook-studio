@@ -103,7 +103,7 @@ export function WordHelperPanel({
 
   const asking = state.kind === "asking";
   return (
-    <section aria-labelledby="word-helper-heading" className="flex max-w-md flex-col gap-3 rounded-3xl border-2 border-ai-soft bg-white p-4 text-ink">
+    <section aria-labelledby="word-helper-heading" className="flex flex-col gap-3 rounded-3xl border-2 border-ai-soft bg-white p-4 text-ink">
       <div className="flex items-center gap-2">
         <span className="grid h-10 w-10 place-items-center rounded-xl bg-ai-soft text-ai" aria-hidden="true">
           <SparkleIcon size={24} />
@@ -116,11 +116,11 @@ export function WordHelperPanel({
       <p className="text-[16px] text-ink">I’m a computer helper, not a person. I only suggest words. You choose, and your words stay yours.</p>
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => void help("spelling")} disabled={asking} className={`inline-flex min-h-14 flex-1 items-center justify-center gap-2 rounded-[14px] bg-ai-soft px-4 text-[18px] font-bold text-ai disabled:opacity-60 ${focus}`}>
+        <button type="button" onClick={() => void help("spelling")} disabled={asking} className={`inline-flex min-h-14 flex-1 basis-[230px] items-center justify-center gap-2 rounded-[14px] bg-ai-soft px-4 text-[18px] font-bold text-ai disabled:opacity-60 ${focus}`}>
           <CheckIcon />
           Check my spelling
         </button>
-        <button type="button" onClick={() => void help("stronger")} disabled={asking} className={`inline-flex min-h-14 flex-1 items-center justify-center gap-2 rounded-[14px] bg-ai-soft px-4 text-[18px] font-bold text-ai disabled:opacity-60 ${focus}`}>
+        <button type="button" onClick={() => void help("stronger")} disabled={asking} className={`inline-flex min-h-14 flex-1 basis-[230px] items-center justify-center gap-2 rounded-[14px] bg-ai-soft px-4 text-[18px] font-bold text-ai disabled:opacity-60 ${focus}`}>
           <StrongIcon />
           Find a stronger word
         </button>

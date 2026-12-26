@@ -55,7 +55,7 @@ export function PageSuggestions({ bookId, pageId, number, suggestions, canSugges
   const message = outcome ? outcomes[outcome] : undefined;
   if (suggestions.length === 0 && !canSuggest && !message) return null;
   return (
-    <section aria-labelledby="suggestions-h" className="mx-auto mt-6 flex max-w-[720px] flex-col gap-4">
+    <section aria-labelledby="suggestions-h" className="flex flex-col gap-4">
       <h2 id="suggestions-h" className="font-story text-[24px] font-semibold">
         Suggestions
       </h2>

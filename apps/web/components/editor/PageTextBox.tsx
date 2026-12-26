@@ -8,6 +8,7 @@ import type { Transaction } from "@tiptap/pm/state";
 import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap/react";
 import { PAGE_TEXT, type Box } from "@storybook-studio/book-layout";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { FitToBox } from "@/lib/editor/fit-extension";
 import { TextMeasurer } from "@/lib/editor/text-measurer";
 import { GentleSpellcheck, misspellingsInDoc, spellcheckKey, type DocMisspelling } from "@/lib/editor/spellcheck-extension";
@@ -63,6 +64,7 @@ interface Hint {
 export function PageTextBox({
   box,
   pxPerIn,
+  scale = 1,
   content,
   onChange,
   speller,
@@ -70,10 +72,18 @@ export function PageTextBox({
   appendRef,
   swapRef,
   setRef,
+  notesSlot,
 }: {
   /** The layout's text box, in inches from the page's bleed edge. */
   box: Box;
+  /** The size the words are laid out and measured at. */
   pxPerIn: number;
+  /**
+   * How much smaller the box is drawn, on a narrow screen (SS-246). The words
+   * are laid out at `pxPerIn` whatever the window, then scaled, so the lines
+   * break and "This page is full" shows at the same word on every device.
+   */
+  scale?: number;
   content: JSONContent | undefined;
   onChange: (content: JSONContent) => void;
   speller: Speller;
@@ -93,6 +103,8 @@ export function PageTextBox({
   swapRef?: RefObject<SwapInTextBox | null>;
   /** Filled with this box's setter (a parent's new version of the page, SS-238). Called only from the parent's tap. */
   setRef?: RefObject<SetInTextBox | null>;
+  /** Where "This page is full" and the spelling hints show: under the page, in the normal flow, so they never cover what comes next. */
+  notesSlot: HTMLElement | null;
 }) {
   const [measurer] = useState(() => new TextMeasurer());
   const frame = useRef<HTMLDivElement>(null);
@@ -285,8 +297,10 @@ export function PageTextBox({
         data-testid="page-text-box"
         className="pointer-events-auto absolute overflow-hidden"
         style={{
-          left: box.x * pxPerIn,
-          top: box.y * pxPerIn,
+          left: box.x * pxPerIn * scale,
+          top: box.y * pxPerIn * scale,
+          transform: scale === 1 ? undefined : `scale(${scale})`,
+          transformOrigin: "top left",
           width: box.width * pxPerIn,
           height: box.height * pxPerIn,
           fontSize: PAGE_TEXT.fontSizeIn * pxPerIn,
@@ -304,26 +318,31 @@ export function PageTextBox({
           style={{ height: "auto", whiteSpace: "break-spaces", overflowWrap: "break-word", fontVariantLigatures: "none" }}
         />
       </div>
-      <div className="pointer-events-auto absolute left-0 right-0 top-full mt-3 flex flex-col items-center gap-2">
-        <p aria-live="polite" className="text-[15px] font-bold text-error">
-          {full ? "This page is full. Make it shorter or pick the “Words only” layout." : ""}
-        </p>
-        {flaggedCount > 0 && !hint && !readOnly ? (
-          <button
-            type="button"
-            onClick={() => {
-              const target = firstFlagged();
-              if (target) setTapped(target);
-            }}
-            className="min-h-[48px] rounded-full border-2 border-line bg-white px-4 text-[15px] font-bold text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal"
-          >
-            Spelling hints ({flaggedCount})
-          </button>
-        ) : null}
-        {hint && !readOnly ? (
-          <WordHelper word={hint.target.word} suggestions={hint.suggestions} onUse={useSuggestion} onKeep={keepWord} />
-        ) : null}
-      </div>
+      {notesSlot
+        ? createPortal(
+            <>
+              <p aria-live="polite" className="text-[15px] font-bold text-error">
+                {full ? "This page is full. Make it shorter or pick the “Words only” layout." : ""}
+              </p>
+              {flaggedCount > 0 && !hint && !readOnly ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = firstFlagged();
+                    if (target) setTapped(target);
+                  }}
+                  className="min-h-[48px] rounded-full border-2 border-line bg-white px-4 text-[15px] font-bold text-ink focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                >
+                  Spelling hints ({flaggedCount})
+                </button>
+              ) : null}
+              {hint && !readOnly ? (
+                <WordHelper word={hint.target.word} suggestions={hint.suggestions} onUse={useSuggestion} onKeep={keepWord} />
+              ) : null}
+            </>,
+            notesSlot,
+          )
+        : null}
     </>
   );
 }

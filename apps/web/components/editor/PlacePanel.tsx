@@ -46,7 +46,7 @@ export function PlacePanel({
       : stickerKinds.map((k) => ({ key: k, label: stickerLabels[k], picked: k === sticker, pick: () => onPickSticker(k) }));
 
   return (
-    <section aria-label={tool === "shapes" ? "Shapes" : "Stickers"} className="flex w-[320px] flex-col gap-3 rounded-[20px] bg-white p-[18px]">
+    <section aria-label={tool === "shapes" ? "Shapes" : "Stickers"} className="flex flex-col gap-3 rounded-[20px] bg-white p-[18px]">
       <h2 className="font-story text-[17px] font-semibold">{tool === "shapes" ? "Add a shape" : "Add a sticker"}</h2>
       <div className="grid grid-cols-3 gap-2">
         {options.map((o) => (

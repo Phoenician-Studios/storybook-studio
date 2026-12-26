@@ -30,7 +30,7 @@ export function WordHelper({
       onKeyDown={(e) => {
         if (e.key === "Escape") onKeep();
       }}
-      className="flex w-[380px] flex-col gap-2.5 rounded-[20px] border-2 border-line bg-white p-3.5 shadow-[0_10px_28px_rgba(30,39,64,.25)]"
+      className="flex w-full max-w-[380px] flex-col gap-2.5 rounded-[20px] border-2 border-line bg-white p-3.5 shadow-[0_10px_28px_rgba(30,39,64,.25)]"
     >
       <p className="text-[17px] leading-snug">
         {suggestions.length === 1 && only ? (

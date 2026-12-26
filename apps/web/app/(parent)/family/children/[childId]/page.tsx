@@ -60,7 +60,7 @@ export default async function ChildDetailsPage({
   const current = aiLevelLabels[child.aiLevel].name;
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6 text-ink sm:px-8">
+    <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 text-ink sm:px-8">
       <BackLink href="/family/children">Back to your children</BackLink>
       <header className="flex flex-col items-start gap-5 rounded-card bg-cover-rose px-6 py-7 sm:flex-row sm:items-center sm:px-9">
         <span className="flex-none rounded-full bg-white p-1.5 shadow-sm">
@@ -115,7 +115,7 @@ export default async function ChildDetailsPage({
           <>
             <GrownUpPinGate id="ai-pin" status={pin} next={here} purpose="change the AI level" error={pinError} />
             <h3 className="text-lg font-semibold">What each level includes</h3>
-            <div className="grid gap-3">
+            <div className="grid items-start gap-3 lg:grid-cols-3">
               {aiLevels.map((level) => (
                 <div key={level} className="rounded-card bg-paper p-4">
                   <h4 className="mb-2 text-lg font-strong">

@@ -85,7 +85,7 @@ export default async function BookPeoplePage({
   const message = result && result in results ? results[result as keyof typeof results] : null;
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 text-ink sm:px-8">
+    <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-8 text-ink sm:px-8">
       <MakersHero bookId={bookId} name={name} makers={family.filter((m) => rolesFor(m).length > 0)} />
       {message && (result === "saved" || result === "failed") ? (
         <FlashToast topic="result" tone={result === "saved" ? "success" : "error"} message={message} />

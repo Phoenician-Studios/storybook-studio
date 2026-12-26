@@ -37,7 +37,7 @@ export function PersonalInfoPrompt({ onDismiss }: { onDismiss: () => void }) {
       onKeyDown={(e) => {
         if (e.key === "Escape") onDismiss();
       }}
-      className="flex w-[320px] flex-col gap-3 rounded-[20px] border-2 border-marigold bg-white p-4 shadow-[0_10px_28px_rgba(30,39,64,.18)]"
+      className="flex flex-col gap-3 rounded-[20px] border-2 border-marigold bg-white p-4 shadow-[0_10px_28px_rgba(30,39,64,.18)]"
     >
       <div className="flex items-center gap-3">
         <span className="grid h-12 w-12 flex-none place-items-center rounded-2xl bg-teal-soft" aria-hidden="true">

@@ -62,7 +62,7 @@ export default async function BookFlipbookPage({
 
   return (
     <div className="min-h-screen bg-paper-kid">
-      <main className="mx-auto flex max-w-5xl flex-col gap-4 p-3 font-body text-ink sm:p-6">
+      <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 font-body text-ink sm:px-8">
         <div className="flex flex-col gap-1">
           <h1 className="text-[28px] font-semibold">{title || "Your book"}</h1>
           <p className="text-ink-muted">Flipbook preview · exactly how it will print</p>
