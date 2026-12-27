@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0e38fffa-d2c2-4659-b7d2-c73f861e57b9",
+  "id": "bcd457be-2f71-470c-b466-255dda49902e",
   "prevId": "dde0dbb4-9a71-43d9-9e0c-bb411be2d910",
   "tables": {
     "account_deletion": {
@@ -4283,9 +4283,9 @@
           "notNull": false,
           "autoincrement": false
         },
-        "draft_undone_at": {
-          "name": "draft_undone_at",
-          "type": "integer",
+        "words_draft": {
+          "name": "words_draft",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -4501,6 +4501,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "words_draft": {
+          "name": "words_draft",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         }
       },

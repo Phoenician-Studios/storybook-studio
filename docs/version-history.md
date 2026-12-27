@@ -11,7 +11,7 @@ A version is the page as it was *before* a change, saved in the same D1 batch as
 | Reason | When | Where |
 |---|---|---|
 | `edit` | A meaningful edit: the first save of an editing session (the page's last version is older than `pageVersionEditMinutes`, 10), or a save that removes most of the page's words, whenever it happens | `updatePageText` (the editor, live co-editing's write-back, a suggestion taken), `updatePageLayout`, `setPageDrawing` |
-| `before_ai` | Right before an AI change: an AI version (Magic Polish) put in the book, or an AI draft's new version of the words about to take their place (SS-238) | `chooseAiVersion`, `keepPageVersion` |
+| `before_ai` | Right before an AI change: an AI version (Magic Polish) put in the book, or an AI draft of the page about to join the words or take their place (SS-238, SS-248) | `chooseAiVersion`, `keepPageVersion`, `recordDraftKept` |
 | `before_restore` | Right before a restore, so going back can be undone from the same list, or before an author undoes AI-drafted words (SS-248) | `restorePageVersion`, `undoStoryDraftPage` |
 
 - An empty page (no words, no drawing) isn't saved.
@@ -39,7 +39,7 @@ One batch:
 5. The words go through the story-text filter (SS-106) like any save; the screen tells the child when a grown-up will check them.
 6. The SS-96 triggers (migration 0024) bump `book.content_revision`, so restoring a page of an approved book sends it back to review ([approval.md](approval.md)).
 
-7. Going back to words AI drafted that the author had undone brings their "AI helper" label and credit back (`draft_undone_at` is cleared, SS-248).
+7. The "AI helper" label and credit of drafted words go with them (`words_draft`, kept with each version): they come back with words AI drafted, and leave with the author's own (SS-248).
 
 Nothing is deleted by a restore.
 

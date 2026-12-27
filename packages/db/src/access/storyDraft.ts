@@ -1,9 +1,9 @@
-import { and, asc, desc, eq, gte, lte, not } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { aiUseLog, page } from "../schema";
+import { page } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
-import { authorizeDraft, draftKeepWindowMs, draftUndone, logDraftKept, undoDraftKept, type DraftAccess } from "./draftAccess";
+import { authorizeDraft, logDraftKept, undoDraftKept, type DraftAccess } from "./draftAccess";
 import { InvalidInputError } from "./errors";
 import { loadBookResource, loadPageResource } from "./loaders";
 import { updatePageText } from "./pages";
@@ -74,7 +74,7 @@ export async function addStoryDraftPage(ctx: AccessContext, input: { readonly pa
 
   const kept = await logDraftKept(ctx, { scope, pageId, made: "story_draft" });
   try {
-    await updatePageText(ctx, pageId, text, { onlyIfEmpty: true });
+    await updatePageText(ctx, pageId, text, { onlyIfEmpty: true, storyDraft: "add" });
   } catch (error) {
     if (!(error instanceof InvalidInputError && error.field === "page_has_words")) throw error;
     // Nothing of the draft reached the page, so the book's credit mustn't say it did.
@@ -94,37 +94,22 @@ export interface PageDraftState {
 /**
  * What AI drafted on this page, in any kind of book. `drafted` stays true
  * after the author changes the words, as the book's credit does, until they
- * undo them (`undoStoryDraftPage`). `canUndo` only when the last draft kept
- * here was a story draft, which goes on empty pages only: a draft added to
- * the author's own words (`page_draft`, always asked for on the page within
- * `draftKeepWindowMs` before) can't be told from them. Authorized as
- * `book.read`; undoing is authorized on its own.
+ * undo them (`undoStoryDraftPage`). Authorized as `book.read`; undoing is
+ * authorized on its own.
  */
 export async function getPageDraftState(ctx: AccessContext, pageId: string): Promise<PageDraftState> {
   const id = z.string().min(1).max(64).safeParse(pageId);
   if (!id.success) throw new InvalidInputError("pageId");
   const resource = await loadPageResource(ctx.db, id.data);
   await authorize(ctx, "book.read", resource === null ? null : resource.book, { type: "page", id: id.data });
-  return loadPageDraftState(ctx, id.data);
+  const kind = await wordsDraftOf(ctx, id.data);
+  return { drafted: kind !== null, canUndo: kind === "story" };
 }
 
 /** The read itself, for a caller that has authorized it. */
-async function loadPageDraftState(ctx: AccessContext, pageId: string): Promise<PageDraftState> {
-  const [kept] = await ctx.db
-    .select({ at: aiUseLog.occurredAt })
-    .from(aiUseLog)
-    .where(and(eq(aiUseLog.pageId, pageId), eq(aiUseLog.feature, "draft_kept"), not(draftUndone)))
-    .orderBy(desc(aiUseLog.occurredAt))
-    .limit(1);
-  if (kept === undefined) return { drafted: false, canUndo: false };
-  const [asked] = await ctx.db
-    .select({ id: aiUseLog.id })
-    .from(aiUseLog)
-    .where(
-      and(eq(aiUseLog.pageId, pageId), eq(aiUseLog.feature, "page_draft"), gte(aiUseLog.occurredAt, new Date(kept.at.getTime() - draftKeepWindowMs)), lte(aiUseLog.occurredAt, kept.at)),
-    )
-    .limit(1);
-  return { drafted: true, canUndo: asked === undefined };
+async function wordsDraftOf(ctx: AccessContext, pageId: string) {
+  const [row] = await ctx.db.select({ kind: page.wordsDraft }).from(page).where(eq(page.id, pageId));
+  return row?.kind ?? null;
 }
 
 /**
@@ -140,6 +125,6 @@ export async function undoStoryDraftPage(ctx: AccessContext, input: { readonly p
   if (!parsed.success) throw new InvalidInputError("pageId");
   const { pageId } = parsed.data;
   await authorize(ctx, "page.write", await loadPageResource(ctx.db, pageId), { type: "page", id: pageId });
-  if (!(await loadPageDraftState(ctx, pageId)).canUndo) throw new InvalidInputError("draft");
-  await updatePageText(ctx, pageId, "", { undoesDraft: true });
+  if ((await wordsDraftOf(ctx, pageId)) !== "story") throw new InvalidInputError("draft");
+  await updatePageText(ctx, pageId, "", { storyDraft: "undo" });
 }

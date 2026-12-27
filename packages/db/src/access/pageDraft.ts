@@ -1,8 +1,9 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { page } from "../schema";
 import type { AccessContext } from "./context";
 import { authorizeDraft, logDraftKept, type DraftAccess } from "./draftAccess";
 import { InvalidInputError } from "./errors";
+import { pageSnapshotStatements } from "./pageVersions";
 import { getStoryPlan, type StoryPlanView } from "./storyPlans";
 
 // Page drafts (SS-235; children's and family books since SS-240): who may ask
@@ -39,9 +40,15 @@ export async function getPageDraftSource(ctx: AccessContext, input: { readonly p
 /**
  * Log that the author is putting this page's draft on the page (SS-240), which
  * is what makes the book's credit say so. Call it before the words go on the
- * page. Throws as `authorizeDraft` and `logDraftKept` do.
+ * page. The page as it is goes in its history first, so the author's words
+ * without the draft can come back without its label (SS-248). Throws as
+ * `authorizeDraft` and `logDraftKept` do.
  */
 export async function recordDraftKept(ctx: AccessContext, input: { readonly pageId: string }): Promise<void> {
   const { scope, pageId } = await authorizeDraft(ctx, input);
   await logDraftKept(ctx, { scope, pageId, made: "page_draft" });
+  await ctx.db.batch([
+    ...pageSnapshotStatements(ctx.db, pageId, { reason: "before_ai", changes: sql`1`, always: true }),
+    ctx.db.update(page).set({ wordsDraft: "page" }).where(eq(page.id, pageId)),
+  ]);
 }

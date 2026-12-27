@@ -82,11 +82,10 @@ export interface PageTextOptions {
    */
   readonly onlyIfEmpty?: boolean;
   /**
-   * The save undoes AI-drafted words (SS-248, `undoStoryDraftPage`): the page
-   * as it was is always kept in its history, and its drafts so far stop
-   * labelling and crediting it.
+   * The words are a story draft's (`add`), or the save undoes one (`undo`,
+   * SS-248: the page as it was is always kept in its history first).
    */
-  readonly undoesDraft?: boolean;
+  readonly storyDraft?: "add" | "undo";
 }
 
 /**
@@ -128,7 +127,7 @@ export async function updatePageText(ctx: AccessContext, pageId: string, text: s
     ...pageSnapshotStatements(
       ctx.db,
       pageId,
-      options.undoesDraft
+      options.storyDraft === "undo"
         ? { reason: "before_restore", changes: sql`p.text <> ${text}`, always: true }
         : { reason: "edit", changes: sql`p.text <> ${text}`, bigLoss: removesMostWords(text) },
       now.getTime(),
@@ -144,7 +143,7 @@ export async function updatePageText(ctx: AccessContext, pageId: string, text: s
         text,
         textUpdatedAt: sql`CASE WHEN ${page.text} IS ${text} THEN ${page.textUpdatedAt} ELSE ${now.getTime()} END`,
         writerContributorId: writer,
-        ...(options.undoesDraft ? { draftUndoneAt: now } : {}),
+        ...(options.storyDraft === undefined ? {} : { wordsDraft: options.storyDraft === "add" ? ("story" as const) : null }),
         updatedAt: now,
       })
       .where(and(eq(page.id, pageId), onlyIfEmpty && old !== undefined ? eq(page.text, old.text) : undefined))

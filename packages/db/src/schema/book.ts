@@ -209,6 +209,9 @@ export const storyPlan = sqliteTable(
  * One page of a book. The writer and illustrator credits point at
  * contributors; the title-page credits are generated from them.
  */
+/** The AI drafts that put words on a page (SS-248). Checked by the data-access layer: a CHECK would rebuild `page`. */
+export const wordsDraftKinds = ["story", "page"] as const;
+
 export const page = sqliteTable(
   "page",
   {
@@ -222,11 +225,12 @@ export const page = sqliteTable(
     /** When the text last changed (SS-106), for story-text review decisions. Layout and credit changes don't move it. */
     textUpdatedAt: timestamp("text_updated_at"),
     /**
-     * When the author last undid AI-drafted words here (SS-248): drafts kept
-     * up to then aren't on the page, so they neither label nor credit it.
-     * Null again when a restore puts those words back.
+     * Which AI draft put words on this page (SS-248): a `story` draft (the
+     * page's first words, so they can be undone) or a `page` draft (added to
+     * or in place of the author's own). Null: none, or undone. It labels the
+     * page and counts its `draft_kept` log rows in the credit.
      */
-    draftUndoneAt: timestamp("draft_undone_at"),
+    wordsDraft: text("words_draft", { enum: wordsDraftKinds }),
     drawingAssetId: text("drawing_asset_id").references(() => asset.id, { onDelete: "set null" }),
     narrationAssetId: text("narration_asset_id").references(() => asset.id, {
       onDelete: "set null",
@@ -319,6 +323,8 @@ export const pageVersion = sqliteTable(
     illustratorContributorId: text("illustrator_contributor_id").references(() => contributor.id, { onDelete: "set null" }),
     /** When the page last looked like this: the save that replaced it, or a later save that found it the same. */
     savedAt: timestamp("saved_at").notNull(),
+    /** The page's `words_draft` then, so its AI label and credit come back with its words (SS-248). */
+    wordsDraft: text("words_draft", { enum: wordsDraftKinds }),
   },
   (t) => [
     index("page_version_page_idx").on(t.pageId, t.savedAt),

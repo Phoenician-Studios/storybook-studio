@@ -91,7 +91,7 @@ export function pageSnapshotStatements(db: Database, pageId: string, options: Sn
   // insert().select() lists every column in schema order (schema/book.ts).
   const insert = db.insert(pageVersion).select(sql`
     SELECT ${crypto.randomUUID()}, b.family_id, p.book_id, p.id, ${options.reason}, p.text, p.layout, p.drawing_asset_id,
-      p.writer_contributor_id, p.illustrator_contributor_id, ${now}
+      p.writer_contributor_id, p.illustrator_contributor_id, ${now}, p.words_draft
     FROM page p JOIN book b ON b.id = p.book_id
     WHERE ${when} AND NOT EXISTS (SELECT 1 FROM page_version v WHERE v.page_id = p.id AND ${sameAsPage})`);
   return [touch, insert] as const;
@@ -105,16 +105,6 @@ export function removesMostWords(text: string): SQL {
 /** SQL: an AI version of the page is in the book (chosen). */
 function aiPictureShown(pageId: string): SQL {
   return sql`EXISTS (SELECT 1 FROM ai_version a WHERE a.page_id = ${pageId} AND a.chosen_at IS NOT NULL)`;
-}
-
-/**
- * SQL for `draft_undone_at` when a version saved at `savedAt` is put back:
- * null when the page held AI-drafted words then, that is, after a draft was
- * kept on it and no later than the undo.
- */
-function draftBack(pageId: string, savedAt: Date): SQL {
-  const at = savedAt.getTime();
-  return sql`CASE WHEN ${page.draftUndoneAt} >= ${at} AND EXISTS (SELECT 1 FROM ai_use_log l WHERE l.page_id = ${pageId} AND l.feature = 'draft_kept' AND l.occurred_at <= ${at}) THEN NULL ELSE ${page.draftUndoneAt} END`;
 }
 
 interface Differences {
@@ -227,7 +217,7 @@ export async function restorePageVersion(ctx: AccessContext, pageId: string, ver
       text: pageVersion.text,
       layout: pageVersion.layout,
       drawing: pageVersion.drawingAssetId,
-      savedAt: pageVersion.savedAt,
+      wordsDraft: pageVersion.wordsDraft,
       writer: pageVersion.writerContributorId,
       illustrator: pageVersion.illustratorContributorId,
     })
@@ -266,8 +256,8 @@ export async function restorePageVersion(ctx: AccessContext, pageId: string, ver
       .set({
         text: version.text,
         textUpdatedAt: differences.words ? now : sql`${page.textUpdatedAt}`,
-        // Words AI drafted that the author had undone (SS-248) are back, and so are their label and credit.
-        ...(differences.words && version.text.trim() !== "" ? { draftUndoneAt: draftBack(pageId, version.savedAt) } : {}),
+        // The AI label and credit go with the words (SS-248).
+        ...(differences.words ? { wordsDraft: version.wordsDraft } : {}),
         layout: version.layout,
         drawingAssetId: version.drawing,
         writerContributorId: differences.words ? credit(page.writerContributorId, version.writer) : sql`${page.writerContributorId}`,

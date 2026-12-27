@@ -234,13 +234,25 @@ describe("getPageDraftState (SS-247)", () => {
     expect(await getPageDraftState(as(actors.parentA), idOf(0))).toEqual({ drafted: false, canUndo: false });
   });
 
-  it("a page draft added to the author's words can't be undone", async () => {
+  it("a page draft added to the author's words can't be undone, and their words alone come back unlabelled", async () => {
     await updatePageText(as(actors.parentA), idOf(1), "My own words.");
     await recordAiUse(as(actors.parentA), { pageId: idOf(1), feature: "page_draft", provider: "anthropic", model: "synthetic-1", occurredAt: new Date() });
     await recordDraftKept(as(actors.parentA), { pageId: idOf(1) });
     expect(await getPageDraftState(as(actors.parentA), idOf(1))).toEqual({ drafted: true, canUndo: false });
     await expect(undoStoryDraftPage(as(actors.parentA), { pageId: idOf(1) })).rejects.toEqual(new InvalidInputError("draft"));
     expect(await textOf(idOf(1))).toBe("My own words.");
+    await updatePageText(as(actors.parentA), idOf(1), "My own words. Olo flew.");
+    const [own] = (await listPageVersions(as(actors.parentA), idOf(1))).versions;
+    expect(own).toMatchObject({ text: "My own words.", reason: "before_ai" });
+    await restorePageVersion(as(actors.parentA), idOf(1), own?.id ?? "");
+    expect((await getPageDraftState(as(actors.parentA), idOf(1))).drafted).toBe(false);
+  });
+
+  it("a page draft that was asked for and skipped doesn't stop a story draft from being undone", async () => {
+    await recordAiUse(as(actors.parentA), { pageId: idOf(1), feature: "page_draft", provider: "anthropic", model: "synthetic-1", occurredAt: new Date() });
+    await draftLogged();
+    await addStoryDraftPage(as(actors.parentA), { pageId: idOf(1), text: "Olo flew." });
+    expect(await getPageDraftState(as(actors.parentA), idOf(1))).toEqual({ drafted: true, canUndo: true });
   });
 
   it("denies another family, jobs and a missing page, and refuses a bad ID", async () => {
@@ -289,6 +301,10 @@ describe("undoStoryDraftPage (SS-248)", () => {
     expect(await textOf(idOf(1))).toBe("Olo flew.");
     expect(await getPageDraftState(as(actors.parentA), idOf(1))).toEqual({ drafted: true, canUndo: true });
     expect(await creditedPages()).toEqual([idOf(0), idOf(1)]);
+    // And in the other direction again: the author's own words are theirs.
+    await restorePageVersion(as(actors.parentA), idOf(1), own?.id ?? "");
+    expect(await getPageDraftState(as(actors.parentA), idOf(1))).toEqual({ drafted: false, canUndo: false });
+    expect(await creditedPages()).toEqual([idOf(0)]);
   });
 
   it("a new draft after an undo is labelled again", async () => {

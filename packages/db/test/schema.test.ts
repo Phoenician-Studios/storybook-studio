@@ -524,3 +524,30 @@ describe("migration 0045 (page pictures, SS-237)", () => {
     add("b", "page_picture");
   });
 });
+
+describe("migration 0047 (undoing AI words, SS-248)", () => {
+  it("marks pages and versions that already hold drafted words, by the kind of draft, and no others", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("PRAGMA foreign_keys = ON;");
+    migrate(db, { before: "0047" });
+    const ids = seedFamily(db, "mig");
+    const day = 86_400_000;
+    for (const [i, id] of ["story", "added", "skipped", "own"].entries()) {
+      db.prepare("INSERT INTO page (id, book_id, position, text, created_at, updated_at) VALUES (?, ?, ?, 'Olo flew.', 1, 1)").run(id, ids.book, i);
+    }
+    const log = db.prepare("INSERT INTO ai_use_log (id, family_id, book_id, page_id, actor_type, feature, provider, model, occurred_at) VALUES (?, ?, ?, ?, 'parent', ?, 'x', 'y', ?)");
+    log.run("u1", ids.family, ids.book, "story", "draft_kept", 5 * day);
+    log.run("u2", ids.family, ids.book, "added", "page_draft", 5 * day - 10);
+    log.run("u3", ids.family, ids.book, "added", "draft_kept", 5 * day);
+    log.run("u4", ids.family, ids.book, "skipped", "page_draft", 5 * day);
+    const version = db.prepare("INSERT INTO page_version (id, family_id, book_id, page_id, reason, text, layout, saved_at) VALUES (?, ?, ?, 'story', 'edit', 'Olo.', 'picture_top', ?)");
+    version.run("before", ids.family, ids.book, 4 * day);
+    version.run("after", ids.family, ids.book, 6 * day);
+
+    migrate(db, { from: "0047", before: "0048" });
+
+    const kinds = (table: string) => Object.fromEntries(db.prepare(`SELECT id, words_draft AS k FROM ${table}`).all().map((r) => [r.id, r.k]));
+    expect(kinds("page")).toEqual({ story: "story", added: "page", skipped: null, own: null });
+    expect(kinds("page_version")).toEqual({ before: null, after: "story" });
+  });
+});

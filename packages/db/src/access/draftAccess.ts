@@ -92,10 +92,10 @@ export async function logDraftKept(ctx: AccessContext, input: { readonly scope: 
 
 /**
  * SQL on an `ai_use_log` row: a kept draft whose words the author has since
- * undone (SS-248). The label and the credit leave it out; the row stays, as
- * the log of what happened.
+ * undone (SS-248). The credit leaves it out; the row stays, as the log of
+ * what happened.
  */
-export const draftUndone: SQL = sql`(${aiUseLog.feature} = 'draft_kept' AND EXISTS (SELECT 1 FROM page du WHERE du.id = ${aiUseLog.pageId} AND du.draft_undone_at >= ${aiUseLog.occurredAt}))`;
+export const draftUndone: SQL = sql`(${aiUseLog.feature} = 'draft_kept' AND EXISTS (SELECT 1 FROM page du WHERE du.id = ${aiUseLog.pageId} AND du.words_draft IS NULL))`;
 
 /** Take back a `logDraftKept` row whose words didn't reach the page. */
 export async function undoDraftKept(ctx: AccessContext, id: string): Promise<void> {
