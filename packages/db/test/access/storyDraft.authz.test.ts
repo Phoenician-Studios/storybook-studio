@@ -10,9 +10,13 @@ import {
   getBookCredits,
   getStoryDraftSource,
   InvalidInputError,
-  pageWordsDraftedByAi,
+  getPageDraftState,
+  listPageVersions,
   recordAiUse,
+  recordDraftKept,
+  restorePageVersion,
   saveStoryPlan,
+  undoStoryDraftPage,
   updatePageText,
   type AccessContext,
   type Database,
@@ -207,6 +211,10 @@ describe("a child's or family book (SS-240)", () => {
     expect(state).toMatchObject({ wordsDraftedByAi: true, polishedWithAiHelpers: false });
     expect(state.pages.map((p) => p.wordsDraftedByAi)).toEqual(kidPages.map((_, i) => i === 1));
     expect((await getBookCredits(as(actors.parentA), kidBook)).line).toMatch(/ · some words drafted by AI$/);
+    // Undone by the child (SS-248), the credit goes. A sibling who doesn't write the book can't.
+    await denied(undoStoryDraftPage(as(actors.siblingA), { pageId: kidPages[1] ?? "" }));
+    await undoStoryDraftPage(as(actors.childA), { pageId: kidPages[1] ?? "" });
+    expect(await getBookAiState(as(actors.parentA), kidBook)).toMatchObject({ wordsDraftedByAi: false });
   });
 });
 
@@ -217,18 +225,93 @@ describe("story_draft in D1 (migration 0044)", () => {
   });
 });
 
-describe("pageWordsDraftedByAi (SS-247)", () => {
+describe("getPageDraftState (SS-247)", () => {
   it("tells whoever may read the book that AI drafted words went onto the page, and only that page", async () => {
     await draftLogged();
     await addStoryDraftPage(as(actors.parentA), { pageId: idOf(1), text: "Olo flew." });
-    expect(await pageWordsDraftedByAi(as(actors.parentA), idOf(1))).toBe(true);
+    expect(await getPageDraftState(as(actors.parentA), idOf(1))).toEqual({ drafted: true, canUndo: true });
     // The draft call itself is logged on the first page, which got no words.
-    expect(await pageWordsDraftedByAi(as(actors.parentA), idOf(0))).toBe(false);
+    expect(await getPageDraftState(as(actors.parentA), idOf(0))).toEqual({ drafted: false, canUndo: false });
+  });
+
+  it("a page draft added to the author's words can't be undone", async () => {
+    await updatePageText(as(actors.parentA), idOf(1), "My own words.");
+    await recordAiUse(as(actors.parentA), { pageId: idOf(1), feature: "page_draft", provider: "anthropic", model: "synthetic-1", occurredAt: new Date() });
+    await recordDraftKept(as(actors.parentA), { pageId: idOf(1) });
+    expect(await getPageDraftState(as(actors.parentA), idOf(1))).toEqual({ drafted: true, canUndo: false });
+    await expect(undoStoryDraftPage(as(actors.parentA), { pageId: idOf(1) })).rejects.toEqual(new InvalidInputError("draft"));
+    expect(await textOf(idOf(1))).toBe("My own words.");
   });
 
   it("denies another family, jobs and a missing page, and refuses a bad ID", async () => {
-    for (const actor of [actors.parentC, actors.childB, retentionJob]) await denied(pageWordsDraftedByAi(as(actor), idOf(1)));
-    await denied(pageWordsDraftedByAi(as(actors.parentA), "page-missing"), "not_found");
-    await expect(pageWordsDraftedByAi(as(actors.parentA), "")).rejects.toEqual(new InvalidInputError("pageId"));
+    for (const actor of [actors.parentC, actors.childB, retentionJob]) await denied(getPageDraftState(as(actor), idOf(1)));
+    await denied(getPageDraftState(as(actors.parentA), "page-missing"), "not_found");
+    await expect(getPageDraftState(as(actors.parentA), "")).rejects.toEqual(new InvalidInputError("pageId"));
+  });
+});
+
+describe("undoStoryDraftPage (SS-248)", () => {
+  const fill = async (text = "Olo flew.") => {
+    await draftLogged();
+    await addStoryDraftPage(as(actors.parentA), { pageId: idOf(1), text });
+  };
+  const versions = async () => (await listPageVersions(as(actors.parentA), idOf(1))).versions;
+  const creditedPages = async () => (await getBookAiState(as(actors.parentA), bookId)).pages.filter((p) => p.usedAiHelpers).map((p) => p.pageId);
+  const later = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+  it("empties the page, keeps the words with the author's changes in its history, and drops the label and credit", async () => {
+    await fill();
+    await updatePageText(as(actors.parentA), idOf(1), "Olo flew far.");
+    await undoStoryDraftPage(as(actors.parentA), { pageId: idOf(1) });
+    expect(await textOf(idOf(1))).toBe("");
+    expect((await versions())[0]).toMatchObject({ text: "Olo flew far.", reason: "before_restore" });
+    await updatePageText(as(actors.parentA), idOf(1), "My own words.");
+    expect(await getPageDraftState(as(actors.parentA), idOf(1))).toEqual({ drafted: false, canUndo: false });
+    // Only the call itself still counts, on the page it is logged on.
+    expect(await creditedPages()).toEqual([idOf(0)]);
+    // The log of what happened stays.
+    expect(await loggedOn(idOf(1))).toHaveLength(1);
+    await expect(undoStoryDraftPage(as(actors.parentA), { pageId: idOf(1) })).rejects.toEqual(new InvalidInputError("draft"));
+  });
+
+  it("going back to the AI words brings their label, credit and undo back; the author's own words don't", async () => {
+    await fill();
+    await undoStoryDraftPage(as(actors.parentA), { pageId: idOf(1) });
+    const [aiWords] = await versions();
+    await later();
+    await updatePageText(as(actors.parentA), idOf(1), "My own words, long enough to keep.");
+    await later();
+    await updatePageText(as(actors.parentA), idOf(1), "");
+    const own = (await versions()).find((v) => v.text.startsWith("My own"));
+    await restorePageVersion(as(actors.parentA), idOf(1), own?.id ?? "");
+    expect((await getPageDraftState(as(actors.parentA), idOf(1))).drafted).toBe(false);
+    await restorePageVersion(as(actors.parentA), idOf(1), aiWords?.id ?? "");
+    expect(await textOf(idOf(1))).toBe("Olo flew.");
+    expect(await getPageDraftState(as(actors.parentA), idOf(1))).toEqual({ drafted: true, canUndo: true });
+    expect(await creditedPages()).toEqual([idOf(0), idOf(1)]);
+  });
+
+  it("a new draft after an undo is labelled again", async () => {
+    await fill();
+    await undoStoryDraftPage(as(actors.parentA), { pageId: idOf(1) });
+    await later();
+    await fill("Olo slept.");
+    expect(await getPageDraftState(as(actors.parentA), idOf(1))).toEqual({ drafted: true, canUndo: true });
+  });
+
+  it("works without the ai_features consent: it only takes words off", async () => {
+    await fill();
+    await revoke(db, ids.famA, "ai_features", ids.parentA);
+    await undoStoryDraftPage(as(actors.parentA), { pageId: idOf(1) });
+    expect(await textOf(idOf(1))).toBe("");
+    await grant(db, ids.famA, ["ai_features"], ids.parentA);
+  });
+
+  it("denies whoever may not write the page, another family, staff, jobs and a missing page; refuses bad input", async () => {
+    await fill();
+    for (const actor of [actors.coAuthorB, actors.parentC, actors.childB, admin, retentionJob]) await denied(undoStoryDraftPage(as(actor), { pageId: idOf(1) }));
+    await denied(undoStoryDraftPage(as(actors.parentA), { pageId: "page-missing" }), "not_found");
+    await expect(undoStoryDraftPage(as(actors.parentA), { pageId: idOf(1), text: "x" } as { pageId: string })).rejects.toEqual(new InvalidInputError("pageId"));
+    expect(await textOf(idOf(1))).toBe("Olo flew.");
   });
 });

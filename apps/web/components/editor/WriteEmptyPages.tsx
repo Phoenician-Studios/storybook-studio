@@ -31,7 +31,7 @@ export function WriteEmptyPages({
     return (
       <section aria-label="Words for the empty pages" className="flex flex-col items-start gap-1 rounded-[18px] bg-ai-soft p-4 text-ink">
         <p role="status" className="text-[17px] font-bold">
-          {state.count === 1 ? "1 page has its first words." : `${state.count} pages have their first words.`} Change anything you like.
+          {state.count === 1 ? "1 page has its first words." : `${state.count} pages have their first words.`} Change anything you like, or undo them on each page.
         </p>
         {state.missing.length > 0 ? <p className="text-[17px]">{stillEmptyText(state.missing)}</p> : null}
       </section>

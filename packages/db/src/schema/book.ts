@@ -221,6 +221,12 @@ export const page = sqliteTable(
     text: text("text").notNull().default(""),
     /** When the text last changed (SS-106), for story-text review decisions. Layout and credit changes don't move it. */
     textUpdatedAt: timestamp("text_updated_at"),
+    /**
+     * When the author last undid AI-drafted words here (SS-248): drafts kept
+     * up to then aren't on the page, so they neither label nor credit it.
+     * Null again when a restore puts those words back.
+     */
+    draftUndoneAt: timestamp("draft_undone_at"),
     drawingAssetId: text("drawing_asset_id").references(() => asset.id, { onDelete: "set null" }),
     narrationAssetId: text("narration_asset_id").references(() => asset.id, {
       onDelete: "set null",

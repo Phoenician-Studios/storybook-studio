@@ -1,0 +1,1 @@
+ALTER TABLE `page` ADD `draft_undone_at` integer;

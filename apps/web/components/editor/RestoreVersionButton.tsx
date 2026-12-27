@@ -50,8 +50,9 @@ export function RestoreVersionButton({ bookId, number, pageId, versionId }: { bo
     }
     const outcome = result.ok ? (result.personalInfo ? "check" : "ok") : "changed";
     // A full load on purpose: the editor's client state (words, drawing layers, undo) must start again from the page as saved.
+    // `at` makes each address new: going back twice would otherwise only jump to #history, with no load, and leave the page locked (SS-248).
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.assign(`/books/${encodeURIComponent(bookId)}/pages/${number}?history=1&restored=${outcome}#history`);
+    window.location.assign(`/books/${encodeURIComponent(bookId)}/pages/${number}?history=1&restored=${outcome}&at=${Date.now()}#history`);
   };
   return (
     <span className="flex flex-col gap-1">

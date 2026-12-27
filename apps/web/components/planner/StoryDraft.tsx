@@ -69,7 +69,7 @@ export function StoryDraft({
         </h3>
         <AiHelperLabel label={view.label} />
         <p role="status" className="text-[17px]">
-          Read them through and change anything you like. Open any page to write more, or to get a new version of it.
+          Read them through and change anything you like. Open any page to write more, get a new version of it, or undo its AI words.
         </p>
         {state.missing.length > 0 ? <p className="text-[17px]">{stillEmptyText(state.missing)}</p> : null}
         <Link href={firstPage} className={button}>

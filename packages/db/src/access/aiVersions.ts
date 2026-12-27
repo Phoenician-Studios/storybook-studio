@@ -1,9 +1,10 @@
 import { layoutHasPicture } from "@storybook-studio/book-layout";
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, not, sql } from "drizzle-orm";
 import { z } from "zod";
 import { aiCreditFeatures, aiUseLog, aiVersion, aiVersionFeatures, aiVersionSlots, asset, book, page } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
+import { draftUndone } from "./draftAccess";
 import { isCurrentVersion, versionIsCurrent } from "./currentVersion";
 import type { Database } from "./db";
 import { InvalidInputError } from "./errors";
@@ -485,7 +486,7 @@ export async function loadBookAiState(db: Database, bookId: string): Promise<Boo
     .selectDistinct({ pageId: aiUseLog.pageId, feature: aiUseLog.feature, mode: book.mode })
     .from(aiUseLog)
     .innerJoin(book, eq(book.id, aiUseLog.bookId))
-    .where(and(eq(aiUseLog.bookId, bookId), inArray(aiUseLog.feature, [...creditReadFeatures])));
+    .where(and(eq(aiUseLog.bookId, bookId), inArray(aiUseLog.feature, [...creditReadFeatures]), not(draftUndone)));
   const pageIds = pages.map((p) => p.id);
   const onPages = new Set(pageIds);
   const { polished, drafted } = creditedAiUse(used[0]?.mode ?? "kid", used.filter((u) => onPages.has(u.pageId)));

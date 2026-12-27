@@ -81,6 +81,12 @@ export interface PageTextOptions {
    * never overwritten; else `InvalidInputError("page_has_words")`.
    */
   readonly onlyIfEmpty?: boolean;
+  /**
+   * The save undoes AI-drafted words (SS-248, `undoStoryDraftPage`): the page
+   * as it was is always kept in its history, and its drafts so far stop
+   * labelling and crediting it.
+   */
+  readonly undoesDraft?: boolean;
 }
 
 /**
@@ -119,7 +125,14 @@ export async function updatePageText(ctx: AccessContext, pageId: string, text: s
   const [, , , rows] = await ctx.db.batch([
     // SS-76: the page as it was, when this starts an editing session or
     // removes most of its words. Before the update, which it must not see.
-    ...pageSnapshotStatements(ctx.db, pageId, { reason: "edit", changes: sql`p.text <> ${text}`, bigLoss: removesMostWords(text) }, now.getTime()),
+    ...pageSnapshotStatements(
+      ctx.db,
+      pageId,
+      options.undoesDraft
+        ? { reason: "before_restore", changes: sql`p.text <> ${text}`, always: true }
+        : { reason: "edit", changes: sql`p.text <> ${text}`, bigLoss: removesMostWords(text) },
+      now.getTime(),
+    ),
     // A parent's first role row on the book when doing the work adds one
     // (credits.ts); otherwise a harmless repeat of the book's edit time below,
     // so the batch keeps one shape.
@@ -131,6 +144,7 @@ export async function updatePageText(ctx: AccessContext, pageId: string, text: s
         text,
         textUpdatedAt: sql`CASE WHEN ${page.text} IS ${text} THEN ${page.textUpdatedAt} ELSE ${now.getTime()} END`,
         writerContributorId: writer,
+        ...(options.undoesDraft ? { draftUndoneAt: now } : {}),
         updatedAt: now,
       })
       .where(and(eq(page.id, pageId), onlyIfEmpty && old !== undefined ? eq(page.text, old.text) : undefined))

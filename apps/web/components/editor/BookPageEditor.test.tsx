@@ -21,12 +21,13 @@ vi.mock("@/lib/editor/pageActions", () => ({
   savePageLayoutAction: (input: unknown) => savePageLayoutAction(input),
 }));
 const writeStoryDraftAction = vi.fn();
-vi.mock("@/lib/storyDraft/actions", () => ({ writeStoryDraftAction: (input: unknown) => writeStoryDraftAction(input) }));
+const undoStoryDraftAction = vi.fn();
+vi.mock("@/lib/storyDraft/actions", () => ({ writeStoryDraftAction: (input: unknown) => writeStoryDraftAction(input), undoStoryDraftAction: (input: unknown) => undoStoryDraftAction(input) }));
 vi.mock("@/lib/storyCoach/actions", () => ({ askStoryCoachAction: vi.fn() }));
 vi.mock("@/lib/editor/drawingActions", () => ({ startDrawingUploadAction: vi.fn(), setPageDrawingAction: vi.fn() }));
 
 const { BookPageEditor } = await import("./BookPageEditor");
-const { flushPendingSaves } = await import("@/lib/editor/pendingSaves");
+const { appendPageWords, flushPendingSaves } = await import("@/lib/editor/pendingSaves");
 
 afterEach(cleanup);
 
@@ -294,6 +295,46 @@ describe("BookPageEditor", () => {
       await finish({ ok: false, reason: "no_draft" });
       expect(await screen.findByText(/No draft came back/)).toBeTruthy();
       expect((await words()).getAttribute("contenteditable")).toBe("true");
+    });
+  });
+
+  describe("undoing the AI words (SS-248)", () => {
+    const label = { text: "AI helper", kidText: "A computer helped with this." };
+    const drafted = { ...page, aiPicture: undefined, text: "Olo flew home.", draftedLabel: label, canUndoDraft: true };
+    const undoButton = () => screen.queryByRole("button", { name: /Undo the AI words/ });
+    const words = () => screen.findByRole("textbox", { name: "Words for this page" });
+
+    it("takes the words off the page as saved, and the label with them, also for words typed after", async () => {
+      savePageTextAction.mockClear();
+      undoStoryDraftAction.mockResolvedValue({ ok: true });
+      render(<BookPageEditor trim="hardcover_8_5x8_5" mode="junior" page={drafted} />);
+      expect((await words()).textContent).toContain("Olo flew home.");
+      await act(async () => void fireEvent.click(undoButton()!));
+      expect(undoStoryDraftAction).toHaveBeenCalledWith({ pageId: "page-1" });
+      expect((await words()).textContent).not.toContain("Olo");
+      expect((await words()).getAttribute("contenteditable")).toBe("true");
+      expect(screen.queryByTestId("drafted-words")).toBeNull();
+      await act(async () => void (await flushPendingSaves()));
+      expect(savePageTextAction).not.toHaveBeenCalled();
+      act(() => void appendPageWords("page-1", "My own words."));
+      await act(async () => void (await flushPendingSaves()));
+      expect(savePageTextAction).toHaveBeenCalledWith({ pageId: "page-1", text: "My own words." });
+      expect(screen.queryByTestId("drafted-words")).toBeNull();
+    });
+
+    it("a refused undo leaves the words, unlocked, to try again", async () => {
+      undoStoryDraftAction.mockResolvedValue({ ok: false });
+      render(<BookPageEditor trim="hardcover_8_5x8_5" mode="junior" page={drafted} />);
+      await act(async () => void fireEvent.click(undoButton()!));
+      expect((await words()).textContent).toContain("Olo flew home.");
+      expect((await words()).getAttribute("contenteditable")).toBe("true");
+      expect(undoButton()).toBeTruthy();
+    });
+
+    it("isn't offered when the server says there is none to undo", () => {
+      render(<BookPageEditor trim="hardcover_8_5x8_5" mode="junior" page={{ ...drafted, canUndoDraft: false }} />);
+      expect(screen.getByTestId("drafted-words")).toBeTruthy();
+      expect(undoButton()).toBeNull();
     });
   });
 });

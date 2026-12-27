@@ -107,6 +107,16 @@ function aiPictureShown(pageId: string): SQL {
   return sql`EXISTS (SELECT 1 FROM ai_version a WHERE a.page_id = ${pageId} AND a.chosen_at IS NOT NULL)`;
 }
 
+/**
+ * SQL for `draft_undone_at` when a version saved at `savedAt` is put back:
+ * null when the page held AI-drafted words then, that is, after a draft was
+ * kept on it and no later than the undo.
+ */
+function draftBack(pageId: string, savedAt: Date): SQL {
+  const at = savedAt.getTime();
+  return sql`CASE WHEN ${page.draftUndoneAt} >= ${at} AND EXISTS (SELECT 1 FROM ai_use_log l WHERE l.page_id = ${pageId} AND l.feature = 'draft_kept' AND l.occurred_at <= ${at}) THEN NULL ELSE ${page.draftUndoneAt} END`;
+}
+
 interface Differences {
   readonly words: boolean;
   readonly layout: boolean;
@@ -217,6 +227,7 @@ export async function restorePageVersion(ctx: AccessContext, pageId: string, ver
       text: pageVersion.text,
       layout: pageVersion.layout,
       drawing: pageVersion.drawingAssetId,
+      savedAt: pageVersion.savedAt,
       writer: pageVersion.writerContributorId,
       illustrator: pageVersion.illustratorContributorId,
     })
@@ -255,6 +266,8 @@ export async function restorePageVersion(ctx: AccessContext, pageId: string, ver
       .set({
         text: version.text,
         textUpdatedAt: differences.words ? now : sql`${page.textUpdatedAt}`,
+        // Words AI drafted that the author had undone (SS-248) are back, and so are their label and credit.
+        ...(differences.words && version.text.trim() !== "" ? { draftUndoneAt: draftBack(pageId, version.savedAt) } : {}),
         layout: version.layout,
         drawingAssetId: version.drawing,
         writerContributorId: differences.words ? credit(page.writerContributorId, version.writer) : sql`${page.writerContributorId}`,

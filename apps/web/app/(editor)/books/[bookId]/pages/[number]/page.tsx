@@ -13,7 +13,7 @@ import {
   maxCharactersPerFamily,
   listTurnCandidates,
   listSuggestions,
-  pageWordsDraftedByAi,
+  getPageDraftState,
   type AccessContext,
   type MediaContext,
   type PageView,
@@ -165,8 +165,8 @@ export default async function BookPage({
     listTurnCandidates(ctx, bookId),
     historyOpen ? loadPageHistory(ctx, media, page.id) : Promise.resolve(null),
     actor.staffView ? Promise.resolve(null) : listBookPeople(ctx, bookId),
-    // Whether AI drafted words that went onto this page (SS-247), to label them.
-    page.text.trim() === "" ? false : pageWordsDraftedByAi(ctx, page.id),
+    // Whether AI drafted words that went onto this page (SS-247), to label them, and whether they can be undone (SS-248).
+    page.text.trim() === "" ? null : getPageDraftState(ctx, page.id),
   ]);
   const savedPictureUrl = picture.originalImageUrl ?? undefined;
   // The rest depends on what this person may do here, not on each other, so it loads together (SS-236).
@@ -259,7 +259,8 @@ export default async function BookPage({
     writingHelp,
     pageDraft,
     emptyPages: canFill ? { label: storyDraftLabel() } : undefined,
-    draftedLabel: drafted ? storyDraftLabel() : undefined,
+    draftedLabel: drafted?.drafted ? storyDraftLabel() : undefined,
+    canUndoDraft: abilities.write && drafted?.canUndo === true,
     voiceTyping,
     scribe: scribe ?? undefined,
   };
