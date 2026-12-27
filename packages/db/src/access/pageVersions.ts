@@ -58,11 +58,13 @@ const blank = sql`char(32, 9, 10, 13)`;
 /**
  * SQL on `p` (the page): the page as it is now matches version `v`, with the
  * same AI label on its words (SS-248). A page is marked `page` just before a
- * page draft's words are saved on it (`recordDraftKept`), so there the same
- * words saved without that mark are the page before the draft: a match.
+ * page draft's words are saved on it (`recordDraftKept`). Until then a
+ * version saved since the page's words last changed holds those same words: a
+ * match, whatever the label.
  */
 const sameAsPage = sql`v.text = p.text AND v.layout = p.layout AND v.drawing_asset_id IS p.drawing_asset_id
-  AND (v.words_draft IS p.words_draft OR p.words_draft IS 'page')`;
+  AND (v.words_draft IS p.words_draft
+    OR (p.words_draft IS 'page' AND v.saved_at >= COALESCE(p.text_updated_at, 0)))`;
 
 export interface SnapshotOptions {
   readonly reason: PageVersionReason;
@@ -114,6 +116,7 @@ function aiPictureShown(pageId: string): SQL {
 }
 
 interface Differences {
+  /** The words, or only their AI label (SS-248). */
   readonly words: boolean;
   readonly layout: boolean;
   readonly picture: boolean;
@@ -146,7 +149,7 @@ export async function listPageVersions(ctx: AccessContext, pageId: string): Prom
   if (resource === null) throw new Error("authorize() lets a missing page through");
 
   const [current] = await ctx.db
-    .select({ text: page.text, layout: page.layout, drawing: page.drawingAssetId, aiShown: sql<number>`${aiPictureShown(pageId)}` })
+    .select({ text: page.text, wordsDraft: page.wordsDraft, layout: page.layout, drawing: page.drawingAssetId, aiShown: sql<number>`${aiPictureShown(pageId)}` })
     .from(page)
     .where(eq(page.id, pageId));
   if (!current) throw new Error("Page disappeared after authorization");
@@ -158,6 +161,7 @@ export async function listPageVersions(ctx: AccessContext, pageId: string): Prom
       text: pageVersion.text,
       layout: pageVersion.layout,
       drawingAssetId: pageVersion.drawingAssetId,
+      wordsDraft: pageVersion.wordsDraft,
     })
     .from(pageVersion)
     .where(eq(pageVersion.pageId, pageId))
@@ -165,10 +169,10 @@ export async function listPageVersions(ctx: AccessContext, pageId: string): Prom
     .limit(retentionPeriods.pageVersionsPerPage);
   return {
     pageId,
-    versions: rows.map((row) => ({
+    versions: rows.map(({ wordsDraft, ...row }) => ({
       ...row,
       canRestore: mayRestore(ctx.actor, resource, {
-        words: row.text !== current.text,
+        words: row.text !== current.text || wordsDraft !== current.wordsDraft,
         layout: row.layout !== current.layout,
         picture: row.drawingAssetId !== current.drawing || Boolean(current.aiShown),
       }),
@@ -231,13 +235,13 @@ export async function restorePageVersion(ctx: AccessContext, pageId: string, ver
     .where(and(eq(pageVersion.id, id.data), eq(pageVersion.pageId, pageId)));
   if (!version) throw new InvalidInputError("versionId");
   const [current] = await ctx.db
-    .select({ text: page.text, layout: page.layout, drawing: page.drawingAssetId, aiShown: sql<number>`${aiPictureShown(pageId)}` })
+    .select({ text: page.text, wordsDraft: page.wordsDraft, layout: page.layout, drawing: page.drawingAssetId, aiShown: sql<number>`${aiPictureShown(pageId)}` })
     .from(page)
     .where(eq(page.id, pageId));
   if (!current) throw new Error("Page disappeared after authorization");
 
   const differences: Differences = {
-    words: version.text !== current.text,
+    words: version.text !== current.text || version.wordsDraft !== current.wordsDraft,
     layout: version.layout !== current.layout,
     picture: version.drawing !== current.drawing || Boolean(current.aiShown),
   };
@@ -251,7 +255,7 @@ export async function restorePageVersion(ctx: AccessContext, pageId: string, ver
   const found = differences.words ? scanStoryText(version.text) : new Set<never>();
   const target = { familyId: resource.book.family.familyId, bookId, pageId, field: "page_text" } as const;
   // Only if the page is still what was checked: a racing save wins, and this one is refused.
-  const unchanged = sql`${page.text} = ${current.text} AND ${page.layout} = ${current.layout} AND ${page.drawingAssetId} IS ${current.drawing}`;
+  const unchanged = sql`${page.text} = ${current.text} AND ${page.wordsDraft} IS ${current.wordsDraft} AND ${page.layout} = ${current.layout} AND ${page.drawingAssetId} IS ${current.drawing}`;
   const credit = (column: AnyColumn, saved: string | null): SQL =>
     saved === null ? sql`${column}` : sql`COALESCE((SELECT c.id FROM contributor c WHERE c.id = ${saved} AND c.book_id = ${bookId}), ${column})`;
 

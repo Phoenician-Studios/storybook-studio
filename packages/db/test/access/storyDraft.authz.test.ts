@@ -335,6 +335,34 @@ describe("undoStoryDraftPage (SS-248)", () => {
     expect((await getPageDraftState(as(actors.parentA), idOf(1))).drafted).toBe(false);
   });
 
+  it("a version that differs only in the AI label can be put back, by those who may write the page", async () => {
+    const text = "Olo flew over the tall dark trees.";
+    await fill(text);
+    await undoStoryDraftPage(as(actors.parentA), { pageId: idOf(1) });
+    await later();
+    await updatePageText(as(actors.parentA), idOf(1), text);
+    const ai = (await listPageVersions(as(actors.parentA), idOf(1))).versions.find((v) => v.text === text);
+    expect(ai?.canRestore).toBe(true);
+    await expect(restorePageVersion(as(actors.parentC), idOf(1), ai?.id ?? "")).rejects.toBeInstanceOf(AccessDeniedError);
+    await restorePageVersion(as(actors.parentA), idOf(1), ai?.id ?? "");
+    expect(await getPageDraftState(as(actors.parentA), idOf(1))).toEqual({ drafted: true, canUndo: true });
+  });
+
+  it("a page draft edited back to the author's earlier words keeps its label in the history", async () => {
+    const text = "My own words, long enough to keep.";
+    await updatePageText(as(actors.parentA), idOf(1), text);
+    await recordAiUse(as(actors.parentA), { pageId: idOf(1), feature: "page_draft", provider: "anthropic", model: "synthetic-1", occurredAt: new Date() });
+    await recordDraftKept(as(actors.parentA), { pageId: idOf(1) });
+    await later();
+    await updatePageText(as(actors.parentA), idOf(1), "Olo flew.");
+    await updatePageText(as(actors.parentA), idOf(1), text);
+    await updatePageText(as(actors.parentA), idOf(1), "");
+    const own = (await versions()).filter((v) => v.text === text);
+    expect(own).toHaveLength(2);
+    await restorePageVersion(as(actors.parentA), idOf(1), own[0]?.id ?? "");
+    expect((await getPageDraftState(as(actors.parentA), idOf(1))).drafted).toBe(true);
+  });
+
   it("a new draft after an undo is labelled again", async () => {
     await fill();
     await undoStoryDraftPage(as(actors.parentA), { pageId: idOf(1) });
