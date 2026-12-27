@@ -55,8 +55,14 @@ const editWindowMs = retentionPeriods.pageVersionEditMinutes * 60_000;
 /** Characters SQLite's trim() should strip to decide a page has no words. */
 const blank = sql`char(32, 9, 10, 13)`;
 
-/** SQL on `p` (the page): the page as it is now matches version `v`. */
-const sameAsPage = sql`v.text = p.text AND v.layout = p.layout AND v.drawing_asset_id IS p.drawing_asset_id`;
+/**
+ * SQL on `p` (the page): the page as it is now matches version `v`, with the
+ * same AI label on its words (SS-248). A page is marked `page` just before a
+ * page draft's words are saved on it (`recordDraftKept`), so there the same
+ * words saved without that mark are the page before the draft: a match.
+ */
+const sameAsPage = sql`v.text = p.text AND v.layout = p.layout AND v.drawing_asset_id IS p.drawing_asset_id
+  AND (v.words_draft IS p.words_draft OR p.words_draft IS 'page')`;
 
 export interface SnapshotOptions {
   readonly reason: PageVersionReason;

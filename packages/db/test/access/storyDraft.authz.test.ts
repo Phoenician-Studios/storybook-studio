@@ -307,6 +307,34 @@ describe("undoStoryDraftPage (SS-248)", () => {
     expect(await creditedPages()).toEqual([idOf(0)]);
   });
 
+  it("the same words written by the author after an undo are a version of their own, without the label", async () => {
+    const text = "Olo flew over the tall dark trees.";
+    await fill(text);
+    await undoStoryDraftPage(as(actors.parentA), { pageId: idOf(1) });
+    await later();
+    await updatePageText(as(actors.parentA), idOf(1), text);
+    await updatePageText(as(actors.parentA), idOf(1), "");
+    const same = (await versions()).filter((v) => v.text === text);
+    expect(same).toHaveLength(2);
+    await restorePageVersion(as(actors.parentA), idOf(1), same[0]?.id ?? "");
+    expect((await getPageDraftState(as(actors.parentA), idOf(1))).drafted).toBe(false);
+    await updatePageText(as(actors.parentA), idOf(1), "");
+    await restorePageVersion(as(actors.parentA), idOf(1), same[1]?.id ?? "");
+    expect((await getPageDraftState(as(actors.parentA), idOf(1))).drafted).toBe(true);
+  });
+
+  it("a page draft that replaces the author's words leaves one version of them, without the label", async () => {
+    const text = "My own words, long enough to keep.";
+    await updatePageText(as(actors.parentA), idOf(1), text);
+    await recordAiUse(as(actors.parentA), { pageId: idOf(1), feature: "page_draft", provider: "anthropic", model: "synthetic-1", occurredAt: new Date() });
+    await recordDraftKept(as(actors.parentA), { pageId: idOf(1) });
+    await updatePageText(as(actors.parentA), idOf(1), "Olo flew.");
+    const own = (await versions()).filter((v) => v.text === text);
+    expect(own).toHaveLength(1);
+    await restorePageVersion(as(actors.parentA), idOf(1), own[0]?.id ?? "");
+    expect((await getPageDraftState(as(actors.parentA), idOf(1))).drafted).toBe(false);
+  });
+
   it("a new draft after an undo is labelled again", async () => {
     await fill();
     await undoStoryDraftPage(as(actors.parentA), { pageId: idOf(1) });

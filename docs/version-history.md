@@ -15,7 +15,7 @@ A version is the page as it was *before* a change, saved in the same D1 batch as
 | `before_restore` | Right before a restore, so going back can be undone from the same list, or before an author undoes AI-drafted words (SS-248) | `restorePageVersion`, `undoStoryDraftPage` |
 
 - An empty page (no words, no drawing) isn't saved.
-- A save that finds the page already saved exactly as it is (same words, layout and drawing) moves that version's time instead of adding a copy: `saved_at` is "when the page last looked like this".
+- A save that finds the page already saved exactly as it is (same words, layout and drawing, and the same AI label on its words) moves that version's time instead of adding a copy: `saved_at` is "when the page last looked like this".
 - The drawing a version holds is the page's own drawing asset, kept rather than copied. `setPageDrawing` used to delete the drawing it replaced; now it keeps it when a version holds it, and still deletes a drawing replaced within the same session (no version holds it).
 - Words typed in the live editing room (SS-121) reach D1 through `writeBackPageText` → `updatePageText`, so they are versioned the same way. The room's own Yjs snapshots (`bookRoomSnapshots`) are separate and still unread.
 
