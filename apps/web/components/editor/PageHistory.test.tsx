@@ -64,12 +64,31 @@ describe("PageHistory (SS-76)", () => {
     restorePageVersionAction.mockResolvedValue({ ok: true, personalInfo: false });
     render(<PageHistory {...base} versions={[edit]} />);
     fireEvent.click(screen.getByRole("button", { name: /Go back to this one/ }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("/books/book-a/pages/2?history=1&restored=ok#history"));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(expect.stringMatching(/^\/books\/book-a\/pages\/2\?history=1&restored=ok&at=\d+#history$/)));
     expect(flushPendingSaves).toHaveBeenCalled();
     expect(restorePageVersionAction).toHaveBeenCalledWith({ pageId: "page-1", versionId: "pv-1" });
     // The holds last until the page goes, so nothing lands after the restore.
     expect(release).not.toHaveBeenCalled();
     expect(releaseDrawing).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("going back twice with the same outcome loads the page each time: the address is never the one it's on (SS-248)", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    const now = vi.spyOn(Date, "now");
+    flushPendingSaves.mockResolvedValue(true);
+    restorePageVersionAction.mockResolvedValue({ ok: true, personalInfo: false });
+    for (const at of [1000, 2000]) {
+      now.mockReturnValue(at);
+      render(<PageHistory {...base} versions={[edit]} />);
+      fireEvent.click(screen.getByRole("button", { name: /Go back to this one/ }));
+      await vi.waitFor(() => expect(assign).toHaveBeenCalledTimes(at / 1000));
+      cleanup();
+    }
+    const urls = assign.mock.calls.map(([url]) => String(url).split("#")[0]);
+    expect(new Set(urls).size).toBe(2);
+    now.mockRestore();
     vi.unstubAllGlobals();
   });
 
@@ -100,7 +119,7 @@ describe("PageHistory (SS-76)", () => {
     expect(assign).not.toHaveBeenCalled();
     restorePageVersionAction.mockResolvedValueOnce({ ok: false, reason: "changed" });
     fireEvent.click(screen.getByRole("button", { name: /Go back to this one/ }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("/books/book-a/pages/2?history=1&restored=changed#history"));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(expect.stringMatching(/restored=changed&at=\d+#history$/)));
     vi.unstubAllGlobals();
   });
 });

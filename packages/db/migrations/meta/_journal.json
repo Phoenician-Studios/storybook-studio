@@ -330,6 +330,13 @@
       "when": 1798316656681,
       "tag": "0046_add_draft_kept",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1798339537594,
+      "tag": "0047_add_words_draft",
+      "breakpoints": true
     }
   ]
 }

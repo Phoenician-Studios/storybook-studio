@@ -1,6 +1,6 @@
-import { and, asc, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { aiUseLog, page } from "../schema";
+import { page } from "../schema";
 import { authorize } from "./authorize";
 import type { AccessContext } from "./context";
 import { authorizeDraft, logDraftKept, undoDraftKept, type DraftAccess } from "./draftAccess";
@@ -31,6 +31,7 @@ export interface StoryDraftSourceRow {
 }
 
 const bookInput = z.object({ bookId: z.string().min(1).max(64) }).strict();
+const undoInput = z.object({ pageId: z.string().min(1).max(64) }).strict();
 const addInput = z.object({ pageId: z.string().min(1).max(64), text: z.string().refine((text) => text.trim() !== "") }).strict();
 
 /**
@@ -73,7 +74,7 @@ export async function addStoryDraftPage(ctx: AccessContext, input: { readonly pa
 
   const kept = await logDraftKept(ctx, { scope, pageId, made: "story_draft" });
   try {
-    await updatePageText(ctx, pageId, text, { onlyIfEmpty: true });
+    await updatePageText(ctx, pageId, text, { onlyIfEmpty: true, storyDraft: "add" });
   } catch (error) {
     if (!(error instanceof InvalidInputError && error.field === "page_has_words")) throw error;
     // Nothing of the draft reached the page, so the book's credit mustn't say it did.
@@ -83,20 +84,47 @@ export async function addStoryDraftPage(ctx: AccessContext, input: { readonly pa
   return { added: true };
 }
 
+export interface PageDraftState {
+  /** AI drafted words that went onto this page, and the author hasn't undone them: the editor labels them. */
+  readonly drafted: boolean;
+  /** They were the page's first words (a story draft), so undoing them leaves it empty. */
+  readonly canUndo: boolean;
+}
+
 /**
- * Whether AI drafted words that went onto this page (`draft_kept`), in any
- * kind of book: the editor labels them. It stays true after the author
- * changes them, as the book's credit does. Authorized as `book.read`.
+ * What AI drafted on this page, in any kind of book. `drafted` stays true
+ * after the author changes the words, as the book's credit does, until they
+ * undo them (`undoStoryDraftPage`). Authorized as `book.read`; undoing is
+ * authorized on its own.
  */
-export async function pageWordsDraftedByAi(ctx: AccessContext, pageId: string): Promise<boolean> {
+export async function getPageDraftState(ctx: AccessContext, pageId: string): Promise<PageDraftState> {
   const id = z.string().min(1).max(64).safeParse(pageId);
   if (!id.success) throw new InvalidInputError("pageId");
   const resource = await loadPageResource(ctx.db, id.data);
   await authorize(ctx, "book.read", resource === null ? null : resource.book, { type: "page", id: id.data });
-  const [row] = await ctx.db
-    .select({ id: aiUseLog.id })
-    .from(aiUseLog)
-    .where(and(eq(aiUseLog.pageId, id.data), eq(aiUseLog.feature, "draft_kept")))
-    .limit(1);
-  return row !== undefined;
+  const kind = await wordsDraftOf(ctx, id.data);
+  return { drafted: kind !== null, canUndo: kind === "story" };
+}
+
+/** The read itself, for a caller that has authorized it. */
+async function wordsDraftOf(ctx: AccessContext, pageId: string) {
+  const [row] = await ctx.db.select({ kind: page.wordsDraft }).from(page).where(eq(page.id, pageId));
+  return row?.kind ?? null;
+}
+
+/**
+ * Undo a story draft on one page (SS-248, owner decision 2026-12-26): the page
+ * goes back to having no words, as before the draft, whatever the author has
+ * changed since. The words it had are always kept in its history first. The
+ * layout and the drawing stay. `page.write`, as deleting the words is: it
+ * works with AI switched off. `InvalidInputError("draft")` when there is no
+ * story draft to undo here.
+ */
+export async function undoStoryDraftPage(ctx: AccessContext, input: { readonly pageId: string }): Promise<void> {
+  const parsed = undoInput.safeParse(input);
+  if (!parsed.success) throw new InvalidInputError("pageId");
+  const { pageId } = parsed.data;
+  await authorize(ctx, "page.write", await loadPageResource(ctx.db, pageId), { type: "page", id: pageId });
+  if ((await wordsDraftOf(ctx, pageId)) !== "story") throw new InvalidInputError("draft");
+  await updatePageText(ctx, pageId, "", { storyDraft: "undo" });
 }

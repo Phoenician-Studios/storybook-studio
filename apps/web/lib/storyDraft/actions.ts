@@ -2,7 +2,7 @@
 
 import { AiOutputBlockedError, AiProviderError, AiRefusedError, AiUseLogError, aiLevelAllows, askStoryDraft } from "@storybook-studio/ai";
 import { isStoryPageCount } from "@storybook-studio/book-layout";
-import { AccessDeniedError, InvalidInputError, addStoryDraftPage, getAiLevelForPage, getBook, getStoryDraftSource, type AccessContext } from "@storybook-studio/db/access";
+import { AccessDeniedError, InvalidInputError, addStoryDraftPage, getAiLevelForPage, getBook, getStoryDraftSource, undoStoryDraftPage, type AccessContext } from "@storybook-studio/db/access";
 import type { Actor } from "@storybook-studio/policy";
 import { z } from "zod";
 import { aiClientFor } from "@/lib/ai/server";
@@ -132,6 +132,25 @@ export async function writeStoryDraftAction(raw: unknown): Promise<StoryDraftWri
       return unavailable;
     }
     throw error;
+  }
+}
+
+const pageInput = z.object({ pageId: z.string().min(1).max(64) }).strict();
+
+/** Take a story draft's words off one page again (SS-248). No AI call, so no AI level: whoever may write the page may. */
+export async function undoStoryDraftAction(raw: unknown): Promise<{ readonly ok: boolean }> {
+  const parsed = pageInput.safeParse(raw);
+  if (!parsed.success) return { ok: false };
+  const actor = await sessionActor();
+  if (!actor) return { ok: false };
+  const { db } = await getBindings();
+  try {
+    await undoStoryDraftPage({ db, actor }, parsed.data);
+    return { ok: true };
+  } catch (error) {
+    if (!(error instanceof AccessDeniedError || error instanceof InvalidInputError)) throw error;
+    serverLog.log("warn", "story_draft.undo_refused", { error: errorName(error) });
+    return { ok: false };
   }
 }
 

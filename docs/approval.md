@@ -55,7 +55,7 @@ When some pages print an AI version of the child's drawing, the grown-up can cho
 `book.content_revision` counts changes to what the book prints. Triggers in `packages/db/migrations/0024_add_book_content_revision.sql` bump it, and move an `approved` book back to `review`, inside the changing statement itself, whichever code path makes the change (the editor, live co-editing, a suggestion taken, a future feature):
 
 - the book's title;
-- a page added, removed, moved, or its words, layout, picture or credits changed;
+- a page added, removed, moved, or its words, layout, picture or credits changed, or its words gaining or losing their AI label (migration 0047);
 - the cover's words or pictures, added, changed or removed;
 - the theme;
 - image moderation hiding a picture the book shows, showing it again (SS-107), or noting it for the parent (SS-205);

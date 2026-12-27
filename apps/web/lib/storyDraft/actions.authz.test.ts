@@ -10,6 +10,7 @@ const currentChild = vi.fn();
 const currentParent = vi.fn();
 const getStoryDraftSource = vi.fn();
 const addStoryDraftPage = vi.fn();
+const undoStoryDraftPage = vi.fn();
 const getAiLevelForPage = vi.fn();
 const getBook = vi.fn();
 const aiClientFor = vi.fn();
@@ -29,13 +30,14 @@ vi.mock("@storybook-studio/db/access", async (original) => ({
   ...(await original<typeof import("@storybook-studio/db/access")>()),
   getStoryDraftSource: (...args: unknown[]) => getStoryDraftSource(...args),
   addStoryDraftPage: (...args: unknown[]) => addStoryDraftPage(...args),
+  undoStoryDraftPage: (...args: unknown[]) => undoStoryDraftPage(...args),
   getAiLevelForPage: (...args: unknown[]) => getAiLevelForPage(...args),
   getBook: (...args: unknown[]) => getBook(...args),
 }));
 
 const { AccessDeniedError, InvalidInputError } = await import("@storybook-studio/db/access");
 const { AiProviderError, AiRefusedError } = await import("@storybook-studio/ai");
-const { loadStoryDraftAction, writeStoryDraftAction } = await import("./actions");
+const { loadStoryDraftAction, undoStoryDraftAction, writeStoryDraftAction } = await import("./actions");
 
 const childA = { kind: "child", childProfileId: "child-a", familyId: "fam-a", parentUserId: "parent-a" } as const;
 const parentA = { kind: "parent", parentUserId: "parent-a", familyId: "fam-a", grownUpPinVerified: false } as const;
@@ -64,7 +66,7 @@ const draftText = pages.slice(1).map((_, i) => `P${i + 2}: ${i + 2 === 5 ? "**ba
 const answer = (text: string) => ({ outcome: "released", content: { kind: "text", text }, label, provenance: { feature: "story_draft", provider: "anthropic", model: "m", generatedAt: "2026-12-26T12:00:00.000Z" } });
 
 beforeEach(() => {
-  for (const fn of [currentChild, currentParent, getStoryDraftSource, addStoryDraftPage, getAiLevelForPage, getBook, aiClientFor, aiHelperOpenFor, run, log]) fn.mockReset();
+  for (const fn of [currentChild, currentParent, getStoryDraftSource, addStoryDraftPage, undoStoryDraftPage, getAiLevelForPage, getBook, aiClientFor, aiHelperOpenFor, run, log]) fn.mockReset();
   currentChild.mockResolvedValue(null);
   currentParent.mockResolvedValue(parentA);
   getStoryDraftSource.mockResolvedValue(source);
@@ -151,6 +153,34 @@ describe("writeStoryDraftAction", () => {
   it("refuses a prompt or a level from the browser", async () => {
     for (const raw of [{}, { bookId: "book-a2", prompt: "dragons" }, { bookId: "book-a2", aiLevel: "full" }, null]) expect(await writeStoryDraftAction(raw)).toEqual(unavailable);
     expect(currentParent).not.toHaveBeenCalled();
+  });
+});
+
+describe("undoStoryDraftAction (SS-248)", () => {
+  it("allowed: the kid-mode child as themselves, else the parent; no AI is asked", async () => {
+    expect(await undoStoryDraftAction({ pageId: "page-2" })).toEqual({ ok: true });
+    expect(undoStoryDraftPage).toHaveBeenLastCalledWith({ db, actor: parentA }, { pageId: "page-2" });
+    currentChild.mockResolvedValue(childA);
+    expect(await undoStoryDraftAction({ pageId: "page-2" })).toEqual({ ok: true });
+    expect(undoStoryDraftPage).toHaveBeenLastCalledWith({ db, actor: childA }, { pageId: "page-2" });
+    expect(aiClientFor).not.toHaveBeenCalled();
+  });
+
+  it("denied or nothing to undo: a plain refusal, logged by error name; other errors aren't swallowed", async () => {
+    for (const error of [new AccessDeniedError("outside_family"), new InvalidInputError("draft")]) {
+      undoStoryDraftPage.mockRejectedValueOnce(error);
+      expect(await undoStoryDraftAction({ pageId: "page-2" })).toEqual({ ok: false });
+      expect(log).toHaveBeenLastCalledWith("warn", "story_draft.undo_refused", { error: error.name });
+    }
+    undoStoryDraftPage.mockRejectedValueOnce(new Error("D1 down"));
+    await expect(undoStoryDraftAction({ pageId: "page-2" })).rejects.toThrow("D1 down");
+  });
+
+  it("signed out or bad input reaches nothing", async () => {
+    for (const raw of [{}, { pageId: "" }, { pageId: "page-2", text: "x" }, null]) expect(await undoStoryDraftAction(raw)).toEqual({ ok: false });
+    currentParent.mockResolvedValue(null);
+    expect(await undoStoryDraftAction({ pageId: "page-2" })).toEqual({ ok: false });
+    expect(undoStoryDraftPage).not.toHaveBeenCalled();
   });
 });
 

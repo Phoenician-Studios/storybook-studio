@@ -1,5 +1,5 @@
 import { layoutHasPicture } from "@storybook-studio/book-layout";
-import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, not, sql, type SQL } from "drizzle-orm";
 import { aiUseLog, asset, book, cover, family, mediaDeletion, moderationFlag, orderItem, page, printJob, theme } from "../schema";
 import type { ageBands, pageLayouts, printProducts } from "../schema";
 import { authorize } from "./authorize";
@@ -11,6 +11,7 @@ import { newMediaKey } from "./media/keys";
 import { notOnLegalHold } from "./childDeletion";
 import { purgeQueuedMedia, queueAssetMedia } from "./media/purge";
 import { creditedAiUse, creditReadFeatures } from "./aiVersions";
+import { draftUndone } from "./draftAccess";
 import { hiddenPictureInBook, type ReleasePictureOptions } from "./media/moderation";
 import { originalArtDrawings, shownPictures } from "./shownPictures";
 import { keptForPrivatePrint, openBookFlagsWhere } from "./storyText";
@@ -312,7 +313,7 @@ export async function loadPrintBookContent(ctx: AccessContext, bucket: MediaBuck
       : await ctx.db
           .selectDistinct({ pageId: aiUseLog.pageId, feature: aiUseLog.feature })
           .from(aiUseLog)
-          .where(and(eq(aiUseLog.bookId, bookId), inArray(aiUseLog.pageId, pageIds), inArray(aiUseLog.feature, [...creditReadFeatures])));
+          .where(and(eq(aiUseLog.bookId, bookId), inArray(aiUseLog.pageId, pageIds), inArray(aiUseLog.feature, [...creditReadFeatures]), not(draftUndone)));
 
   const aiUse = creditedAiUse(bookRow.mode, used);
 

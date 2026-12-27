@@ -15,7 +15,7 @@ import { savePageLayoutAction, savePageTextAction } from "@/lib/editor/pageActio
 import { askParentWritingHelpAction } from "@/lib/parentWritingHelp/actions";
 import { askPageDraftAction, keepPageDraftAction } from "@/lib/pageDraft/actions";
 import { askStoryCoachAction } from "@/lib/storyCoach/actions";
-import { writeStoryDraftAction } from "@/lib/storyDraft/actions";
+import { undoStoryDraftAction, writeStoryDraftAction } from "@/lib/storyDraft/actions";
 import { magicPolishStatusAction, requestMagicPolishAction, type MagicPolishStatus } from "@/lib/magicPolish/actions";
 import { pagePictureStatusAction, requestPagePictureAction } from "@/lib/pagePicture/actions";
 import { useSaveReporter, useSaveState } from "@/lib/editor/saveState";
@@ -23,6 +23,7 @@ import { SaveBar } from "@/components/ui/SaveBar";
 import { appendPageWords, flushPendingSaves, registerPendingSave, pageWordsFit, setPageWords, swapPageWord } from "@/lib/editor/pendingSaves";
 import { acceptWordSuggestionAction, askWordHelperAction } from "@/lib/wordHelper/actions";
 import { putPng, saveDrawingPng } from "@/lib/editor/saveDrawing";
+import { DraftedWords } from "./DraftedWords";
 import { PageEditor, type EditorMode, type SaveTextResult } from "./PageEditor";
 import { MagicPolishPanel, type MagicPolishActions } from "./MagicPolishPanel";
 import { PageDraftPanel } from "./PageDraftPanel";
@@ -67,6 +68,8 @@ export interface BookPageView {
   readonly emptyPages?: { readonly label: AiLabelView };
   /** The AI helper label, when AI drafted words that went onto this page (SS-247). */
   readonly draftedLabel?: AiLabelView;
+  /** They were the page's first words, and this person may undo them (SS-248). */
+  readonly canUndoDraft?: boolean;
   /** What this person may change here (SS-87); both when not given. */
   readonly canWrite?: boolean;
   readonly canDraw?: boolean;
@@ -227,6 +230,7 @@ export function BookPageEditor({ page, trim, mode, children }: { page: BookPageV
   }));
   // Whether to say that AI drafted words on this page (SS-247).
   const [draftedLabel, setDraftedLabel] = useState(page.draftedLabel);
+  const [canUndoDraft, setCanUndoDraft] = useState(page.canUndoDraft ?? false);
   useDraftedWords({
     bookId: page.bookId,
     pageId: page.pageId,
@@ -234,8 +238,14 @@ export function BookPageEditor({ page, trim, mode, children }: { page: BookPageV
     onWords: (words) => {
       setCredit((was) => creditAfterSave(was, words, null));
       setDraftedLabel(page.emptyPages?.label ?? page.pageDraft?.label);
+      setCanUndoDraft(page.canWrite ?? true);
     },
   });
+  // Once a page draft joins the words, taking them all off is no longer an undo of the story draft (the server says the same).
+  const keptPageDraft = (taken: boolean) => {
+    if (taken) setCanUndoDraft(false);
+    return taken;
+  };
   const choices = page.scribe ? scribeChoices(page.scribe.children, credit) : [];
   // A child the page can no longer be written for is no longer chosen.
   const scribing = choices.some((c) => c.childProfileId === scribeFor) ? scribeFor : null;
@@ -375,10 +385,18 @@ export function BookPageEditor({ page, trim, mode, children }: { page: BookPageV
               />
             ) : null}
             {draftedLabel && credit.hasWords ? (
-              <div className="flex flex-wrap items-center gap-2 text-[16px]" data-testid="drafted-words">
-                <AiHelperLabel label={draftedLabel} />
-                <p>First words on this page were drafted by AI. Change anything you like.</p>
-              </div>
+              <DraftedWords
+                key={`drafted-words-${page.pageId}`}
+                pageId={page.pageId}
+                label={draftedLabel}
+                canUndo={canUndoDraft}
+                undo={undoStoryDraftAction}
+                onUndone={() => {
+                  setCredit((was) => creditAfterSave(was, "", null));
+                  setDraftedLabel(undefined);
+                  setCanUndoDraft(false);
+                }}
+              />
             ) : null}
           </>
         }
@@ -446,8 +464,8 @@ export function BookPageEditor({ page, trim, mode, children }: { page: BookPageV
                   keep={keepPageDraftAction}
                   hasWords={credit.hasWords}
                   fits={(words, rewrite) => pageWordsFit(page.pageId, words, rewrite)}
-                  onAdd={(words) => appendPageWords(page.pageId, words)}
-                  onReplace={(words) => setPageWords(page.pageId, words)}
+                  onAdd={(words) => keptPageDraft(appendPageWords(page.pageId, words))}
+                  onReplace={(words) => keptPageDraft(setPageWords(page.pageId, words))}
                 />
               ) : null}
               {page.writingHelp ? <ParentWritingHelpPanel pageId={page.pageId} label={page.writingHelp.label} ask={askParentWritingHelpAction} /> : null}

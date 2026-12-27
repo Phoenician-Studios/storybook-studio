@@ -11,11 +11,11 @@ A version is the page as it was *before* a change, saved in the same D1 batch as
 | Reason | When | Where |
 |---|---|---|
 | `edit` | A meaningful edit: the first save of an editing session (the page's last version is older than `pageVersionEditMinutes`, 10), or a save that removes most of the page's words, whenever it happens | `updatePageText` (the editor, live co-editing's write-back, a suggestion taken), `updatePageLayout`, `setPageDrawing` |
-| `before_ai` | Right before an AI change: an AI version (Magic Polish) put in the book, or an AI draft's new version of the words about to take their place (SS-238) | `chooseAiVersion`, `keepPageVersion` |
-| `before_restore` | Right before a restore, so going back can be undone from the same list | `restorePageVersion` |
+| `before_ai` | Right before an AI change: an AI version (Magic Polish) put in the book, or an AI draft of the page about to join the words or take their place (SS-238, SS-248) | `chooseAiVersion`, `keepPageVersion`, `recordDraftKept` |
+| `before_restore` | Right before a restore, so going back can be undone from the same list, or before an author undoes AI-drafted words (SS-248) | `restorePageVersion`, `undoStoryDraftPage` |
 
 - An empty page (no words, no drawing) isn't saved.
-- A save that finds the page already saved exactly as it is (same words, layout and drawing) moves that version's time instead of adding a copy: `saved_at` is "when the page last looked like this".
+- A save that finds the page already saved exactly as it is (same words, layout and drawing, and the same AI label on its words) moves that version's time instead of adding a copy: `saved_at` is "when the page last looked like this".
 - The drawing a version holds is the page's own drawing asset, kept rather than copied. `setPageDrawing` used to delete the drawing it replaced; now it keeps it when a version holds it, and still deletes a drawing replaced within the same session (no version holds it).
 - Words typed in the live editing room (SS-121) reach D1 through `writeBackPageText` → `updatePageText`, so they are versioned the same way. The room's own Yjs snapshots (`bookRoomSnapshots`) are separate and still unread.
 
@@ -37,7 +37,9 @@ One batch:
 3. The picture is always the child's own drawing afterwards: any AI version chosen for the page is taken out of the book (it stays available in Magic Polish until its own retention period ends). AI versions are offered again, never pre-selected.
 4. Credits: the restored words (or picture) go back to whoever was credited for them in that version; if that contributor row is gone, the current credit stays. Restoring never credits the person restoring.
 5. The words go through the story-text filter (SS-106) like any save; the screen tells the child when a grown-up will check them.
-6. The SS-96 triggers (migration 0024) bump `book.content_revision`, so restoring a page of an approved book sends it back to review ([approval.md](approval.md)).
+6. The SS-96 triggers (migration 0024; 0047 adds the AI label of the page's words) bump `book.content_revision`, so restoring a page of an approved book sends it back to review ([approval.md](approval.md)).
+
+7. The "AI helper" label and credit of drafted words go with them (`words_draft`, kept with each version): they come back with words AI drafted, and leave with the author's own (SS-248).
 
 Nothing is deleted by a restore.
 
@@ -53,7 +55,7 @@ Schedule row `page_versions` (`packages/policy/src/retention.ts`, direct notice 
 
 ## Screen
 
-`/books/[bookId]/pages/[number]`: a big **Earlier versions of this page** link under the editor opens `?history=1` (`components/editor/PageHistory.tsx`). Each version shows when and why, its words (with **Hear it**) and its drawing (a signed, short-lived URL per drawing, `lib/editor/versionView.ts`), framed in marigold as the child's own work. **Go back to this one** (`RestoreVersionButton`) locks the page's words and holds new drawing saves back (`holdDrawingSaves`), waits for the editor's unsaved words, drawing and layout to land (`flushPendingSaves`: the text editor, the drawing autosave and the layout save all register; the layout picker is locked with the words), stops without restoring if one of them failed (so that change isn't lost), restores through `restorePageVersionAction` (`lib/editor/versionActions.ts`), then reloads the page. If the restore fails, it releases the holds and says so in place, ready to try again. A save that failed (words, drawing, layout) waits to be sent again: the next flush retries it, and undoing back to what the server has clears it. A failed load of the saved picture is tried again by the next drawing save. The editor keeps the picture it opened on, under the drawing and in its preview, for the whole session: the page re-renders in place when the history opens, with a newer picture URL that already holds the session's strokes. Kid density: 56 px targets, icon plus words, read-aloud.
+`/books/[bookId]/pages/[number]`: a big **Earlier versions of this page** link under the editor opens `?history=1` (`components/editor/PageHistory.tsx`). Each version shows when and why, its words (with **Hear it**) and its drawing (a signed, short-lived URL per drawing, `lib/editor/versionView.ts`), framed in marigold as the child's own work. **Go back to this one** (`RestoreVersionButton`) locks the page's words and holds new drawing saves back (`holdDrawingSaves`), waits for the editor's unsaved words, drawing and layout to land (`flushPendingSaves`: the text editor, the drawing autosave and the layout save all register; the layout picker is locked with the words), stops without restoring if one of them failed (so that change isn't lost), restores through `restorePageVersionAction` (`lib/editor/versionActions.ts`), then reloads the page, at a new address each time (`at`), since an address that differs only by `#history` wouldn't load. If the restore fails, it releases the holds and says so in place, ready to try again. A save that failed (words, drawing, layout) waits to be sent again: the next flush retries it, and undoing back to what the server has clears it. A failed load of the saved picture is tried again by the next drawing save. The editor keeps the picture it opened on, under the drawing and in its preview, for the whole session: the page re-renders in place when the history opens, with a newer picture URL that already holds the session's strokes. Kid density: 56 px targets, icon plus words, read-aloud.
 
 The UI mockups (epic SS-9, `project/Editor.dc.html`) have no version history board; the panel follows the Foundations board (kid density, marigold for the child's work, teal for actions).
 

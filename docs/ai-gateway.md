@@ -359,7 +359,7 @@ Adding a draft logs `draft_kept` on the page, before the words go on it: `keepPa
 
 Owner direction, 2026-12-26: a user can write the story from scratch or work with AI, and can change every page the AI writes. Once a book has its pages, the planner offers its author two equal choices: "Write it myself" and "Draft it with AI". The draft gives first words to every **empty** page, from the author's own story plan. Children's and family books get it too, at AI level Full (owner decision, 2026-12-26, SS-240).
 
-Owner direction, 2026-12-26 (SS-247): the pages should already hold those words when the author opens them. So one tap writes them straight onto the empty pages, and the author reads and changes them there. This replaces the screen where they ticked pages and added them. It holds for every kind of book.
+Owner direction, 2026-12-26 (SS-247): the pages should already hold those words when the author opens them. So one tap writes them straight onto the empty pages, and the author reads and changes them there. This replaces the screen where they ticked pages and added them. It holds for every kind of book. Children don't review the words first either: they go straight on, and can be undone or changed (owner decision, 2026-12-26, SS-248).
 
 | Piece | Where | What it guarantees |
 |---|---|---|
@@ -372,7 +372,8 @@ Owner direction, 2026-12-26 (SS-247): the pages should already hold those words 
 | From the page ideas | `apps/web/components/planner/PageIdeas.tsx` | Ideas on offer can be used and written from in the same tap ("Use these ideas and write my pages"), or used as notes only. Both are the author's choice (SS-247) |
 | From a page | `apps/web/components/editor/WriteEmptyPages.tsx` | A page with no words offers "Write my empty pages" to whoever may have it drafted, when the plan has enough story. While it runs, any empty page open in the tab is locked, so nothing typed is replaced; its words then appear there, also when the author moved to another page meanwhile (`lib/storyDraft/run.ts`, `useDraftedWords`) |
 | Save | `addStoryDraftPage` | One save per page. It never writes over words already on a page, needs a story draft of this book from the last 24 hours, and logs `draft_kept` on each page that gets words. A page that can't be saved stays empty and is named on the screen |
-| Label | `pageWordsDraftedByAi` | A page that got drafted words says so above the editor, with the "AI helper" label, also after the author changes them |
+| Label | `getPageDraftState` | A page that got drafted words says so above the editor, with the "AI helper" label, also after the author changes them |
+| Undo (SS-248) | `undoStoryDraftPage`, `apps/web/components/editor/DraftedWords.tsx` | "Undo the AI words" takes the page back to having no words, whatever the author changed since; what it had is always kept in its [earlier versions](version-history.md). For whoever may write the page, also with AI switched off. Only while the last draft kept on the page is a story draft: a page draft joins the author's own words. `page.words_draft` says which it was; undoing clears it, which ends the label and the credit (`draftUndone`; the log rows stay). Each earlier version keeps its own, so they come and go with the words |
 
 **Live test.** `packages/ai/eval/storyDraft/live.ts`, run as for page drafts. Results: [`summary.json`](../packages/ai/eval/storyDraft/results/summary.json).
 
