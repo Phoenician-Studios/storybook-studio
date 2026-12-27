@@ -549,5 +549,17 @@ describe("migration 0047 (undoing AI words, SS-248)", () => {
     const kinds = (table: string) => Object.fromEntries(db.prepare(`SELECT id, words_draft AS k FROM ${table}`).all().map((r) => [r.id, r.k]));
     expect(kinds("page")).toEqual({ story: "story", added: "page", skipped: null, own: null });
     expect(kinds("page_version")).toEqual({ before: null, after: "story" });
+
+    // From here on, only a page gaining or losing the label changes what the book prints.
+    const bookRow = () => ({ ...db.prepare("SELECT status, content_revision AS revision FROM book WHERE id = ?").get(ids.book) });
+    const label = (id: string, kind: string | null) => db.prepare("UPDATE page SET words_draft = ? WHERE id = ?").run(kind, id);
+    db.prepare("UPDATE book SET status = 'approved', content_revision = 7 WHERE id = ?").run(ids.book);
+    label("story", "page");
+    label("own", null);
+    expect(bookRow()).toEqual({ status: "approved", revision: 7 });
+    label("own", "story");
+    expect(bookRow()).toEqual({ status: "review", revision: 8 });
+    label("own", null);
+    expect(bookRow()).toEqual({ status: "review", revision: 9 });
   });
 });

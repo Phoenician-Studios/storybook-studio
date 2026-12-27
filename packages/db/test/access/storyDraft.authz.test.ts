@@ -22,7 +22,7 @@ import {
   type Database,
 } from "../../src/access";
 import { draftKeepWindowMs } from "../../src/access/draftAccess";
-import { aiUseLog, contributor, moderationFlag, page } from "../../src/schema";
+import { aiUseLog, book, contributor, moderationFlag, page } from "../../src/schema";
 import { localD1 } from "./d1";
 import { actors, grant, ids, revoke, seed } from "./seed";
 
@@ -344,8 +344,12 @@ describe("undoStoryDraftPage (SS-248)", () => {
     const ai = (await listPageVersions(as(actors.parentA), idOf(1))).versions.find((v) => v.text === text);
     expect(ai?.canRestore).toBe(true);
     await expect(restorePageVersion(as(actors.parentC), idOf(1), ai?.id ?? "")).rejects.toBeInstanceOf(AccessDeniedError);
+    const revision = async () => (await db.select({ n: book.contentRevision }).from(book).where(eq(book.id, bookId)))[0]?.n ?? 0;
+    const before = await revision();
     await restorePageVersion(as(actors.parentA), idOf(1), ai?.id ?? "");
     expect(await getPageDraftState(as(actors.parentA), idOf(1))).toEqual({ drafted: true, canUndo: true });
+    // The printed credit changed with it, so an approval or a PDF of the book before no longer holds.
+    expect(await revision()).toBeGreaterThan(before);
   });
 
   it("a page draft edited back to the author's earlier words keeps its label in the history", async () => {

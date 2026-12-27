@@ -37,7 +37,7 @@ One batch:
 3. The picture is always the child's own drawing afterwards: any AI version chosen for the page is taken out of the book (it stays available in Magic Polish until its own retention period ends). AI versions are offered again, never pre-selected.
 4. Credits: the restored words (or picture) go back to whoever was credited for them in that version; if that contributor row is gone, the current credit stays. Restoring never credits the person restoring.
 5. The words go through the story-text filter (SS-106) like any save; the screen tells the child when a grown-up will check them.
-6. The SS-96 triggers (migration 0024) bump `book.content_revision`, so restoring a page of an approved book sends it back to review ([approval.md](approval.md)).
+6. The SS-96 triggers (migration 0024; 0047 adds the AI label of the page's words) bump `book.content_revision`, so restoring a page of an approved book sends it back to review ([approval.md](approval.md)).
 
 7. The "AI helper" label and credit of drafted words go with them (`words_draft`, kept with each version): they come back with words AI drafted, and leave with the author's own (SS-248).
 
